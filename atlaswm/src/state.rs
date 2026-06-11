@@ -1,8 +1,10 @@
 use std::{ffi::OsString, sync::Arc};
 
+use atlas_layout::{Layout, Size as LayoutSize, WindowId};
 use smithay::{
     desktop::{PopupManager, Space, Window, WindowSurfaceType},
     input::{Seat, SeatState},
+    output::Output,
     reexports::{
         calloop::{generic::Generic, EventLoop, Interest, LoopSignal, Mode, PostAction},
         wayland_server::{
@@ -42,6 +44,12 @@ pub struct AtlasState {
     pub popups: PopupManager,
 
     pub seat: Seat<Self>,
+
+    // Layout
+    pub layout: Layout,
+    pub windows: Vec<(WindowId, Window)>,
+    pub output: Option<Output>,
+    pub next_insert: InsertMode,
 }
 
 impl AtlasState {
@@ -84,6 +92,11 @@ impl AtlasState {
             data_device_state,
             popups,
             seat,
+
+            layout: Layout::new(LayoutSize { w: 1280, h: 720 }),
+            windows: Vec::new(),
+            output: None,
+            next_insert: InsertMode::default(),
         }
     }
 
@@ -130,6 +143,72 @@ impl AtlasState {
                 .map(|(s, p)| (s, (p + location).to_f64()))
         })
     }
+
+    pub fn window_for(&self, id: WindowId) -> Option<&Window> {
+        self.windows.iter().find(|(w, _)| *w == id).map(|(_, win)| win)
+    }
+
+    pub fn id_for_surface(&self, surface: &WlSurface) -> Option<WindowId> {
+        self.windows
+            .iter()
+            .find(|(_, win)| {
+                win.toplevel()
+                    .map(|t| t.wl_surface() == surface)
+                    .unwrap_or(false)
+            })
+            .map(|(id, _)| *id)
+    }
+
+    /// Push the layout's current truth into the Wayland world: window
+    /// sizes/positions, viewport (= output position in the Space), focus
+    /// and activation. The single choke point called after every action.
+    pub fn sync_layout(&mut self) {
+        for (id, rect) in self.layout.placements() {
+            let Some(window) = self.window_for(id).cloned() else {
+                continue;
+            };
+            let toplevel = window.toplevel().unwrap().clone();
+            let new_size = Some((rect.w, rect.h).into());
+            let changed = toplevel.with_pending_state(|s| {
+                let changed = s.size != new_size;
+                s.size = new_size;
+                changed
+            });
+            if changed {
+                toplevel.send_pending_configure();
+            }
+            self.space.map_element(window, (rect.x, rect.y), false);
+        }
+
+        if let Some(output) = self.output.clone() {
+            let vp = self.layout.viewport();
+            self.space.map_output(&output, (vp.x, vp.y));
+        }
+
+        self.update_focus();
+    }
+
+    fn update_focus(&mut self) {
+        let focused = self.layout.focused().and_then(|id| self.window_for(id).cloned());
+
+        let windows: Vec<Window> = self.space.elements().cloned().collect();
+        for window in &windows {
+            let active = focused.as_ref() == Some(window);
+            if window.set_activated(active) {
+                window.toplevel().unwrap().send_pending_configure();
+            }
+        }
+        if let Some(window) = &focused {
+            self.space.raise_element(window, true);
+        }
+
+        let keyboard = self.seat.get_keyboard().unwrap();
+        let serial = smithay::utils::SERIAL_COUNTER.next_serial();
+        let target = focused
+            .as_ref()
+            .and_then(|w| w.toplevel().map(|t| t.wl_surface().clone()));
+        keyboard.set_focus(self, target, serial);
+    }
 }
 
 #[derive(Default)]
@@ -140,4 +219,15 @@ pub struct ClientState {
 impl ClientData for ClientState {
     fn initialized(&self, _client_id: ClientId) {}
     fn disconnected(&self, _client_id: ClientId, _reason: DisconnectReason) {}
+}
+
+/// Where the next new toplevel goes; set by the spawn keybinds and
+/// consumed by `new_toplevel`.
+#[derive(Debug, Clone, Copy, Default)]
+pub enum InsertMode {
+    /// New column right of the focused column (the default).
+    #[default]
+    Column,
+    /// Stack below the focused cell in its column.
+    Below,
 }

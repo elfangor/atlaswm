@@ -18,6 +18,7 @@ use smithay::{
     },
 };
 
+use crate::state::InsertMode;
 use crate::AtlasState;
 
 impl XdgShellHandler for AtlasState {
@@ -27,7 +28,29 @@ impl XdgShellHandler for AtlasState {
 
     fn new_toplevel(&mut self, surface: ToplevelSurface) {
         let window = Window::new_wayland_window(surface);
-        self.space.map_element(window, (0, 0), false);
+        let id = match std::mem::take(&mut self.next_insert) {
+            InsertMode::Column => self.layout.insert_window(),
+            InsertMode::Below => self.layout.insert_window_below(),
+        };
+        self.windows.push((id, window.clone()));
+        let rect = self.layout.rect_of(id).expect("just inserted");
+        window
+            .toplevel()
+            .unwrap()
+            .with_pending_state(|s| s.size = Some((rect.w, rect.h).into()));
+        self.space.map_element(window, (rect.x, rect.y), false);
+        self.sync_layout();
+    }
+
+    fn toplevel_destroyed(&mut self, surface: ToplevelSurface) {
+        if let Some(id) = self.id_for_surface(surface.wl_surface()) {
+            if let Some(pos) = self.windows.iter().position(|(w, _)| *w == id) {
+                let (_, window) = self.windows.remove(pos);
+                self.space.unmap_elem(&window);
+            }
+            self.layout.remove_window(id);
+            self.sync_layout();
+        }
     }
 
     fn new_popup(&mut self, surface: PopupSurface, _positioner: PositionerState) {

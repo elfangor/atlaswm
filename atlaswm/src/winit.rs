@@ -48,6 +48,11 @@ pub fn init_winit(
     output.set_preferred(mode);
 
     state.space.map_output(&output, (0, 0));
+    state.output = Some(output.clone());
+    state.layout.set_viewport_size(atlas_layout::Size {
+        w: mode.size.w,
+        h: mode.size.h,
+    });
 
     let mut damage_tracker = OutputDamageTracker::from_output(&output);
 
@@ -68,6 +73,11 @@ pub fn init_winit(
                     None,
                     None,
                 );
+                state.layout.set_viewport_size(atlas_layout::Size {
+                    w: size.w,
+                    h: size.h,
+                });
+                state.sync_layout();
             }
             WinitEvent::Input(event) => state.process_input_event(event),
             WinitEvent::Redraw => {
