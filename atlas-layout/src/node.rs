@@ -1,0 +1,281 @@
+//! The recursive container tree living inside a cell: bare windows,
+//! tab groups, and equal-share splits. Pure data + geometry; the
+//! rows/columns/cells shell lives in `layout.rs`.
+
+use crate::geometry::Rect;
+use crate::layout::WindowId;
+
+/// Height of the strip the compositor draws above a tabbed container.
+pub const TAB_STRIP_H: i32 = 10;
+
+#[derive(Debug, Clone)]
+pub enum Node {
+    Window(WindowId),
+    Tabs { windows: Vec<WindowId>, active: usize },
+    Split { horizontal: bool, children: Vec<Node> },
+}
+
+impl Node {
+    /// The window representing this node on screen (for focus entry from
+    /// the cell/column level): a split is represented by its first leaf.
+    pub fn visible(&self) -> WindowId {
+        match self {
+            Node::Window(w) => *w,
+            Node::Tabs { windows, active } => windows[*active],
+            Node::Split { children, .. } => children[0].visible(),
+        }
+    }
+
+    /// Every window in this subtree, visible or not, in tree order.
+    pub fn windows(&self) -> Vec<WindowId> {
+        match self {
+            Node::Window(w) => vec![*w],
+            Node::Tabs { windows, .. } => windows.clone(),
+            Node::Split { children, .. } => {
+                children.iter().flat_map(|c| c.windows()).collect()
+            }
+        }
+    }
+
+    pub fn contains(&self, id: WindowId) -> bool {
+        match self {
+            Node::Window(w) => *w == id,
+            Node::Tabs { windows, .. } => windows.contains(&id),
+            Node::Split { children, .. } => children.iter().any(|c| c.contains(id)),
+        }
+    }
+
+    /// Child-index path from this node down to the node DIRECTLY holding
+    /// `id` (a `Window` or `Tabs`). Empty path = this node holds it.
+    pub fn path_to(&self, id: WindowId) -> Option<Vec<usize>> {
+        match self {
+            Node::Window(w) => (*w == id).then(Vec::new),
+            Node::Tabs { windows, .. } => windows.contains(&id).then(Vec::new),
+            Node::Split { children, .. } => {
+                children.iter().enumerate().find_map(|(idx, ch)| {
+                    ch.path_to(id).map(|mut p| {
+                        p.insert(0, idx);
+                        p
+                    })
+                })
+            }
+        }
+    }
+
+    pub fn at(&self, path: &[usize]) -> &Node {
+        match path.split_first() {
+            None => self,
+            Some((&idx, rest)) => match self {
+                Node::Split { children, .. } => children[idx].at(rest),
+                _ => self,
+            },
+        }
+    }
+
+    pub fn at_mut(&mut self, path: &[usize]) -> &mut Node {
+        match path.split_first() {
+            None => self,
+            Some((&idx, rest)) => match self {
+                Node::Split { children, .. } => children[idx].at_mut(rest),
+                _ => self,
+            },
+        }
+    }
+
+    /// Recursively lay this subtree out into `rect`, collecting window
+    /// placements and tab-strip segments (plane coordinates).
+    pub fn place(
+        &self,
+        rect: Rect,
+        out: &mut Vec<(WindowId, Rect)>,
+        strips: &mut Vec<(Rect, bool)>,
+    ) {
+        match self {
+            Node::Window(w) => out.push((*w, rect)),
+            Node::Tabs { windows, active } => {
+                let strip_h = TAB_STRIP_H.min(rect.h - 1);
+                let count = windows.len() as i32;
+                let seg = rect.w / count;
+                let mut sx = rect.x;
+                for (t, _) in windows.iter().enumerate() {
+                    let w = if t as i32 == count - 1 {
+                        rect.w - seg * (count - 1)
+                    } else {
+                        seg
+                    };
+                    strips.push((Rect::new(sx, rect.y, w, strip_h), t == *active));
+                    sx += w;
+                }
+                out.push((
+                    windows[*active],
+                    Rect::new(rect.x, rect.y + strip_h, rect.w, rect.h - strip_h),
+                ));
+            }
+            Node::Split { horizontal, children } => {
+                let n = children.len() as i32;
+                if *horizontal {
+                    let base = rect.w / n;
+                    let mut x = rect.x;
+                    for (k, ch) in children.iter().enumerate() {
+                        let w = if k as i32 == n - 1 {
+                            rect.w - base * (n - 1)
+                        } else {
+                            base
+                        };
+                        ch.place(Rect::new(x, rect.y, w, rect.h), out, strips);
+                        x += w;
+                    }
+                } else {
+                    let base = rect.h / n;
+                    let mut y = rect.y;
+                    for (k, ch) in children.iter().enumerate() {
+                        let h = if k as i32 == n - 1 {
+                            rect.h - base * (n - 1)
+                        } else {
+                            base
+                        };
+                        ch.place(Rect::new(rect.x, y, rect.w, h), out, strips);
+                        y += h;
+                    }
+                }
+            }
+        }
+    }
+
+    /// Remove a window from this subtree, pruning as it goes: splits with
+    /// one remaining child collapse into that child; 1-window tab groups
+    /// collapse to a bare window. Returns true when this node itself is
+    /// now empty and must be removed by its owner (only a bare `Window`
+    /// can report that).
+    pub fn remove(&mut self, id: WindowId) -> bool {
+        match self {
+            Node::Window(w) => *w == id,
+            Node::Tabs { windows, active } => {
+                if let Some(idx) = windows.iter().position(|w| *w == id) {
+                    windows.remove(idx);
+                    if idx < *active || *active == windows.len() {
+                        *active = active.saturating_sub(1);
+                    }
+                    if windows.len() == 1 {
+                        let survivor = windows[0];
+                        *self = Node::Window(survivor);
+                    }
+                }
+                false
+            }
+            Node::Split { children, .. } => {
+                if let Some(idx) = children.iter().position(|c| c.contains(id)) {
+                    if children[idx].remove(id) {
+                        children.remove(idx);
+                    }
+                    if children.len() == 1 {
+                        let only = children.remove(0);
+                        *self = only;
+                    }
+                }
+                false
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn w(raw: u64) -> Node {
+        Node::Window(WindowId::test(raw))
+    }
+    fn id(raw: u64) -> WindowId {
+        WindowId::test(raw)
+    }
+
+    #[test]
+    fn place_divides_splits_equally_with_remainder_to_the_last() {
+        // h-split [1, 2] with a nested v-split [3, 4] as the third child
+        let tree = Node::Split {
+            horizontal: true,
+            children: vec![
+                w(1),
+                w(2),
+                Node::Split { horizontal: false, children: vec![w(3), w(4)] },
+            ],
+        };
+        let mut out = Vec::new();
+        let mut strips = Vec::new();
+        tree.place(Rect::new(0, 0, 100, 50), &mut out, &mut strips);
+        assert_eq!(out[0], (id(1), Rect::new(0, 0, 33, 50)));
+        assert_eq!(out[1], (id(2), Rect::new(33, 0, 33, 50)));
+        assert_eq!(out[2], (id(3), Rect::new(66, 0, 34, 25))); // last absorbs +1
+        assert_eq!(out[3], (id(4), Rect::new(66, 25, 34, 25)));
+        assert!(strips.is_empty());
+    }
+
+    #[test]
+    fn place_reserves_strips_for_nested_tabs() {
+        let tree = Node::Split {
+            horizontal: true,
+            children: vec![
+                w(1),
+                Node::Tabs { windows: vec![id(2), id(3)], active: 1 },
+            ],
+        };
+        let mut out = Vec::new();
+        let mut strips = Vec::new();
+        tree.place(Rect::new(0, 0, 200, 100), &mut out, &mut strips);
+        assert_eq!(out[0], (id(1), Rect::new(0, 0, 100, 100)));
+        assert_eq!(out[1], (id(3), Rect::new(100, 10, 100, 90))); // active tab
+        assert_eq!(
+            strips,
+            vec![
+                (Rect::new(100, 0, 50, 10), false),
+                (Rect::new(150, 0, 50, 10), true),
+            ]
+        );
+    }
+
+    #[test]
+    fn path_to_walks_nested_splits() {
+        let tree = Node::Split {
+            horizontal: true,
+            children: vec![
+                w(1),
+                Node::Split { horizontal: false, children: vec![w(2), w(3)] },
+            ],
+        };
+        assert_eq!(tree.path_to(id(1)), Some(vec![0]));
+        assert_eq!(tree.path_to(id(3)), Some(vec![1, 1]));
+        assert_eq!(tree.path_to(id(9)), None);
+        assert_eq!(w(5).path_to(id(5)), Some(vec![]));
+    }
+
+    #[test]
+    fn remove_prunes_and_collapses() {
+        let mut tree = Node::Split {
+            horizontal: true,
+            children: vec![
+                w(1),
+                Node::Split { horizontal: false, children: vec![w(2), w(3)] },
+            ],
+        };
+        tree.remove(id(2)); // inner split collapses to bare 3
+        assert_eq!(tree.path_to(id(3)), Some(vec![1]));
+        tree.remove(id(3)); // outer split collapses to bare 1
+        assert_eq!(tree.path_to(id(1)), Some(vec![]));
+        assert!(matches!(tree, Node::Window(_)));
+    }
+
+    #[test]
+    fn remove_collapses_a_two_tab_group_inside_a_split() {
+        let mut tree = Node::Split {
+            horizontal: true,
+            children: vec![
+                w(1),
+                Node::Tabs { windows: vec![id(2), id(3)], active: 0 },
+            ],
+        };
+        tree.remove(id(2));
+        assert!(matches!(tree.at(&[1]), Node::Window(_)));
+        assert!(tree.contains(id(3)));
+    }
+}
