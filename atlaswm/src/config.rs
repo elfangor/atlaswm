@@ -28,7 +28,7 @@ pub struct KeyPattern {
     pub sym: Keysym,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Bind {
     pub pattern: KeyPattern,
     pub action: KeyAction,
@@ -89,6 +89,21 @@ binds {
     "Mod+f" "fullscreen"
     "Mod+q" "close"
     "Mod+Shift+e" "quit"
+    "Mod+w" "submap:pan"
+}
+
+// Modal keybind tables. Enter with the "submap:<name>" action; Escape
+// always exits, even when unbound. While a submap is active, its binds
+// replace the normal ones and unbound keys are swallowed.
+submaps {
+    pan {
+        "h" "pan-left"
+        "j" "pan-down"
+        "k" "pan-up"
+        "l" "pan-right"
+        "Escape" "submap-exit"
+        "Return" "submap-exit"
+    }
 }
 "##;
 
@@ -104,6 +119,7 @@ pub struct Config {
     pub tab_active: [f32; 4],
     pub tab_inactive: [f32; 4],
     pub binds: Vec<Bind>,
+    pub submaps: Vec<(String, Vec<Bind>)>,
 }
 
 impl Default for Config {
@@ -168,6 +184,7 @@ impl ScalarOverrides {
             tab_active: self.tab_active.unwrap_or([0.48, 0.63, 0.97, 1.0]),
             tab_inactive: self.tab_inactive.unwrap_or([0.33, 0.35, 0.46, 1.0]),
             binds: Vec::new(),
+            submaps: Vec::new(),
         }
     }
 }
@@ -191,15 +208,21 @@ fn parse_non_negative(node_name: &str, val: &kdl::KdlValue) -> Result<i32, Strin
     Ok(i)
 }
 
+/// Raw (pattern, action) string pairs collected from one KDL document.
+type RawPairs = Vec<(String, String)>;
+/// Collected output from one KDL document: scalars, root bind pairs, submap pairs.
+type CollectResult = (ScalarOverrides, RawPairs, Vec<(String, RawPairs)>);
+
 /// Phase 1: walk the KDL document and collect scalars + raw bind string pairs.
 /// Unknown top-level node names are errors (typo safety).
-fn collect(text: &str) -> Result<(ScalarOverrides, Vec<(String, String)>), String> {
+fn collect(text: &str) -> Result<CollectResult, String> {
     let doc: kdl::KdlDocument = text
         .parse()
         .map_err(|e: kdl::KdlError| format!("config is not valid KDL: {e}"))?;
 
     let mut scalars = ScalarOverrides::empty();
-    let mut bind_pairs: Vec<(String, String)> = Vec::new();
+    let mut bind_pairs: RawPairs = Vec::new();
+    let mut submap_pairs: Vec<(String, RawPairs)> = Vec::new();
 
     for node in doc.nodes() {
         let name = node.name().value();
@@ -318,13 +341,39 @@ fn collect(text: &str) -> Result<(ScalarOverrides, Vec<(String, String)>), Strin
                     bind_pairs.push((pattern, action));
                 }
             }
+            "submaps" => {
+                let children = node
+                    .children()
+                    .ok_or("submaps: expected a children block")?;
+                for submap_node in children.nodes() {
+                    let submap_name = submap_node.name().value().to_owned();
+                    let submap_children = submap_node
+                        .children()
+                        .ok_or_else(|| format!("submap {submap_name:?}: expected a children block"))?;
+                    let mut pairs: RawPairs = Vec::new();
+                    for child in submap_children.nodes() {
+                        let pattern = child.name().value().to_owned();
+                        let action = child
+                            .get(0)
+                            .and_then(|v| v.as_string())
+                            .ok_or_else(|| {
+                                format!(
+                                    "submap {submap_name:?} bind {pattern:?}: expected an action string"
+                                )
+                            })?
+                            .to_owned();
+                        pairs.push((pattern, action));
+                    }
+                    submap_pairs.push((submap_name, pairs));
+                }
+            }
             other => {
                 return Err(format!("unknown config section {other:?}"));
             }
         }
     }
 
-    Ok((scalars, bind_pairs))
+    Ok((scalars, bind_pairs, submap_pairs))
 }
 
 impl Config {
@@ -350,6 +399,13 @@ impl Config {
         }
     }
 
+    pub fn submap(&self, name: &str) -> Option<&[Bind]> {
+        self.submaps
+            .iter()
+            .find(|(n, _)| n == name)
+            .map(|(_, binds)| binds.as_slice())
+    }
+
     pub fn lookup_bind(
         &self,
         mods: &smithay::input::keyboard::ModifiersState,
@@ -368,7 +424,7 @@ impl Config {
                     && mods.alt == want_alt
                     && mods.logo == want_super
             })
-            .map(|b| b.action)
+            .map(|b| b.action.clone())
     }
 
     /// Never fails: a missing file is silently the defaults; a broken
@@ -387,8 +443,8 @@ impl Config {
     /// Parse user KDL as a DELTA over the defaults: scalar sections
     /// override; binds merge by key pattern (same pattern = override).
     pub fn parse(text: &str) -> Result<Config, String> {
-        let (default_scalars, default_binds) = collect(DEFAULT_CONFIG)?;
-        let (user_scalars, user_binds) = collect(text)?;
+        let (default_scalars, default_binds, default_submap_pairs) = collect(DEFAULT_CONFIG)?;
+        let (user_scalars, user_binds, user_submap_pairs) = collect(text)?;
         let scalars = default_scalars.merged_with(user_scalars);
         let resolved = scalars.resolve();
         let pan_step = resolved.pan_step;
@@ -406,7 +462,58 @@ impl Config {
             }
         }
 
-        Ok(Config { binds, ..resolved })
+        // Phase 2b: resolve submap bind strings.
+        // Default submaps first, then user submaps merge (per-submap, by pattern).
+        // User submaps not in defaults are added as new.
+        let mut submaps: Vec<(String, Vec<Bind>)> = Vec::new();
+        for (name, pairs) in &default_submap_pairs {
+            let mut submap_binds: Vec<Bind> = Vec::new();
+            for (key, action) in pairs {
+                let pattern = parse_key_pattern(key)?;
+                let action = parse_action(action, pan_step)?;
+                submap_binds.push(Bind { pattern, action });
+            }
+            submaps.push((name.clone(), submap_binds));
+        }
+        for (name, pairs) in &user_submap_pairs {
+            if let Some((_, existing_binds)) = submaps.iter_mut().find(|(n, _)| n == name) {
+                // merge into existing submap
+                for (key, action) in pairs {
+                    let pattern = parse_key_pattern(key)?;
+                    let action = parse_action(action, pan_step)?;
+                    if let Some(existing) = existing_binds.iter_mut().find(|b| b.pattern == pattern)
+                    {
+                        existing.action = action;
+                    } else {
+                        existing_binds.push(Bind { pattern, action });
+                    }
+                }
+            } else {
+                // new submap not in defaults
+                let mut submap_binds: Vec<Bind> = Vec::new();
+                for (key, action) in pairs {
+                    let pattern = parse_key_pattern(key)?;
+                    let action = parse_action(action, pan_step)?;
+                    submap_binds.push(Bind { pattern, action });
+                }
+                submaps.push((name.clone(), submap_binds));
+            }
+        }
+
+        // Phase 3: validate — every Submap(name) action must reference a known submap.
+        let known_names: Vec<&str> = submaps.iter().map(|(n, _)| n.as_str()).collect();
+        let all_binds_iter = binds.iter().chain(submaps.iter().flat_map(|(_, bs)| bs.iter()));
+        for bind in all_binds_iter {
+            if let KeyAction::Submap(ref name) = bind.action {
+                if !known_names.contains(&name.as_str()) {
+                    return Err(format!(
+                        "action \"submap:{name}\" references an undefined submap"
+                    ));
+                }
+            }
+        }
+
+        Ok(Config { binds, submaps, ..resolved })
     }
 }
 
@@ -494,6 +601,14 @@ pub(crate) fn parse_action(s: &str, pan_step: i32) -> Result<KeyAction, String> 
         "fullscreen" => KeyAction::ToggleFullscreen,
         "close" => KeyAction::Close,
         "quit" => KeyAction::Quit,
+        "submap-exit" => KeyAction::SubmapExit,
+        other if other.starts_with("submap:") => {
+            let name = &other["submap:".len()..];
+            if name.is_empty() {
+                return Err("submap: missing a name after the colon".into());
+            }
+            KeyAction::Submap(name.to_owned())
+        }
         other => return Err(format!("unknown action {other:?}")),
     })
 }
@@ -542,7 +657,7 @@ mod tests {
         assert_eq!(c.mod_key, ModKey::Auto);
         assert_eq!(c.repeat_delay, 200);
         assert_eq!(c.pan_step, 200);
-        assert_eq!(c.binds.len(), 29);
+        assert_eq!(c.binds.len(), 30);
         assert!(c.xkb_layout.is_empty());
     }
 
@@ -563,7 +678,7 @@ mod tests {
         assert_eq!(c.mod_key, ModKey::Super);
         assert_eq!(c.xkb_layout, "fr");
         assert_eq!(c.pan_step, 400);
-        assert_eq!(c.binds.len(), 30); // 29 defaults, Mod+q overridden, Mod+d added
+        assert_eq!(c.binds.len(), 31); // 30 defaults, Mod+q overridden, Mod+d added
         let q = c
             .binds
             .iter()
@@ -604,5 +719,51 @@ mod tests {
         let (cfg, err) = Config::load_from(&path);
         assert_eq!(cfg, Config::default());
         assert!(err.is_some());
+    }
+
+    #[test]
+    fn submaps_parse_and_default_pan_exists() {
+        let c = Config::default();
+        let pan = c.submap("pan").expect("default pan submap");
+        assert_eq!(pan.len(), 6);
+        assert!(c
+            .binds
+            .iter()
+            .any(|b| b.action == KeyAction::Submap("pan".into())));
+    }
+
+    #[test]
+    fn user_submaps_merge_like_binds() {
+        let c = Config::parse(
+            r##"
+            submaps {
+                pan {
+                    "g" "pan-left"
+                    "Escape" "submap-exit"
+                }
+                widths {
+                    "s" "cycle-width"
+                    "Escape" "submap-exit"
+                }
+            }
+            "##,
+        )
+        .unwrap();
+        // pan: default 6 binds, Escape overridden (same), g added -> 7
+        assert_eq!(c.submap("pan").unwrap().len(), 7);
+        assert_eq!(c.submap("widths").unwrap().len(), 2);
+        assert!(c.submap("nope").is_none());
+    }
+
+    #[test]
+    fn submap_actions_parse_and_bad_ones_error() {
+        assert_eq!(
+            parse_action("submap:resize", 200).unwrap(),
+            KeyAction::Submap("resize".into())
+        );
+        assert_eq!(parse_action("submap-exit", 200).unwrap(), KeyAction::SubmapExit);
+        assert!(parse_action("submap:", 200).is_err());
+        // entering an undefined submap is a config error at parse time
+        assert!(Config::parse(r#"binds { "Mod+z" "submap:ghost" }"#).is_err());
     }
 }

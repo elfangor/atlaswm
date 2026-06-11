@@ -35,7 +35,7 @@ pub fn spawn_terminal() -> Option<std::process::Child> {
     None
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum KeyAction {
     Spawn { mode: crate::state::InsertMode },
     Focus(Dir),
@@ -49,6 +49,8 @@ pub enum KeyAction {
     Eject(Dir),
     ToggleFloat,
     ToggleFullscreen,
+    Submap(String),
+    SubmapExit,
 }
 
 
@@ -313,6 +315,12 @@ impl AtlasState {
                     None => self.layout.focused(),
                 };
                 self.set_fullscreen(target);
+            }
+            KeyAction::Submap(_) => {
+                // Implemented in Task 2: sets self.active_submap
+            }
+            KeyAction::SubmapExit => {
+                // Implemented in Task 2: clears self.active_submap
             }
         }
     }
