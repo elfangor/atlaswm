@@ -54,6 +54,9 @@ pub struct Layout {
     viewport: Point,
     viewport_size: Size,
     next_id: u64,
+    /// Floating windows above the sheet: plane-coordinate rects. They pan
+    /// with the plane and never participate in the tree.
+    floating: Vec<(WindowId, Rect)>,
 }
 
 impl Layout {
@@ -64,6 +67,7 @@ impl Layout {
             viewport: Point { x: 0, y: 0 },
             viewport_size,
             next_id: 0,
+            floating: Vec::new(),
         }
     }
 
@@ -75,6 +79,97 @@ impl Layout {
 
     fn default_column_width(&self) -> i32 {
         (self.viewport_size.w / 2).max(1)
+    }
+
+    pub fn is_floating(&self, id: WindowId) -> bool {
+        self.floating.iter().any(|(w, _)| *w == id)
+    }
+
+    /// Lift the focused tiled window out of the tree, floating it at its
+    /// current rect — or re-tile the focused float as a new column at its
+    /// plane position (keeping its width).
+    pub fn toggle_floating(&mut self) {
+        let Some(f) = self.focus else {
+            return;
+        };
+        if let Some(pos) = self.floating.iter().position(|(w, _)| *w == f) {
+            // re-tile at the plane position
+            let (id, rect) = self.floating.remove(pos);
+            let cx = rect.x + rect.w / 2;
+            let cy = rect.y + rect.h / 2;
+            if self.rows.is_empty() {
+                self.rows.push(Row {
+                    height: self.viewport_size.h,
+                    columns: Vec::new(),
+                });
+            }
+            // row whose y-range contains the center (clamped to the sheet)
+            let mut r = self.rows.len() - 1;
+            let mut y = 0;
+            for (ri, row) in self.rows.iter().enumerate() {
+                if cy < y + row.height {
+                    r = ri;
+                    break;
+                }
+                y += row.height;
+            }
+            let row = &mut self.rows[r];
+            let mut idx = row.columns.len();
+            let mut x = 0;
+            for (ci, col) in row.columns.iter().enumerate() {
+                if cx < x + col.width {
+                    idx = ci;
+                    break;
+                }
+                x += col.width;
+            }
+            row.columns.insert(
+                idx,
+                Column {
+                    width: rect.w.max(1),
+                    cells: vec![Node::Window(id)],
+                },
+            );
+            self.focus = Some(id);
+            self.scroll_to_focus();
+        } else if let Some(rect) = self.rect_of(f) {
+            // lift in place: prune from the tree, keep the exact rect
+            self.remove_window(f); // moves focus to a neighbor...
+            self.floating.push((f, rect));
+            self.focus = Some(f); // ...and we take it back
+        }
+    }
+
+    /// Step-move the focused floating window (keyboard path).
+    fn move_floating_step(&mut self, dir: Dir) {
+        let Some(f) = self.focus else {
+            return;
+        };
+        const STEP: i32 = 50;
+        let (dx, dy) = match dir {
+            Dir::Left => (-STEP, 0),
+            Dir::Right => (STEP, 0),
+            Dir::Up => (0, -STEP),
+            Dir::Down => (0, STEP),
+        };
+        if let Some((_, rect)) = self.floating.iter_mut().find(|(w, _)| *w == f) {
+            rect.x = rect.x.saturating_add(dx);
+            rect.y = rect.y.saturating_add(dy);
+        }
+    }
+
+    /// Reposition/resize a float directly (mouse grabs).
+    pub fn set_float_rect(&mut self, id: WindowId, new: Rect) {
+        if let Some((_, rect)) = self.floating.iter_mut().find(|(w, _)| *w == id) {
+            *rect = new;
+        }
+    }
+
+    pub fn float_rect(&self, id: WindowId) -> Option<Rect> {
+        self.floating
+            .iter()
+            .find(|(w, _)| *w == id)
+            .map(|(_, r)| *r)
     }
 
     /// Locate the cell holding a window: (row index, column index, cell index).
@@ -199,6 +294,10 @@ impl Layout {
     /// tab navigation). Focusing a hidden tab activates it at any depth.
     /// Ignored for unknown ids; never scrolls.
     pub fn set_focus(&mut self, id: WindowId) {
+        if self.is_floating(id) {
+            self.focus = Some(id);
+            return;
+        }
         let Some((r, c, i)) = self.find(id) else {
             return;
         };
@@ -238,6 +337,7 @@ impl Layout {
             }
             y += row.height;
         }
+        out.extend(self.floating.iter().map(|(w, r)| (*w, *r)));
         (out, strips)
     }
 
@@ -269,6 +369,13 @@ impl Layout {
     /// emptied cells/columns/rows collapse. Focus moves to the nearest
     /// survivor when the removed window was focused.
     pub fn remove_window(&mut self, id: WindowId) {
+        if let Some(pos) = self.floating.iter().position(|(w, _)| *w == id) {
+            self.floating.remove(pos);
+            if self.focus == Some(id) {
+                self.focus = self.placements().first().map(|(w, _)| *w);
+            }
+            return;
+        }
         let Some((r, c, i)) = self.find(id) else {
             return;
         };
@@ -297,6 +404,9 @@ impl Layout {
     /// the column, then spill into the adjacent row (M2 creates those; the
     /// math is already row-aware). At the sheet's edge: no-op.
     pub fn focus_dir(&mut self, dir: Dir) {
+        if self.focus.map(|f| self.is_floating(f)).unwrap_or(false) {
+            return;
+        }
         let Some((r, c, i)) = self.focus.and_then(|f| self.find(f)) else {
             return;
         };
@@ -398,6 +508,10 @@ impl Layout {
         let Some(id) = self.focus else {
             return;
         };
+        if self.is_floating(id) {
+            self.move_floating_step(dir);
+            return;
+        }
         let Some((r, c, i)) = self.find(id) else {
             return;
         };
@@ -1696,5 +1810,76 @@ mod tests {
         let b = l.split_spawn(true); // focus b
         l.remove_window(b);
         assert_eq!(l.focused(), Some(a));
+    }
+
+    #[test]
+    fn toggle_floating_lifts_in_place() {
+        let mut l = layout();
+        let a = l.insert_window();
+        let b = l.insert_window(); // [a][b], focus b at (640,0,640,720)
+        l.toggle_floating();
+        assert!(l.is_floating(b));
+        assert_eq!(l.rect_of(b), Some(Rect::new(640, 0, 640, 720))); // same spot
+        assert_eq!(l.rect_of(a), Some(Rect::new(0, 0, 640, 720))); // a reclaims nothing: b left the tree
+        assert_eq!(l.focused(), Some(b));
+    }
+
+    #[test]
+    fn floats_keep_their_rect_while_the_sheet_reflows() {
+        let mut l = layout();
+        let a = l.insert_window();
+        let b = l.insert_window();
+        l.toggle_floating(); // b floats at (640,0)
+        l.set_focus(a);
+        let _c = l.insert_window(); // new tiled column where b used to be
+        assert_eq!(l.rect_of(b), Some(Rect::new(640, 0, 640, 720))); // unmoved
+    }
+
+    #[test]
+    fn move_floating_steps_the_focused_float() {
+        let mut l = layout();
+        let _a = l.insert_window();
+        let b = l.insert_window();
+        l.toggle_floating();
+        l.move_window_dir(Dir::Left); // floats move by steps, not tree ops
+        l.move_window_dir(Dir::Down);
+        assert_eq!(l.rect_of(b), Some(Rect::new(590, 50, 640, 720)));
+    }
+
+    #[test]
+    fn retile_lands_at_the_plane_position() {
+        let mut l = layout();
+        let a = l.insert_window();
+        let b = l.insert_window(); // [a][b]
+        l.toggle_floating(); // b floats at x=640
+        for _ in 0..14 {
+            l.move_window_dir(Dir::Left); // 14*50 = 700 left -> center x ≈ 280
+        }
+        l.toggle_floating(); // re-tiles LEFT of a (center in a's half)
+        assert!(!l.is_floating(b));
+        assert_eq!(l.rect_of(b).unwrap().x, 0);
+        assert_eq!(l.rect_of(a).unwrap().x, 640); // b's width became its column width
+        assert_eq!(l.focused(), Some(b));
+    }
+
+    #[test]
+    fn closing_a_float_removes_it() {
+        let mut l = layout();
+        let a = l.insert_window();
+        let b = l.insert_window();
+        l.toggle_floating();
+        l.remove_window(b);
+        assert!(l.placements().iter().all(|(w, _)| *w != b));
+        assert_eq!(l.focused(), Some(a));
+    }
+
+    #[test]
+    fn focus_dir_is_a_noop_on_floats() {
+        let mut l = layout();
+        let _a = l.insert_window();
+        let b = l.insert_window();
+        l.toggle_floating();
+        l.focus_dir(Dir::Left);
+        assert_eq!(l.focused(), Some(b)); // M2e: click to leave a float
     }
 }
