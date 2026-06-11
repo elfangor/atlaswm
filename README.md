@@ -20,7 +20,7 @@ moves directionally. Keybinds (Alt is the modifier while nested):
 | `Alt+h/j/k/l` | move focus |
 | `Alt+Shift+h/j/k/l` | move the window (creates a new row at the top/bottom edge) |
 | `Alt+Ctrl+h/j/k/l` | pan the viewport |
-| `Alt+r` / `Alt+Shift+r` | cycle column width presets |
+| `Alt+s` / `Alt+Shift+s` | cycle column width presets |
 | `Alt+q` | close window |
 | `Alt+Shift+e` | quit |
 
