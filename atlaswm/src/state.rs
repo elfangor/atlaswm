@@ -240,6 +240,18 @@ impl AtlasState {
             self.space.map_output(&output, (vp.x, vp.y));
         }
 
+        // Floats stack above the sheet (focused window is raised later
+        // by update_focus, which keeps a focused tiled window above
+        // unfocused floats only if it was raised last — so raise floats
+        // first, then let update_focus put the focused window on top).
+        for (id, _) in self.layout.placements() {
+            if self.layout.is_floating(id) {
+                if let Some(window) = self.window_for(id).cloned() {
+                    self.space.raise_element(&window, false);
+                }
+            }
+        }
+
         self.update_focus();
     }
 

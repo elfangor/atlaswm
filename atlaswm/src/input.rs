@@ -49,6 +49,7 @@ enum KeyAction {
     ToggleTabs,
     TabCycle(bool),
     Eject(Dir),
+    ToggleFloat,
 }
 
 /// Alt is the modifier for all atlaswm binds: nested under another compositor,
@@ -104,6 +105,7 @@ fn action_for(modifiers: &ModifiersState, sym: Keysym) -> Option<KeyAction> {
         Keysym::t => Some(KeyAction::ToggleTabs),
         Keysym::Tab => Some(KeyAction::TabCycle(true)),
         Keysym::ISO_Left_Tab => Some(KeyAction::TabCycle(false)), // Shift+Tab
+        Keysym::space => Some(KeyAction::ToggleFloat),
         _ => None,
     }
 }
@@ -320,6 +322,10 @@ impl AtlasState {
             }
             KeyAction::Eject(dir) => {
                 self.layout.eject_dir(dir);
+                self.sync_layout();
+            }
+            KeyAction::ToggleFloat => {
+                self.layout.toggle_floating();
                 self.sync_layout();
             }
         }
