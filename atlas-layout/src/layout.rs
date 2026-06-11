@@ -293,7 +293,7 @@ impl Layout {
     /// Horizontal: a solo window moves its whole column; a stacked window
     /// extracts into its own new column. Vertical: reorder within the
     /// column, then cross into the adjacent row — creating a new row at
-    /// the sheet's edge (Task 4 completes the vertical arm).
+    /// the sheet's edge.
     pub fn move_window_dir(&mut self, dir: Dir) {
         let Some(id) = self.focus else {
             return;
@@ -347,8 +347,14 @@ impl Layout {
             }
             _ => {}
         }
-        // 2) At the column's edge: cross into the adjacent row.
-        let width = self.default_column_width();
+        // 2) At the column's edge: cross into the adjacent row. A window
+        // that owned its column keeps that column's width (so a resized
+        // solo column survives the trip, same as horizontal swaps).
+        let width = if cells_len == 1 {
+            self.rows[r].columns[c].width
+        } else {
+            self.default_column_width()
+        };
         let sole_in_row = self.rows[r].columns.len() == 1 && cells_len == 1;
         let at_top = dir == Dir::Up && r == 0;
         let at_bottom = dir == Dir::Down && r + 1 == self.rows.len();
@@ -793,5 +799,17 @@ mod tests {
         assert_eq!(l.focused(), Some(a));
         l.focus_dir(Dir::Down);
         assert_eq!(l.focused(), Some(b));
+    }
+
+    #[test]
+    fn vertical_move_preserves_a_solo_columns_width() {
+        let mut l = layout();
+        let a = l.insert_window();
+        let _b = l.insert_window(); // [a][b]
+        l.set_focus(a);
+        l.cycle_column_width(true); // a's column: 640 -> 853
+        l.move_window_dir(Dir::Down); // a drops into a new row below
+        assert_eq!(l.rect_of(a).unwrap().y, 720);
+        assert_eq!(l.rect_of(a).unwrap().w, 853); // width survived the trip
     }
 }
