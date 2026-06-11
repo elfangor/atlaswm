@@ -75,8 +75,8 @@ pub fn init_winit(
             tracing::warn!("no render node; creating dmabuf v3 global without feedback");
             dmabuf_state.create_global::<AtlasState>(display_handle, backend.renderer().dmabuf_formats())
         }
-        Err(_) => {
-            tracing::warn!("no render node; creating dmabuf v3 global without feedback");
+        Err(err) => {
+            tracing::warn!(?err, "no EGL device; creating dmabuf v3 global without feedback");
             dmabuf_state.create_global::<AtlasState>(display_handle, backend.renderer().dmabuf_formats())
         }
     };
