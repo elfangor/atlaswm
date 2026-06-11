@@ -317,6 +317,31 @@ fn collect(text: &str) -> Result<(ScalarOverrides, Vec<(String, String)>), Strin
 }
 
 impl Config {
+    /// The standard config location: $XDG_CONFIG_HOME/atlaswm/config.kdl
+    /// (~/.config fallback).
+    pub fn path() -> std::path::PathBuf {
+        std::env::var_os("XDG_CONFIG_HOME")
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(|| {
+                std::path::PathBuf::from(std::env::var_os("HOME").unwrap_or_default())
+                    .join(".config")
+            })
+            .join("atlaswm/config.kdl")
+    }
+
+    /// Never fails: a missing file is silently the defaults; a broken
+    /// file is the defaults plus the error to log. The session must
+    /// always come up.
+    pub fn load_from(path: &std::path::Path) -> (Config, Option<String>) {
+        match std::fs::read_to_string(path) {
+            Err(_) => (Config::default(), None),
+            Ok(text) => match Config::parse(&text) {
+                Ok(cfg) => (cfg, None),
+                Err(e) => (Config::default(), Some(e)),
+            },
+        }
+    }
+
     /// Parse user KDL as a DELTA over the defaults: scalar sections
     /// override; binds merge by key pattern (same pattern = override).
     pub fn parse(text: &str) -> Result<Config, String> {
@@ -518,5 +543,23 @@ mod tests {
         assert!(Config::parse("binds { \"Mod+x\" \"frobnicate\" }").is_err());
         assert!(Config::parse("this is not kdl {{{{").is_err());
         assert!(Config::parse("appearance { tab-active \"blue\" }").is_err());
+    }
+
+    #[test]
+    fn load_missing_file_is_silent_defaults() {
+        let (cfg, err) = Config::load_from(std::path::Path::new("/nonexistent/nope.kdl"));
+        assert_eq!(cfg, Config::default());
+        assert!(err.is_none());
+    }
+
+    #[test]
+    fn load_broken_file_reports_and_defaults() {
+        let dir = std::env::temp_dir().join("atlaswm-test-cfg");
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("broken.kdl");
+        std::fs::write(&path, "not {{ kdl").unwrap();
+        let (cfg, err) = Config::load_from(&path);
+        assert_eq!(cfg, Config::default());
+        assert!(err.is_some());
     }
 }
