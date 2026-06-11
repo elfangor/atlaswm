@@ -79,6 +79,10 @@ fn is_modifier_sym(sym: Keysym) -> bool {
             | Keysym::Meta_L
             | Keysym::Meta_R
             | Keysym::ISO_Level3_Shift
+            | Keysym::ISO_Level5_Shift
+            | Keysym::Num_Lock
+            | Keysym::Hyper_L
+            | Keysym::Hyper_R
             | Keysym::Caps_Lock
     )
 }
@@ -127,16 +131,18 @@ impl AtlasState {
                                 .raw_latin_sym_or_raw_current_sym()
                                 .unwrap_or_else(|| handle.modified_sym());
                             if let Some(name) = state.active_submap.clone() {
+                                // Anti-lockout: Escape exits UNCONDITIONALLY —
+                                // checked before the table so no config can
+                                // rebind it into a keyboard trap.
+                                if raw == Keysym::Escape {
+                                    return FilterResult::Intercept(SubmapInput::Exit);
+                                }
                                 if let Some(binds) = state.config.submap(&name) {
                                     if let Some(action) =
                                         state.config.lookup_in(binds, modifiers, raw)
                                     {
                                         return FilterResult::Intercept(SubmapInput::Action(action));
                                     }
-                                }
-                                // Anti-lockout: Escape always exits.
-                                if raw == Keysym::Escape {
-                                    return FilterResult::Intercept(SubmapInput::Exit);
                                 }
                                 // Modal: swallow unbound keys, but let bare
                                 // modifier presses through so xkb state stays
