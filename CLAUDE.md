@@ -41,7 +41,7 @@ M1 plan: `docs/superpowers/plans/2026-06-11-m1-nested-compositor.md`.
 M2 per the spec: rows reachable by users, recursive container trees, tabs,
 resize keybinds, floating, fullscreen, pointer move/resize grabs.
 
-M2a (client polish) shipped: server-side decorations, linux-dmabuf v4 with
+M2a (client polish) shipped and user-accepted (2026-06-11): server-side decorations, linux-dmabuf v4 with
 render-node feedback (hardware-accelerated clients), clean shutdown that
 reaps spawned terminals.
 
