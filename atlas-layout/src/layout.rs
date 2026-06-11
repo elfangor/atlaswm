@@ -20,6 +20,10 @@ pub enum Dir {
     Down,
 }
 
+/// Column width presets as fractions of the viewport width, cycled by the
+/// resize keybind (niri-style width switcher).
+const WIDTH_PRESETS: [f32; 3] = [1.0 / 3.0, 0.5, 2.0 / 3.0];
+
 /// A column: a horizontal slot in a row holding a vertical stack of cells.
 /// M1 cells are bare windows with equal heights (weights arrive in M2).
 #[derive(Debug, Clone)]
@@ -256,6 +260,33 @@ impl Layout {
     pub fn pan(&mut self, dx: i32, dy: i32) {
         self.viewport.x = self.viewport.x.saturating_add(dx);
         self.viewport.y = self.viewport.y.saturating_add(dy);
+    }
+
+    /// Cycle the focused window's column through the width presets
+    /// (forward or backward from the preset nearest the current width).
+    /// Later columns in the row slide over — the plane absorbs growth.
+    pub fn cycle_column_width(&mut self, forward: bool) {
+        let Some((r, c, _)) = self.focus.and_then(|f| self.find(f)) else {
+            return;
+        };
+        let presets: Vec<i32> = WIDTH_PRESETS
+            .iter()
+            .map(|f| ((self.viewport_size.w as f32 * f) as i32).max(1))
+            .collect();
+        let col = &mut self.rows[r].columns[c];
+        let mut nearest = 0;
+        for (idx, p) in presets.iter().enumerate() {
+            if (col.width - p).abs() < (col.width - presets[nearest]).abs() {
+                nearest = idx;
+            }
+        }
+        let next = if forward {
+            (nearest + 1) % presets.len()
+        } else {
+            (nearest + presets.len() - 1) % presets.len()
+        };
+        col.width = presets[next];
+        self.scroll_to_focus();
     }
 
     /// The output told us its size changed (winit window resize).
@@ -510,5 +541,35 @@ mod tests {
         l.set_viewport_size(Size { w: 2000, h: 1000 });
         let a = l.insert_window();
         assert_eq!(l.rect_of(a), Some(Rect::new(0, 0, 1000, 1000)));
+    }
+
+    #[test]
+    fn width_cycle_steps_through_presets_with_ripple() {
+        let mut l = layout();
+        let a = l.insert_window();
+        let b = l.insert_window(); // [a][b]
+        l.set_focus(a);
+        l.cycle_column_width(true); // 640 (1/2 of 1280) -> 2/3 = 853
+        assert_eq!(l.rect_of(a).unwrap().w, 853);
+        assert_eq!(l.rect_of(b).unwrap().x, 853); // ripple: b slides over
+        l.cycle_column_width(true); // 2/3 -> 1/3 = 426
+        assert_eq!(l.rect_of(a).unwrap().w, 426);
+        l.cycle_column_width(true); // 1/3 -> 1/2 = 640
+        assert_eq!(l.rect_of(a).unwrap().w, 640);
+    }
+
+    #[test]
+    fn width_cycle_reverse_steps_backward() {
+        let mut l = layout();
+        let a = l.insert_window();
+        l.cycle_column_width(false); // 1/2 -> 1/3 = 426
+        assert_eq!(l.rect_of(a).unwrap().w, 426);
+    }
+
+    #[test]
+    fn width_cycle_without_focus_is_a_noop() {
+        let mut l = layout();
+        l.cycle_column_width(true); // no windows: must not panic
+        assert!(l.placements().is_empty());
     }
 }
