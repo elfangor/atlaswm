@@ -106,6 +106,19 @@ impl Layout {
         id
     }
 
+    /// Stack a new window into the focused column, just below the focused
+    /// cell. Cells share the column's height equally in M1. Falls back to
+    /// [`Layout::insert_window`] when nothing is focused.
+    pub fn insert_window_below(&mut self) -> WindowId {
+        let Some((r, c, i)) = self.focus.and_then(|f| self.find(f)) else {
+            return self.insert_window();
+        };
+        let id = self.alloc_id();
+        self.rows[r].columns[c].cells.insert(i + 1, id);
+        self.focus = Some(id);
+        id
+    }
+
     pub fn focused(&self) -> Option<WindowId> {
         self.focus
     }
@@ -206,5 +219,36 @@ mod tests {
         assert_eq!(l.rect_of(a), Some(Rect::new(0, 0, 640, 720)));
         assert_eq!(l.rect_of(c), Some(Rect::new(640, 0, 640, 720)));
         assert_eq!(l.rect_of(b), Some(Rect::new(1280, 0, 640, 720)));
+    }
+
+    #[test]
+    fn insert_below_stacks_in_focused_column() {
+        let mut l = layout();
+        let a = l.insert_window();
+        let b = l.insert_window_below();
+        assert_eq!(l.focused(), Some(b));
+        assert_eq!(l.rect_of(a), Some(Rect::new(0, 0, 640, 360)));
+        assert_eq!(l.rect_of(b), Some(Rect::new(0, 360, 640, 360)));
+    }
+
+    #[test]
+    fn odd_heights_assign_remainder_to_last_cell() {
+        let mut l = Layout::new(Size { w: 1280, h: 725 });
+        let a = l.insert_window();
+        let b = l.insert_window_below();
+        let c = l.insert_window_below();
+        // 725 / 3 = 241 with remainder 2 -> last cell gets 243
+        assert_eq!(l.rect_of(a).unwrap().h, 241);
+        assert_eq!(l.rect_of(b).unwrap().h, 241);
+        assert_eq!(l.rect_of(c).unwrap().h, 243);
+        let total: i32 = [a, b, c].iter().map(|w| l.rect_of(*w).unwrap().h).sum();
+        assert_eq!(total, 725);
+    }
+
+    #[test]
+    fn insert_below_without_focus_opens_a_column() {
+        let mut l = layout();
+        let a = l.insert_window_below();
+        assert_eq!(l.rect_of(a), Some(Rect::new(0, 0, 640, 720)));
     }
 }
