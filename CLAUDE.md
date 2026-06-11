@@ -63,6 +63,10 @@ qwerty assumptions).
   open/close), window border colors by state (focused/urgent), gaps as an
   option even though the sheet is gapless by default — all through the M3
   config file
+- **xdg-system-bell protocol**: Hyprland advertises it and swallows bells;
+  atlaswm doesn't, so kitty plays its own bell sound (audible difference,
+  diagnosed 2026-06-11). Smithay 0.7 has no helper — manual protocol impl;
+  decide policy then (silent, sound, or urgent-mark the window)
 
 User context: runs NixOS + Hyprland + NVIDIA RTX 3080, so test nested
 (winit backend) first; NVIDIA quirks matter for the DRM backend later.
