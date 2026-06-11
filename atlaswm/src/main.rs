@@ -44,6 +44,22 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     crate::winit::init_winit(&mut event_loop, &mut data)?;
 
+    data.state.config_mtime = std::fs::metadata(config::Config::path())
+        .and_then(|m| m.modified())
+        .ok();
+    let timer = smithay::reexports::calloop::timer::Timer::from_duration(
+        std::time::Duration::from_secs(1),
+    );
+    event_loop
+        .handle()
+        .insert_source(timer, |_, _, data| {
+            data.state.maybe_reload_config();
+            smithay::reexports::calloop::timer::TimeoutAction::ToDuration(
+                std::time::Duration::from_secs(1),
+            )
+        })
+        .map_err(|e| format!("failed to set up the config reload timer: {e}"))?;
+
     let child = input::spawn_terminal();
     data.state.adopt_child(child);
 

@@ -351,6 +351,60 @@ impl AtlasState {
         }
     }
 
+    /// Swap in a new config at runtime: binds take effect immediately
+    /// (next keypress reads the table), xkb/repeat re-apply to the
+    /// keyboard, colors re-sync.
+    pub fn apply_config(&mut self, new: crate::config::Config) {
+        let input_changed = new.xkb_layout != self.config.xkb_layout
+            || new.xkb_variant != self.config.xkb_variant
+            || new.xkb_options != self.config.xkb_options;
+        let repeat_changed = new.repeat_delay != self.config.repeat_delay
+            || new.repeat_rate != self.config.repeat_rate;
+        // Clone the strings into locals before moving new into self.config,
+        // so the XkbConfig borrows don't fight the &mut self argument.
+        let layout = new.xkb_layout.clone();
+        let variant = new.xkb_variant.clone();
+        let options = new.xkb_options.clone();
+        let repeat_delay = new.repeat_delay;
+        let repeat_rate = new.repeat_rate;
+        self.config = new;
+        let keyboard = self.seat.get_keyboard().unwrap();
+        if input_changed {
+            let xkb = smithay::input::keyboard::XkbConfig {
+                layout: &layout,
+                variant: &variant,
+                options: if options.is_empty() { None } else { Some(options) },
+                ..Default::default()
+            };
+            if let Err(e) = keyboard.set_xkb_config(self, xkb) {
+                tracing::error!("failed to apply xkb config: {e}");
+            }
+        }
+        if repeat_changed {
+            keyboard.change_repeat_info(repeat_delay, repeat_rate);
+        }
+        self.sync_layout();
+        tracing::info!("config reloaded");
+    }
+
+    /// 1 Hz poll: reload the config when the file's mtime changes.
+    /// A broken file keeps the last good config (and logs why).
+    pub fn maybe_reload_config(&mut self) {
+        let path = crate::config::Config::path();
+        let mtime = std::fs::metadata(&path).and_then(|m| m.modified()).ok();
+        if mtime == self.config_mtime {
+            return;
+        }
+        self.config_mtime = mtime;
+        match std::fs::read_to_string(&path) {
+            Err(_) => self.apply_config(crate::config::Config::default()),
+            Ok(text) => match crate::config::Config::parse(&text) {
+                Ok(cfg) => self.apply_config(cfg),
+                Err(e) => tracing::error!("config error, keeping the previous one: {e}"),
+            },
+        }
+    }
+
     /// Remember a spawned child and reap any that already exited
     /// (non-blocking), so closed terminals don't linger as zombies.
     pub fn adopt_child(&mut self, child: Option<std::process::Child>) {
