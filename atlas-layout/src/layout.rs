@@ -147,13 +147,23 @@ impl Layout {
 
     /// Stack a new window into the focused column, just below the focused
     /// cell. Cells share the column's height equally in M1. Falls back to
-    /// [`Layout::insert_window`] when nothing is focused.
+    /// [`Layout::insert_window`] when nothing is focused. When the focused
+    /// cell is a tab group the new window joins the group as the next tab.
     pub fn insert_window_below(&mut self) -> WindowId {
         let Some((r, c, i)) = self.focus.and_then(|f| self.find(f)) else {
             return self.insert_window();
         };
         let id = self.alloc_id();
-        self.rows[r].columns[c].cells.insert(i + 1, CellNode::Window(id));
+        // if-let/else (not match): the scrutinee's &mut borrow must be dead
+        // in the else branch so the Vec can be re-borrowed for insert.
+        if let CellNode::Tabs { windows, active } = &mut self.rows[r].columns[c].cells[i] {
+            windows.insert(*active + 1, id);
+            *active += 1;
+        } else {
+            self.rows[r].columns[c]
+                .cells
+                .insert(i + 1, CellNode::Window(id));
+        }
         self.focus = Some(id);
         self.scroll_to_focus();
         id
@@ -1028,5 +1038,19 @@ mod tests {
         assert_eq!(l.focused(), Some(c));
         l.focus_dir(Dir::Left);
         assert_eq!(l.focused(), Some(a)); // the ACTIVE tab, not b
+    }
+
+    #[test]
+    fn spawning_below_a_tabbed_cell_joins_the_group() {
+        let mut l = layout();
+        let a = l.insert_window();
+        let _b = l.insert_window_below();
+        l.toggle_tabbed();
+        l.set_focus(a); // active tab: a
+        let c = l.insert_window_below(); // joins as a tab after a
+        assert_eq!(l.focused(), Some(c));
+        assert!(l.rect_of(c).is_some()); // c is the visible tab
+        assert_eq!(l.rect_of(a), None);
+        assert_eq!(l.tab_strips().len(), 3); // three segments now
     }
 }
