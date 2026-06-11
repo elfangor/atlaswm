@@ -103,6 +103,7 @@ impl Layout {
             }
         }
         self.focus = Some(id);
+        self.scroll_to_focus();
         id
     }
 
@@ -116,6 +117,7 @@ impl Layout {
         let id = self.alloc_id();
         self.rows[r].columns[c].cells.insert(i + 1, id);
         self.focus = Some(id);
+        self.scroll_to_focus();
         id
     }
 
@@ -241,6 +243,52 @@ impl Layout {
         };
         if let Some(t) = target {
             self.focus = Some(t);
+            self.scroll_to_focus();
+        }
+    }
+
+    pub fn viewport(&self) -> Point {
+        self.viewport
+    }
+
+    /// Free panning (keyboard step or, later, gestures). The plane is
+    /// infinite: no clamping.
+    pub fn pan(&mut self, dx: i32, dy: i32) {
+        self.viewport.x += dx;
+        self.viewport.y += dy;
+    }
+
+    /// The output told us its size changed (winit window resize).
+    /// Affects default sizes of future columns/rows and visibility math;
+    /// existing geometry is not rewritten.
+    pub fn set_viewport_size(&mut self, size: Size) {
+        self.viewport_size = size;
+    }
+
+    /// Slide the viewport the minimal distance that makes the focused
+    /// window fully visible. Oversized windows align their top-left edge.
+    fn scroll_to_focus(&mut self) {
+        let Some(rect) = self.focus.and_then(|f| self.rect_of(f)) else {
+            return;
+        };
+        let vp = Rect::new(
+            self.viewport.x,
+            self.viewport.y,
+            self.viewport_size.w,
+            self.viewport_size.h,
+        );
+        if vp.contains_rect(&rect) {
+            return;
+        }
+        if rect.x < vp.x || rect.w >= vp.w {
+            self.viewport.x = rect.x;
+        } else if rect.right() > vp.right() {
+            self.viewport.x = rect.right() - vp.w;
+        }
+        if rect.y < vp.y || rect.h >= vp.h {
+            self.viewport.y = rect.y;
+        } else if rect.bottom() > vp.bottom() {
+            self.viewport.y = rect.bottom() - vp.h;
         }
     }
 }
@@ -420,5 +468,45 @@ mod tests {
         l.set_focus(b);
         l.focus_dir(Dir::Right); // column 1 has one cell: clamp index 1 -> 0
         assert_eq!(l.focused(), Some(c));
+    }
+
+    #[test]
+    fn pan_moves_viewport_freely() {
+        let mut l = layout();
+        l.pan(100, -50);
+        assert_eq!(l.viewport(), Point { x: 100, y: -50 });
+        l.pan(-100, 50);
+        assert_eq!(l.viewport(), Point { x: 0, y: 0 });
+    }
+
+    #[test]
+    fn inserting_off_screen_scrolls_viewport_to_reveal() {
+        let mut l = layout();
+        let _a = l.insert_window(); // x 0..640    visible
+        let _b = l.insert_window(); // x 640..1280 visible
+        let _c = l.insert_window(); // x 1280..1920 off-screen right
+        // focused rect must be fully visible: viewport.x = 1920 - 1280
+        assert_eq!(l.viewport(), Point { x: 640, y: 0 });
+    }
+
+    #[test]
+    fn focusing_back_left_scrolls_viewport_back() {
+        let mut l = layout();
+        let a = l.insert_window();
+        let _b = l.insert_window();
+        let _c = l.insert_window(); // viewport now at x = 640
+        l.set_focus(a);
+        l.focus_dir(Dir::Right); // no scroll needed: b is visible at 640..1280
+        assert_eq!(l.viewport(), Point { x: 640, y: 0 });
+        l.focus_dir(Dir::Left); // a (0..640) is off-screen left -> scroll
+        assert_eq!(l.viewport(), Point { x: 0, y: 0 });
+    }
+
+    #[test]
+    fn viewport_resize_updates_future_layout_math() {
+        let mut l = layout();
+        l.set_viewport_size(Size { w: 2000, h: 1000 });
+        let a = l.insert_window();
+        assert_eq!(l.rect_of(a), Some(Rect::new(0, 0, 1000, 1000)));
     }
 }
