@@ -45,10 +45,27 @@ Items queued for M2 from M1 field testing:
 - **dmabuf support** (`DmabufState` + renderer DRM device): GL clients
   (kitty) currently fall back to software rendering with MESA-LOADER
   warning spam
+- **xdg-decoration (server-side)**: without it kitty draws its own title
+  bar on every window — tiled windows must be bare rectangles
 - **clean shutdown**: spawned clients are orphaned on quit (GLFW
   broken-pipe spam)
 - keyboard layout comes from `XKB_DEFAULT_*` env vars until the M3 config
   (user's layout is **azerty/fr** — don't test with bare qwerty assumptions)
+
+## Roadmap (user-requested, 2026-06-11 — beyond the spec's milestones)
+
+- **XWayland** (raised in priority: required for Steam — most games are X11)
+- **Gaming / Steam**: pointer-constraints + relative-pointer protocols
+  (mouse-look in games), fullscreen (M2), idle-inhibit, direct scanout on
+  the DRM backend for performance; consider tearing-control later
+- **Screen sharing (Meet/Discord)**: pipewire ScreenCast via
+  xdg-desktop-portal — either implement wlr-screencopy and ride
+  xdg-desktop-portal-wlr, or ship a small portal backend like niri does;
+  pairs with the dmabuf work
+- **Eye candy, configurable**: animations (pan/zoom easing, window
+  open/close), window border colors by state (focused/urgent), gaps as an
+  option even though the sheet is gapless by default — all through the M3
+  config file
 
 User context: runs NixOS + Hyprland + NVIDIA RTX 3080, so test nested
 (winit backend) first; NVIDIA quirks matter for the DRM backend later.
