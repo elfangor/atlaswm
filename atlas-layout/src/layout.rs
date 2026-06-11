@@ -289,6 +289,54 @@ impl Layout {
         self.scroll_to_focus();
     }
 
+    /// Move the focused window one step through the sheet, reflowing it.
+    /// Horizontal: a solo window moves its whole column; a stacked window
+    /// extracts into its own new column. Vertical: reorder within the
+    /// column, then cross into the adjacent row — creating a new row at
+    /// the sheet's edge (Task 4 completes the vertical arm).
+    pub fn move_window_dir(&mut self, dir: Dir) {
+        let Some(id) = self.focus else {
+            return;
+        };
+        let Some((r, c, i)) = self.find(id) else {
+            return;
+        };
+        match dir {
+            Dir::Left | Dir::Right => self.move_horizontal(id, r, c, i, dir),
+            Dir::Up | Dir::Down => self.move_vertical(id, r, c, i, dir),
+        }
+        self.scroll_to_focus();
+    }
+
+    fn move_horizontal(&mut self, id: WindowId, r: usize, c: usize, i: usize, dir: Dir) {
+        let width = self.default_column_width();
+        let row = &mut self.rows[r];
+        if row.columns[c].cells.len() == 1 {
+            // solo: the window IS its column — swap with the neighbor
+            let target = match dir {
+                Dir::Left if c > 0 => c - 1,
+                Dir::Right if c + 1 < row.columns.len() => c + 1,
+                _ => return,
+            };
+            row.columns.swap(c, target);
+        } else {
+            // stacked: extract into a fresh column beside this one
+            row.columns[c].cells.remove(i);
+            let new_c = if dir == Dir::Left { c } else { c + 1 };
+            row.columns.insert(
+                new_c,
+                Column {
+                    width,
+                    cells: vec![id],
+                },
+            );
+        }
+    }
+
+    fn move_vertical(&mut self, _id: WindowId, _r: usize, _c: usize, _i: usize, _dir: Dir) {
+        // Task 3 and 4 fill this in.
+    }
+
     /// The output told us its size changed (winit window resize).
     /// Affects default sizes of future columns/rows and visibility math;
     /// existing geometry is not rewritten.
@@ -571,5 +619,38 @@ mod tests {
         let mut l = layout();
         l.cycle_column_width(true); // no windows: must not panic
         assert!(l.placements().is_empty());
+    }
+
+    #[test]
+    fn moving_a_solo_window_swaps_columns() {
+        let mut l = layout();
+        let a = l.insert_window();
+        let b = l.insert_window(); // [a][b], focus b
+        l.move_window_dir(Dir::Left); // [b][a]
+        assert_eq!(l.rect_of(b).unwrap().x, 0);
+        assert_eq!(l.rect_of(a).unwrap().x, 640);
+        assert_eq!(l.focused(), Some(b));
+        l.move_window_dir(Dir::Left); // at the edge: no-op
+        assert_eq!(l.rect_of(b).unwrap().x, 0);
+    }
+
+    #[test]
+    fn moving_a_stacked_window_extracts_it_into_its_own_column() {
+        let mut l = layout();
+        let a = l.insert_window();
+        let b = l.insert_window_below(); // one column [a, b], focus b
+        l.move_window_dir(Dir::Right); // [a][b]
+        assert_eq!(l.rect_of(a), Some(Rect::new(0, 0, 640, 720)));
+        assert_eq!(l.rect_of(b), Some(Rect::new(640, 0, 640, 720)));
+    }
+
+    #[test]
+    fn extracting_left_lands_left_of_the_old_column() {
+        let mut l = layout();
+        let a = l.insert_window();
+        let b = l.insert_window_below(); // focus b
+        l.move_window_dir(Dir::Left); // [b][a]
+        assert_eq!(l.rect_of(b).unwrap().x, 0);
+        assert_eq!(l.rect_of(a).unwrap().x, 640);
     }
 }
