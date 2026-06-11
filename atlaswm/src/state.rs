@@ -23,6 +23,7 @@ use smithay::{
         shell::xdg::{decoration::XdgDecorationState, ToplevelSurface, XdgShellState},
         shm::ShmState,
         socket::ListeningSocketSource,
+        xdg_activation::XdgActivationState,
     },
 };
 
@@ -40,6 +41,7 @@ pub struct AtlasState {
     pub compositor_state: CompositorState,
     pub xdg_shell_state: XdgShellState,
     pub xdg_decoration_state: XdgDecorationState,
+    pub xdg_activation_state: XdgActivationState,
     pub shm_state: ShmState,
     pub output_manager_state: OutputManagerState,
     pub seat_state: SeatState<AtlasState>,
@@ -67,6 +69,7 @@ impl AtlasState {
         let compositor_state = CompositorState::new::<Self>(&dh);
         let xdg_shell_state = XdgShellState::new::<Self>(&dh);
         let xdg_decoration_state = XdgDecorationState::new::<Self>(&dh);
+        let xdg_activation_state = XdgActivationState::new::<Self>(&dh);
         let shm_state = ShmState::new::<Self>(&dh, vec![]);
         let output_manager_state = OutputManagerState::new_with_xdg_output::<Self>(&dh);
         let mut seat_state = SeatState::new();
@@ -94,6 +97,7 @@ impl AtlasState {
             compositor_state,
             xdg_shell_state,
             xdg_decoration_state,
+            xdg_activation_state,
             shm_state,
             output_manager_state,
             seat_state,

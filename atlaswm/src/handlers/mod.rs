@@ -1,3 +1,4 @@
+mod activation;
 mod compositor;
 mod dmabuf;
 mod xdg_shell;
