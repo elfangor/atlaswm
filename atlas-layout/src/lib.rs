@@ -2,7 +2,7 @@
 
 pub mod geometry;
 pub mod layout;
-pub mod node;
+mod node;
 
 pub use geometry::{Point, Rect, Size};
 pub use layout::{Dir, Layout, WindowId};

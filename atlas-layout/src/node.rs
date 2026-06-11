@@ -6,10 +6,10 @@ use crate::geometry::Rect;
 use crate::layout::WindowId;
 
 /// Height of the strip the compositor draws above a tabbed container.
-pub const TAB_STRIP_H: i32 = 10;
+pub(crate) const TAB_STRIP_H: i32 = 10;
 
 #[derive(Debug, Clone)]
-pub enum Node {
+pub(crate) enum Node {
     Window(WindowId),
     Tabs { windows: Vec<WindowId>, active: usize },
     Split { horizontal: bool, children: Vec<Node> },
@@ -18,7 +18,7 @@ pub enum Node {
 impl Node {
     /// The window representing this node on screen (for focus entry from
     /// the cell/column level): a split is represented by its first leaf.
-    pub fn visible(&self) -> WindowId {
+    pub(crate) fn visible(&self) -> WindowId {
         match self {
             Node::Window(w) => *w,
             Node::Tabs { windows, active } => windows[*active],
@@ -27,7 +27,7 @@ impl Node {
     }
 
     /// Every window in this subtree, visible or not, in tree order.
-    pub fn windows(&self) -> Vec<WindowId> {
+    pub(crate) fn windows(&self) -> Vec<WindowId> {
         match self {
             Node::Window(w) => vec![*w],
             Node::Tabs { windows, .. } => windows.clone(),
@@ -37,7 +37,7 @@ impl Node {
         }
     }
 
-    pub fn contains(&self, id: WindowId) -> bool {
+    pub(crate) fn contains(&self, id: WindowId) -> bool {
         match self {
             Node::Window(w) => *w == id,
             Node::Tabs { windows, .. } => windows.contains(&id),
@@ -47,7 +47,7 @@ impl Node {
 
     /// Child-index path from this node down to the node DIRECTLY holding
     /// `id` (a `Window` or `Tabs`). Empty path = this node holds it.
-    pub fn path_to(&self, id: WindowId) -> Option<Vec<usize>> {
+    pub(crate) fn path_to(&self, id: WindowId) -> Option<Vec<usize>> {
         match self {
             Node::Window(w) => (*w == id).then(Vec::new),
             Node::Tabs { windows, .. } => windows.contains(&id).then(Vec::new),
@@ -62,7 +62,7 @@ impl Node {
         }
     }
 
-    pub fn at(&self, path: &[usize]) -> &Node {
+    pub(crate) fn at(&self, path: &[usize]) -> &Node {
         match path.split_first() {
             None => self,
             Some((&idx, rest)) => match self {
@@ -72,7 +72,7 @@ impl Node {
         }
     }
 
-    pub fn at_mut(&mut self, path: &[usize]) -> &mut Node {
+    pub(crate) fn at_mut(&mut self, path: &[usize]) -> &mut Node {
         match path.split_first() {
             None => self,
             Some((&idx, rest)) => match self {
@@ -84,7 +84,7 @@ impl Node {
 
     /// Recursively lay this subtree out into `rect`, collecting window
     /// placements and tab-strip segments (plane coordinates).
-    pub fn place(
+    pub(crate) fn place(
         &self,
         rect: Rect,
         out: &mut Vec<(WindowId, Rect)>,
@@ -147,7 +147,7 @@ impl Node {
     /// collapse to a bare window. Returns true when this node itself is
     /// now empty and must be removed by its owner (only a bare `Window`
     /// can report that).
-    pub fn remove(&mut self, id: WindowId) -> bool {
+    pub(crate) fn remove(&mut self, id: WindowId) -> bool {
         match self {
             Node::Window(w) => *w == id,
             Node::Tabs { windows, active } => {
@@ -181,7 +181,7 @@ impl Node {
 
 /// The leaf you land on when entering `node` moving in `dir`:
 /// Right/Down enter at the first child, Left/Up at the last.
-pub fn entry_leaf(node: &Node, forward: bool) -> WindowId {
+pub(crate) fn entry_leaf(node: &Node, forward: bool) -> WindowId {
     match node {
         Node::Window(w) => *w,
         Node::Tabs { windows, active } => windows[*active],
@@ -195,7 +195,7 @@ pub fn entry_leaf(node: &Node, forward: bool) -> WindowId {
 /// Walk ancestors of `path` inside `root` looking for the nearest split
 /// on the axis of `dir` with a sibling in that direction; return the leaf
 /// to focus, and the (parent path, child index) pair if found.
-pub fn tree_neighbor(
+pub(crate) fn tree_neighbor(
     root: &Node,
     path: &[usize],
     horizontal_axis: bool,
