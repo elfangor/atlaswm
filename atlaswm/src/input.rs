@@ -39,7 +39,7 @@ const PAN_STEP: i32 = 200;
 
 #[derive(Debug, Clone, Copy)]
 enum KeyAction {
-    Spawn { below: bool },
+    Spawn { mode: crate::state::InsertMode },
     Focus(Dir),
     Move(Dir),
     Pan(i32, i32),
@@ -66,7 +66,18 @@ fn action_for(modifiers: &ModifiersState, sym: Keysym) -> Option<KeyAction> {
     let shift = modifiers.shift;
     let ctrl = modifiers.ctrl;
     match sym {
-        Keysym::Return => Some(KeyAction::Spawn { below: shift }),
+        Keysym::Return if ctrl && shift => Some(KeyAction::Spawn {
+            mode: crate::state::InsertMode::SplitV,
+        }),
+        Keysym::Return if ctrl => Some(KeyAction::Spawn {
+            mode: crate::state::InsertMode::SplitH,
+        }),
+        Keysym::Return if shift => Some(KeyAction::Spawn {
+            mode: crate::state::InsertMode::Below,
+        }),
+        Keysym::Return => Some(KeyAction::Spawn {
+            mode: crate::state::InsertMode::Column,
+        }),
         // Plain = focus. +Ctrl = pan (Ctrl leaves the keysym lowercase).
         // +Shift = move window (modified_sym yields uppercase).
         Keysym::h if ctrl => Some(KeyAction::Pan(-PAN_STEP, 0)),
@@ -268,12 +279,8 @@ impl AtlasState {
 
     fn handle_action(&mut self, action: KeyAction) {
         match action {
-            KeyAction::Spawn { below } => {
-                self.next_insert = if below {
-                    crate::state::InsertMode::Below
-                } else {
-                    crate::state::InsertMode::Column
-                };
+            KeyAction::Spawn { mode } => {
+                self.next_insert = mode;
                 let child = spawn_terminal();
                 self.adopt_child(child);
             }

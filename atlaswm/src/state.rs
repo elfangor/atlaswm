@@ -314,4 +314,8 @@ pub enum InsertMode {
     Column,
     /// Stack below the focused cell in its column.
     Below,
+    /// Split the focused leaf in place, horizontally (side by side).
+    SplitH,
+    /// Split the focused leaf in place, vertically (stacked).
+    SplitV,
 }

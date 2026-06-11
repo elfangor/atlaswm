@@ -32,6 +32,8 @@ impl XdgShellHandler for AtlasState {
         let id = match std::mem::take(&mut self.next_insert) {
             InsertMode::Column => self.layout.insert_window(),
             InsertMode::Below => self.layout.insert_window_below(),
+            InsertMode::SplitH => self.layout.split_spawn(true),
+            InsertMode::SplitV => self.layout.split_spawn(false),
         };
         self.windows.push((id, window));
         // sync_layout maps the window into the Space at its slot and stages
