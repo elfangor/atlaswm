@@ -129,3 +129,23 @@ qwerty assumptions).
 User context: runs NixOS + Hyprland + NVIDIA RTX 3080, so test nested
 (winit backend) first; NVIDIA quirks matter for the DRM backend later.
 Keyboard layout azerty (fr); terminal is kitty.
+
+## Documentation milestone (end phase, user request 2026-06-11)
+
+Before any public release, a dedicated docs pass — two audiences:
+
+- **User documentation**: getting started (NixOS flake install, nested
+  vs DRM session), the mental model (plane/viewport/rows/columns/cells/
+  tabs/splits/floats explained with diagrams), full config reference
+  (generated from DEFAULT_CONFIG so it can't drift), keybind cheatsheet,
+  troubleshooting/FAQ (nested-under-Hyprland quirks, NVIDIA notes).
+  Likely a docs/ mdBook or the GitHub wiki.
+- **Developer documentation**: architecture overview (the atlas-layout /
+  atlaswm boundary, sync_layout as the single choke point, the Action/
+  Event flow), `cargo doc` polish for atlas-layout (it's a reusable pure
+  engine — document it like a library), how-to-add-a-verb walkthrough,
+  testing strategy (TDD in the layout crate, manual acceptance for the
+  shell), CONTRIBUTING.md.
+- Standing rule until then: every milestone keeps README/CLAUDE.md
+  current (already practiced), so the docs pass is consolidation, not
+  archaeology.
