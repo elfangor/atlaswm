@@ -169,6 +169,32 @@ impl Layout {
             .find(|(w, _)| *w == id)
             .map(|(_, r)| r)
     }
+
+    /// Id of the window at clamped structural position (r, c, i), if any.
+    fn window_at_clamped(&self, r: usize, c: usize, i: usize) -> Option<WindowId> {
+        let row = self.rows.get(r.min(self.rows.len().checked_sub(1)?))?;
+        let col = row.columns.get(c.min(row.columns.len().checked_sub(1)?))?;
+        col.cells.get(i.min(col.cells.len().checked_sub(1)?)).copied()
+    }
+
+    /// Remove a window from the sheet. Empty columns and rows collapse
+    /// (later siblings slide over — ripple in reverse). If the removed
+    /// window was focused, focus moves to the nearest structural neighbor.
+    pub fn remove_window(&mut self, id: WindowId) {
+        let Some((r, c, i)) = self.find(id) else {
+            return;
+        };
+        self.rows[r].columns[c].cells.remove(i);
+        if self.rows[r].columns[c].cells.is_empty() {
+            self.rows[r].columns.remove(c);
+        }
+        if self.rows[r].columns.is_empty() {
+            self.rows.remove(r);
+        }
+        if self.focus == Some(id) {
+            self.focus = self.window_at_clamped(r, c, i);
+        }
+    }
 }
 
 #[cfg(test)]
@@ -265,5 +291,46 @@ mod tests {
         assert_eq!(l.rect_of(a).unwrap().y, 0);
         assert_eq!(l.rect_of(c).unwrap().y, 240);
         assert_eq!(l.rect_of(b).unwrap().y, 480);
+    }
+
+    #[test]
+    fn removing_focused_window_moves_focus_to_a_neighbor() {
+        let mut l = layout();
+        let a = l.insert_window();
+        let b = l.insert_window();
+        let c = l.insert_window(); // [a][b][c], focus c
+        l.remove_window(c);
+        assert_eq!(l.focused(), Some(b));
+        // b's column is still where it was; the sheet just lost its last column
+        assert_eq!(l.rect_of(b), Some(Rect::new(640, 0, 640, 720)));
+        assert_eq!(l.rect_of(a), Some(Rect::new(0, 0, 640, 720)));
+    }
+
+    #[test]
+    fn removing_a_cell_lets_siblings_reclaim_the_column() {
+        let mut l = layout();
+        let a = l.insert_window();
+        let b = l.insert_window_below(); // one column, two cells
+        l.remove_window(a);
+        assert_eq!(l.focused(), Some(b));
+        assert_eq!(l.rect_of(b), Some(Rect::new(0, 0, 640, 720)));
+    }
+
+    #[test]
+    fn removing_the_last_window_empties_the_layout() {
+        let mut l = layout();
+        let a = l.insert_window();
+        l.remove_window(a);
+        assert_eq!(l.focused(), None);
+        assert!(l.placements().is_empty());
+    }
+
+    #[test]
+    fn removing_unfocused_window_keeps_focus() {
+        let mut l = layout();
+        let a = l.insert_window();
+        let b = l.insert_window();
+        l.remove_window(a);
+        assert_eq!(l.focused(), Some(b));
     }
 }
