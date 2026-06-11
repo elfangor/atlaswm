@@ -43,6 +43,9 @@ impl XdgShellHandler for AtlasState {
 
     fn toplevel_destroyed(&mut self, surface: ToplevelSurface) {
         if let Some(id) = self.id_for_surface(surface.wl_surface()) {
+            if self.fullscreen == Some(id) {
+                self.fullscreen = None;
+            }
             if let Some(pos) = self.windows.iter().position(|(w, _)| *w == id) {
                 let (_, window) = self.windows.remove(pos);
                 self.space.unmap_elem(&window);
@@ -74,6 +77,25 @@ impl XdgShellHandler for AtlasState {
 
     fn move_request(&mut self, _surface: ToplevelSurface, _seat: wl_seat::WlSeat, _serial: Serial) {
         // Tiled in M1: interactive move arrives with floating support (M2).
+    }
+
+    fn fullscreen_request(
+        &mut self,
+        surface: ToplevelSurface,
+        _output: Option<smithay::reexports::wayland_server::protocol::wl_output::WlOutput>,
+    ) {
+        if let Some(id) = self.id_for_surface(surface.wl_surface()) {
+            self.set_fullscreen(Some(id));
+        }
+    }
+
+    fn unfullscreen_request(&mut self, surface: ToplevelSurface) {
+        if self
+            .id_for_surface(surface.wl_surface())
+            .is_some_and(|id| self.fullscreen == Some(id))
+        {
+            self.set_fullscreen(None);
+        }
     }
 
     fn resize_request(

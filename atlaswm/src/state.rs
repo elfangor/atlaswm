@@ -63,6 +63,8 @@ pub struct AtlasState {
     pub children: Vec<std::process::Child>,
     /// Tab strip segments in plane coordinates, rebuilt by sync_layout.
     pub tab_strips: Vec<(atlas_layout::Point, SolidColorBuffer)>,
+    /// At most one window covers the output; it keeps its layout slot.
+    pub fullscreen: Option<WindowId>,
 }
 
 impl AtlasState {
@@ -118,6 +120,7 @@ impl AtlasState {
             next_insert: InsertMode::default(),
             children: Vec::new(),
             tab_strips: Vec::new(),
+            fullscreen: None,
         }
     }
 
@@ -161,6 +164,39 @@ impl AtlasState {
         if toplevel.is_initial_configure_sent() {
             toplevel.send_pending_configure();
         }
+    }
+
+    /// Enter/exit fullscreen. The window keeps its layout slot; the
+    /// mapping override happens in sync_layout every frame-sync.
+    pub fn set_fullscreen(&mut self, target: Option<WindowId>) {
+        use smithay::reexports::wayland_protocols::xdg::shell::server::xdg_toplevel::State as XdgState;
+        if self.fullscreen == target {
+            return;
+        }
+        // clear the old one
+        if let Some(old) = self.fullscreen.take() {
+            if let Some(window) = self.window_for(old).cloned() {
+                if let Some(toplevel) = window.toplevel() {
+                    toplevel.with_pending_state(|s| {
+                        s.states.unset(XdgState::Fullscreen);
+                    });
+                    Self::configure_if_mapped(toplevel);
+                }
+            }
+        }
+        if let Some(id) = target {
+            if let Some(window) = self.window_for(id).cloned() {
+                if let Some(toplevel) = window.toplevel() {
+                    toplevel.with_pending_state(|s| {
+                        s.states.set(XdgState::Fullscreen);
+                    });
+                    Self::configure_if_mapped(toplevel);
+                }
+                self.fullscreen = Some(id);
+                self.layout.set_focus(id);
+            }
+        }
+        self.sync_layout();
     }
 
     pub fn surface_under(
@@ -247,6 +283,31 @@ impl AtlasState {
         for (id, _) in self.layout.placements() {
             if self.layout.is_floating(id) {
                 if let Some(window) = self.window_for(id).cloned() {
+                    self.space.raise_element(&window, false);
+                }
+            }
+        }
+
+        // Fullscreen override: cover the viewport with the output's size,
+        // above everything. The layout slot underneath is untouched.
+        if let Some(fs) = self.fullscreen {
+            if let (Some(window), Some(output)) =
+                (self.window_for(fs).cloned(), self.output.clone())
+            {
+                if let Some(mode) = output.current_mode() {
+                    let toplevel = window.toplevel().unwrap().clone();
+                    let size: smithay::utils::Size<i32, smithay::utils::Logical> =
+                        (mode.size.w, mode.size.h).into();
+                    let changed = toplevel.with_pending_state(|s| {
+                        let changed = s.size != Some(size);
+                        s.size = Some(size);
+                        changed
+                    });
+                    if changed {
+                        Self::configure_if_mapped(&toplevel);
+                    }
+                    let vp = self.layout.viewport();
+                    self.space.map_element(window.clone(), (vp.x, vp.y), false);
                     self.space.raise_element(&window, false);
                 }
             }

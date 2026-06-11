@@ -50,6 +50,7 @@ enum KeyAction {
     TabCycle(bool),
     Eject(Dir),
     ToggleFloat,
+    ToggleFullscreen,
 }
 
 /// Alt is the modifier for all atlaswm binds: nested under another compositor,
@@ -106,6 +107,7 @@ fn action_for(modifiers: &ModifiersState, sym: Keysym) -> Option<KeyAction> {
         Keysym::Tab => Some(KeyAction::TabCycle(true)),
         Keysym::ISO_Left_Tab => Some(KeyAction::TabCycle(false)), // Shift+Tab
         Keysym::space => Some(KeyAction::ToggleFloat),
+        Keysym::f => Some(KeyAction::ToggleFullscreen),
         _ => None,
     }
 }
@@ -327,6 +329,13 @@ impl AtlasState {
             KeyAction::ToggleFloat => {
                 self.layout.toggle_floating();
                 self.sync_layout();
+            }
+            KeyAction::ToggleFullscreen => {
+                let target = match self.fullscreen {
+                    Some(_) => None,
+                    None => self.layout.focused(),
+                };
+                self.set_fullscreen(target);
             }
         }
     }
