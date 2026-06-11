@@ -34,16 +34,18 @@ impl CompositorHandler for AtlasState {
             while let Some(parent) = get_parent(&root) {
                 root = parent;
             }
-            if let Some(window) = self
-                .space
-                .elements()
-                .find(|w| w.toplevel().unwrap().wl_surface() == &root)
-            {
+            // Look in the authoritative window list, not the Space —
+            // windows hidden behind tabs are unmapped but still commit.
+            if let Some((_, window)) = self.windows.iter().find(|(_, w)| {
+                w.toplevel()
+                    .map(|t| t.wl_surface() == &root)
+                    .unwrap_or(false)
+            }) {
                 window.on_commit();
             }
         };
 
-        xdg_shell::handle_commit(&mut self.popups, &self.space, surface);
+        xdg_shell::handle_commit(&mut self.popups, &self.windows, surface);
     }
 }
 

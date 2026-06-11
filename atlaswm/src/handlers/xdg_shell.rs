@@ -1,8 +1,7 @@
 use smithay::{
     delegate_xdg_shell,
     desktop::{
-        find_popup_root_surface, get_popup_toplevel_coords, PopupKind, PopupManager, Space,
-        Window,
+        find_popup_root_surface, get_popup_toplevel_coords, PopupKind, PopupManager, Window,
     },
     reexports::{
         wayland_server::protocol::{wl_seat, wl_surface::WlSurface},
@@ -17,6 +16,8 @@ use smithay::{
         },
     },
 };
+
+use atlas_layout::WindowId;
 
 use crate::state::InsertMode;
 use crate::AtlasState;
@@ -90,14 +91,23 @@ impl XdgShellHandler for AtlasState {
 
 delegate_xdg_shell!(AtlasState);
 
-/// Should be called on `WlSurface::commit`
-pub fn handle_commit(popups: &mut PopupManager, space: &Space<Window>, surface: &WlSurface) {
+/// Should be called on `WlSurface::commit`.
+///
+/// Looks toplevels up in the authoritative window list, NOT the Space: a
+/// window hidden behind a tab is unmapped from the Space, and if its FIRST
+/// commit arrives while hidden, missing it here would leave the client
+/// waiting for its initial configure forever (permanently blank tab).
+pub fn handle_commit(
+    popups: &mut PopupManager,
+    windows: &[(WindowId, Window)],
+    surface: &WlSurface,
+) {
     // Handle toplevel commits.
-    if let Some(window) = space
-        .elements()
-        .find(|w| w.toplevel().unwrap().wl_surface() == surface)
-        .cloned()
-    {
+    if let Some((_, window)) = windows.iter().find(|(_, w)| {
+        w.toplevel()
+            .map(|t| t.wl_surface() == surface)
+            .unwrap_or(false)
+    }) {
         let initial_configure_sent = with_states(surface, |states| {
             states
                 .data_map
