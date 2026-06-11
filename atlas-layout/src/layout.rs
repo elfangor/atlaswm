@@ -1,0 +1,172 @@
+use crate::geometry::{Point, Rect, Size};
+
+/// Opaque handle for a window. Allocated by [`Layout`]; the shell maps it
+/// to its Wayland window object.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct WindowId(u64);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Dir {
+    Left,
+    Right,
+    Up,
+    Down,
+}
+
+/// A column: a horizontal slot in a row holding a vertical stack of cells.
+/// M1 cells are bare windows with equal heights (weights arrive in M2).
+#[derive(Debug, Clone)]
+struct Column {
+    width: i32,
+    cells: Vec<WindowId>,
+}
+
+/// A row: a horizontal strip of columns. M1 only ever creates one row, but
+/// the structure (and placement math) already supports many.
+#[derive(Debug, Clone)]
+struct Row {
+    height: i32,
+    columns: Vec<Column>,
+}
+
+/// One infinite plane's tiled sheet plus focus and viewport.
+/// All coordinates are logical pixels in plane space; the sheet starts at
+/// (0, 0) and grows right/down. The viewport is the top-left plane
+/// coordinate the output currently looks at.
+pub struct Layout {
+    rows: Vec<Row>,
+    focus: Option<WindowId>,
+    viewport: Point,
+    viewport_size: Size,
+    next_id: u64,
+}
+
+impl Layout {
+    pub fn new(viewport_size: Size) -> Self {
+        Layout {
+            rows: Vec::new(),
+            focus: None,
+            viewport: Point { x: 0, y: 0 },
+            viewport_size,
+            next_id: 0,
+        }
+    }
+
+    fn alloc_id(&mut self) -> WindowId {
+        let id = WindowId(self.next_id);
+        self.next_id += 1;
+        id
+    }
+
+    fn default_column_width(&self) -> i32 {
+        (self.viewport_size.w / 2).max(1)
+    }
+
+    /// Locate a window: (row index, column index, cell index).
+    fn find(&self, id: WindowId) -> Option<(usize, usize, usize)> {
+        for (r, row) in self.rows.iter().enumerate() {
+            for (c, col) in row.columns.iter().enumerate() {
+                if let Some(i) = col.cells.iter().position(|w| *w == id) {
+                    return Some((r, c, i));
+                }
+            }
+        }
+        None
+    }
+
+    /// Open a new column holding one window, to the right of the focused
+    /// column (ripple: later columns shift right implicitly, because
+    /// positions are computed from widths). Focuses the new window.
+    pub fn insert_window(&mut self) -> WindowId {
+        let id = self.alloc_id();
+        let column = Column {
+            width: self.default_column_width(),
+            cells: vec![id],
+        };
+        match self.focus.and_then(|f| self.find(f)) {
+            Some((r, c, _)) => self.rows[r].columns.insert(c + 1, column),
+            None => {
+                if self.rows.is_empty() {
+                    self.rows.push(Row {
+                        height: self.viewport_size.h,
+                        columns: Vec::new(),
+                    });
+                }
+                self.rows[0].columns.push(column);
+            }
+        }
+        self.focus = Some(id);
+        id
+    }
+
+    pub fn focused(&self) -> Option<WindowId> {
+        self.focus
+    }
+
+    /// Every window's rectangle in plane coordinates. Rows stack from
+    /// y = 0 downward; columns run from x = 0 rightward; a column's cells
+    /// split its row's height equally, the last cell absorbing the
+    /// remainder so heights sum exactly.
+    pub fn placements(&self) -> Vec<(WindowId, Rect)> {
+        let mut out = Vec::new();
+        let mut y = 0;
+        for row in &self.rows {
+            let mut x = 0;
+            for col in &row.columns {
+                let n = col.cells.len() as i32;
+                if n == 0 {
+                    continue;
+                }
+                let base = row.height / n;
+                let mut cy = y;
+                for (i, id) in col.cells.iter().enumerate() {
+                    let h = if i as i32 == n - 1 {
+                        row.height - base * (n - 1)
+                    } else {
+                        base
+                    };
+                    out.push((*id, Rect::new(x, cy, col.width, h)));
+                    cy += h;
+                }
+                x += col.width;
+            }
+            y += row.height;
+        }
+        out
+    }
+
+    pub fn rect_of(&self, id: WindowId) -> Option<Rect> {
+        self.placements()
+            .into_iter()
+            .find(|(w, _)| *w == id)
+            .map(|(_, r)| r)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn layout() -> Layout {
+        Layout::new(Size { w: 1280, h: 720 })
+    }
+
+    #[test]
+    fn first_window_fills_first_column() {
+        let mut l = layout();
+        let id = l.insert_window();
+        assert_eq!(l.focused(), Some(id));
+        // default column width = half the viewport, row height = viewport height
+        assert_eq!(l.placements(), vec![(id, Rect::new(0, 0, 640, 720))]);
+    }
+
+    #[test]
+    fn sequential_inserts_append_columns_rightward() {
+        let mut l = layout();
+        let a = l.insert_window();
+        let b = l.insert_window();
+        assert_eq!(l.focused(), Some(b));
+        assert_eq!(l.rect_of(a), Some(Rect::new(0, 0, 640, 720)));
+        assert_eq!(l.rect_of(b), Some(Rect::new(640, 0, 640, 720)));
+    }
+}
