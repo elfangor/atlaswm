@@ -26,6 +26,9 @@ moves directionally. Keybinds (Alt is the modifier while nested):
 | `Alt+t` | tab/untab the focused column |
 | `Alt+Tab` / `Alt+Shift+Tab` | cycle tabs |
 | `Alt+Ctrl+Shift+h/j/k/l` | force: eject a tab out of its group, or push a window into an adjacent group |
+| `Alt+space` | float / re-tile the focused window |
+| `Alt+f` | fullscreen toggle |
+| `Alt+LeftClick drag` | move a floating window |
 | `Alt+q` | close window |
 | `Alt+Shift+e` | quit |
 
