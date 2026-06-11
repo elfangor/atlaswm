@@ -581,48 +581,97 @@ impl Layout {
     /// Force the focused window out of its tab group in any direction:
     /// Left/Right into its own column beside the group, Up/Down into a
     /// cell above/below it. For a bare window this is just a move.
+    /// Inside a split, pops one level; for a nested tab group, extracts
+    /// the active tab into the parent split.
     pub fn eject_dir(&mut self, dir: Dir) {
         let Some((r, c, i)) = self.focus.and_then(|f| self.find(f)) else {
             return;
         };
-        if !matches!(self.rows[r].columns[c].cells[i], Node::Tabs { .. }) {
-            // Bare window: forcing it TOWARD a group pushes it in, entering
-            // at the edge it came from. No group there: plain move.
+        let path = self.rows[r].columns[c].cells[i]
+            .path_to(self.focus.unwrap())
+            .expect("focus is in this cell");
+        let holder_is_tabs = matches!(
+            self.rows[r].columns[c].cells[i].at(&path),
+            Node::Tabs { .. }
+        );
+        if holder_is_tabs && path.is_empty() {
+            // cell-root tab group: existing full-pop logic
+            let width = self.default_column_width();
+            let Node::Tabs { windows, active } = &mut self.rows[r].columns[c].cells[i] else {
+                unreachable!("checked above");
+            };
+            let w = windows.remove(*active);
+            *active = (*active).min(windows.len() - 1);
+            if windows.len() == 1 {
+                let survivor = windows[0];
+                self.rows[r].columns[c].cells[i] = Node::Window(survivor);
+            }
+            match dir {
+                Dir::Left | Dir::Right => {
+                    let new_c = if dir == Dir::Left { c } else { c + 1 };
+                    self.rows[r].columns.insert(
+                        new_c,
+                        Column {
+                            width,
+                            cells: vec![Node::Window(w)],
+                        },
+                    );
+                }
+                Dir::Up | Dir::Down => {
+                    let at = if dir == Dir::Down { i + 1 } else { i };
+                    self.rows[r].columns[c].cells.insert(at, Node::Window(w));
+                }
+            }
+            self.scroll_to_focus();
+        } else if holder_is_tabs {
+            // nested group: pop the active tab into the parent split
+            let forward = matches!(dir, Dir::Right | Dir::Down);
+            self.move_within_tabs_extract_to_parent(r, c, i, &path, forward);
+            self.scroll_to_focus();
+        } else if !path.is_empty() {
+            // split leaf: pop one level
+            let forward = matches!(dir, Dir::Right | Dir::Down);
+            self.eject_one_level(r, c, i, &path, forward);
+            self.scroll_to_focus();
+        } else {
+            // bare cell-root window: join an adjacent group or plain move
             if let Some((tc, ti, as_first)) = self.adjacent_group(r, c, i, dir) {
                 self.force_join(r, c, i, tc, ti, as_first);
                 self.scroll_to_focus();
             } else {
                 self.move_window_dir(dir);
             }
-            return;
         }
-        let width = self.default_column_width();
-        let Node::Tabs { windows, active } = &mut self.rows[r].columns[c].cells[i] else {
-            unreachable!("checked above");
+    }
+
+    /// Pop the active tab of a NESTED group out into the group's parent
+    /// split, as a sibling before/after the group.
+    fn move_within_tabs_extract_to_parent(
+        &mut self,
+        r: usize,
+        c: usize,
+        i: usize,
+        path: &[usize],
+        forward: bool,
+    ) {
+        let root = &mut self.rows[r].columns[c].cells[i];
+        let Node::Tabs { windows, active } = root.at_mut(path) else {
+            unreachable!();
         };
         let w = windows.remove(*active);
         *active = (*active).min(windows.len() - 1);
         if windows.len() == 1 {
             let survivor = windows[0];
-            self.rows[r].columns[c].cells[i] = Node::Window(survivor);
+            *root.at_mut(path) = Node::Window(survivor);
         }
-        match dir {
-            Dir::Left | Dir::Right => {
-                let new_c = if dir == Dir::Left { c } else { c + 1 };
-                self.rows[r].columns.insert(
-                    new_c,
-                    Column {
-                        width,
-                        cells: vec![Node::Window(w)],
-                    },
-                );
-            }
-            Dir::Up | Dir::Down => {
-                let at = if dir == Dir::Down { i + 1 } else { i };
-                self.rows[r].columns[c].cells.insert(at, Node::Window(w));
-            }
-        }
-        self.scroll_to_focus();
+        let (parent_path, idx) = (&path[..path.len() - 1], path[path.len() - 1]);
+        let Node::Split { children, .. } =
+            self.rows[r].columns[c].cells[i].at_mut(parent_path)
+        else {
+            unreachable!("nested tabs live inside splits");
+        };
+        let at = if forward { idx + 1 } else { idx };
+        children.insert(at, Node::Window(w));
     }
 
     /// If the cell adjacent to (r, c, i) in `dir` is a tab group, return
@@ -1572,5 +1621,33 @@ mod tests {
         assert_eq!(l.focused(), Some(a));
         l.focus_dir(Dir::Right); // back into the v-split: first (top) leaf
         assert_eq!(l.focused(), Some(b));
+    }
+
+    #[test]
+    fn eject_pops_a_split_leaf_one_level() {
+        let mut l = layout();
+        let _a = l.insert_window();
+        let _b = l.split_spawn(true);
+        let c = l.split_spawn(false); // [a | [b / c]], focus c
+        l.eject_dir(Dir::Left); // one level out: [a | b | c]? No: eject
+        // inserts as sibling of the inner split in the OUTER split,
+        // before it (backward): [a | c | b]
+        let xs: Vec<(WindowId, i32)> =
+            l.placements().iter().map(|(w, r)| (*w, r.x)).collect();
+        assert_eq!(l.focused(), Some(c));
+        assert_eq!(xs[1].0, c);
+        assert_eq!(xs[1].1, 213);
+    }
+
+    #[test]
+    fn focusing_a_tab_nested_in_a_split_activates_it() {
+        let mut l = layout();
+        let a = l.insert_window();
+        let _b = l.insert_window_below();
+        l.toggle_tabbed(); // group [a, b] at cell root, active b
+        let _c = l.split_spawn(true); // [group | c] — group now nested
+        l.set_focus(a); // a is a hidden tab of the nested group
+        assert_eq!(l.focused(), Some(a));
+        assert!(l.rect_of(a).is_some()); // activated despite nesting
     }
 }
