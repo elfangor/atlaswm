@@ -179,6 +179,46 @@ impl Node {
     }
 }
 
+/// The leaf you land on when entering `node` moving in `dir`:
+/// Right/Down enter at the first child, Left/Up at the last.
+pub fn entry_leaf(node: &Node, forward: bool) -> WindowId {
+    match node {
+        Node::Window(w) => *w,
+        Node::Tabs { windows, active } => windows[*active],
+        Node::Split { children, .. } => {
+            let child = if forward { children.first() } else { children.last() };
+            entry_leaf(child.expect("splits are never empty"), forward)
+        }
+    }
+}
+
+/// Walk ancestors of `path` inside `root` looking for the nearest split
+/// on the axis of `dir` with a sibling in that direction; return the leaf
+/// to focus, and the (parent path, child index) pair if found.
+pub fn tree_neighbor(
+    root: &Node,
+    path: &[usize],
+    horizontal_axis: bool,
+    forward: bool,
+) -> Option<WindowId> {
+    for depth in (0..path.len()).rev() {
+        let Node::Split { horizontal, children } = root.at(&path[..depth]) else {
+            continue;
+        };
+        if *horizontal != horizontal_axis {
+            continue;
+        }
+        let idx = path[depth];
+        if forward && idx + 1 < children.len() {
+            return Some(entry_leaf(&children[idx + 1], true));
+        }
+        if !forward && idx > 0 {
+            return Some(entry_leaf(&children[idx - 1], false));
+        }
+    }
+    None
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

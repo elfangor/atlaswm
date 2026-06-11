@@ -196,14 +196,17 @@ impl Layout {
     }
 
     /// Focus a window by id (used by the shell for click-to-focus and by
-    /// tab navigation). Focusing a hidden tab activates it. Ignored for
-    /// unknown ids; never scrolls.
+    /// tab navigation). Focusing a hidden tab activates it at any depth.
+    /// Ignored for unknown ids; never scrolls.
     pub fn set_focus(&mut self, id: WindowId) {
         let Some((r, c, i)) = self.find(id) else {
             return;
         };
-        if let Node::Tabs { windows, active } = &mut self.rows[r].columns[c].cells[i] {
-            *active = windows.iter().position(|w| *w == id).unwrap();
+        let root = &mut self.rows[r].columns[c].cells[i];
+        if let Some(path) = root.path_to(id) {
+            if let Node::Tabs { windows, active } = root.at_mut(&path) {
+                *active = windows.iter().position(|w| *w == id).unwrap();
+            }
         }
         self.focus = Some(id);
     }
@@ -304,6 +307,16 @@ impl Layout {
         let Some((r, c, i)) = self.focus.and_then(|f| self.find(f)) else {
             return;
         };
+        let horizontal_axis = matches!(dir, Dir::Left | Dir::Right);
+        let forward = matches!(dir, Dir::Right | Dir::Down);
+        let root = &self.rows[r].columns[c].cells[i];
+        if let Some(path) = root.path_to(self.focus.unwrap()) {
+            if let Some(target) = crate::node::tree_neighbor(root, &path, horizontal_axis, forward) {
+                self.set_focus(target); // activates tab chains
+                self.scroll_to_focus();
+                return;
+            }
+        }
         let target = match dir {
             Dir::Left => {
                 if c > 0 {
@@ -1398,5 +1411,28 @@ mod tests {
         assert_eq!(l.rect_of(c), Some(Rect::new(320, 0, 320, 720)));
         assert_eq!(l.tab_strips().len(), 2);
         assert_eq!(l.tab_strips()[0].0.w, 160); // strip shrank with the group
+    }
+
+    #[test]
+    fn focus_moves_between_split_siblings() {
+        let mut l = layout();
+        let a = l.insert_window();
+        let b = l.split_spawn(true); // [a | b] in one cell
+        l.focus_dir(Dir::Left);
+        assert_eq!(l.focused(), Some(a));
+        l.focus_dir(Dir::Right);
+        assert_eq!(l.focused(), Some(b));
+    }
+
+    #[test]
+    fn focus_enters_a_subtree_at_the_nearest_edge() {
+        let mut l = layout();
+        let a = l.insert_window();
+        let b = l.split_spawn(true);
+        let _c = l.split_spawn(false); // [a | [b / c]], focus c
+        l.focus_dir(Dir::Left); // into a
+        assert_eq!(l.focused(), Some(a));
+        l.focus_dir(Dir::Right); // back into the v-split: first (top) leaf
+        assert_eq!(l.focused(), Some(b));
     }
 }
