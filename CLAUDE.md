@@ -75,7 +75,9 @@ qwerty assumptions).
   defaults (Super on DRM sessions, Alt when nested); and **submaps/modes**
   (e.g. `$mod+r` enters a resize mode where h/j/k/l resize and Escape
   exits) — modes are just swappable keysym→Action tables in the input
-  layer
+  layer. Full keybinding redesign happens HERE, once the verb set is
+  complete (post M2d/M2e) — the M2 chords (Alt+Ctrl+Shift+… "force" etc.)
+  are placeholders accumulated empirically, not the final UX
 - **xdg-system-bell protocol**: Hyprland advertises it and swallows bells;
   atlaswm doesn't, so kitty plays its own bell sound (audible difference,
   diagnosed 2026-06-11). Smithay 0.7 has no helper — manual protocol impl;
