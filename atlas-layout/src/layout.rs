@@ -241,6 +241,9 @@ mod tests {
         assert_eq!(l.rect_of(a).unwrap().h, 241);
         assert_eq!(l.rect_of(b).unwrap().h, 241);
         assert_eq!(l.rect_of(c).unwrap().h, 243);
+        assert_eq!(l.rect_of(a).unwrap().y, 0);
+        assert_eq!(l.rect_of(b).unwrap().y, 241);
+        assert_eq!(l.rect_of(c).unwrap().y, 482);
         let total: i32 = [a, b, c].iter().map(|w| l.rect_of(*w).unwrap().h).sum();
         assert_eq!(total, 725);
     }
@@ -250,5 +253,17 @@ mod tests {
         let mut l = layout();
         let a = l.insert_window_below();
         assert_eq!(l.rect_of(a), Some(Rect::new(0, 0, 640, 720)));
+    }
+
+    #[test]
+    fn insert_below_lands_directly_below_focused_cell() {
+        let mut l = layout();
+        let a = l.insert_window();
+        let b = l.insert_window_below(); // column: [a, b]
+        l.set_focus(a);
+        let c = l.insert_window_below(); // column: [a, c, b]
+        assert_eq!(l.rect_of(a).unwrap().y, 0);
+        assert_eq!(l.rect_of(c).unwrap().y, 240);
+        assert_eq!(l.rect_of(b).unwrap().y, 480);
     }
 }
