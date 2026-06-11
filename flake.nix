@@ -44,6 +44,14 @@
           ]);
 
           RUST_BACKTRACE = "1";
+
+          # nix develop clobbers SHELL with a readline-less stdenv bash;
+          # terminals spawned inside a nested atlaswm inherit it and end up
+          # with no line editing (no arrow-key history) and a mangled
+          # prompt. Restore the user's login shell.
+          shellHook = ''
+            export SHELL="$(getent passwd "$USER" | cut -d: -f7)"
+          '';
         };
       });
     };
