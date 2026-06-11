@@ -38,8 +38,10 @@ M1 plan: `docs/superpowers/plans/2026-06-11-m1-nested-compositor.md`.
 
 ## Next step
 
-M2 per the spec: rows reachable by users, recursive container trees, tabs,
-resize keybinds, floating, fullscreen, pointer move/resize grabs.
+M2b (2D sheet) shipped: keyboard window movement (Alt+Shift+hjkl) with row
+creation at the sheet's edges, column width presets (Alt+r), pan rebound
+to Alt+Ctrl+hjkl. Next: M2c — recursive container trees + WM-level tabs,
+then M2d — floating, fullscreen, pointer move/resize grabs.
 
 M2a (client polish) shipped and user-accepted (2026-06-11): server-side decorations, linux-dmabuf v4 with
 render-node feedback (hardware-accelerated clients), clean shutdown that
