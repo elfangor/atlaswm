@@ -80,6 +80,10 @@ pub fn init_winit(
                 state.sync_layout();
             }
             WinitEvent::Input(event) => state.process_input_event(event),
+            // The host delivers key releases to whichever window is focused,
+            // so any key still down when we lose focus would stay stuck in
+            // our xkb state. Release everything on focus-out.
+            WinitEvent::Focus(false) => state.release_all_keys(),
             WinitEvent::Redraw => {
                 let size = backend.window_size();
                 let damage = Rectangle::from_size(size);

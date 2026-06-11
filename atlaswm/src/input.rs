@@ -75,6 +75,30 @@ fn action_for(modifiers: &ModifiersState, sym: Keysym) -> Option<KeyAction> {
 }
 
 impl AtlasState {
+    /// Nested-compositor hygiene, called when our winit window loses focus.
+    ///
+    /// The host compositor delivers a bare modifier press (e.g. Super) to
+    /// our window, but if the user then triggers a host keybind, focus
+    /// moves away and the release goes to another window. Without this,
+    /// the key stays latched in our xkb state and every key we forward to
+    /// clients carries a phantom modifier (kitty then encodes letters as
+    /// CSI-u sequences like `ESC [113;9u`).
+    pub fn release_all_keys(&mut self) {
+        let keyboard = self.seat.get_keyboard().unwrap();
+        let time = self.start_time.elapsed().as_millis() as u32;
+        for keycode in keyboard.pressed_keys() {
+            let serial = SERIAL_COUNTER.next_serial();
+            keyboard.input::<(), _>(
+                self,
+                keycode,
+                KeyState::Released,
+                serial,
+                time,
+                |_, _, _| FilterResult::Forward,
+            );
+        }
+    }
+
     pub fn process_input_event<I: InputBackend>(&mut self, event: InputEvent<I>) {
         match event {
             InputEvent::Keyboard { event, .. } => {
