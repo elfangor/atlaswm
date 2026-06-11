@@ -18,7 +18,7 @@ use smithay::{
         compositor::{CompositorClientState, CompositorState},
         output::OutputManagerState,
         selection::data_device::DataDeviceState,
-        shell::xdg::XdgShellState,
+        shell::xdg::{ToplevelSurface, XdgShellState},
         shm::ShmState,
         socket::ListeningSocketSource,
     },
@@ -133,6 +133,15 @@ impl AtlasState {
         socket_name
     }
 
+    /// Send a configure only after the initial one (which `handle_commit`
+    /// sends on the surface's first commit) — pending state rides along on
+    /// that initial configure otherwise.
+    fn configure_if_mapped(toplevel: &ToplevelSurface) {
+        if toplevel.is_initial_configure_sent() {
+            toplevel.send_pending_configure();
+        }
+    }
+
     pub fn surface_under(
         &self,
         pos: Point<f64, Logical>,
@@ -175,7 +184,7 @@ impl AtlasState {
                 changed
             });
             if changed {
-                toplevel.send_pending_configure();
+                Self::configure_if_mapped(&toplevel);
             }
             self.space.map_element(window, (rect.x, rect.y), false);
         }
@@ -195,7 +204,7 @@ impl AtlasState {
         for window in &windows {
             let active = focused.as_ref() == Some(window);
             if window.set_activated(active) {
-                window.toplevel().unwrap().send_pending_configure();
+                Self::configure_if_mapped(window.toplevel().unwrap());
             }
         }
         if let Some(window) = &focused {
