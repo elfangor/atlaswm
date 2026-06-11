@@ -181,6 +181,16 @@ fn parse_i32_entry(node_name: &str, val: &kdl::KdlValue) -> Result<i32, String> 
         .map_err(|_| format!("{node_name}: value {i} is out of i32 range"))
 }
 
+/// Like [`parse_i32_entry`] but rejects negatives — repeat delay/rate go
+/// out over wl_keyboard.repeat_info where negative values are nonsense.
+fn parse_non_negative(node_name: &str, val: &kdl::KdlValue) -> Result<i32, String> {
+    let i = parse_i32_entry(node_name, val)?;
+    if i < 0 {
+        return Err(format!("{node_name}: must not be negative, got {i}"));
+    }
+    Ok(i)
+}
+
 /// Phase 1: walk the KDL document and collect scalars + raw bind string pairs.
 /// Unknown top-level node names are errors (typo safety).
 fn collect(text: &str) -> Result<(ScalarOverrides, Vec<(String, String)>), String> {
@@ -246,11 +256,12 @@ fn collect(text: &str) -> Result<(ScalarOverrides, Vec<(String, String)>), Strin
                         }
                         "repeat-delay" => {
                             let val = child.get(0).ok_or("repeat-delay: expected a value")?;
-                            scalars.repeat_delay = Some(parse_i32_entry("repeat-delay", val)?);
+                            scalars.repeat_delay =
+                                Some(parse_non_negative("repeat-delay", val)?);
                         }
                         "repeat-rate" => {
                             let val = child.get(0).ok_or("repeat-rate: expected a value")?;
-                            scalars.repeat_rate = Some(parse_i32_entry("repeat-rate", val)?);
+                            scalars.repeat_rate = Some(parse_non_negative("repeat-rate", val)?);
                         }
                         other => {
                             return Err(format!("input: unknown key {other:?}"));
@@ -574,6 +585,7 @@ mod tests {
         assert!(Config::parse("binds { \"Mod+x\" \"frobnicate\" }").is_err());
         assert!(Config::parse("this is not kdl {{{{").is_err());
         assert!(Config::parse("appearance { tab-active \"blue\" }").is_err());
+        assert!(Config::parse("input { repeat-delay -5 }").is_err());
     }
 
     #[test]
