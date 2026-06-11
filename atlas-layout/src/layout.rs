@@ -458,7 +458,14 @@ impl Layout {
             return;
         };
         if !matches!(self.rows[r].columns[c].cells[i], CellNode::Tabs { .. }) {
-            self.move_window_dir(dir);
+            // Bare window: forcing it TOWARD a group pushes it in, entering
+            // at the edge it came from. No group there: plain move.
+            if let Some((tc, ti, as_first)) = self.adjacent_group(r, c, i, dir) {
+                self.force_join(r, c, i, tc, ti, as_first);
+                self.scroll_to_focus();
+            } else {
+                self.move_window_dir(dir);
+            }
             return;
         }
         let width = self.default_column_width();
@@ -490,21 +497,49 @@ impl Layout {
         self.scroll_to_focus();
     }
 
-    /// A bare window at cell `i` is absorbed into the tab group at cell
-    /// `gi` (same column). Entering from above makes it the first tab,
-    /// from below the last; either way it becomes active and keeps focus.
-    fn join_group(&mut self, r: usize, c: usize, i: usize, gi: usize, from_below: bool) {
+    /// If the cell adjacent to (r, c, i) in `dir` is a tab group, return
+    /// its (column, cell) position and whether a window entering it lands
+    /// as the first tab (entering from the top or left edge) or the last.
+    fn adjacent_group(&self, r: usize, c: usize, i: usize, dir: Dir) -> Option<(usize, usize, bool)> {
+        let row = &self.rows[r];
+        let (tc, ti, as_first) = match dir {
+            Dir::Up if i > 0 => (c, i - 1, false),
+            Dir::Down if i + 1 < row.columns[c].cells.len() => (c, i + 1, true),
+            Dir::Left if c > 0 => {
+                let col = &row.columns[c - 1];
+                (c - 1, i.min(col.cells.len() - 1), false)
+            }
+            Dir::Right if c + 1 < row.columns.len() => {
+                let col = &row.columns[c + 1];
+                (c + 1, i.min(col.cells.len() - 1), true)
+            }
+            _ => return None,
+        };
+        matches!(row.columns[tc].cells[ti], CellNode::Tabs { .. }).then_some((tc, ti, as_first))
+    }
+
+    /// A bare window at cell (c, i) is absorbed into the tab group at
+    /// (tc, ti) in the same row. The emptied source column collapses; the
+    /// window becomes the active tab and keeps focus.
+    fn force_join(&mut self, r: usize, c: usize, i: usize, tc: usize, ti: usize, as_first: bool) {
         let CellNode::Window(w) = self.rows[r].columns[c].cells.remove(i) else {
             unreachable!("caller ensures the moving cell is a bare window");
         };
-        let gi = if i < gi { gi - 1 } else { gi }; // removal shifted the group?
-        if let CellNode::Tabs { windows, active } = &mut self.rows[r].columns[c].cells[gi] {
-            if from_below {
-                windows.push(w);
-                *active = windows.len() - 1;
-            } else {
+        let (tc, ti) = if tc == c {
+            (tc, if i < ti { ti - 1 } else { ti })
+        } else if self.rows[r].columns[c].cells.is_empty() {
+            self.rows[r].columns.remove(c);
+            (if tc > c { tc - 1 } else { tc }, ti)
+        } else {
+            (tc, ti)
+        };
+        if let CellNode::Tabs { windows, active } = &mut self.rows[r].columns[tc].cells[ti] {
+            if as_first {
                 windows.insert(0, w);
                 *active = 0;
+            } else {
+                windows.push(w);
+                *active = windows.len() - 1;
             }
         }
     }
@@ -518,7 +553,7 @@ impl Layout {
         match dir {
             Dir::Up if i > 0 => {
                 if matches!(self.rows[r].columns[c].cells[i - 1], CellNode::Tabs { .. }) {
-                    self.join_group(r, c, i, i - 1, true);
+                    self.force_join(r, c, i, c, i - 1, false);
                 } else {
                     self.rows[r].columns[c].cells.swap(i, i - 1);
                 }
@@ -526,7 +561,7 @@ impl Layout {
             }
             Dir::Down if i + 1 < cells_len => {
                 if matches!(self.rows[r].columns[c].cells[i + 1], CellNode::Tabs { .. }) {
-                    self.join_group(r, c, i, i + 1, false);
+                    self.force_join(r, c, i, c, i + 1, true);
                 } else {
                     self.rows[r].columns[c].cells.swap(i, i + 1);
                 }
@@ -1285,6 +1320,22 @@ mod tests {
         l.eject_dir(Dir::Left); // a pops out left; group collapses to bare b
         assert_eq!(l.rect_of(a).unwrap().x, 0);
         assert!(l.tab_strips().is_empty());
+    }
+
+    #[test]
+    fn eject_toward_a_group_in_the_next_column_joins_it() {
+        let mut l = layout();
+        let _a = l.insert_window();
+        let _b = l.insert_window_below();
+        l.toggle_tabbed(); // group [a, b] in column 0
+        let c = l.insert_window(); // own column to the right, focused
+        l.eject_dir(Dir::Left); // force c INTO the group
+        assert_eq!(l.tab_strips().len(), 3);
+        assert_eq!(l.focused(), Some(c));
+        assert!(l.rect_of(c).is_some()); // c is the active tab
+        // entered from the right edge -> last segment, active; and the
+        // source column collapsed, so the group sits alone at x = 0
+        assert_eq!(l.tab_strips()[2], (Rect::new(426, 0, 214, 10), true));
     }
 
     #[test]
