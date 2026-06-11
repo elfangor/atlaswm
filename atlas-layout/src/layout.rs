@@ -335,6 +335,7 @@ impl Layout {
 
     fn move_vertical(&mut self, id: WindowId, r: usize, c: usize, i: usize, dir: Dir) {
         let cells_len = self.rows[r].columns[c].cells.len();
+        // 1) Reorder within the column.
         match dir {
             Dir::Up if i > 0 => {
                 self.rows[r].columns[c].cells.swap(i, i - 1);
@@ -346,8 +347,64 @@ impl Layout {
             }
             _ => {}
         }
-        // At the column's edge: cross into the adjacent row (Task 4).
-        let _ = id;
+        // 2) At the column's edge: cross into the adjacent row.
+        let width = self.default_column_width();
+        let sole_in_row = self.rows[r].columns.len() == 1 && cells_len == 1;
+        let at_top = dir == Dir::Up && r == 0;
+        let at_bottom = dir == Dir::Down && r + 1 == self.rows.len();
+        if (at_top || at_bottom) && sole_in_row {
+            // creating an edge row would just recreate this one
+            return;
+        }
+        // Detach the window; collapse what it leaves behind.
+        self.rows[r].columns[c].cells.remove(i);
+        if self.rows[r].columns[c].cells.is_empty() {
+            self.rows[r].columns.remove(c);
+        }
+        let row_removed = self.rows[r].columns.is_empty();
+        if row_removed {
+            self.rows.remove(r);
+        }
+        // Pick the target row in post-collapse indices.
+        let target = match dir {
+            Dir::Up => {
+                if at_top {
+                    self.rows.insert(
+                        0,
+                        Row {
+                            height: self.viewport_size.h,
+                            columns: Vec::new(),
+                        },
+                    );
+                    0
+                } else {
+                    r - 1 // rows above r are unaffected by the collapse
+                }
+            }
+            Dir::Down => {
+                if at_bottom {
+                    self.rows.push(Row {
+                        height: self.viewport_size.h,
+                        columns: Vec::new(),
+                    });
+                    self.rows.len() - 1
+                } else if row_removed {
+                    r // the old r+1 slid up into r
+                } else {
+                    r + 1
+                }
+            }
+            _ => unreachable!("horizontal dirs handled in move_horizontal"),
+        };
+        // Join the target row as a new column at the clamped position.
+        let pos = c.min(self.rows[target].columns.len());
+        self.rows[target].columns.insert(
+            pos,
+            Column {
+                width,
+                cells: vec![id],
+            },
+        );
     }
 
     /// The output told us its size changed (winit window resize).
@@ -680,5 +737,61 @@ mod tests {
         assert_eq!(l.rect_of(c).unwrap().y, 0);
         l.move_window_dir(Dir::Down); // [a, c, b]
         assert_eq!(l.rect_of(c).unwrap().y, 240);
+    }
+
+    #[test]
+    fn moving_down_past_the_bottom_creates_a_row() {
+        let mut l = layout();
+        let a = l.insert_window();
+        let b = l.insert_window_below(); // column [a, b], focus b (bottom)
+        l.move_window_dir(Dir::Down);
+        assert_eq!(l.rect_of(a), Some(Rect::new(0, 0, 640, 720))); // reclaims the column
+        assert_eq!(l.rect_of(b), Some(Rect::new(0, 720, 640, 720))); // new row below
+        // the viewport followed the moved window into the new row
+        assert_eq!(l.viewport().y, 720);
+    }
+
+    #[test]
+    fn moving_up_past_the_top_creates_a_row() {
+        let mut l = layout();
+        let a = l.insert_window();
+        let b = l.insert_window_below();
+        l.set_focus(a); // a is the top cell
+        l.move_window_dir(Dir::Up);
+        assert_eq!(l.rect_of(a).unwrap().y, 0); // new top row
+        assert_eq!(l.rect_of(b).unwrap().y, 720); // old row pushed down
+    }
+
+    #[test]
+    fn moving_into_an_existing_row_joins_it_as_a_column() {
+        let mut l = layout();
+        let a = l.insert_window();
+        let b = l.insert_window_below();
+        l.move_window_dir(Dir::Down); // b alone in row 1
+        l.set_focus(a);
+        l.move_window_dir(Dir::Down); // a joins row 1; empty row 0 collapses
+        assert_eq!(l.rect_of(a), Some(Rect::new(0, 0, 640, 720)));
+        assert_eq!(l.rect_of(b), Some(Rect::new(640, 0, 640, 720)));
+    }
+
+    #[test]
+    fn a_sole_window_cannot_create_rows() {
+        let mut l = layout();
+        let a = l.insert_window();
+        l.move_window_dir(Dir::Down);
+        l.move_window_dir(Dir::Up);
+        assert_eq!(l.rect_of(a), Some(Rect::new(0, 0, 640, 720)));
+    }
+
+    #[test]
+    fn focus_crosses_row_boundaries() {
+        let mut l = layout();
+        let a = l.insert_window();
+        let b = l.insert_window_below();
+        l.move_window_dir(Dir::Down); // b in its own row below, focus b
+        l.focus_dir(Dir::Up);
+        assert_eq!(l.focused(), Some(a));
+        l.focus_dir(Dir::Down);
+        assert_eq!(l.focused(), Some(b));
     }
 }
