@@ -21,6 +21,8 @@ moves directionally. Keybinds (Alt is the modifier while nested):
 | `Alt+Shift+h/j/k/l` | move the window (creates a new row at the top/bottom edge) |
 | `Alt+Ctrl+h/j/k/l` | pan the viewport |
 | `Alt+s` / `Alt+Shift+s` | cycle column width presets |
+| `Alt+t` | tab/untab the focused column |
+| `Alt+Tab` / `Alt+Shift+Tab` | cycle tabs |
 | `Alt+q` | close window |
 | `Alt+Shift+e` | quit |
 

@@ -38,6 +38,11 @@ M1 plan: `docs/superpowers/plans/2026-06-11-m1-nested-compositor.md`.
 
 ## Next step
 
+M2c (tabs) shipped: a column's stack collapses into a tabbed cell (Alt+t),
+Alt+Tab cycles, hidden tabs are unmapped, and the compositor draws its
+first own pixels (solid-color tab strips). Next: M2d — recursive split
+containers; then M2e — floating, fullscreen, pointer grabs.
+
 M2b (2D sheet) shipped and user-accepted (2026-06-11): keyboard window movement (Alt+Shift+hjkl) with row
 creation at the sheet's edges, column width presets (Alt+s; Alt+r was stolen by the host Hyprland bind), pan rebound
 to Alt+Ctrl+hjkl. Next: M2c — recursive container trees + WM-level tabs,
