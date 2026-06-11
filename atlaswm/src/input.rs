@@ -200,6 +200,40 @@ impl AtlasState {
                 let button_state = event.state();
 
                 if ButtonState::Pressed == button_state && !pointer.is_grabbed() {
+                    let alt_held = keyboard.modifier_state().alt;
+                    if alt_held {
+                        if let Some((window, _)) = self
+                            .space
+                            .element_under(pointer.current_location())
+                            .map(|(w, l)| (w.clone(), l))
+                        {
+                            if let Some(id) = self
+                                .id_for_surface(window.toplevel().unwrap().wl_surface())
+                                .filter(|id| self.layout.is_floating(*id))
+                            {
+                                self.layout.set_focus(id);
+                                self.sync_layout();
+                                let rect = self.layout.float_rect(id).unwrap();
+                                let start_data = smithay::input::pointer::GrabStartData {
+                                    focus: None,
+                                    button: event.button_code(),
+                                    location: pointer.current_location(),
+                                };
+                                let grab = crate::grabs::MoveFloatingGrab {
+                                    start_data,
+                                    id,
+                                    initial: (rect.x, rect.y).into(),
+                                };
+                                pointer.set_grab(
+                                    self,
+                                    grab,
+                                    serial,
+                                    smithay::input::pointer::Focus::Clear,
+                                );
+                                return;
+                            }
+                        }
+                    }
                     if let Some((window, _loc)) = self
                         .space
                         .element_under(pointer.current_location())

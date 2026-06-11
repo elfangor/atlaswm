@@ -75,8 +75,35 @@ impl XdgShellHandler for AtlasState {
         surface.send_repositioned(token);
     }
 
-    fn move_request(&mut self, _surface: ToplevelSurface, _seat: wl_seat::WlSeat, _serial: Serial) {
-        // Tiled in M1: interactive move arrives with floating support (M2).
+    fn move_request(&mut self, surface: ToplevelSurface, seat: wl_seat::WlSeat, serial: Serial) {
+        use smithay::input::Seat;
+        let Some(seat) = Seat::<AtlasState>::from_resource(&seat) else {
+            return;
+        };
+        let Some(pointer) = seat.get_pointer() else {
+            return;
+        };
+        if !pointer.has_grab(serial) {
+            return;
+        }
+        let Some(start_data) = pointer.grab_start_data() else {
+            return;
+        };
+        let Some(id) = self
+            .id_for_surface(surface.wl_surface())
+            .filter(|id| self.layout.is_floating(*id))
+        else {
+            return; // tiled windows don't move by mouse in M2e
+        };
+        let Some(rect) = self.layout.float_rect(id) else {
+            return;
+        };
+        let grab = crate::grabs::MoveFloatingGrab {
+            start_data,
+            id,
+            initial: (rect.x, rect.y).into(),
+        };
+        pointer.set_grab(self, grab, serial, smithay::input::pointer::Focus::Clear);
     }
 
     fn fullscreen_request(
