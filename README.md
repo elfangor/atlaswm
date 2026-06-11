@@ -17,6 +17,8 @@ moves directionally. Keybinds (Alt is the modifier while nested):
 |---|---|
 | `Alt+Return` | new terminal in a new column |
 | `Alt+Shift+Return` | new terminal stacked below |
+| `Alt+Ctrl+Return` | split the focused window in place (horizontal) |
+| `Alt+Ctrl+Shift+Return` | split in place (vertical) |
 | `Alt+h/j/k/l` | move focus |
 | `Alt+Shift+h/j/k/l` | move the window (creates a new row at the top/bottom edge) |
 | `Alt+Ctrl+h/j/k/l` | pan the viewport |

@@ -38,10 +38,24 @@ M1 plan: `docs/superpowers/plans/2026-06-11-m1-nested-compositor.md`.
 
 ## Next step
 
+M2d (recursive splits) shipped, **pending user acceptance** (checklist:
+M2d plan Task 9 Step 4): cells hold arbitrary trees of h/v splits and tab
+groups (equal shares; weights/ratios deferred — see decision queue),
+spawned in place with Alt+Ctrl+Return / +Shift. Focus, move, force, and
+close all walk the tree. Whole-milestone review passed (71 tests, zero
+critical findings); minor notes in the tree backlog below.
+
+Tree backlog (from the M2d review, all minor):
+- direction-blind cross-cell focus entry (enters at first leaf, not
+  nearest edge) — revisit with geometric focus or M2d-2
+- cross-axis eject placement is coarse (Up out of a nested h-split lands
+  beside, not above) — UX observation
+- toggle_tabbed flattens split subtrees irreversibly — revisit when tabs
+  can hold subtrees
+
 M2c (tabs) shipped and user-accepted (2026-06-11): a column's stack collapses into a tabbed cell (Alt+t),
 Alt+Tab cycles, hidden tabs are unmapped, and the compositor draws its
-first own pixels (solid-color tab strips). Next: M2d — recursive split
-containers; then M2e — floating, fullscreen, pointer grabs.
+first own pixels (solid-color tab strips).
 
 M2b (2D sheet) shipped and user-accepted (2026-06-11): keyboard window movement (Alt+Shift+hjkl) with row
 creation at the sheet's edges, column width presets (Alt+s; Alt+r was stolen by the host Hyprland bind), pan rebound
