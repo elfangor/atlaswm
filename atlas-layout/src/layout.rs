@@ -195,6 +195,54 @@ impl Layout {
             self.focus = self.window_at_clamped(r, c, i);
         }
     }
+
+    /// Move focus one step in a direction. Left/Right cross columns in the
+    /// same row (landing on the clamped cell index); Up/Down walk cells in
+    /// the column, then spill into the adjacent row (M2 creates those; the
+    /// math is already row-aware). At the sheet's edge: no-op.
+    pub fn focus_dir(&mut self, dir: Dir) {
+        let Some((r, c, i)) = self.focus.and_then(|f| self.find(f)) else {
+            return;
+        };
+        let target = match dir {
+            Dir::Left => {
+                if c > 0 {
+                    let col = &self.rows[r].columns[c - 1];
+                    Some(col.cells[i.min(col.cells.len() - 1)])
+                } else {
+                    None
+                }
+            }
+            Dir::Right => self.rows[r].columns.get(c + 1).map(|col| {
+                col.cells[i.min(col.cells.len() - 1)]
+            }),
+            Dir::Up => {
+                if i > 0 {
+                    Some(self.rows[r].columns[c].cells[i - 1])
+                } else if r > 0 {
+                    let row = &self.rows[r - 1];
+                    let col = &row.columns[c.min(row.columns.len() - 1)];
+                    col.cells.last().copied()
+                } else {
+                    None
+                }
+            }
+            Dir::Down => {
+                let col = &self.rows[r].columns[c];
+                if i + 1 < col.cells.len() {
+                    Some(col.cells[i + 1])
+                } else {
+                    self.rows.get(r + 1).map(|row| {
+                        let col = &row.columns[c.min(row.columns.len() - 1)];
+                        col.cells[0]
+                    })
+                }
+            }
+        };
+        if let Some(t) = target {
+            self.focus = Some(t);
+        }
+    }
 }
 
 #[cfg(test)]
@@ -333,5 +381,44 @@ mod tests {
         let b = l.insert_window();
         l.remove_window(a);
         assert_eq!(l.focused(), Some(b));
+    }
+
+    #[test]
+    fn focus_moves_left_and_right_across_columns() {
+        let mut l = layout();
+        let a = l.insert_window();
+        let b = l.insert_window();
+        l.focus_dir(Dir::Left);
+        assert_eq!(l.focused(), Some(a));
+        l.focus_dir(Dir::Left); // at the edge: no-op
+        assert_eq!(l.focused(), Some(a));
+        l.focus_dir(Dir::Right);
+        assert_eq!(l.focused(), Some(b));
+        l.focus_dir(Dir::Right); // at the edge: no-op
+        assert_eq!(l.focused(), Some(b));
+    }
+
+    #[test]
+    fn focus_moves_up_and_down_within_a_column() {
+        let mut l = layout();
+        let a = l.insert_window();
+        let b = l.insert_window_below();
+        l.focus_dir(Dir::Up);
+        assert_eq!(l.focused(), Some(a));
+        l.focus_dir(Dir::Down);
+        assert_eq!(l.focused(), Some(b));
+        l.focus_dir(Dir::Down); // single row: no-op at the bottom
+        assert_eq!(l.focused(), Some(b));
+    }
+
+    #[test]
+    fn focus_right_lands_on_nearest_cell_index() {
+        let mut l = layout();
+        let _a = l.insert_window();
+        let b = l.insert_window_below(); // column 0: [a, b], focus b (index 1)
+        let c = l.insert_window(); // column 1: [c]
+        l.set_focus(b);
+        l.focus_dir(Dir::Right); // column 1 has one cell: clamp index 1 -> 0
+        assert_eq!(l.focused(), Some(c));
     }
 }
