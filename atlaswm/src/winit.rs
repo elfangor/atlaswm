@@ -22,7 +22,7 @@ pub fn init_winit(
     let display_handle = &mut data.display_handle;
     let state = &mut data.state;
 
-    let (mut backend, winit) = winit::init()?;
+    let (backend, winit) = winit::init()?;
 
     let mode = Mode {
         size: backend.window_size(),
@@ -53,6 +53,8 @@ pub fn init_winit(
         w: mode.size.w,
         h: mode.size.h,
     });
+
+    state.backend = Some(backend);
 
     let mut damage_tracker = OutputDamageTracker::from_output(&output);
 
@@ -85,6 +87,7 @@ pub fn init_winit(
             // our xkb state. Release everything on focus-out.
             WinitEvent::Focus(false) => state.release_all_keys(),
             WinitEvent::Redraw => {
+                let backend = state.backend.as_mut().unwrap();
                 let size = backend.window_size();
                 let damage = Rectangle::from_size(size);
 
@@ -124,7 +127,12 @@ pub fn init_winit(
                 let _ = display.flush_clients();
 
                 // Ask for redraw to schedule new frame.
-                backend.window().request_redraw();
+                state
+                    .backend
+                    .as_mut()
+                    .unwrap()
+                    .window()
+                    .request_redraw();
             }
             WinitEvent::CloseRequested => {
                 state.loop_signal.stop();

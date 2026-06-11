@@ -2,6 +2,7 @@ use std::{ffi::OsString, sync::Arc};
 
 use atlas_layout::{Layout, Size as LayoutSize, WindowId};
 use smithay::{
+    backend::{renderer::gles::GlesRenderer, winit::WinitGraphicsBackend},
     desktop::{PopupManager, Space, Window, WindowSurfaceType},
     input::{Seat, SeatState},
     output::Output,
@@ -50,6 +51,7 @@ pub struct AtlasState {
     pub layout: Layout,
     pub windows: Vec<(WindowId, Window)>,
     pub output: Option<Output>,
+    pub backend: Option<WinitGraphicsBackend<GlesRenderer>>,
     pub next_insert: InsertMode,
 }
 
@@ -99,6 +101,7 @@ impl AtlasState {
             layout: Layout::new(LayoutSize { w: 1280, h: 720 }),
             windows: Vec::new(),
             output: None,
+            backend: None,
             next_insert: InsertMode::default(),
         }
     }
