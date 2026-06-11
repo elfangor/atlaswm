@@ -408,52 +408,149 @@ impl Layout {
         let Some((r, c, i)) = self.find(id) else {
             return;
         };
-        // Inside a tab group: Left/Right reorder tabs (wrapping at the
-        // strip's ends); Up/Down extract the active tab into its own cell
-        // beside the group.
-        if let Node::Tabs { windows, active } = &mut self.rows[r].columns[c].cells[i] {
-            match dir {
-                Dir::Left => {
-                    if *active > 0 {
-                        windows.swap(*active, *active - 1);
-                        *active -= 1;
-                    } else {
-                        let w = windows.remove(0);
-                        windows.push(w);
-                        *active = windows.len() - 1;
-                    }
+        let horizontal_axis = matches!(dir, Dir::Left | Dir::Right);
+        let forward = matches!(dir, Dir::Right | Dir::Down);
+        let path = self.rows[r].columns[c].cells[i]
+            .path_to(id)
+            .expect("focus is in this cell");
+
+        // 1) The node directly holding the focus is a tab group (any
+        // depth): the M2c strip grammar applies.
+        if matches!(
+            self.rows[r].columns[c].cells[i].at(&path),
+            Node::Tabs { .. }
+        ) {
+            self.move_within_tabs(r, c, i, &path, dir);
+            return;
+        }
+
+        // 2) Inside a split: swap with the sibling on this axis, or eject
+        // one level at the container's edge.
+        if !path.is_empty() {
+            let root = &mut self.rows[r].columns[c].cells[i];
+            for depth in (0..path.len()).rev() {
+                let Node::Split { horizontal, children } = root.at(&path[..depth]) else {
+                    continue;
+                };
+                if *horizontal != horizontal_axis {
+                    continue;
+                }
+                let idx = path[depth];
+                let len = children.len();
+                let Node::Split { children, .. } = root.at_mut(&path[..depth]) else {
+                    unreachable!();
+                };
+                if forward && idx + 1 < len {
+                    children.swap(idx, idx + 1);
+                    self.scroll_to_focus();
                     return;
                 }
-                Dir::Right => {
-                    if *active + 1 < windows.len() {
-                        windows.swap(*active, *active + 1);
-                        *active += 1;
-                    } else {
-                        let w = windows.pop().expect("groups hold >= 2 windows");
-                        windows.insert(0, w);
-                        *active = 0;
-                    }
-                    return;
-                }
-                Dir::Up | Dir::Down => {
-                    let w = windows.remove(*active);
-                    *active = (*active).min(windows.len() - 1);
-                    if windows.len() == 1 {
-                        let survivor = windows[0];
-                        self.rows[r].columns[c].cells[i] = Node::Window(survivor);
-                    }
-                    let at = if dir == Dir::Down { i + 1 } else { i };
-                    self.rows[r].columns[c].cells.insert(at, Node::Window(w));
+                if !forward && idx > 0 {
+                    children.swap(idx, idx - 1);
                     self.scroll_to_focus();
                     return;
                 }
             }
+            // no sibling anywhere on this axis: eject one level
+            self.eject_one_level(r, c, i, &path, forward);
+            self.scroll_to_focus();
+            return;
         }
+
+        // 3) Cell root: the existing cell/column/row machinery, unchanged.
         match dir {
             Dir::Left | Dir::Right => self.move_horizontal(r, c, i, dir),
             Dir::Up | Dir::Down => self.move_vertical(r, c, i, dir),
         }
         self.scroll_to_focus();
+    }
+
+    fn move_within_tabs(&mut self, r: usize, c: usize, i: usize, path: &[usize], dir: Dir) {
+        let root = &mut self.rows[r].columns[c].cells[i];
+        let Node::Tabs { windows, active } = root.at_mut(path) else {
+            unreachable!();
+        };
+        match dir {
+            Dir::Left => {
+                if *active > 0 {
+                    windows.swap(*active, *active - 1);
+                    *active -= 1;
+                } else {
+                    let w = windows.remove(0);
+                    windows.push(w);
+                    *active = windows.len() - 1;
+                }
+            }
+            Dir::Right => {
+                if *active + 1 < windows.len() {
+                    windows.swap(*active, *active + 1);
+                    *active += 1;
+                } else {
+                    let w = windows.pop().expect("groups hold >= 2 windows");
+                    windows.insert(0, w);
+                    *active = 0;
+                }
+            }
+            Dir::Up | Dir::Down => {
+                let w = windows.remove(*active);
+                *active = (*active).min(windows.len() - 1);
+                if windows.len() == 1 {
+                    let survivor = windows[0];
+                    *root.at_mut(path) = Node::Window(survivor);
+                }
+                if path.is_empty() {
+                    // group at cell root: new cell beside it (M2c behavior)
+                    let at = if dir == Dir::Down { i + 1 } else { i };
+                    self.rows[r].columns[c].cells.insert(at, Node::Window(w));
+                } else {
+                    // nested group: become a sibling in the parent split
+                    let (parent_path, idx) = (&path[..path.len() - 1], path[path.len() - 1]);
+                    let Node::Split { children, .. } =
+                        self.rows[r].columns[c].cells[i].at_mut(parent_path)
+                    else {
+                        unreachable!();
+                    };
+                    let at = if dir == Dir::Down { idx + 1 } else { idx };
+                    children.insert(at, Node::Window(w));
+                }
+                self.scroll_to_focus();
+            }
+        }
+    }
+
+    /// Pop the focused leaf out of its innermost split: it becomes a
+    /// sibling of that split in the grandparent (or, when the split is
+    /// the cell root, a new cell beside it). The vacated split collapses
+    /// if one child remains.
+    fn eject_one_level(&mut self, r: usize, c: usize, i: usize, path: &[usize], forward: bool) {
+        debug_assert!(!path.is_empty());
+        let (parent_path, idx) = (&path[..path.len() - 1], path[path.len() - 1]);
+        let root = &mut self.rows[r].columns[c].cells[i];
+        let Node::Split { children, .. } = root.at_mut(parent_path) else {
+            unreachable!("paths descend through splits");
+        };
+        let leaf = children.remove(idx);
+        if children.len() == 1 {
+            let only = children.remove(0);
+            *root.at_mut(parent_path) = only;
+        }
+        if parent_path.is_empty() {
+            // the split was the cell root: leaf becomes a new cell
+            let at = if forward { i + 1 } else { i };
+            self.rows[r].columns[c].cells.insert(at, leaf);
+        } else {
+            let (gp_path, pidx) = (
+                &parent_path[..parent_path.len() - 1],
+                parent_path[parent_path.len() - 1],
+            );
+            let Node::Split { children, .. } =
+                self.rows[r].columns[c].cells[i].at_mut(gp_path)
+            else {
+                unreachable!();
+            };
+            let at = if forward { pidx + 1 } else { pidx };
+            children.insert(at, leaf);
+        }
     }
 
     fn move_horizontal(&mut self, r: usize, c: usize, i: usize, dir: Dir) {
@@ -1411,6 +1508,47 @@ mod tests {
         assert_eq!(l.rect_of(c), Some(Rect::new(320, 0, 320, 720)));
         assert_eq!(l.tab_strips().len(), 2);
         assert_eq!(l.tab_strips()[0].0.w, 160); // strip shrank with the group
+    }
+
+    #[test]
+    fn moving_swaps_split_siblings() {
+        let mut l = layout();
+        let a = l.insert_window();
+        let b = l.split_spawn(true); // [a | b], focus b
+        l.move_window_dir(Dir::Left); // [b | a]
+        assert_eq!(l.rect_of(b).unwrap().x, 0);
+        assert_eq!(l.rect_of(a).unwrap().x, 320);
+        assert_eq!(l.focused(), Some(b));
+    }
+
+    #[test]
+    fn moving_at_the_split_edge_ejects_one_level() {
+        let mut l = layout();
+        let a = l.insert_window();
+        let b = l.split_spawn(true);
+        let c = l.split_spawn(false); // [a | [b / c]], focus c
+        l.move_window_dir(Dir::Right); // v-split edge? no - Right axis: the
+        // inner v-split has no h-sibling beyond, outer h-split: c's subtree
+        // is at index 1, no right sibling -> eject one level: c pops out of
+        // the v-split, joining the OUTER h-split: [a | b | c]
+        let xs: Vec<i32> = l.placements().iter().map(|(_, r)| r.x).collect();
+        assert_eq!(xs, vec![0, 213, 426]);
+        assert_eq!(l.focused(), Some(c));
+        let _ = (a, b);
+    }
+
+    #[test]
+    fn moving_a_nested_window_into_a_tab_group_still_works_at_cell_level() {
+        // regression guard: cell-level join (M2c) is untouched by the tree
+        let mut l = layout();
+        let _a = l.insert_window();
+        let _b = l.insert_window_below();
+        let c = l.insert_window_below();
+        l.toggle_tabbed();
+        l.move_window_dir(Dir::Down); // extract c below the group
+        l.move_window_dir(Dir::Up); // rejoin
+        assert_eq!(l.tab_strips().len(), 3);
+        assert_eq!(l.focused(), Some(c));
     }
 
     #[test]
