@@ -543,6 +543,13 @@ impl Layout {
             };
             let at = if forward { pidx + 1 } else { pidx };
             children.insert(at, leaf);
+            // If the vacated split collapsed, it may now nest a split of
+            // the grandparent's own orientation — merge it back in. The
+            // insert shifted the collapsed node when it landed before it.
+            let collapsed_idx = if at <= pidx { pidx + 1 } else { pidx };
+            self.rows[r].columns[c].cells[i]
+                .at_mut(gp_path)
+                .flatten_child(collapsed_idx);
         }
     }
 
@@ -1630,6 +1637,31 @@ mod tests {
         assert_eq!(l.focused(), Some(c));
         assert_eq!(xs[1].0, c);
         assert_eq!(xs[1].1, 213);
+    }
+
+    #[test]
+    fn remove_reflattens_through_the_layout() {
+        let mut l = layout();
+        let _a = l.insert_window();
+        let b = l.split_spawn(true);
+        let _c = l.split_spawn(false);
+        let _d = l.split_spawn(true); // [a | [b / [c|d]]]
+        l.remove_window(b); // v collapses; inner h merges: [a | c | d]
+        let widths: Vec<i32> = l.placements().iter().map(|(_, r)| r.w).collect();
+        assert_eq!(widths, vec![213, 213, 214]);
+    }
+
+    #[test]
+    fn eject_collapse_reflattens() {
+        let mut l = layout();
+        let _a = l.insert_window();
+        let b = l.split_spawn(true);
+        let _c = l.split_spawn(false);
+        let _d = l.split_spawn(true); // [a | [b / [c|d]]], focus d
+        l.set_focus(b);
+        l.eject_dir(Dir::Left); // b pops out; v collapses; h merges
+        let widths: Vec<i32> = l.placements().iter().map(|(_, r)| r.w).collect();
+        assert_eq!(widths, vec![160, 160, 160, 160]); // [a|b|c|d]
     }
 
     #[test]

@@ -165,16 +165,43 @@ impl Node {
             }
             Node::Split { children, .. } => {
                 if let Some(idx) = children.iter().position(|c| c.contains(id)) {
-                    if children[idx].remove(id) {
+                    let child_emptied = children[idx].remove(id);
+                    if child_emptied {
                         children.remove(idx);
                     }
                     if children.len() == 1 {
                         let only = children.remove(0);
                         *self = only;
+                        return false;
+                    }
+                    if !child_emptied {
+                        // a grandchild may have collapsed into a split of
+                        // our own orientation: merge it back in
+                        self.flatten_child(idx);
                     }
                 }
                 false
             }
+        }
+    }
+
+    /// If the child at `idx` is a split with the same orientation as this
+    /// split, splice its children in place — collapses must not leave
+    /// same-orientation splits nested (they'd skew the equal shares).
+    /// No-op for any other shape.
+    pub(crate) fn flatten_child(&mut self, idx: usize) {
+        let Node::Split { horizontal, children } = self else {
+            return;
+        };
+        let same = matches!(
+            children.get(idx),
+            Some(Node::Split { horizontal: h, .. }) if h == horizontal
+        );
+        if same {
+            let Node::Split { children: inner, .. } = children.remove(idx) else {
+                unreachable!("just matched");
+            };
+            children.splice(idx..idx, inner);
         }
     }
 }
@@ -303,6 +330,31 @@ mod tests {
         tree.remove(id(3)); // outer split collapses to bare 1
         assert_eq!(tree.path_to(id(1)), Some(vec![]));
         assert!(matches!(tree, Node::Window(_)));
+    }
+
+    #[test]
+    fn remove_reflattens_same_orientation_nesting() {
+        // h[1, v[2, h[3, 4]]] — removing 2 collapses the v-split into the
+        // inner h-split, which must merge into the outer one: h[1, 3, 4]
+        let mut tree = Node::Split {
+            horizontal: true,
+            children: vec![
+                w(1),
+                Node::Split {
+                    horizontal: false,
+                    children: vec![
+                        w(2),
+                        Node::Split { horizontal: true, children: vec![w(3), w(4)] },
+                    ],
+                },
+            ],
+        };
+        tree.remove(id(2));
+        let Node::Split { children, .. } = &tree else {
+            panic!("root stays a split");
+        };
+        assert_eq!(children.len(), 3);
+        assert_eq!(tree.path_to(id(4)), Some(vec![2]));
     }
 
     #[test]
