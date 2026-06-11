@@ -251,8 +251,8 @@ impl Layout {
         self.viewport
     }
 
-    /// Free panning (keyboard step or, later, gestures). The plane is
-    /// infinite: no clamping.
+    /// Free panning (keyboard step or, later, gestures). No clamping to
+    /// content — the plane is unbounded; arithmetic saturates at i32 bounds.
     pub fn pan(&mut self, dx: i32, dy: i32) {
         self.viewport.x = self.viewport.x.saturating_add(dx);
         self.viewport.y = self.viewport.y.saturating_add(dy);

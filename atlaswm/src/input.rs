@@ -159,7 +159,7 @@ impl AtlasState {
                     } else {
                         self.space.elements().for_each(|window| {
                             window.set_activated(false);
-                            window.toplevel().unwrap().send_pending_configure();
+                            AtlasState::configure_if_mapped(window.toplevel().unwrap());
                         });
                         keyboard.set_focus(self, Option::<WlSurface>::None, serial);
                     }

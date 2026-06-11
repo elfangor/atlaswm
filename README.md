@@ -9,19 +9,35 @@ scrollable strip, but in two dimensions.
 
 ## Status
 
-Early scaffolding. Nothing works yet.
+Milestone M1: runs **nested** in a window under your existing compositor.
+Terminals tile into columns on one plane, the viewport pans in X/Y, and focus
+moves directionally. Keybinds (Alt is the modifier while nested):
+
+| Keys | Action |
+|---|---|
+| `Alt+Return` | new terminal in a new column |
+| `Alt+Shift+Return` | new terminal stacked below |
+| `Alt+h/j/k/l` | move focus |
+| `Alt+Shift+h/j/k/l` | pan the viewport |
+| `Alt+q` | close window |
+| `Alt+Shift+e` | quit |
+
+The full design (planes, tags, scratchpads, free viewports, zoom) lives in
+[`docs/superpowers/specs/`](docs/superpowers/specs/).
 
 ## Stack
 
 - Rust, built on [Smithay](https://github.com/Smithay/smithay)
+- Workspace: `atlas-layout` (pure layout engine, no Wayland deps) +
+  `atlaswm` (the compositor)
 
 ## Development
 
 With Nix (flakes):
 
 ```sh
-nix develop
-cargo check
+nix develop -c cargo run -p atlaswm   # opens the nested compositor window
+nix develop -c cargo test --workspace
 ```
 
 The dev shell provides the Rust toolchain and the system libraries Smithay

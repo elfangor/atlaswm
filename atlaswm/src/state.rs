@@ -136,7 +136,7 @@ impl AtlasState {
     /// Send a configure only after the initial one (which `handle_commit`
     /// sends on the surface's first commit) — pending state rides along on
     /// that initial configure otherwise.
-    fn configure_if_mapped(toplevel: &ToplevelSurface) {
+    pub(crate) fn configure_if_mapped(toplevel: &ToplevelSurface) {
         if toplevel.is_initial_configure_sent() {
             toplevel.send_pending_configure();
         }

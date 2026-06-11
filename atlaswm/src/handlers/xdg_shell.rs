@@ -32,13 +32,9 @@ impl XdgShellHandler for AtlasState {
             InsertMode::Column => self.layout.insert_window(),
             InsertMode::Below => self.layout.insert_window_below(),
         };
-        self.windows.push((id, window.clone()));
-        let rect = self.layout.rect_of(id).expect("just inserted");
-        window
-            .toplevel()
-            .unwrap()
-            .with_pending_state(|s| s.size = Some((rect.w, rect.h).into()));
-        self.space.map_element(window, (rect.x, rect.y), false);
+        self.windows.push((id, window));
+        // sync_layout maps the window into the Space at its slot and stages
+        // its size; the initial configure goes out on the first commit.
         self.sync_layout();
     }
 
