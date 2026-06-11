@@ -394,7 +394,7 @@ impl ClientData for ClientState {
 
 /// Where the next new toplevel goes; set by the spawn keybinds and
 /// consumed by `new_toplevel`.
-#[derive(Debug, Clone, Copy, Default)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum InsertMode {
     /// New column right of the focused column (the default).
     #[default]

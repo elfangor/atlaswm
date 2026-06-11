@@ -1,5 +1,6 @@
 #![allow(irrefutable_let_patterns)]
 
+mod config;
 mod grabs;
 mod handlers;
 mod input;

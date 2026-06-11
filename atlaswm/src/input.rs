@@ -37,8 +37,8 @@ pub fn spawn_terminal() -> Option<std::process::Child> {
 
 const PAN_STEP: i32 = 200;
 
-#[derive(Debug, Clone, Copy)]
-enum KeyAction {
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) enum KeyAction {
     Spawn { mode: crate::state::InsertMode },
     Focus(Dir),
     Move(Dir),
