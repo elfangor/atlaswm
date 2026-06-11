@@ -4,7 +4,7 @@ use smithay::{
         KeyboardKeyEvent, KeyState, PointerAxisEvent, PointerButtonEvent,
     },
     input::{
-        keyboard::{FilterResult, Keysym, ModifiersState},
+        keyboard::FilterResult,
         pointer::{AxisFrame, ButtonEvent, MotionEvent},
     },
     reexports::wayland_server::protocol::wl_surface::WlSurface,
@@ -35,10 +35,8 @@ pub fn spawn_terminal() -> Option<std::process::Child> {
     None
 }
 
-const PAN_STEP: i32 = 200;
-
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub(crate) enum KeyAction {
+pub enum KeyAction {
     Spawn { mode: crate::state::InsertMode },
     Focus(Dir),
     Move(Dir),
@@ -53,64 +51,6 @@ pub(crate) enum KeyAction {
     ToggleFullscreen,
 }
 
-/// Alt is the modifier for all atlaswm binds: nested under another compositor,
-/// the host owns Super. Ctrl selects the pan variant; Shift selects the move
-/// or secondary variant of each bind.
-///
-/// Known warts (fixed when the config file lands in M3): `modified_sym`
-/// folds Caps Lock in, so Caps+Alt+h reads as `H` and moves instead of
-/// focusing; and a bound key's release is forwarded to the client, which
-/// then sees a release without a press (harmless for terminals).
-fn action_for(modifiers: &ModifiersState, sym: Keysym) -> Option<KeyAction> {
-    if !modifiers.alt {
-        return None;
-    }
-    let shift = modifiers.shift;
-    let ctrl = modifiers.ctrl;
-    match sym {
-        Keysym::Return if ctrl && shift => Some(KeyAction::Spawn {
-            mode: crate::state::InsertMode::SplitV,
-        }),
-        Keysym::Return if ctrl => Some(KeyAction::Spawn {
-            mode: crate::state::InsertMode::SplitH,
-        }),
-        Keysym::Return if shift => Some(KeyAction::Spawn {
-            mode: crate::state::InsertMode::Below,
-        }),
-        Keysym::Return => Some(KeyAction::Spawn {
-            mode: crate::state::InsertMode::Column,
-        }),
-        // Plain = focus. +Ctrl = pan (Ctrl leaves the keysym lowercase).
-        // +Shift = move window (modified_sym yields uppercase).
-        Keysym::h if ctrl => Some(KeyAction::Pan(-PAN_STEP, 0)),
-        Keysym::j if ctrl => Some(KeyAction::Pan(0, PAN_STEP)),
-        Keysym::k if ctrl => Some(KeyAction::Pan(0, -PAN_STEP)),
-        Keysym::l if ctrl => Some(KeyAction::Pan(PAN_STEP, 0)),
-        Keysym::h => Some(KeyAction::Focus(Dir::Left)),
-        Keysym::j => Some(KeyAction::Focus(Dir::Down)),
-        Keysym::k => Some(KeyAction::Focus(Dir::Up)),
-        Keysym::l => Some(KeyAction::Focus(Dir::Right)),
-        // +Ctrl+Shift = eject: force a tab out of its group in any direction.
-        Keysym::H if ctrl => Some(KeyAction::Eject(Dir::Left)),
-        Keysym::J if ctrl => Some(KeyAction::Eject(Dir::Down)),
-        Keysym::K if ctrl => Some(KeyAction::Eject(Dir::Up)),
-        Keysym::L if ctrl => Some(KeyAction::Eject(Dir::Right)),
-        Keysym::H => Some(KeyAction::Move(Dir::Left)),
-        Keysym::J => Some(KeyAction::Move(Dir::Down)),
-        Keysym::K => Some(KeyAction::Move(Dir::Up)),
-        Keysym::L => Some(KeyAction::Move(Dir::Right)),
-        Keysym::s => Some(KeyAction::CycleWidth(true)),
-        Keysym::S => Some(KeyAction::CycleWidth(false)),
-        Keysym::q => Some(KeyAction::Close),
-        Keysym::E => Some(KeyAction::Quit),
-        Keysym::t => Some(KeyAction::ToggleTabs),
-        Keysym::Tab => Some(KeyAction::TabCycle(true)),
-        Keysym::ISO_Left_Tab => Some(KeyAction::TabCycle(false)), // Shift+Tab
-        Keysym::space => Some(KeyAction::ToggleFloat),
-        Keysym::f => Some(KeyAction::ToggleFullscreen),
-        _ => None,
-    }
-}
 
 impl AtlasState {
     /// Nested-compositor hygiene, called when our winit window loses focus.
@@ -150,9 +90,12 @@ impl AtlasState {
                     key_state,
                     serial,
                     time,
-                    |_, modifiers, handle| {
+                    |state, modifiers, handle| {
                         if key_state == KeyState::Pressed {
-                            if let Some(action) = action_for(modifiers, handle.modified_sym()) {
+                            let raw = handle
+                                .raw_latin_sym_or_raw_current_sym()
+                                .unwrap_or_else(|| handle.modified_sym());
+                            if let Some(action) = state.config.lookup_bind(modifiers, raw) {
                                 return FilterResult::Intercept(action);
                             }
                         }

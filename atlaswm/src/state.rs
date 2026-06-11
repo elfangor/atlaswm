@@ -65,10 +65,18 @@ pub struct AtlasState {
     pub tab_strips: Vec<(atlas_layout::Point, SolidColorBuffer)>,
     /// At most one window covers the output; it keeps its layout slot.
     pub fullscreen: Option<WindowId>,
+
+    // Config
+    pub config: crate::config::Config,
+    pub config_mtime: Option<std::time::SystemTime>,
 }
 
 impl AtlasState {
-    pub fn new(event_loop: &mut EventLoop<CalloopData>, display: Display<Self>) -> Self {
+    pub fn new(
+        event_loop: &mut EventLoop<CalloopData>,
+        display: Display<Self>,
+        config: crate::config::Config,
+    ) -> Self {
         let start_time = std::time::Instant::now();
 
         let dh = display.handle();
@@ -84,7 +92,17 @@ impl AtlasState {
         let popups = PopupManager::default();
 
         let mut seat: Seat<Self> = seat_state.new_wl_seat(&dh, "winit");
-        seat.add_keyboard(Default::default(), 200, 25).unwrap();
+        let xkb = smithay::input::keyboard::XkbConfig {
+            layout: &config.xkb_layout,
+            variant: &config.xkb_variant,
+            options: if config.xkb_options.is_empty() {
+                None
+            } else {
+                Some(config.xkb_options.clone())
+            },
+            ..Default::default()
+        };
+        seat.add_keyboard(xkb, config.repeat_delay, config.repeat_rate).unwrap();
         seat.add_pointer();
 
         let space = Space::default();
@@ -121,6 +139,9 @@ impl AtlasState {
             children: Vec::new(),
             tab_strips: Vec::new(),
             fullscreen: None,
+
+            config,
+            config_mtime: None,
         }
     }
 
@@ -262,14 +283,14 @@ impl AtlasState {
 
         // Rebuild the tab strip buffers (plane coordinates; the renderer
         // subtracts the viewport).
-        const ACTIVE: [f32; 4] = [0.48, 0.63, 0.97, 1.0]; // focused-ish blue
-        const INACTIVE: [f32; 4] = [0.33, 0.35, 0.46, 1.0];
+        let tab_active = self.config.tab_active;
+        let tab_inactive = self.config.tab_inactive;
         self.tab_strips = self
             .layout
             .tab_strips()
             .into_iter()
             .map(|(rect, active)| {
-                let color = if active { ACTIVE } else { INACTIVE };
+                let color = if active { tab_active } else { tab_inactive };
                 (
                     atlas_layout::Point { x: rect.x, y: rect.y },
                     SolidColorBuffer::new((rect.w, rect.h), color),

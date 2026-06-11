@@ -329,6 +329,37 @@ impl Config {
             .join("atlaswm/config.kdl")
     }
 
+    /// Resolve Mod for the running backend. Only the winit (nested)
+    /// backend exists today, so Auto means Alt; the DRM backend will
+    /// thread its identity through here when it lands.
+    fn resolved_mod(&self) -> ModKey {
+        match self.mod_key {
+            ModKey::Auto => ModKey::Alt,
+            other => other,
+        }
+    }
+
+    pub fn lookup_bind(
+        &self,
+        mods: &smithay::input::keyboard::ModifiersState,
+        raw_sym: Keysym,
+    ) -> Option<KeyAction> {
+        let m = self.resolved_mod();
+        self.binds
+            .iter()
+            .find(|b| {
+                let p = &b.pattern;
+                let want_alt = p.alt || (p.use_mod && m == ModKey::Alt);
+                let want_super = p.super_ || (p.use_mod && m == ModKey::Super);
+                p.sym == raw_sym
+                    && mods.shift == p.shift
+                    && mods.ctrl == p.ctrl
+                    && mods.alt == want_alt
+                    && mods.logo == want_super
+            })
+            .map(|b| b.action)
+    }
+
     /// Never fails: a missing file is silently the defaults; a broken
     /// file is the defaults plus the error to log. The session must
     /// always come up.

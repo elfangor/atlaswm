@@ -29,7 +29,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let display: Display<AtlasState> = Display::new()?;
     let display_handle = display.handle();
-    let state = AtlasState::new(&mut event_loop, display);
+
+    let (config, config_error) = config::Config::load_from(&config::Config::path());
+    if let Some(e) = &config_error {
+        tracing::error!("config error, using defaults: {e}");
+    }
+
+    let state = AtlasState::new(&mut event_loop, display, config);
 
     let mut data = CalloopData {
         state,
