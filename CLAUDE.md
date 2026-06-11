@@ -41,16 +41,13 @@ M1 plan: `docs/superpowers/plans/2026-06-11-m1-nested-compositor.md`.
 M2 per the spec: rows reachable by users, recursive container trees, tabs,
 resize keybinds, floating, fullscreen, pointer move/resize grabs.
 
-Items queued for M2 from M1 field testing:
-- **dmabuf support** (`DmabufState` + renderer DRM device): GL clients
-  (kitty) currently fall back to software rendering with MESA-LOADER
-  warning spam
-- **xdg-decoration (server-side)**: without it kitty draws its own title
-  bar on every window — tiled windows must be bare rectangles
-- **clean shutdown**: spawned clients are orphaned on quit (GLFW
-  broken-pipe spam)
-- keyboard layout comes from `XKB_DEFAULT_*` env vars until the M3 config
-  (user's layout is **azerty/fr** — don't test with bare qwerty assumptions)
+M2a (client polish) shipped: server-side decorations, linux-dmabuf v4 with
+render-node feedback (hardware-accelerated clients), clean shutdown that
+reaps spawned terminals.
+
+Still relevant: keyboard layout comes from `XKB_DEFAULT_*` env vars until
+the M3 config (user's layout is **azerty/fr** — don't test with bare
+qwerty assumptions).
 
 ## Roadmap (user-requested, 2026-06-11 — beyond the spec's milestones)
 
