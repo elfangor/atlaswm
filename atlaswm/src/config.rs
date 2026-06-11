@@ -34,6 +34,315 @@ pub struct Bind {
     pub action: KeyAction,
 }
 
+/// The compiled-in defaults — also the canonical example for the README.
+pub const DEFAULT_CONFIG: &str = r##"
+// atlaswm configuration. Every value here is the compiled-in default —
+// your file only needs the lines you want to change.
+
+// The modifier all binds reference. "auto" = Alt while running nested
+// (the host owns Super), Super on a real session (DRM backend, later).
+mod "auto"
+
+input {
+    // Empty = fall back to the XKB_DEFAULT_* environment variables.
+    xkb-layout ""
+    xkb-variant ""
+    xkb-options ""
+    repeat-delay 200
+    repeat-rate 25
+}
+
+pan-step 200
+
+appearance {
+    tab-active "#7aa1f7"
+    tab-inactive "#545c75"
+}
+
+binds {
+    "Mod+Return" "spawn-column"
+    "Mod+Shift+Return" "spawn-below"
+    "Mod+Ctrl+Return" "spawn-split-h"
+    "Mod+Ctrl+Shift+Return" "spawn-split-v"
+    "Mod+h" "focus-left"
+    "Mod+j" "focus-down"
+    "Mod+k" "focus-up"
+    "Mod+l" "focus-right"
+    "Mod+Shift+h" "move-left"
+    "Mod+Shift+j" "move-down"
+    "Mod+Shift+k" "move-up"
+    "Mod+Shift+l" "move-right"
+    "Mod+Ctrl+h" "pan-left"
+    "Mod+Ctrl+j" "pan-down"
+    "Mod+Ctrl+k" "pan-up"
+    "Mod+Ctrl+l" "pan-right"
+    "Mod+Ctrl+Shift+h" "eject-left"
+    "Mod+Ctrl+Shift+j" "eject-down"
+    "Mod+Ctrl+Shift+k" "eject-up"
+    "Mod+Ctrl+Shift+l" "eject-right"
+    "Mod+s" "cycle-width"
+    "Mod+Shift+s" "cycle-width-back"
+    "Mod+t" "toggle-tabs"
+    "Mod+Tab" "tab-next"
+    "Mod+Shift+Tab" "tab-prev"
+    "Mod+space" "toggle-float"
+    "Mod+f" "fullscreen"
+    "Mod+q" "close"
+    "Mod+Shift+e" "quit"
+}
+"##;
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Config {
+    pub mod_key: ModKey,
+    pub xkb_layout: String,
+    pub xkb_variant: String,
+    pub xkb_options: String,
+    pub repeat_delay: i32,
+    pub repeat_rate: i32,
+    pub pan_step: i32,
+    pub tab_active: [f32; 4],
+    pub tab_inactive: [f32; 4],
+    pub binds: Vec<Bind>,
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        Config::parse(DEFAULT_CONFIG).expect("the built-in default config must parse")
+    }
+}
+
+/// Scalar values collected from a KDL document before bind resolution.
+struct ScalarOverrides {
+    mod_key: Option<ModKey>,
+    xkb_layout: Option<String>,
+    xkb_variant: Option<String>,
+    xkb_options: Option<String>,
+    repeat_delay: Option<i32>,
+    repeat_rate: Option<i32>,
+    pan_step: Option<i32>,
+    tab_active: Option<[f32; 4]>,
+    tab_inactive: Option<[f32; 4]>,
+}
+
+impl ScalarOverrides {
+    fn empty() -> Self {
+        Self {
+            mod_key: None,
+            xkb_layout: None,
+            xkb_variant: None,
+            xkb_options: None,
+            repeat_delay: None,
+            repeat_rate: None,
+            pan_step: None,
+            tab_active: None,
+            tab_inactive: None,
+        }
+    }
+
+    /// Merge: where `other` has a value, it wins; otherwise keep self.
+    fn merged_with(self, other: ScalarOverrides) -> ScalarOverrides {
+        ScalarOverrides {
+            mod_key: other.mod_key.or(self.mod_key),
+            xkb_layout: other.xkb_layout.or(self.xkb_layout),
+            xkb_variant: other.xkb_variant.or(self.xkb_variant),
+            xkb_options: other.xkb_options.or(self.xkb_options),
+            repeat_delay: other.repeat_delay.or(self.repeat_delay),
+            repeat_rate: other.repeat_rate.or(self.repeat_rate),
+            pan_step: other.pan_step.or(self.pan_step),
+            tab_active: other.tab_active.or(self.tab_active),
+            tab_inactive: other.tab_inactive.or(self.tab_inactive),
+        }
+    }
+
+    /// Resolve to final values, using hardcoded fallbacks as the last resort.
+    fn resolve(self) -> Config {
+        Config {
+            mod_key: self.mod_key.unwrap_or(ModKey::Auto),
+            xkb_layout: self.xkb_layout.unwrap_or_default(),
+            xkb_variant: self.xkb_variant.unwrap_or_default(),
+            xkb_options: self.xkb_options.unwrap_or_default(),
+            repeat_delay: self.repeat_delay.unwrap_or(200),
+            repeat_rate: self.repeat_rate.unwrap_or(25),
+            pan_step: self.pan_step.unwrap_or(200),
+            tab_active: self.tab_active.unwrap_or([0.48, 0.63, 0.97, 1.0]),
+            tab_inactive: self.tab_inactive.unwrap_or([0.33, 0.35, 0.46, 1.0]),
+            binds: Vec::new(),
+        }
+    }
+}
+
+/// Parse a single integer entry value into i32 with a clear error message.
+fn parse_i32_entry(node_name: &str, val: &kdl::KdlValue) -> Result<i32, String> {
+    let i = val
+        .as_integer()
+        .ok_or_else(|| format!("{node_name}: expected an integer, got {val:?}"))?;
+    i32::try_from(i)
+        .map_err(|_| format!("{node_name}: value {i} is out of i32 range"))
+}
+
+/// Phase 1: walk the KDL document and collect scalars + raw bind string pairs.
+/// Unknown top-level node names are errors (typo safety).
+fn collect(text: &str) -> Result<(ScalarOverrides, Vec<(String, String)>), String> {
+    let doc: kdl::KdlDocument = text
+        .parse()
+        .map_err(|e: kdl::KdlError| format!("config is not valid KDL: {e}"))?;
+
+    let mut scalars = ScalarOverrides::empty();
+    let mut bind_pairs: Vec<(String, String)> = Vec::new();
+
+    for node in doc.nodes() {
+        let name = node.name().value();
+        match name {
+            "mod" => {
+                let val = node
+                    .get(0)
+                    .and_then(|v| v.as_string())
+                    .ok_or("mod: expected a string value")?;
+                scalars.mod_key = Some(match val {
+                    "auto" => ModKey::Auto,
+                    "alt" => ModKey::Alt,
+                    "super" => ModKey::Super,
+                    other => {
+                        return Err(format!(
+                            "mod: unknown value {other:?}, expected auto/alt/super"
+                        ))
+                    }
+                });
+            }
+            "input" => {
+                let children = node
+                    .children()
+                    .ok_or("input: expected a children block")?;
+                for child in children.nodes() {
+                    let cname = child.name().value();
+                    match cname {
+                        "xkb-layout" => {
+                            scalars.xkb_layout = Some(
+                                child
+                                    .get(0)
+                                    .and_then(|v| v.as_string())
+                                    .ok_or("xkb-layout: expected a string value")?
+                                    .to_owned(),
+                            );
+                        }
+                        "xkb-variant" => {
+                            scalars.xkb_variant = Some(
+                                child
+                                    .get(0)
+                                    .and_then(|v| v.as_string())
+                                    .ok_or("xkb-variant: expected a string value")?
+                                    .to_owned(),
+                            );
+                        }
+                        "xkb-options" => {
+                            scalars.xkb_options = Some(
+                                child
+                                    .get(0)
+                                    .and_then(|v| v.as_string())
+                                    .ok_or("xkb-options: expected a string value")?
+                                    .to_owned(),
+                            );
+                        }
+                        "repeat-delay" => {
+                            let val = child.get(0).ok_or("repeat-delay: expected a value")?;
+                            scalars.repeat_delay = Some(parse_i32_entry("repeat-delay", val)?);
+                        }
+                        "repeat-rate" => {
+                            let val = child.get(0).ok_or("repeat-rate: expected a value")?;
+                            scalars.repeat_rate = Some(parse_i32_entry("repeat-rate", val)?);
+                        }
+                        other => {
+                            return Err(format!("input: unknown key {other:?}"));
+                        }
+                    }
+                }
+            }
+            "pan-step" => {
+                let val = node.get(0).ok_or("pan-step: expected a value")?;
+                scalars.pan_step = Some(parse_i32_entry("pan-step", val)?);
+            }
+            "appearance" => {
+                let children = node
+                    .children()
+                    .ok_or("appearance: expected a children block")?;
+                for child in children.nodes() {
+                    let cname = child.name().value();
+                    match cname {
+                        "tab-active" => {
+                            let s = child
+                                .get(0)
+                                .and_then(|v| v.as_string())
+                                .ok_or("tab-active: expected a color string")?;
+                            scalars.tab_active = Some(parse_color(s)?);
+                        }
+                        "tab-inactive" => {
+                            let s = child
+                                .get(0)
+                                .and_then(|v| v.as_string())
+                                .ok_or("tab-inactive: expected a color string")?;
+                            scalars.tab_inactive = Some(parse_color(s)?);
+                        }
+                        other => {
+                            return Err(format!("appearance: unknown key {other:?}"));
+                        }
+                    }
+                }
+            }
+            "binds" => {
+                let children = node
+                    .children()
+                    .ok_or("binds: expected a children block")?;
+                for child in children.nodes() {
+                    let pattern = child.name().value().to_owned();
+                    let action = child
+                        .get(0)
+                        .and_then(|v| v.as_string())
+                        .ok_or_else(|| {
+                            format!(
+                                "bind {pattern:?}: expected an action string as the first argument"
+                            )
+                        })?
+                        .to_owned();
+                    bind_pairs.push((pattern, action));
+                }
+            }
+            other => {
+                return Err(format!("unknown config section {other:?}"));
+            }
+        }
+    }
+
+    Ok((scalars, bind_pairs))
+}
+
+impl Config {
+    /// Parse user KDL as a DELTA over the defaults: scalar sections
+    /// override; binds merge by key pattern (same pattern = override).
+    pub fn parse(text: &str) -> Result<Config, String> {
+        let (default_scalars, default_binds) = collect(DEFAULT_CONFIG)?;
+        let (user_scalars, user_binds) = collect(text)?;
+        let scalars = default_scalars.merged_with(user_scalars);
+        let resolved = scalars.resolve();
+        let pan_step = resolved.pan_step;
+
+        // Phase 2: resolve bind strings into Bind values with the FINAL pan_step.
+        // Default binds first, then user binds override by key pattern or add new.
+        let mut binds: Vec<Bind> = Vec::new();
+        for (key, action) in default_binds.iter().chain(user_binds.iter()) {
+            let pattern = parse_key_pattern(key)?;
+            let action = parse_action(action, pan_step)?;
+            if let Some(existing) = binds.iter_mut().find(|b| b.pattern == pattern) {
+                existing.action = action; // user override
+            } else {
+                binds.push(Bind { pattern, action });
+            }
+        }
+
+        Ok(Config { binds, ..resolved })
+    }
+}
+
 pub(crate) fn parse_color(s: &str) -> Result<[f32; 4], String> {
     let hex = s
         .strip_prefix('#')
@@ -158,5 +467,56 @@ mod tests {
         assert_eq!(parse_action("pan-down", 150).unwrap(), KeyAction::Pan(0, 150));
         assert_eq!(parse_action("quit", 200).unwrap(), KeyAction::Quit);
         assert!(parse_action("frobnicate", 200).is_err());
+    }
+
+    #[test]
+    fn default_config_parses_and_matches_today() {
+        let c = Config::default();
+        assert_eq!(c.mod_key, ModKey::Auto);
+        assert_eq!(c.repeat_delay, 200);
+        assert_eq!(c.pan_step, 200);
+        assert_eq!(c.binds.len(), 29);
+        assert!(c.xkb_layout.is_empty());
+    }
+
+    #[test]
+    fn user_config_overrides_and_merges() {
+        let c = Config::parse(
+            r##"
+            mod "super"
+            input { xkb-layout "fr" }
+            pan-step 400
+            binds {
+                "Mod+d" "close"
+                "Mod+q" "fullscreen"
+            }
+            "##,
+        )
+        .unwrap();
+        assert_eq!(c.mod_key, ModKey::Super);
+        assert_eq!(c.xkb_layout, "fr");
+        assert_eq!(c.pan_step, 400);
+        assert_eq!(c.binds.len(), 30); // 29 defaults, Mod+q overridden, Mod+d added
+        let q = c
+            .binds
+            .iter()
+            .find(|b| b.pattern.sym == Keysym::q && b.pattern.use_mod && !b.pattern.shift)
+            .unwrap();
+        assert_eq!(q.action, crate::input::KeyAction::ToggleFullscreen);
+        // pan binds picked up the new step
+        let pan = c
+            .binds
+            .iter()
+            .find(|b| b.pattern.sym == Keysym::l && b.pattern.ctrl && !b.pattern.shift)
+            .unwrap();
+        assert_eq!(pan.action, crate::input::KeyAction::Pan(400, 0));
+    }
+
+    #[test]
+    fn bad_configs_are_errors_not_panics() {
+        assert!(Config::parse("mod \"hyper\"").is_err());
+        assert!(Config::parse("binds { \"Mod+x\" \"frobnicate\" }").is_err());
+        assert!(Config::parse("this is not kdl {{{{").is_err());
+        assert!(Config::parse("appearance { tab-active \"blue\" }").is_err());
     }
 }
