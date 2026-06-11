@@ -1,4 +1,5 @@
 use crate::geometry::{Point, Rect, Size};
+use crate::node::Node;
 
 /// Opaque handle for a window. Allocated by [`Layout`]; the shell maps it
 /// to its Wayland window object.
@@ -24,46 +25,15 @@ pub enum Dir {
 /// resize keybind (niri-style width switcher).
 const WIDTH_PRESETS: [f32; 3] = [1.0 / 3.0, 0.5, 2.0 / 3.0];
 
-/// Height of the strip the compositor draws above a tabbed cell.
-pub const TAB_STRIP_H: i32 = 10;
-
-/// What a cell holds: a bare window, or a tabbed group of which exactly
-/// one window (the active tab) is visible. Invariant: a group always has
-/// at least two windows — smaller groups collapse back to `Window`.
-#[derive(Debug, Clone)]
-enum CellNode {
-    Window(WindowId),
-    Tabs { windows: Vec<WindowId>, active: usize },
-}
-
-impl CellNode {
-    /// The window currently representing this cell on screen.
-    fn visible(&self) -> WindowId {
-        match self {
-            CellNode::Window(w) => *w,
-            CellNode::Tabs { windows, active } => windows[*active],
-        }
-    }
-
-    /// All windows held by this cell, visible or not.
-    fn windows(&self) -> &[WindowId] {
-        match self {
-            CellNode::Window(w) => std::slice::from_ref(w),
-            CellNode::Tabs { windows, .. } => windows,
-        }
-    }
-
-    fn contains(&self, id: WindowId) -> bool {
-        self.windows().contains(&id)
-    }
-}
+/// Return type of the combined geometry walk: (placements, tab strips).
+type GeometryOut = (Vec<(WindowId, Rect)>, Vec<(Rect, bool)>);
 
 /// A column: a horizontal slot in a row holding a vertical stack of cells;
 /// a cell is a window or a tabbed group.
 #[derive(Debug, Clone)]
 struct Column {
     width: i32,
-    cells: Vec<CellNode>,
+    cells: Vec<Node>,
 }
 
 /// A row: a horizontal strip of columns. M1 only ever creates one row, but
@@ -126,7 +96,7 @@ impl Layout {
         let id = self.alloc_id();
         let column = Column {
             width: self.default_column_width(),
-            cells: vec![CellNode::Window(id)],
+            cells: vec![Node::Window(id)],
         };
         match self.focus.and_then(|f| self.find(f)) {
             Some((r, c, _)) => self.rows[r].columns.insert(c + 1, column),
@@ -156,13 +126,13 @@ impl Layout {
         let id = self.alloc_id();
         // if-let/else (not match): the scrutinee's &mut borrow must be dead
         // in the else branch so the Vec can be re-borrowed for insert.
-        if let CellNode::Tabs { windows, active } = &mut self.rows[r].columns[c].cells[i] {
+        if let Node::Tabs { windows, active } = &mut self.rows[r].columns[c].cells[i] {
             windows.insert(*active + 1, id);
             *active += 1;
         } else {
             self.rows[r].columns[c]
                 .cells
-                .insert(i + 1, CellNode::Window(id));
+                .insert(i + 1, Node::Window(id));
         }
         self.focus = Some(id);
         self.scroll_to_focus();
@@ -180,18 +150,16 @@ impl Layout {
         let Some((r, c, i)) = self.find(id) else {
             return;
         };
-        if let CellNode::Tabs { windows, active } = &mut self.rows[r].columns[c].cells[i] {
+        if let Node::Tabs { windows, active } = &mut self.rows[r].columns[c].cells[i] {
             *active = windows.iter().position(|w| *w == id).unwrap();
         }
         self.focus = Some(id);
     }
 
-    /// Every window's rectangle in plane coordinates. Rows stack from
-    /// y = 0 downward; columns run from x = 0 rightward; a column's cells
-    /// split its row's height equally, the last cell absorbing the
-    /// remainder so heights sum exactly.
-    pub fn placements(&self) -> Vec<(WindowId, Rect)> {
+    /// One walk computing both window placements and tab strips.
+    fn layout_geometry(&self) -> GeometryOut {
         let mut out = Vec::new();
+        let mut strips = Vec::new();
         let mut y = 0;
         for row in &self.rows {
             let mut x = 0;
@@ -208,25 +176,23 @@ impl Layout {
                     } else {
                         base
                     };
-                    match node {
-                        CellNode::Window(id) => {
-                            out.push((*id, Rect::new(x, cy, col.width, h)));
-                        }
-                        CellNode::Tabs { .. } => {
-                            let strip = TAB_STRIP_H.min(h - 1);
-                            out.push((
-                                node.visible(),
-                                Rect::new(x, cy + strip, col.width, h - strip),
-                            ));
-                        }
-                    }
+                    node.place(Rect::new(x, cy, col.width, h), &mut out, &mut strips);
                     cy += h;
                 }
                 x += col.width;
             }
             y += row.height;
         }
-        out
+        (out, strips)
+    }
+
+    /// Every window's rectangle in plane coordinates. Rows stack from
+    /// y = 0 downward; columns run from x = 0 rightward; a column's cells
+    /// split its row's height equally; within a cell, the container tree
+    /// divides its rectangle recursively (equal shares, last child takes
+    /// the remainder). Hidden tabs have no placement.
+    pub fn placements(&self) -> Vec<(WindowId, Rect)> {
+        self.layout_geometry().0
     }
 
     pub fn rect_of(&self, id: WindowId) -> Option<Rect> {
@@ -252,14 +218,14 @@ impl Layout {
             return;
         };
         let cell = &mut self.rows[r].columns[c].cells[i];
-        if let CellNode::Tabs { windows, active } = cell {
+        if let Node::Tabs { windows, active } = cell {
             let idx = windows.iter().position(|w| *w == id).unwrap();
             windows.remove(idx);
             if idx < *active || *active == windows.len() {
                 *active = active.saturating_sub(1);
             }
             if windows.len() == 1 {
-                *cell = CellNode::Window(windows[0]);
+                *cell = Node::Window(windows[0]);
             }
             if self.focus == Some(id) {
                 self.focus = Some(self.rows[r].columns[c].cells[i].visible());
@@ -380,7 +346,7 @@ impl Layout {
         // Inside a tab group: Left/Right reorder tabs (wrapping at the
         // strip's ends); Up/Down extract the active tab into its own cell
         // beside the group.
-        if let CellNode::Tabs { windows, active } = &mut self.rows[r].columns[c].cells[i] {
+        if let Node::Tabs { windows, active } = &mut self.rows[r].columns[c].cells[i] {
             match dir {
                 Dir::Left => {
                     if *active > 0 {
@@ -409,10 +375,10 @@ impl Layout {
                     *active = (*active).min(windows.len() - 1);
                     if windows.len() == 1 {
                         let survivor = windows[0];
-                        self.rows[r].columns[c].cells[i] = CellNode::Window(survivor);
+                        self.rows[r].columns[c].cells[i] = Node::Window(survivor);
                     }
                     let at = if dir == Dir::Down { i + 1 } else { i };
-                    self.rows[r].columns[c].cells.insert(at, CellNode::Window(w));
+                    self.rows[r].columns[c].cells.insert(at, Node::Window(w));
                     self.scroll_to_focus();
                     return;
                 }
@@ -457,7 +423,7 @@ impl Layout {
         let Some((r, c, i)) = self.focus.and_then(|f| self.find(f)) else {
             return;
         };
-        if !matches!(self.rows[r].columns[c].cells[i], CellNode::Tabs { .. }) {
+        if !matches!(self.rows[r].columns[c].cells[i], Node::Tabs { .. }) {
             // Bare window: forcing it TOWARD a group pushes it in, entering
             // at the edge it came from. No group there: plain move.
             if let Some((tc, ti, as_first)) = self.adjacent_group(r, c, i, dir) {
@@ -469,14 +435,14 @@ impl Layout {
             return;
         }
         let width = self.default_column_width();
-        let CellNode::Tabs { windows, active } = &mut self.rows[r].columns[c].cells[i] else {
+        let Node::Tabs { windows, active } = &mut self.rows[r].columns[c].cells[i] else {
             unreachable!("checked above");
         };
         let w = windows.remove(*active);
         *active = (*active).min(windows.len() - 1);
         if windows.len() == 1 {
             let survivor = windows[0];
-            self.rows[r].columns[c].cells[i] = CellNode::Window(survivor);
+            self.rows[r].columns[c].cells[i] = Node::Window(survivor);
         }
         match dir {
             Dir::Left | Dir::Right => {
@@ -485,13 +451,13 @@ impl Layout {
                     new_c,
                     Column {
                         width,
-                        cells: vec![CellNode::Window(w)],
+                        cells: vec![Node::Window(w)],
                     },
                 );
             }
             Dir::Up | Dir::Down => {
                 let at = if dir == Dir::Down { i + 1 } else { i };
-                self.rows[r].columns[c].cells.insert(at, CellNode::Window(w));
+                self.rows[r].columns[c].cells.insert(at, Node::Window(w));
             }
         }
         self.scroll_to_focus();
@@ -515,14 +481,14 @@ impl Layout {
             }
             _ => return None,
         };
-        matches!(row.columns[tc].cells[ti], CellNode::Tabs { .. }).then_some((tc, ti, as_first))
+        matches!(row.columns[tc].cells[ti], Node::Tabs { .. }).then_some((tc, ti, as_first))
     }
 
     /// A bare window at cell (c, i) is absorbed into the tab group at
     /// (tc, ti) in the same row. The emptied source column collapses; the
     /// window becomes the active tab and keeps focus.
     fn force_join(&mut self, r: usize, c: usize, i: usize, tc: usize, ti: usize, as_first: bool) {
-        let CellNode::Window(w) = self.rows[r].columns[c].cells.remove(i) else {
+        let Node::Window(w) = self.rows[r].columns[c].cells.remove(i) else {
             unreachable!("caller ensures the moving cell is a bare window");
         };
         let (tc, ti) = if tc == c {
@@ -533,7 +499,7 @@ impl Layout {
         } else {
             (tc, ti)
         };
-        if let CellNode::Tabs { windows, active } = &mut self.rows[r].columns[tc].cells[ti] {
+        if let Node::Tabs { windows, active } = &mut self.rows[r].columns[tc].cells[ti] {
             if as_first {
                 windows.insert(0, w);
                 *active = 0;
@@ -552,7 +518,7 @@ impl Layout {
         // back out).
         match dir {
             Dir::Up if i > 0 => {
-                if matches!(self.rows[r].columns[c].cells[i - 1], CellNode::Tabs { .. }) {
+                if matches!(self.rows[r].columns[c].cells[i - 1], Node::Tabs { .. }) {
                     self.force_join(r, c, i, c, i - 1, false);
                 } else {
                     self.rows[r].columns[c].cells.swap(i, i - 1);
@@ -560,7 +526,7 @@ impl Layout {
                 return;
             }
             Dir::Down if i + 1 < cells_len => {
-                if matches!(self.rows[r].columns[c].cells[i + 1], CellNode::Tabs { .. }) {
+                if matches!(self.rows[r].columns[c].cells[i + 1], Node::Tabs { .. }) {
                     self.force_join(r, c, i, c, i + 1, true);
                 } else {
                     self.rows[r].columns[c].cells.swap(i, i + 1);
@@ -653,69 +619,30 @@ impl Layout {
             return;
         };
         let col = &mut self.rows[r].columns[c];
-        if let CellNode::Tabs { windows, .. } = &col.cells[i] {
+        if let Node::Tabs { windows, .. } = &col.cells[i] {
             // explode back into a stack of bare windows, in tab order
             let windows = windows.clone();
-            col.cells.splice(i..=i, windows.into_iter().map(CellNode::Window));
+            col.cells.splice(i..=i, windows.into_iter().map(Node::Window));
             self.scroll_to_focus();
             return;
         }
         let windows: Vec<WindowId> = col
             .cells
             .iter()
-            .flat_map(|n| n.windows().to_vec())
+            .flat_map(|n| n.windows())
             .collect();
         if windows.len() < 2 {
             return;
         }
         let active = windows.iter().position(|w| *w == f).unwrap();
-        col.cells = vec![CellNode::Tabs { windows, active }];
+        col.cells = vec![Node::Tabs { windows, active }];
         self.scroll_to_focus();
     }
 
     /// Every tab segment on the plane: (rect in plane coordinates,
-    /// is_active). The shell draws these; equal widths, last absorbs the
-    /// remainder.
+    /// is_active), at any tree depth.
     pub fn tab_strips(&self) -> Vec<(Rect, bool)> {
-        let mut out = Vec::new();
-        let mut y = 0;
-        for row in &self.rows {
-            let mut x = 0;
-            for col in &row.columns {
-                let n = col.cells.len() as i32;
-                if n == 0 {
-                    continue;
-                }
-                let base = row.height / n;
-                let mut cy = y;
-                for (i, node) in col.cells.iter().enumerate() {
-                    let h = if i as i32 == n - 1 {
-                        row.height - base * (n - 1)
-                    } else {
-                        base
-                    };
-                    if let CellNode::Tabs { windows, active } = node {
-                        let strip_h = TAB_STRIP_H.min(h - 1);
-                        let count = windows.len() as i32;
-                        let seg = col.width / count;
-                        let mut sx = x;
-                        for (t, _) in windows.iter().enumerate() {
-                            let w = if t as i32 == count - 1 {
-                                col.width - seg * (count - 1)
-                            } else {
-                                seg
-                            };
-                            out.push((Rect::new(sx, cy, w, strip_h), t == *active));
-                            sx += w;
-                        }
-                    }
-                    cy += h;
-                }
-                x += col.width;
-            }
-            y += row.height;
-        }
-        out
+        self.layout_geometry().1
     }
 
     /// Cycle the focused tab group's active tab (forward or backward,
@@ -724,7 +651,7 @@ impl Layout {
         let Some((r, c, i)) = self.focus.and_then(|f| self.find(f)) else {
             return;
         };
-        if let CellNode::Tabs { windows, active } = &mut self.rows[r].columns[c].cells[i] {
+        if let Node::Tabs { windows, active } = &mut self.rows[r].columns[c].cells[i] {
             let len = windows.len();
             *active = if forward {
                 (*active + 1) % len
