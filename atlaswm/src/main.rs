@@ -36,7 +36,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     crate::winit::init_winit(&mut event_loop, &mut data)?;
 
-    input::spawn_terminal();
+    let child = input::spawn_terminal();
+    data.state.adopt_child(child);
 
     event_loop.run(None, &mut data, move |_| {
         // atlaswm is running

@@ -55,6 +55,7 @@ pub struct AtlasState {
     pub backend: Option<WinitGraphicsBackend<GlesRenderer>>,
     pub dmabuf_state: Option<(DmabufState, DmabufGlobal)>,
     pub next_insert: InsertMode,
+    pub children: Vec<std::process::Child>,
 }
 
 impl AtlasState {
@@ -106,6 +107,7 @@ impl AtlasState {
             backend: None,
             dmabuf_state: None,
             next_insert: InsertMode::default(),
+            children: Vec::new(),
         }
     }
 
@@ -204,6 +206,32 @@ impl AtlasState {
         }
 
         self.update_focus();
+    }
+
+    /// Remember a spawned child and reap any that already exited
+    /// (non-blocking), so closed terminals don't linger as zombies.
+    pub fn adopt_child(&mut self, child: Option<std::process::Child>) {
+        self.children
+            .retain_mut(|c| matches!(c.try_wait(), Ok(None)));
+        self.children.extend(child);
+    }
+
+    /// Politely ask every client to close, then kill and reap the
+    /// processes we spawned, and stop the event loop. Without this,
+    /// spawned terminals outlive the compositor and spam connection
+    /// errors against the dead socket.
+    pub fn shutdown(&mut self) {
+        for (_, window) in &self.windows {
+            if let Some(toplevel) = window.toplevel() {
+                toplevel.send_close();
+            }
+        }
+        let _ = self.display_handle.flush_clients();
+        for mut child in self.children.drain(..) {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+        self.loop_signal.stop();
     }
 
     fn update_focus(&mut self) {

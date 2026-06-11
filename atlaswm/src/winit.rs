@@ -163,7 +163,7 @@ pub fn init_winit(
                     .request_redraw();
             }
             WinitEvent::CloseRequested => {
-                state.loop_signal.stop();
+                state.shutdown();
             }
             _ => (),
         };

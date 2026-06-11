@@ -17,20 +17,22 @@ use crate::state::AtlasState;
 
 /// Spawn the user's terminal: $ATLASWM_TERM if set, else the first of a
 /// fallback list found on PATH. Children inherit WAYLAND_DISPLAY (set to
-/// our socket in winit.rs) and so connect to atlaswm.
-pub fn spawn_terminal() {
+/// our socket in winit.rs) and so connect to atlaswm. Returns the child
+/// process handle so the compositor can reap it on shutdown.
+pub fn spawn_terminal() -> Option<std::process::Child> {
     if let Ok(term) = std::env::var("ATLASWM_TERM") {
-        if std::process::Command::new(&term).spawn().is_ok() {
-            return;
+        match std::process::Command::new(&term).spawn() {
+            Ok(child) => return Some(child),
+            Err(_) => tracing::warn!(term, "ATLASWM_TERM failed to spawn, trying fallbacks"),
         }
-        tracing::warn!(term, "ATLASWM_TERM failed to spawn, trying fallbacks");
     }
     for term in ["foot", "alacritty", "kitty", "weston-terminal"] {
-        if std::process::Command::new(term).spawn().is_ok() {
-            return;
+        if let Ok(child) = std::process::Command::new(term).spawn() {
+            return Some(child);
         }
     }
     tracing::warn!("no terminal emulator found (set $ATLASWM_TERM)");
+    None
 }
 
 const PAN_STEP: i32 = 200;
@@ -251,7 +253,8 @@ impl AtlasState {
                 } else {
                     crate::state::InsertMode::Column
                 };
-                spawn_terminal();
+                let child = spawn_terminal();
+                self.adopt_child(child);
             }
             KeyAction::Focus(dir) => {
                 self.layout.focus_dir(dir);
@@ -269,7 +272,7 @@ impl AtlasState {
                 }
             }
             KeyAction::Quit => {
-                self.loop_signal.stop();
+                self.shutdown();
             }
         }
     }
