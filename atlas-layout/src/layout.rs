@@ -377,6 +377,35 @@ impl Layout {
         let Some((r, c, i)) = self.find(id) else {
             return;
         };
+        // Inside a tab group: Left/Right reorder tabs; Up/Down extract
+        // the active tab into its own cell beside the group.
+        if let CellNode::Tabs { windows, active } = &mut self.rows[r].columns[c].cells[i] {
+            match dir {
+                Dir::Left if *active > 0 => {
+                    windows.swap(*active, *active - 1);
+                    *active -= 1;
+                    return;
+                }
+                Dir::Right if *active + 1 < windows.len() => {
+                    windows.swap(*active, *active + 1);
+                    *active += 1;
+                    return;
+                }
+                Dir::Left | Dir::Right => return, // edge of the strip
+                Dir::Up | Dir::Down => {
+                    let w = windows.remove(*active);
+                    *active = (*active).min(windows.len() - 1);
+                    if windows.len() == 1 {
+                        let survivor = windows[0];
+                        self.rows[r].columns[c].cells[i] = CellNode::Window(survivor);
+                    }
+                    let at = if dir == Dir::Down { i + 1 } else { i };
+                    self.rows[r].columns[c].cells.insert(at, CellNode::Window(w));
+                    self.scroll_to_focus();
+                    return;
+                }
+            }
+        }
         match dir {
             Dir::Left | Dir::Right => self.move_horizontal(r, c, i, dir),
             Dir::Up | Dir::Down => self.move_vertical(r, c, i, dir),
@@ -1132,5 +1161,34 @@ mod tests {
         assert!(l.rect_of(c).is_some()); // c is the visible tab
         assert_eq!(l.rect_of(a), None);
         assert_eq!(l.tab_strips().len(), 3); // three segments now
+    }
+
+    #[test]
+    fn moving_horizontally_reorders_tabs() {
+        let mut l = layout();
+        let a = l.insert_window();
+        let b = l.insert_window_below();
+        l.toggle_tabbed(); // [a, b], active b
+        l.move_window_dir(Dir::Left); // [b, a]
+        let strips = l.tab_strips();
+        assert_eq!(strips[0], (Rect::new(0, 0, 320, 10), true)); // b first, active
+        assert_eq!(l.focused(), Some(b));
+        l.move_window_dir(Dir::Left); // at the edge: no-op
+        assert_eq!(l.tab_strips()[0].1, true);
+    }
+
+    #[test]
+    fn moving_vertically_extracts_the_active_tab() {
+        let mut l = layout();
+        let a = l.insert_window();
+        let b = l.insert_window_below();
+        let c = l.insert_window_below();
+        l.toggle_tabbed(); // [a, b, c], active c
+        l.move_window_dir(Dir::Down); // c leaves the group, cell below
+        assert_eq!(l.focused(), Some(c));
+        assert!(l.rect_of(c).is_some());
+        assert_eq!(l.tab_strips().len(), 2); // group shrank to [a, b]
+        // group cell on top (b active again), c below it
+        assert!(l.rect_of(c).unwrap().y > 0);
     }
 }
