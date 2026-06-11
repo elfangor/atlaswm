@@ -70,6 +70,23 @@ Still relevant: keyboard layout comes from `XKB_DEFAULT_*` env vars until
 the M3 config (user's layout is **azerty/fr** — don't test with bare
 qwerty assumptions).
 
+## Decision queue (for the user — none blocking, 2026-06-11 evening)
+
+1. **M2d acceptance run** — checklist in the M2d plan (Task 9 Step 4,
+   9 items). Everything is shipped, reviewed (one re-flatten polish
+   applied post-review), and gated green (74 tests).
+2. **M2e plan review + go/no-go** — plan written and committed
+   (`docs/superpowers/plans/2026-06-11-m2e-floating-fullscreen.md`):
+   floating (Alt+space, lift-in-place), fullscreen (Alt+f + client
+   requests), Alt+drag move grab. Scope call made autonomously: mouse
+   RESIZE grab deferred to M2e-2 — veto if you want it in.
+3. **M2d-2 (weights/ratios + resize)** — fold into the M3 resize-mode
+   work, or do standalone first? Leaning fold-into-M3 since resize UX
+   wants the submap system anyway.
+4. **Floats + keyboard focus** — M2e makes Alt+hjkl a no-op on floating
+   windows (click to leave). Fine as interim, or want a cheap
+   keyboard escape hatch in M2e already?
+
 ## Roadmap (user-requested, 2026-06-11 — beyond the spec's milestones)
 
 - **XWayland** (raised in priority: required for Steam — most games are X11)
