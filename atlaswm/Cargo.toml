@@ -1,8 +1,9 @@
 [package]
 name = "atlaswm"
-version = "0.1.0"
-edition = "2021"
-license = "MIT"
+description = "Wayland compositor with an infinite 2D plane per desktop"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
 
 [dependencies]
 atlas-layout = { path = "../atlas-layout" }
