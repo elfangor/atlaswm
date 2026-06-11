@@ -26,20 +26,19 @@ windows snap into implicit groups), [halley](https://github.com/saltnpepper97/ha
 
 ## Current state (2026-06-11)
 
-Scaffold only: hello-world `src/main.rs`, no Smithay code yet, no dependencies
-in Cargo.toml. The flake devshell is verified working (`cargo check` passes).
+M1 complete (pending the user's manual acceptance run): cargo workspace with
+`atlas-layout` (pure layout core: columns, cells, focus, viewport —
+unit-tested, zero Smithay deps) and `atlaswm` (Smithay 0.7 winit compositor,
+ported from smallvil). Runs nested: terminals tile into columns, Alt keybinds
+for spawn (Return), focus (h/j/k/l), pan (Shift+h/j/k/l), close (q), quit
+(Shift+e). Design spec: `docs/superpowers/specs/2026-06-11-core-model-design.md`
+(the authority on the full model — planes/tags/scratchpads/viewports/zoom).
+M1 plan: `docs/superpowers/plans/2026-06-11-m1-nested-compositor.md`.
 
-## Next step — design before code
+## Next step
 
-The compositor design has NOT been discussed yet. Before writing real code,
-brainstorm and settle at least:
-
-1. **Window model:** free-floating windows on the plane (driftwm-style) vs.
-   tiled/column structure generalized to 2D (niri-style)
-2. **Navigation:** keyboard panning, trackpad gestures, zoom-out overview?
-3. **Monitors:** one shared plane with multiple viewports, or one plane per
-   output (halley does the latter)?
-4. Focus model, window placement of new windows, config format
+M2 per the spec: rows reachable by users, recursive container trees, tabs,
+resize keybinds, floating, fullscreen, pointer move/resize grabs.
 
 User context: runs NixOS + Hyprland + NVIDIA RTX 3080, so test nested
 (winit backend) first; NVIDIA quirks matter for the DRM backend later.
