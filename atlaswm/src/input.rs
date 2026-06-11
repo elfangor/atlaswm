@@ -1,15 +1,17 @@
 use smithay::{
     backend::input::{
         AbsolutePositionEvent, Axis, AxisSource, ButtonState, Event, InputBackend, InputEvent,
-        KeyboardKeyEvent, PointerAxisEvent, PointerButtonEvent,
+        KeyboardKeyEvent, KeyState, PointerAxisEvent, PointerButtonEvent,
     },
     input::{
-        keyboard::FilterResult,
+        keyboard::{FilterResult, Keysym, ModifiersState},
         pointer::{AxisFrame, ButtonEvent, MotionEvent},
     },
     reexports::wayland_server::protocol::wl_surface::WlSurface,
     utils::SERIAL_COUNTER,
 };
+
+use atlas_layout::Dir;
 
 use crate::state::AtlasState;
 
@@ -31,21 +33,69 @@ pub fn spawn_terminal() {
     tracing::warn!("no terminal emulator found (set $ATLASWM_TERM)");
 }
 
+const PAN_STEP: i32 = 200;
+
+#[derive(Debug, Clone, Copy)]
+enum KeyAction {
+    Spawn { below: bool },
+    Focus(Dir),
+    Pan(i32, i32),
+    Close,
+    Quit,
+}
+
+/// Alt is the M1 modifier: nested under another compositor, the host owns
+/// Super. Shift selects the secondary variant of each bind.
+fn action_for(modifiers: &ModifiersState, sym: Keysym) -> Option<KeyAction> {
+    if !modifiers.alt {
+        return None;
+    }
+    let shift = modifiers.shift;
+    match sym {
+        Keysym::Return => Some(KeyAction::Spawn { below: shift }),
+        // Unshifted: directional focus.
+        Keysym::h => Some(KeyAction::Focus(Dir::Left)),
+        Keysym::j => Some(KeyAction::Focus(Dir::Down)),
+        Keysym::k => Some(KeyAction::Focus(Dir::Up)),
+        Keysym::l => Some(KeyAction::Focus(Dir::Right)),
+        // Shifted (modified_sym yields uppercase): pan the viewport.
+        Keysym::H => Some(KeyAction::Pan(-PAN_STEP, 0)),
+        Keysym::J => Some(KeyAction::Pan(0, PAN_STEP)),
+        Keysym::K => Some(KeyAction::Pan(0, -PAN_STEP)),
+        Keysym::L => Some(KeyAction::Pan(PAN_STEP, 0)),
+        Keysym::q => Some(KeyAction::Close),
+        Keysym::E => Some(KeyAction::Quit),
+        _ => None,
+    }
+}
+
 impl AtlasState {
     pub fn process_input_event<I: InputBackend>(&mut self, event: InputEvent<I>) {
         match event {
             InputEvent::Keyboard { event, .. } => {
                 let serial = SERIAL_COUNTER.next_serial();
                 let time = Event::time_msec(&event);
+                let key_state = event.state();
 
-                self.seat.get_keyboard().unwrap().input::<(), _>(
+                let action = self.seat.get_keyboard().unwrap().input::<KeyAction, _>(
                     self,
                     event.key_code(),
-                    event.state(),
+                    key_state,
                     serial,
                     time,
-                    |_, _, _| FilterResult::Forward,
+                    |_, modifiers, handle| {
+                        if key_state == KeyState::Pressed {
+                            if let Some(action) = action_for(modifiers, handle.modified_sym()) {
+                                return FilterResult::Intercept(action);
+                            }
+                        }
+                        FilterResult::Forward
+                    },
                 );
+
+                if let Some(action) = action {
+                    self.handle_action(action);
+                }
             }
             InputEvent::PointerMotion { .. } => {}
             InputEvent::PointerMotionAbsolute { event, .. } => {
@@ -74,7 +124,7 @@ impl AtlasState {
             }
             InputEvent::PointerButton { event, .. } => {
                 let pointer = self.seat.get_pointer().unwrap();
-                let keyboard = self.seat.get_keyboard().unwrap();
+                let _keyboard = self.seat.get_keyboard().unwrap();
 
                 let serial = SERIAL_COUNTER.next_serial();
 
@@ -88,21 +138,25 @@ impl AtlasState {
                         .element_under(pointer.current_location())
                         .map(|(w, l)| (w.clone(), l))
                     {
-                        self.space.raise_element(&window, true);
-                        keyboard.set_focus(
-                            self,
-                            Some(window.toplevel().unwrap().wl_surface().clone()),
-                            serial,
-                        );
-                        self.space.elements().for_each(|window| {
-                            window.toplevel().unwrap().send_pending_configure();
-                        });
+                        if let Some(id) = self
+                            .id_for_surface(window.toplevel().unwrap().wl_surface())
+                        {
+                            self.layout.set_focus(id);
+                            self.sync_layout();
+                        } else {
+                            self.space.raise_element(&window, true);
+                            _keyboard.set_focus(
+                                self,
+                                Some(window.toplevel().unwrap().wl_surface().clone()),
+                                serial,
+                            );
+                        }
                     } else {
                         self.space.elements().for_each(|window| {
                             window.set_activated(false);
                             window.toplevel().unwrap().send_pending_configure();
                         });
-                        keyboard.set_focus(self, Option::<WlSurface>::None, serial);
+                        _keyboard.set_focus(self, Option::<WlSurface>::None, serial);
                     }
                 };
 
@@ -157,6 +211,37 @@ impl AtlasState {
                 pointer.frame(self);
             }
             _ => {}
+        }
+    }
+
+    fn handle_action(&mut self, action: KeyAction) {
+        match action {
+            KeyAction::Spawn { below } => {
+                self.next_insert = if below {
+                    crate::state::InsertMode::Below
+                } else {
+                    crate::state::InsertMode::Column
+                };
+                spawn_terminal();
+            }
+            KeyAction::Focus(dir) => {
+                self.layout.focus_dir(dir);
+                self.sync_layout();
+            }
+            KeyAction::Pan(dx, dy) => {
+                self.layout.pan(dx, dy);
+                self.sync_layout();
+            }
+            KeyAction::Close => {
+                if let Some(window) =
+                    self.layout.focused().and_then(|id| self.window_for(id))
+                {
+                    window.toplevel().unwrap().send_close();
+                }
+            }
+            KeyAction::Quit => {
+                self.loop_signal.stop();
+            }
         }
     }
 }
