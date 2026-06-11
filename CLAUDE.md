@@ -38,7 +38,7 @@ M1 plan: `docs/superpowers/plans/2026-06-11-m1-nested-compositor.md`.
 
 ## Next step
 
-M2c (tabs) shipped: a column's stack collapses into a tabbed cell (Alt+t),
+M2c (tabs) shipped and user-accepted (2026-06-11): a column's stack collapses into a tabbed cell (Alt+t),
 Alt+Tab cycles, hidden tabs are unmapped, and the compositor draws its
 first own pixels (solid-color tab strips). Next: M2d — recursive split
 containers; then M2e — floating, fullscreen, pointer grabs.
