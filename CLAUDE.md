@@ -65,6 +65,12 @@ qwerty assumptions).
   open/close), window border colors by state (focused/urgent), gaps as an
   option even though the sheet is gapless by default — all through the M3
   config file
+- **M3 config must-haves (user request, 2026-06-11)**: a generic `$mod`
+  variable all binds reference (Hyprland's $mainMod), with backend-aware
+  defaults (Super on DRM sessions, Alt when nested); and **submaps/modes**
+  (e.g. `$mod+r` enters a resize mode where h/j/k/l resize and Escape
+  exits) — modes are just swappable keysym→Action tables in the input
+  layer
 - **xdg-system-bell protocol**: Hyprland advertises it and swallows bells;
   atlaswm doesn't, so kitty plays its own bell sound (audible difference,
   diagnosed 2026-06-11). Smithay 0.7 has no helper — manual protocol impl;
