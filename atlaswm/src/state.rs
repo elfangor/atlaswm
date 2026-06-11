@@ -69,6 +69,9 @@ pub struct AtlasState {
     // Config
     pub config: crate::config::Config,
     pub config_mtime: Option<std::time::SystemTime>,
+
+    // Input mode
+    pub active_submap: Option<String>,
 }
 
 impl AtlasState {
@@ -142,6 +145,8 @@ impl AtlasState {
 
             config,
             config_mtime: None,
+
+            active_submap: None,
         }
     }
 
@@ -368,6 +373,7 @@ impl AtlasState {
         let repeat_delay = new.repeat_delay;
         let repeat_rate = new.repeat_rate;
         self.config = new;
+        self.active_submap = None;
         let keyboard = self.seat.get_keyboard().unwrap();
         if input_changed {
             let xkb = smithay::input::keyboard::XkbConfig {

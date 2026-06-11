@@ -4,7 +4,7 @@ use smithay::{
         KeyboardKeyEvent, KeyState, PointerAxisEvent, PointerButtonEvent,
     },
     input::{
-        keyboard::FilterResult,
+        keyboard::{FilterResult, Keysym},
         pointer::{AxisFrame, ButtonEvent, MotionEvent},
     },
     reexports::wayland_server::protocol::wl_surface::WlSurface,
@@ -53,6 +53,35 @@ pub enum KeyAction {
     SubmapExit,
 }
 
+/// Carrier for what the keyboard filter intercepts.
+enum SubmapInput {
+    /// Run this action.
+    Action(KeyAction),
+    /// Exit the active submap (anti-lockout Escape hatch or explicit exit).
+    Exit,
+    /// Swallow the key silently (modal — client receives nothing).
+    Swallow,
+}
+
+/// True for bare modifier keysyms that should pass through even when a
+/// submap is active, so the XKB state tracker stays coherent.
+fn is_modifier_sym(sym: Keysym) -> bool {
+    matches!(
+        sym,
+        Keysym::Shift_L
+            | Keysym::Shift_R
+            | Keysym::Control_L
+            | Keysym::Control_R
+            | Keysym::Alt_L
+            | Keysym::Alt_R
+            | Keysym::Super_L
+            | Keysym::Super_R
+            | Keysym::Meta_L
+            | Keysym::Meta_R
+            | Keysym::ISO_Level3_Shift
+            | Keysym::Caps_Lock
+    )
+}
 
 impl AtlasState {
     /// Nested-compositor hygiene, called when our winit window loses focus.
@@ -86,7 +115,7 @@ impl AtlasState {
                 let time = Event::time_msec(&event);
                 let key_state = event.state();
 
-                let action = self.seat.get_keyboard().unwrap().input::<KeyAction, _>(
+                let action = self.seat.get_keyboard().unwrap().input::<SubmapInput, _>(
                     self,
                     event.key_code(),
                     key_state,
@@ -97,16 +126,40 @@ impl AtlasState {
                             let raw = handle
                                 .raw_latin_sym_or_raw_current_sym()
                                 .unwrap_or_else(|| handle.modified_sym());
-                            if let Some(action) = state.config.lookup_bind(modifiers, raw) {
-                                return FilterResult::Intercept(action);
+                            if let Some(name) = state.active_submap.clone() {
+                                if let Some(binds) = state.config.submap(&name) {
+                                    if let Some(action) =
+                                        state.config.lookup_in(binds, modifiers, raw)
+                                    {
+                                        return FilterResult::Intercept(SubmapInput::Action(action));
+                                    }
+                                }
+                                // Anti-lockout: Escape always exits.
+                                if raw == Keysym::Escape {
+                                    return FilterResult::Intercept(SubmapInput::Exit);
+                                }
+                                // Modal: swallow unbound keys, but let bare
+                                // modifier presses through so xkb state stays
+                                // coherent for the submap's own matching.
+                                if !is_modifier_sym(raw) {
+                                    return FilterResult::Intercept(SubmapInput::Swallow);
+                                }
+                            } else if let Some(action) =
+                                state.config.lookup_bind(modifiers, raw)
+                            {
+                                return FilterResult::Intercept(SubmapInput::Action(action));
                             }
                         }
                         FilterResult::Forward
                     },
                 );
 
-                if let Some(action) = action {
-                    self.handle_action(action);
+                if let Some(input) = action {
+                    match input {
+                        SubmapInput::Action(a) => self.handle_action(a),
+                        SubmapInput::Exit => self.active_submap = None,
+                        SubmapInput::Swallow => {}
+                    }
                 }
             }
             InputEvent::PointerMotion { .. } => {}
@@ -316,11 +369,11 @@ impl AtlasState {
                 };
                 self.set_fullscreen(target);
             }
-            KeyAction::Submap(_) => {
-                // Implemented in Task 2: sets self.active_submap
+            KeyAction::Submap(name) => {
+                self.active_submap = Some(name);
             }
             KeyAction::SubmapExit => {
-                // Implemented in Task 2: clears self.active_submap
+                self.active_submap = None;
             }
         }
     }

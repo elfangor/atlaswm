@@ -406,13 +406,16 @@ impl Config {
             .map(|(_, binds)| binds.as_slice())
     }
 
-    pub fn lookup_bind(
+    /// Look a key up in a specific bind table (same matching rules as the
+    /// root table). Used for both root binds and submap binds.
+    pub fn lookup_in(
         &self,
+        binds: &[Bind],
         mods: &smithay::input::keyboard::ModifiersState,
         raw_sym: Keysym,
     ) -> Option<KeyAction> {
         let m = self.resolved_mod();
-        self.binds
+        binds
             .iter()
             .find(|b| {
                 let p = &b.pattern;
@@ -425,6 +428,14 @@ impl Config {
                     && mods.logo == want_super
             })
             .map(|b| b.action.clone())
+    }
+
+    pub fn lookup_bind(
+        &self,
+        mods: &smithay::input::keyboard::ModifiersState,
+        raw_sym: Keysym,
+    ) -> Option<KeyAction> {
+        self.lookup_in(&self.binds, mods, raw_sym)
     }
 
     /// Never fails: a missing file is silently the defaults; a broken
