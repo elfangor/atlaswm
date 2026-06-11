@@ -333,8 +333,21 @@ impl Layout {
         }
     }
 
-    fn move_vertical(&mut self, _id: WindowId, _r: usize, _c: usize, _i: usize, _dir: Dir) {
-        // Task 3 and 4 fill this in.
+    fn move_vertical(&mut self, id: WindowId, r: usize, c: usize, i: usize, dir: Dir) {
+        let cells_len = self.rows[r].columns[c].cells.len();
+        match dir {
+            Dir::Up if i > 0 => {
+                self.rows[r].columns[c].cells.swap(i, i - 1);
+                return;
+            }
+            Dir::Down if i + 1 < cells_len => {
+                self.rows[r].columns[c].cells.swap(i, i + 1);
+                return;
+            }
+            _ => {}
+        }
+        // At the column's edge: cross into the adjacent row (Task 4).
+        let _ = id;
     }
 
     /// The output told us its size changed (winit window resize).
@@ -652,5 +665,20 @@ mod tests {
         l.move_window_dir(Dir::Left); // [b][a]
         assert_eq!(l.rect_of(b).unwrap().x, 0);
         assert_eq!(l.rect_of(a).unwrap().x, 640);
+    }
+
+    #[test]
+    fn moving_within_a_column_swaps_cells() {
+        let mut l = layout();
+        let _a = l.insert_window();
+        let b = l.insert_window_below();
+        let c = l.insert_window_below(); // column [a, b, c], focus c
+        l.move_window_dir(Dir::Up); // [a, c, b]
+        assert_eq!(l.rect_of(c).unwrap().y, 240);
+        assert_eq!(l.rect_of(b).unwrap().y, 480);
+        l.move_window_dir(Dir::Up); // [c, a, b]
+        assert_eq!(l.rect_of(c).unwrap().y, 0);
+        l.move_window_dir(Dir::Down); // [a, c, b]
+        assert_eq!(l.rect_of(c).unwrap().y, 240);
     }
 }
