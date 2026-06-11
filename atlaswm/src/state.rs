@@ -221,7 +221,7 @@ impl AtlasState {
         // Rebuild the tab strip buffers (plane coordinates; the renderer
         // subtracts the viewport).
         const ACTIVE: [f32; 4] = [0.48, 0.63, 0.97, 1.0]; // focused-ish blue
-        const INACTIVE: [f32; 4] = [0.16, 0.17, 0.23, 1.0];
+        const INACTIVE: [f32; 4] = [0.33, 0.35, 0.46, 1.0];
         self.tab_strips = self
             .layout
             .tab_strips()
