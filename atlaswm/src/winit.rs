@@ -122,19 +122,26 @@ pub fn init_winit(
                 let damage = Rectangle::from_size(size);
 
                 let vp = state.layout.viewport();
-                let strips: Vec<SolidColorRenderElement> = state
-                    .tab_strips
-                    .iter()
-                    .map(|(pos, buffer)| {
-                        SolidColorRenderElement::from_buffer(
-                            buffer,
-                            Point::<i32, Physical>::from((pos.x - vp.x, pos.y - vp.y)),
-                            1.0,
-                            1.0,
-                            Kind::Unspecified,
-                        )
-                    })
-                    .collect();
+                // Custom elements draw above every space element — a
+                // fullscreen surface must not have tab strips bleeding
+                // over it.
+                let strips: Vec<SolidColorRenderElement> = if state.fullscreen.is_some() {
+                    Vec::new()
+                } else {
+                    state
+                        .tab_strips
+                        .iter()
+                        .map(|(pos, buffer)| {
+                            SolidColorRenderElement::from_buffer(
+                                buffer,
+                                Point::<i32, Physical>::from((pos.x - vp.x, pos.y - vp.y)),
+                                1.0,
+                                1.0,
+                                Kind::Unspecified,
+                            )
+                        })
+                        .collect()
+                };
 
                 {
                     let (renderer, mut framebuffer) = backend.bind().unwrap();

@@ -62,8 +62,14 @@ impl PointerGrab<AtlasState> for MoveFloatingGrab {
         event: &ButtonEvent,
     ) {
         handle.button(data, event);
-        const BTN_LEFT: u32 = 0x110;
-        if !handle.current_pressed().contains(&BTN_LEFT) {
+        // The grab-starting press was never forwarded into smithay's
+        // pressed-buttons bookkeeping (the trigger returns early), so
+        // checking current_pressed() would release the grab as soon as
+        // any OTHER button is tapped mid-drag. Release only when the
+        // button that started the drag is released.
+        if event.state == smithay::backend::input::ButtonState::Released
+            && event.button == self.start_data.button
+        {
             handle.unset_grab(self, data, event.serial, event.time, true);
         }
     }

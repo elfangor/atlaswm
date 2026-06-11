@@ -231,6 +231,12 @@ impl AtlasState {
     pub fn sync_layout(&mut self) {
         let placements = self.layout.placements();
         for (id, rect) in &placements {
+            // The fullscreen window's slot stays reserved, but configuring
+            // it to the slot size here would flap against the fullscreen
+            // override below on every sync.
+            if self.fullscreen == Some(*id) {
+                continue;
+            }
             let Some(window) = self.window_for(*id).cloned() else {
                 continue;
             };
@@ -314,6 +320,14 @@ impl AtlasState {
         }
 
         self.update_focus();
+
+        // Fullscreen stays on top even when keyboard focus moves to a
+        // window underneath it (update_focus raises the focused window).
+        if let Some(fs) = self.fullscreen {
+            if let Some(window) = self.window_for(fs).cloned() {
+                self.space.raise_element(&window, false);
+            }
+        }
     }
 
     /// Remember a spawned child and reap any that already exited
