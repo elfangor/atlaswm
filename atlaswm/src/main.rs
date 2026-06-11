@@ -1,3 +1,46 @@
-fn main() {
-    println!("atlaswm: nothing to see here yet — the plane is still empty");
+#![allow(irrefutable_let_patterns)]
+
+mod handlers;
+mod input;
+mod state;
+mod winit;
+
+use smithay::reexports::{
+    calloop::EventLoop,
+    wayland_server::{Display, DisplayHandle},
+};
+pub use state::AtlasState;
+
+pub struct CalloopData {
+    state: AtlasState,
+    display_handle: DisplayHandle,
+}
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    if let Ok(env_filter) = tracing_subscriber::EnvFilter::try_from_default_env() {
+        tracing_subscriber::fmt().with_env_filter(env_filter).init();
+    } else {
+        tracing_subscriber::fmt().init();
+    }
+
+    let mut event_loop: EventLoop<CalloopData> = EventLoop::try_new()?;
+
+    let display: Display<AtlasState> = Display::new()?;
+    let display_handle = display.handle();
+    let state = AtlasState::new(&mut event_loop, display);
+
+    let mut data = CalloopData {
+        state,
+        display_handle,
+    };
+
+    crate::winit::init_winit(&mut event_loop, &mut data)?;
+
+    input::spawn_terminal();
+
+    event_loop.run(None, &mut data, move |_| {
+        // atlaswm is running
+    })?;
+
+    Ok(())
 }
