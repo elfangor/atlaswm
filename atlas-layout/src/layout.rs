@@ -264,38 +264,31 @@ impl Layout {
         col.cells.get(i.min(col.cells.len().checked_sub(1)?)).map(|n| n.visible())
     }
 
-    /// Remove a window from the sheet. Inside a tab group the group
-    /// shrinks (collapsing to a bare window at 1); otherwise the cell
-    /// goes, then empty columns and rows collapse. If the removed window
-    /// was focused, focus moves to the nearest survivor.
+    /// Remove a window from the sheet, pruning its tree: splits collapse
+    /// when one child remains, 1-window tab groups become bare windows,
+    /// emptied cells/columns/rows collapse. Focus moves to the nearest
+    /// survivor when the removed window was focused.
     pub fn remove_window(&mut self, id: WindowId) {
         let Some((r, c, i)) = self.find(id) else {
             return;
         };
-        let cell = &mut self.rows[r].columns[c].cells[i];
-        if let Node::Tabs { windows, active } = cell {
-            let idx = windows.iter().position(|w| *w == id).unwrap();
-            windows.remove(idx);
-            if idx < *active || *active == windows.len() {
-                *active = active.saturating_sub(1);
+        if self.rows[r].columns[c].cells[i].remove(id) {
+            self.rows[r].columns[c].cells.remove(i);
+            if self.rows[r].columns[c].cells.is_empty() {
+                self.rows[r].columns.remove(c);
             }
-            if windows.len() == 1 {
-                *cell = Node::Window(windows[0]);
+            if self.rows[r].columns.is_empty() {
+                self.rows.remove(r);
             }
-            if self.focus == Some(id) {
-                self.focus = Some(self.rows[r].columns[c].cells[i].visible());
-            }
-            return;
-        }
-        self.rows[r].columns[c].cells.remove(i);
-        if self.rows[r].columns[c].cells.is_empty() {
-            self.rows[r].columns.remove(c);
-        }
-        if self.rows[r].columns.is_empty() {
-            self.rows.remove(r);
         }
         if self.focus == Some(id) {
-            self.focus = self.window_at_clamped(r, c, i);
+            self.focus = self
+                .rows
+                .get(r)
+                .and_then(|row| row.columns.get(c.min(row.columns.len().saturating_sub(1))))
+                .and_then(|col| col.cells.get(i.min(col.cells.len().saturating_sub(1))))
+                .map(|n| n.visible())
+                .or_else(|| self.window_at_clamped(r, c, i));
         }
     }
 
@@ -1649,5 +1642,27 @@ mod tests {
         l.set_focus(a); // a is a hidden tab of the nested group
         assert_eq!(l.focused(), Some(a));
         assert!(l.rect_of(a).is_some()); // activated despite nesting
+    }
+
+    #[test]
+    fn removing_a_split_leaf_collapses_the_split() {
+        let mut l = layout();
+        let a = l.insert_window();
+        let b = l.split_spawn(true);
+        let c = l.split_spawn(false); // [a | [b / c]]
+        l.remove_window(b); // inner split collapses: [a | c]
+        assert_eq!(l.rect_of(a), Some(Rect::new(0, 0, 320, 720)));
+        assert_eq!(l.rect_of(c), Some(Rect::new(320, 0, 320, 720)));
+        l.remove_window(c); // outer collapses: a fills the cell
+        assert_eq!(l.rect_of(a), Some(Rect::new(0, 0, 640, 720)));
+    }
+
+    #[test]
+    fn removing_the_focused_split_leaf_refocuses_a_survivor() {
+        let mut l = layout();
+        let a = l.insert_window();
+        let b = l.split_spawn(true); // focus b
+        l.remove_window(b);
+        assert_eq!(l.focused(), Some(a));
     }
 }
