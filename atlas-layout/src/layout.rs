@@ -5,6 +5,13 @@ use crate::geometry::{Point, Rect, Size};
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct WindowId(u64);
 
+impl WindowId {
+    #[cfg(test)]
+    pub(crate) fn test(raw: u64) -> Self {
+        WindowId(raw)
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Dir {
     Left,
@@ -103,6 +110,14 @@ impl Layout {
         self.focus
     }
 
+    /// Focus a window by id (used by the shell for click-to-focus).
+    /// Ignored if the id is unknown.
+    pub fn set_focus(&mut self, id: WindowId) {
+        if self.find(id).is_some() {
+            self.focus = Some(id);
+        }
+    }
+
     /// Every window's rectangle in plane coordinates. Rows stack from
     /// y = 0 downward; columns run from x = 0 rightward; a column's cells
     /// split its row's height equally, the last cell absorbing the
@@ -168,5 +183,28 @@ mod tests {
         assert_eq!(l.focused(), Some(b));
         assert_eq!(l.rect_of(a), Some(Rect::new(0, 0, 640, 720)));
         assert_eq!(l.rect_of(b), Some(Rect::new(640, 0, 640, 720)));
+    }
+
+    #[test]
+    fn set_focus_changes_focus_only_for_known_windows() {
+        let mut l = layout();
+        let a = l.insert_window();
+        let _b = l.insert_window();
+        l.set_focus(a);
+        assert_eq!(l.focused(), Some(a));
+        l.set_focus(WindowId::test(999)); // unknown id: ignored
+        assert_eq!(l.focused(), Some(a));
+    }
+
+    #[test]
+    fn insert_after_focused_pushes_following_columns() {
+        let mut l = layout();
+        let a = l.insert_window();
+        let b = l.insert_window(); // sheet: [a][b]
+        l.set_focus(a);
+        let c = l.insert_window(); // sheet: [a][c][b]
+        assert_eq!(l.rect_of(a), Some(Rect::new(0, 0, 640, 720)));
+        assert_eq!(l.rect_of(c), Some(Rect::new(640, 0, 640, 720)));
+        assert_eq!(l.rect_of(b), Some(Rect::new(1280, 0, 640, 720)));
     }
 }
