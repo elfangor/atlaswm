@@ -46,6 +46,8 @@ enum KeyAction {
     CycleWidth(bool),
     Close,
     Quit,
+    ToggleTabs,
+    TabCycle(bool),
 }
 
 /// Alt is the modifier for all atlaswm binds: nested under another compositor,
@@ -82,6 +84,9 @@ fn action_for(modifiers: &ModifiersState, sym: Keysym) -> Option<KeyAction> {
         Keysym::S => Some(KeyAction::CycleWidth(false)),
         Keysym::q => Some(KeyAction::Close),
         Keysym::E => Some(KeyAction::Quit),
+        Keysym::t => Some(KeyAction::ToggleTabs),
+        Keysym::Tab => Some(KeyAction::TabCycle(true)),
+        Keysym::ISO_Left_Tab => Some(KeyAction::TabCycle(false)), // Shift+Tab
         _ => None,
     }
 }
@@ -291,6 +296,14 @@ impl AtlasState {
             }
             KeyAction::Quit => {
                 self.shutdown();
+            }
+            KeyAction::ToggleTabs => {
+                self.layout.toggle_tabbed();
+                self.sync_layout();
+            }
+            KeyAction::TabCycle(forward) => {
+                self.layout.tab_cycle(forward);
+                self.sync_layout();
             }
         }
     }

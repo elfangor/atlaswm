@@ -2,7 +2,10 @@ use std::{ffi::OsString, sync::Arc};
 
 use atlas_layout::{Layout, Size as LayoutSize, WindowId};
 use smithay::{
-    backend::{renderer::gles::GlesRenderer, winit::WinitGraphicsBackend},
+    backend::{
+        renderer::{element::solid::SolidColorBuffer, gles::GlesRenderer},
+        winit::WinitGraphicsBackend,
+    },
     desktop::{PopupManager, Space, Window, WindowSurfaceType},
     input::{Seat, SeatState},
     output::Output,
@@ -58,6 +61,8 @@ pub struct AtlasState {
     pub dmabuf_state: Option<(DmabufState, DmabufGlobal)>,
     pub next_insert: InsertMode,
     pub children: Vec<std::process::Child>,
+    /// Tab strip segments in plane coordinates, rebuilt by sync_layout.
+    pub tab_strips: Vec<(atlas_layout::Point, SolidColorBuffer)>,
 }
 
 impl AtlasState {
@@ -112,6 +117,7 @@ impl AtlasState {
             dmabuf_state: None,
             next_insert: InsertMode::default(),
             children: Vec::new(),
+            tab_strips: Vec::new(),
         }
     }
 
@@ -187,8 +193,9 @@ impl AtlasState {
     /// sizes/positions, viewport (= output position in the Space), focus
     /// and activation. The single choke point called after every action.
     pub fn sync_layout(&mut self) {
-        for (id, rect) in self.layout.placements() {
-            let Some(window) = self.window_for(id).cloned() else {
+        let placements = self.layout.placements();
+        for (id, rect) in &placements {
+            let Some(window) = self.window_for(*id).cloned() else {
                 continue;
             };
             let toplevel = window.toplevel().unwrap().clone();
@@ -203,6 +210,30 @@ impl AtlasState {
             }
             self.space.map_element(window, (rect.x, rect.y), false);
         }
+
+        // Hidden tabs have no placement: unmap them.
+        for (id, window) in &self.windows {
+            if !placements.iter().any(|(p, _)| p == id) {
+                self.space.unmap_elem(window);
+            }
+        }
+
+        // Rebuild the tab strip buffers (plane coordinates; the renderer
+        // subtracts the viewport).
+        const ACTIVE: [f32; 4] = [0.48, 0.63, 0.97, 1.0]; // focused-ish blue
+        const INACTIVE: [f32; 4] = [0.16, 0.17, 0.23, 1.0];
+        self.tab_strips = self
+            .layout
+            .tab_strips()
+            .into_iter()
+            .map(|(rect, active)| {
+                let color = if active { ACTIVE } else { INACTIVE };
+                (
+                    atlas_layout::Point { x: rect.x, y: rect.y },
+                    SolidColorBuffer::new((rect.w, rect.h), color),
+                )
+            })
+            .collect();
 
         if let Some(output) = self.output.clone() {
             let vp = self.layout.viewport();

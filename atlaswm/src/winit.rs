@@ -4,14 +4,16 @@ use smithay::{
     backend::{
         egl::EGLDevice,
         renderer::{
-            damage::OutputDamageTracker, element::surface::WaylandSurfaceRenderElement,
-            gles::GlesRenderer, ImportDma,
+            damage::OutputDamageTracker,
+            element::{solid::SolidColorRenderElement, Kind},
+            gles::GlesRenderer,
+            ImportDma,
         },
         winit::{self, WinitEvent},
     },
     output::{Mode, Output, PhysicalProperties, Subpixel},
     reexports::calloop::EventLoop,
-    utils::{Rectangle, Transform},
+    utils::{Physical, Point, Rectangle, Transform},
     wayland::dmabuf::{DmabufFeedbackBuilder, DmabufState},
 };
 
@@ -119,11 +121,26 @@ pub fn init_winit(
                 let size = backend.window_size();
                 let damage = Rectangle::from_size(size);
 
+                let vp = state.layout.viewport();
+                let strips: Vec<SolidColorRenderElement> = state
+                    .tab_strips
+                    .iter()
+                    .map(|(pos, buffer)| {
+                        SolidColorRenderElement::from_buffer(
+                            buffer,
+                            Point::<i32, Physical>::from((pos.x - vp.x, pos.y - vp.y)),
+                            1.0,
+                            1.0,
+                            Kind::Unspecified,
+                        )
+                    })
+                    .collect();
+
                 {
                     let (renderer, mut framebuffer) = backend.bind().unwrap();
                     smithay::desktop::space::render_output::<
                         _,
-                        WaylandSurfaceRenderElement<GlesRenderer>,
+                        SolidColorRenderElement,
                         _,
                         _,
                     >(
@@ -133,7 +150,7 @@ pub fn init_winit(
                         1.0,
                         0,
                         [&state.space],
-                        &[],
+                        &strips,
                         &mut damage_tracker,
                         [0.1, 0.1, 0.1, 1.0],
                     )
