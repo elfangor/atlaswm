@@ -211,8 +211,11 @@ impl AtlasState {
     /// Remember a spawned child and reap any that already exited
     /// (non-blocking), so closed terminals don't linger as zombies.
     pub fn adopt_child(&mut self, child: Option<std::process::Child>) {
+        // Keep running children AND ones whose status check errored —
+        // dropping an un-waited handle would leave a zombie; shutdown's
+        // kill+wait pass still gets a chance to reap them.
         self.children
-            .retain_mut(|c| matches!(c.try_wait(), Ok(None)));
+            .retain_mut(|c| !matches!(c.try_wait(), Ok(Some(_))));
         self.children.extend(child);
     }
 
