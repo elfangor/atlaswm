@@ -41,16 +41,19 @@ const PAN_STEP: i32 = 200;
 enum KeyAction {
     Spawn { below: bool },
     Focus(Dir),
+    Move(Dir),
     Pan(i32, i32),
+    CycleWidth(bool),
     Close,
     Quit,
 }
 
-/// Alt is the M1 modifier: nested under another compositor, the host owns
-/// Super. Shift selects the secondary variant of each bind.
+/// Alt is the modifier for all atlaswm binds: nested under another compositor,
+/// the host owns Super. Ctrl selects the pan variant; Shift selects the move
+/// or secondary variant of each bind.
 ///
-/// Known M1 warts (fixed when the config file lands in M3): `modified_sym`
-/// folds Caps Lock in, so Caps+Alt+h reads as `H` and pans instead of
+/// Known warts (fixed when the config file lands in M3): `modified_sym`
+/// folds Caps Lock in, so Caps+Alt+h reads as `H` and moves instead of
 /// focusing; and a bound key's release is forwarded to the client, which
 /// then sees a release without a press (harmless for terminals).
 fn action_for(modifiers: &ModifiersState, sym: Keysym) -> Option<KeyAction> {
@@ -58,18 +61,25 @@ fn action_for(modifiers: &ModifiersState, sym: Keysym) -> Option<KeyAction> {
         return None;
     }
     let shift = modifiers.shift;
+    let ctrl = modifiers.ctrl;
     match sym {
         Keysym::Return => Some(KeyAction::Spawn { below: shift }),
-        // Unshifted: directional focus.
+        // Plain = focus. +Ctrl = pan (Ctrl leaves the keysym lowercase).
+        // +Shift = move window (modified_sym yields uppercase).
+        Keysym::h if ctrl => Some(KeyAction::Pan(-PAN_STEP, 0)),
+        Keysym::j if ctrl => Some(KeyAction::Pan(0, PAN_STEP)),
+        Keysym::k if ctrl => Some(KeyAction::Pan(0, -PAN_STEP)),
+        Keysym::l if ctrl => Some(KeyAction::Pan(PAN_STEP, 0)),
         Keysym::h => Some(KeyAction::Focus(Dir::Left)),
         Keysym::j => Some(KeyAction::Focus(Dir::Down)),
         Keysym::k => Some(KeyAction::Focus(Dir::Up)),
         Keysym::l => Some(KeyAction::Focus(Dir::Right)),
-        // Shifted (modified_sym yields uppercase): pan the viewport.
-        Keysym::H => Some(KeyAction::Pan(-PAN_STEP, 0)),
-        Keysym::J => Some(KeyAction::Pan(0, PAN_STEP)),
-        Keysym::K => Some(KeyAction::Pan(0, -PAN_STEP)),
-        Keysym::L => Some(KeyAction::Pan(PAN_STEP, 0)),
+        Keysym::H => Some(KeyAction::Move(Dir::Left)),
+        Keysym::J => Some(KeyAction::Move(Dir::Down)),
+        Keysym::K => Some(KeyAction::Move(Dir::Up)),
+        Keysym::L => Some(KeyAction::Move(Dir::Right)),
+        Keysym::r => Some(KeyAction::CycleWidth(true)),
+        Keysym::R => Some(KeyAction::CycleWidth(false)),
         Keysym::q => Some(KeyAction::Close),
         Keysym::E => Some(KeyAction::Quit),
         _ => None,
@@ -258,6 +268,14 @@ impl AtlasState {
             }
             KeyAction::Focus(dir) => {
                 self.layout.focus_dir(dir);
+                self.sync_layout();
+            }
+            KeyAction::Move(dir) => {
+                self.layout.move_window_dir(dir);
+                self.sync_layout();
+            }
+            KeyAction::CycleWidth(forward) => {
+                self.layout.cycle_column_width(forward);
                 self.sync_layout();
             }
             KeyAction::Pan(dx, dy) => {
