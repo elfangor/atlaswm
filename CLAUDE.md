@@ -75,20 +75,22 @@ qwerty assumptions).
 1. **M2d acceptance run** — checklist in the M2d plan (Task 9 Step 4,
    9 items). Everything is shipped, reviewed (one re-flatten polish
    applied post-review), and gated green (74 tests).
-2. **M2e plan review + go/no-go** — plan written and committed
-   (`docs/superpowers/plans/2026-06-11-m2e-floating-fullscreen.md`):
-   floating (Alt+space, lift-in-place), fullscreen (Alt+f + client
-   requests), Alt+drag move grab. Scope call made autonomously: mouse
-   RESIZE grab deferred to M2e-2 — veto if you want it in.
-3. **M2d-2 (weights/ratios + resize)** — fold into the M3 resize-mode
-   work, or do standalone first? Leaning fold-into-M3 since resize UX
-   wants the submap system anyway.
-4. **Floats + keyboard focus** — M2e makes Alt+hjkl a no-op on floating
+2. **M2e acceptance run** — checklist in the M2e plan (Task 5 Step 4,
+   8 items, YouTube fullscreen included). Shipped, reviewed (four review
+   fixes applied), gated green (80 tests).
+3. **Floats + keyboard focus** — M2e makes Alt+hjkl a no-op on floating
    windows (click to leave). Fine as interim, or want a cheap
    keyboard escape hatch in M2e already?
 
 ## Roadmap (user-requested, 2026-06-11 — beyond the spec's milestones)
 
+- **Resize milestone (user-confirmed "later", 2026-06-11)** — the one
+  remaining hole in the window model, collecting three deferrals into one
+  piece of work, ideally born inside M3's `$mod+r` submap:
+  weights/ratios for column cells and split children with grow/shrink ops
+  (was M2d-2), fine-grained column width beyond the Alt+s presets, float
+  resize (keyboard steps + the M2e-2 mouse resize grab — smallvil
+  `resize_grab.rs` at the smithay v0.7.0 tag is the porting reference)
 - **XWayland** (raised in priority: required for Steam — most games are X11)
 - **Gaming / Steam**: pointer-constraints + relative-pointer protocols
   (mouse-look in games), fullscreen (M2), idle-inhibit, direct scanout on
