@@ -24,12 +24,46 @@ pub enum Dir {
 /// resize keybind (niri-style width switcher).
 const WIDTH_PRESETS: [f32; 3] = [1.0 / 3.0, 0.5, 2.0 / 3.0];
 
-/// A column: a horizontal slot in a row holding a vertical stack of cells.
-/// M1 cells are bare windows with equal heights (weights arrive in M2).
+/// Height of the strip the compositor draws above a tabbed cell.
+pub const TAB_STRIP_H: i32 = 10;
+
+/// What a cell holds: a bare window, or a tabbed group of which exactly
+/// one window (the active tab) is visible. Invariant: a group always has
+/// at least two windows — smaller groups collapse back to `Window`.
+#[derive(Debug, Clone)]
+enum CellNode {
+    Window(WindowId),
+    Tabs { windows: Vec<WindowId>, active: usize },
+}
+
+impl CellNode {
+    /// The window currently representing this cell on screen.
+    fn visible(&self) -> WindowId {
+        match self {
+            CellNode::Window(w) => *w,
+            CellNode::Tabs { windows, active } => windows[*active],
+        }
+    }
+
+    /// All windows held by this cell, visible or not.
+    fn windows(&self) -> &[WindowId] {
+        match self {
+            CellNode::Window(w) => std::slice::from_ref(w),
+            CellNode::Tabs { windows, .. } => windows,
+        }
+    }
+
+    fn contains(&self, id: WindowId) -> bool {
+        self.windows().contains(&id)
+    }
+}
+
+/// A column: a horizontal slot in a row holding a vertical stack of cells;
+/// a cell is a window or a tabbed group.
 #[derive(Debug, Clone)]
 struct Column {
     width: i32,
-    cells: Vec<WindowId>,
+    cells: Vec<CellNode>,
 }
 
 /// A row: a horizontal strip of columns. M1 only ever creates one row, but
@@ -73,11 +107,11 @@ impl Layout {
         (self.viewport_size.w / 2).max(1)
     }
 
-    /// Locate a window: (row index, column index, cell index).
+    /// Locate the cell holding a window: (row index, column index, cell index).
     fn find(&self, id: WindowId) -> Option<(usize, usize, usize)> {
         for (r, row) in self.rows.iter().enumerate() {
             for (c, col) in row.columns.iter().enumerate() {
-                if let Some(i) = col.cells.iter().position(|w| *w == id) {
+                if let Some(i) = col.cells.iter().position(|n| n.contains(id)) {
                     return Some((r, c, i));
                 }
             }
@@ -92,7 +126,7 @@ impl Layout {
         let id = self.alloc_id();
         let column = Column {
             width: self.default_column_width(),
-            cells: vec![id],
+            cells: vec![CellNode::Window(id)],
         };
         match self.focus.and_then(|f| self.find(f)) {
             Some((r, c, _)) => self.rows[r].columns.insert(c + 1, column),
@@ -119,7 +153,7 @@ impl Layout {
             return self.insert_window();
         };
         let id = self.alloc_id();
-        self.rows[r].columns[c].cells.insert(i + 1, id);
+        self.rows[r].columns[c].cells.insert(i + 1, CellNode::Window(id));
         self.focus = Some(id);
         self.scroll_to_focus();
         id
@@ -153,13 +187,24 @@ impl Layout {
                 }
                 let base = row.height / n;
                 let mut cy = y;
-                for (i, id) in col.cells.iter().enumerate() {
+                for (i, node) in col.cells.iter().enumerate() {
                     let h = if i as i32 == n - 1 {
                         row.height - base * (n - 1)
                     } else {
                         base
                     };
-                    out.push((*id, Rect::new(x, cy, col.width, h)));
+                    match node {
+                        CellNode::Window(id) => {
+                            out.push((*id, Rect::new(x, cy, col.width, h)));
+                        }
+                        CellNode::Tabs { .. } => {
+                            let strip = TAB_STRIP_H.min(h - 1);
+                            out.push((
+                                node.visible(),
+                                Rect::new(x, cy + strip, col.width, h - strip),
+                            ));
+                        }
+                    }
                     cy += h;
                 }
                 x += col.width;
@@ -180,16 +225,32 @@ impl Layout {
     fn window_at_clamped(&self, r: usize, c: usize, i: usize) -> Option<WindowId> {
         let row = self.rows.get(r.min(self.rows.len().checked_sub(1)?))?;
         let col = row.columns.get(c.min(row.columns.len().checked_sub(1)?))?;
-        col.cells.get(i.min(col.cells.len().checked_sub(1)?)).copied()
+        col.cells.get(i.min(col.cells.len().checked_sub(1)?)).map(|n| n.visible())
     }
 
-    /// Remove a window from the sheet. Empty columns and rows collapse
-    /// (later siblings slide over — ripple in reverse). If the removed
-    /// window was focused, focus moves to the nearest structural neighbor.
+    /// Remove a window from the sheet. Inside a tab group the group
+    /// shrinks (collapsing to a bare window at 1); otherwise the cell
+    /// goes, then empty columns and rows collapse. If the removed window
+    /// was focused, focus moves to the nearest survivor.
     pub fn remove_window(&mut self, id: WindowId) {
         let Some((r, c, i)) = self.find(id) else {
             return;
         };
+        let cell = &mut self.rows[r].columns[c].cells[i];
+        if let CellNode::Tabs { windows, active } = cell {
+            let idx = windows.iter().position(|w| *w == id).unwrap();
+            windows.remove(idx);
+            if idx < *active || *active == windows.len() {
+                *active = active.saturating_sub(1);
+            }
+            if windows.len() == 1 {
+                *cell = CellNode::Window(windows[0]);
+            }
+            if self.focus == Some(id) {
+                self.focus = Some(self.rows[r].columns[c].cells[i].visible());
+            }
+            return;
+        }
         self.rows[r].columns[c].cells.remove(i);
         if self.rows[r].columns[c].cells.is_empty() {
             self.rows[r].columns.remove(c);
@@ -214,21 +275,21 @@ impl Layout {
             Dir::Left => {
                 if c > 0 {
                     let col = &self.rows[r].columns[c - 1];
-                    Some(col.cells[i.min(col.cells.len() - 1)])
+                    Some(col.cells[i.min(col.cells.len() - 1)].visible())
                 } else {
                     None
                 }
             }
             Dir::Right => self.rows[r].columns.get(c + 1).map(|col| {
-                col.cells[i.min(col.cells.len() - 1)]
+                col.cells[i.min(col.cells.len() - 1)].visible()
             }),
             Dir::Up => {
                 if i > 0 {
-                    Some(self.rows[r].columns[c].cells[i - 1])
+                    Some(self.rows[r].columns[c].cells[i - 1].visible())
                 } else if r > 0 {
                     let row = &self.rows[r - 1];
                     let col = &row.columns[c.min(row.columns.len() - 1)];
-                    col.cells.last().copied()
+                    col.cells.last().map(|n| n.visible())
                 } else {
                     None
                 }
@@ -236,11 +297,11 @@ impl Layout {
             Dir::Down => {
                 let col = &self.rows[r].columns[c];
                 if i + 1 < col.cells.len() {
-                    Some(col.cells[i + 1])
+                    Some(col.cells[i + 1].visible())
                 } else {
                     self.rows.get(r + 1).map(|row| {
                         let col = &row.columns[c.min(row.columns.len() - 1)];
-                        col.cells[0]
+                        col.cells[0].visible()
                     })
                 }
             }
@@ -302,17 +363,17 @@ impl Layout {
             return;
         };
         match dir {
-            Dir::Left | Dir::Right => self.move_horizontal(id, r, c, i, dir),
-            Dir::Up | Dir::Down => self.move_vertical(id, r, c, i, dir),
+            Dir::Left | Dir::Right => self.move_horizontal(r, c, i, dir),
+            Dir::Up | Dir::Down => self.move_vertical(r, c, i, dir),
         }
         self.scroll_to_focus();
     }
 
-    fn move_horizontal(&mut self, id: WindowId, r: usize, c: usize, i: usize, dir: Dir) {
+    fn move_horizontal(&mut self, r: usize, c: usize, i: usize, dir: Dir) {
         let width = self.default_column_width();
         let row = &mut self.rows[r];
         if row.columns[c].cells.len() == 1 {
-            // solo: the window IS its column — swap with the neighbor
+            // solo: the cell (possibly a tab group) IS its column — swap with the neighbor
             let target = match dir {
                 Dir::Left if c > 0 => c - 1,
                 Dir::Right if c + 1 < row.columns.len() => c + 1,
@@ -320,20 +381,20 @@ impl Layout {
             };
             row.columns.swap(c, target);
         } else {
-            // stacked: extract into a fresh column beside this one
-            row.columns[c].cells.remove(i);
+            // stacked: extract the node into a fresh column beside this one
+            let node = row.columns[c].cells.remove(i);
             let new_c = if dir == Dir::Left { c } else { c + 1 };
             row.columns.insert(
                 new_c,
                 Column {
                     width,
-                    cells: vec![id],
+                    cells: vec![node],
                 },
             );
         }
     }
 
-    fn move_vertical(&mut self, id: WindowId, r: usize, c: usize, i: usize, dir: Dir) {
+    fn move_vertical(&mut self, r: usize, c: usize, i: usize, dir: Dir) {
         let cells_len = self.rows[r].columns[c].cells.len();
         // 1) Reorder within the column.
         match dir {
@@ -362,8 +423,8 @@ impl Layout {
             // creating an edge row would just recreate this one
             return;
         }
-        // Detach the window; collapse what it leaves behind.
-        self.rows[r].columns[c].cells.remove(i);
+        // Detach the node; collapse what it leaves behind.
+        let node = self.rows[r].columns[c].cells.remove(i);
         if self.rows[r].columns[c].cells.is_empty() {
             self.rows[r].columns.remove(c);
         }
@@ -408,7 +469,7 @@ impl Layout {
             pos,
             Column {
                 width,
-                cells: vec![id],
+                cells: vec![node],
             },
         );
     }
@@ -418,6 +479,81 @@ impl Layout {
     /// existing geometry is not rewritten.
     pub fn set_viewport_size(&mut self, size: Size) {
         self.viewport_size = size;
+    }
+
+    /// Collapse the focused column's cells into one tabbed group (the
+    /// focused window becomes the active tab), or explode the focused
+    /// tabbed cell back into a stack. A single bare window is left alone.
+    pub fn toggle_tabbed(&mut self) {
+        let Some(f) = self.focus else {
+            return;
+        };
+        let Some((r, c, i)) = self.find(f) else {
+            return;
+        };
+        let col = &mut self.rows[r].columns[c];
+        if let CellNode::Tabs { windows, .. } = &col.cells[i] {
+            // explode back into a stack of bare windows, in tab order
+            let windows = windows.clone();
+            col.cells.splice(i..=i, windows.into_iter().map(CellNode::Window));
+            return;
+        }
+        let windows: Vec<WindowId> = col
+            .cells
+            .iter()
+            .flat_map(|n| n.windows().to_vec())
+            .collect();
+        if windows.len() < 2 {
+            return;
+        }
+        let active = windows.iter().position(|w| *w == f).unwrap();
+        col.cells = vec![CellNode::Tabs { windows, active }];
+        self.scroll_to_focus();
+    }
+
+    /// Every tab segment on the plane: (rect in plane coordinates,
+    /// is_active). The shell draws these; equal widths, last absorbs the
+    /// remainder.
+    pub fn tab_strips(&self) -> Vec<(Rect, bool)> {
+        let mut out = Vec::new();
+        let mut y = 0;
+        for row in &self.rows {
+            let mut x = 0;
+            for col in &row.columns {
+                let n = col.cells.len() as i32;
+                if n == 0 {
+                    continue;
+                }
+                let base = row.height / n;
+                let mut cy = y;
+                for (i, node) in col.cells.iter().enumerate() {
+                    let h = if i as i32 == n - 1 {
+                        row.height - base * (n - 1)
+                    } else {
+                        base
+                    };
+                    if let CellNode::Tabs { windows, active } = node {
+                        let strip_h = TAB_STRIP_H.min(h - 1);
+                        let count = windows.len() as i32;
+                        let seg = col.width / count;
+                        let mut sx = x;
+                        for (t, _) in windows.iter().enumerate() {
+                            let w = if t as i32 == count - 1 {
+                                col.width - seg * (count - 1)
+                            } else {
+                                seg
+                            };
+                            out.push((Rect::new(sx, cy, w, strip_h), t == *active));
+                            sx += w;
+                        }
+                    }
+                    cy += h;
+                }
+                x += col.width;
+            }
+            y += row.height;
+        }
+        out
     }
 
     /// Slide the viewport the minimal distance that makes the focused
@@ -811,5 +947,55 @@ mod tests {
         l.move_window_dir(Dir::Down); // a drops into a new row below
         assert_eq!(l.rect_of(a).unwrap().y, 720);
         assert_eq!(l.rect_of(a).unwrap().w, 853); // width survived the trip
+    }
+
+    #[test]
+    fn tabify_collapses_a_stack_into_tabs() {
+        let mut l = layout();
+        let a = l.insert_window();
+        let b = l.insert_window_below(); // column [a, b], focus b
+        l.toggle_tabbed();
+        // only the active tab (b, since it was focused) is placed,
+        // below the strip
+        assert_eq!(l.rect_of(b), Some(Rect::new(0, 10, 640, 710)));
+        assert_eq!(l.rect_of(a), None); // hidden behind the tab
+        assert_eq!(l.focused(), Some(b));
+    }
+
+    #[test]
+    fn tab_strips_report_segments() {
+        let mut l = layout();
+        let _a = l.insert_window();
+        let _b = l.insert_window_below();
+        l.toggle_tabbed();
+        let strips = l.tab_strips();
+        assert_eq!(
+            strips,
+            vec![
+                (Rect::new(0, 0, 320, 10), false), // a: inactive
+                (Rect::new(320, 0, 320, 10), true), // b: active
+            ]
+        );
+    }
+
+    #[test]
+    fn untabify_restores_the_stack() {
+        let mut l = layout();
+        let a = l.insert_window();
+        let b = l.insert_window_below();
+        l.toggle_tabbed();
+        l.toggle_tabbed(); // back to a stack, in tab order
+        assert_eq!(l.rect_of(a), Some(Rect::new(0, 0, 640, 360)));
+        assert_eq!(l.rect_of(b), Some(Rect::new(0, 360, 640, 360)));
+        assert!(l.tab_strips().is_empty());
+    }
+
+    #[test]
+    fn tabify_a_single_window_is_a_noop() {
+        let mut l = layout();
+        let a = l.insert_window();
+        l.toggle_tabbed(); // 1-window groups don't exist
+        assert_eq!(l.rect_of(a), Some(Rect::new(0, 0, 640, 720)));
+        assert!(l.tab_strips().is_empty());
     }
 }
