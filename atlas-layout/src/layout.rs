@@ -436,9 +436,12 @@ impl Layout {
                 if i > 0 {
                     Some(self.rows[r].columns[c].cells[i - 1].visible())
                 } else if r > 0 {
+                    // cross rows geometrically: land in the column that
+                    // contains this column's x-center, not the same index
+                    let x = self.column_center_x(r, c);
                     let row = &self.rows[r - 1];
-                    let col = &row.columns[c.min(row.columns.len() - 1)];
-                    col.cells.last().map(|n| n.visible())
+                    let tc = Self::column_at_x(row, x).min(row.columns.len() - 1);
+                    row.columns[tc].cells.last().map(|n| n.visible())
                 } else {
                     None
                 }
@@ -448,9 +451,10 @@ impl Layout {
                 if i + 1 < col.cells.len() {
                     Some(col.cells[i + 1].visible())
                 } else {
+                    let x = self.column_center_x(r, c);
                     self.rows.get(r + 1).map(|row| {
-                        let col = &row.columns[c.min(row.columns.len() - 1)];
-                        col.cells[0].visible()
+                        let tc = Self::column_at_x(row, x).min(row.columns.len() - 1);
+                        row.columns[tc].cells[0].visible()
                     })
                 }
             }
@@ -875,6 +879,9 @@ impl Layout {
             // creating an edge row would just recreate this one
             return;
         }
+        // Where the window sits horizontally — captured before the detach
+        // so the row crossing can keep it in the same column position.
+        let src_x = self.column_center_x(r, c);
         // Detach the node; collapse what it leaves behind.
         let node = self.rows[r].columns[c].cells.remove(i);
         if self.rows[r].columns[c].cells.is_empty() {
@@ -915,8 +922,9 @@ impl Layout {
             }
             _ => unreachable!("horizontal dirs handled in move_horizontal"),
         };
-        // Join the target row as a new column at the clamped position.
-        let pos = c.min(self.rows[target].columns.len());
+        // Join the target row at the column position matching the source
+        // x — moving straight down/up keeps the window in "its" column.
+        let pos = Self::column_at_x(&self.rows[target], src_x);
         self.rows[target].columns.insert(
             pos,
             Column {
@@ -924,6 +932,26 @@ impl Layout {
                 cells: vec![node],
             },
         );
+    }
+
+    /// X-center of column `c` in row `r`, in plane coordinates.
+    fn column_center_x(&self, r: usize, c: usize) -> i32 {
+        let row = &self.rows[r];
+        let x: i32 = row.columns[..c].iter().map(|col| col.width).sum();
+        x + row.columns[c].width / 2
+    }
+
+    /// Index of the column in `row` whose x-range contains `x`; when `x`
+    /// lies past the last column, the append index (== columns.len()).
+    fn column_at_x(row: &Row, x: i32) -> usize {
+        let mut cx = 0;
+        for (idx, col) in row.columns.iter().enumerate() {
+            cx += col.width;
+            if x < cx {
+                return idx;
+            }
+        }
+        row.columns.len()
     }
 
     /// The output told us its size changed (winit window resize).
@@ -1366,6 +1394,66 @@ mod tests {
         assert_eq!(l.focused(), Some(a));
         l.focus_dir(Dir::Down);
         assert_eq!(l.focused(), Some(b));
+    }
+
+    #[test]
+    fn moving_between_rows_follows_the_x_position() {
+        let mut l = layout();
+        // row 0: five default columns; push two down to build row 1
+        let _w1 = l.insert_window();
+        let _w2 = l.insert_window();
+        let w3 = l.insert_window();
+        let w4 = l.insert_window();
+        let w5 = l.insert_window();
+        l.set_focus(w4);
+        l.move_window_dir(Dir::Down); // row 1: [w4]
+        l.set_focus(w5);
+        l.move_window_dir(Dir::Down); // row 1: [w4, w5]
+        // widen row 1's columns, narrow row 0's left side
+        l.set_focus(w4);
+        l.cycle_column_width(true); // 640 -> 853
+        l.set_focus(w5);
+        l.cycle_column_width(true); // 640 -> 853
+        l.set_focus(_w1);
+        l.cycle_column_width(false); // 640 -> 426
+        l.set_focus(_w2);
+        l.cycle_column_width(false); // 640 -> 426
+        // row 0: w1 0..426, w2 426..852, w3 852..1492 (center 1172)
+        // row 1: w4 0..853, w5 853..1706
+        l.set_focus(w3);
+        l.move_window_dir(Dir::Down);
+        // index-clamping would APPEND w3 after w5; x-following inserts it
+        // between w4 and w5 (1172 falls inside w5's old 853..1706 span)
+        assert_eq!(l.rect_of(w3), Some(Rect::new(853, 720, 640, 720)));
+        assert_eq!(l.rect_of(w5).unwrap().x, 853 + 640);
+    }
+
+    #[test]
+    fn focus_across_rows_follows_the_x_position() {
+        let mut l = layout();
+        let a = l.insert_window();
+        let b = l.insert_window();
+        l.set_focus(a);
+        l.cycle_column_width(true); // a: 853
+        l.set_focus(b);
+        l.cycle_column_width(true); // b: 853 -> row 0: a 0..853, b 853..1706
+        let c = l.insert_window(); // column right of b...
+        l.move_window_dir(Dir::Down); // row 1: [c 640]
+        let d = l.insert_window(); // row 1: [c, d]
+        let e = l.insert_window(); // row 1: [c, d, e]
+        l.set_focus(c);
+        l.cycle_column_width(false); // 426
+        l.set_focus(d);
+        l.cycle_column_width(false); // 426
+        l.set_focus(e);
+        l.cycle_column_width(false); // 426
+        // row 1: c 0..426, d 426..852, e 852..1278
+        l.set_focus(b); // center 1280 (column index 1)
+        l.focus_dir(Dir::Down);
+        // index-clamping would land on d (index 1); x-following lands on
+        // the column under b's center: e (1280 just past 1278 -> clamped
+        // to the last column, still e)
+        assert_eq!(l.focused(), Some(e));
     }
 
     #[test]
