@@ -572,6 +572,23 @@ impl Layout {
         out
     }
 
+    /// Cycle the focused tab group's active tab (forward or backward,
+    /// wrapping). No-op when the focused cell isn't tabbed.
+    pub fn tab_cycle(&mut self, forward: bool) {
+        let Some((r, c, i)) = self.focus.and_then(|f| self.find(f)) else {
+            return;
+        };
+        if let CellNode::Tabs { windows, active } = &mut self.rows[r].columns[c].cells[i] {
+            let len = windows.len();
+            *active = if forward {
+                (*active + 1) % len
+            } else {
+                (*active + len - 1) % len
+            };
+            self.focus = Some(windows[*active]);
+        }
+    }
+
     /// Slide the viewport the minimal distance that makes the focused
     /// window fully visible. Oversized windows align their top-left edge.
     fn scroll_to_focus(&mut self) {
@@ -1038,6 +1055,31 @@ mod tests {
         assert_eq!(l.focused(), Some(c));
         l.focus_dir(Dir::Left);
         assert_eq!(l.focused(), Some(a)); // the ACTIVE tab, not b
+    }
+
+    #[test]
+    fn tab_cycle_wraps_both_ways() {
+        let mut l = layout();
+        let a = l.insert_window();
+        let b = l.insert_window_below();
+        let c = l.insert_window_below();
+        l.toggle_tabbed(); // [a, b, c], active c
+        l.tab_cycle(true); // wraps to a
+        assert_eq!(l.focused(), Some(a));
+        l.tab_cycle(true);
+        assert_eq!(l.focused(), Some(b));
+        l.tab_cycle(false);
+        assert_eq!(l.focused(), Some(a));
+        l.tab_cycle(false); // wraps to c
+        assert_eq!(l.focused(), Some(c));
+    }
+
+    #[test]
+    fn tab_cycle_outside_a_group_is_a_noop() {
+        let mut l = layout();
+        let a = l.insert_window();
+        l.tab_cycle(true);
+        assert_eq!(l.focused(), Some(a));
     }
 
     #[test]
