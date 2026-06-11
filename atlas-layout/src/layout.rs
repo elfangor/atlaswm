@@ -139,6 +139,58 @@ impl Layout {
         id
     }
 
+    /// Open a new window in place, splitting the focused leaf: i3-style.
+    /// If the leaf's parent split already has this orientation the window
+    /// joins as a sibling; otherwise the leaf (window or whole tab group)
+    /// is wrapped in a new split. Without focus, falls back to a column.
+    pub fn split_spawn(&mut self, horizontal: bool) -> WindowId {
+        let Some((r, c, i)) = self.focus.and_then(|f| self.find(f)) else {
+            return self.insert_window();
+        };
+        let f = self.focus.unwrap();
+        let id = self.alloc_id();
+        let root = &mut self.rows[r].columns[c].cells[i];
+        let path = root.path_to(f).expect("focus is in this cell");
+        let (parent_path, leaf_idx) = match path.split_last() {
+            Some((&last, rest)) => (rest, Some(last)),
+            None => (&path[..], None),
+        };
+        match leaf_idx {
+            None => {
+                // the leaf IS the cell root: wrap it
+                let old = std::mem::replace(
+                    root,
+                    Node::Split { horizontal, children: Vec::new() },
+                );
+                let Node::Split { children, .. } = root else { unreachable!() };
+                children.push(old);
+                children.push(Node::Window(id));
+            }
+            Some(idx) => {
+                let parent = root.at_mut(parent_path);
+                let Node::Split { horizontal: ph, children } = parent else {
+                    unreachable!("paths descend through splits");
+                };
+                if *ph == horizontal {
+                    children.insert(idx + 1, Node::Window(id));
+                } else {
+                    let old = std::mem::replace(
+                        &mut children[idx],
+                        Node::Split { horizontal, children: Vec::new() },
+                    );
+                    let Node::Split { children: inner, .. } = &mut children[idx] else {
+                        unreachable!()
+                    };
+                    inner.push(old);
+                    inner.push(Node::Window(id));
+                }
+            }
+        }
+        self.focus = Some(id);
+        self.scroll_to_focus();
+        id
+    }
+
     pub fn focused(&self) -> Option<WindowId> {
         self.focus
     }
@@ -1303,5 +1355,48 @@ mod tests {
         assert_eq!(l.tab_strips().len(), 2); // group shrank to [a, b]
         // group cell on top (b active again), c below it
         assert!(l.rect_of(c).unwrap().y > 0);
+    }
+
+    #[test]
+    fn split_spawn_wraps_the_focused_window() {
+        let mut l = layout();
+        let a = l.insert_window();
+        let b = l.split_spawn(true); // h-split in place
+        assert_eq!(l.rect_of(a), Some(Rect::new(0, 0, 320, 720)));
+        assert_eq!(l.rect_of(b), Some(Rect::new(320, 0, 320, 720)));
+        assert_eq!(l.focused(), Some(b));
+    }
+
+    #[test]
+    fn same_orientation_spawn_inserts_a_sibling() {
+        let mut l = layout();
+        let _a = l.insert_window();
+        let _b = l.split_spawn(true);
+        let _c = l.split_spawn(true); // flatten: 3 siblings, not nested
+        let widths: Vec<i32> = l.placements().iter().map(|(_, r)| r.w).collect();
+        assert_eq!(widths, vec![213, 213, 214]);
+    }
+
+    #[test]
+    fn cross_orientation_spawn_nests() {
+        let mut l = layout();
+        let a = l.insert_window();
+        let b = l.split_spawn(true); // [a | b]
+        let c = l.split_spawn(false); // b wraps into a v-split: [a | [b / c]]
+        assert_eq!(l.rect_of(a), Some(Rect::new(0, 0, 320, 720)));
+        assert_eq!(l.rect_of(b), Some(Rect::new(320, 0, 320, 360)));
+        assert_eq!(l.rect_of(c), Some(Rect::new(320, 360, 320, 360)));
+    }
+
+    #[test]
+    fn split_spawn_wraps_a_whole_tab_group() {
+        let mut l = layout();
+        let _a = l.insert_window();
+        let _b = l.insert_window_below();
+        l.toggle_tabbed(); // group at cell root
+        let c = l.split_spawn(true); // [group | c]
+        assert_eq!(l.rect_of(c), Some(Rect::new(320, 0, 320, 720)));
+        assert_eq!(l.tab_strips().len(), 2);
+        assert_eq!(l.tab_strips()[0].0.w, 160); // strip shrank with the group
     }
 }
