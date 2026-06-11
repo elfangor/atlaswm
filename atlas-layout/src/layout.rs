@@ -163,12 +163,17 @@ impl Layout {
         self.focus
     }
 
-    /// Focus a window by id (used by the shell for click-to-focus).
-    /// Ignored if the id is unknown.
+    /// Focus a window by id (used by the shell for click-to-focus and by
+    /// tab navigation). Focusing a hidden tab activates it. Ignored for
+    /// unknown ids; never scrolls.
     pub fn set_focus(&mut self, id: WindowId) {
-        if self.find(id).is_some() {
-            self.focus = Some(id);
+        let Some((r, c, i)) = self.find(id) else {
+            return;
+        };
+        if let CellNode::Tabs { windows, active } = &mut self.rows[r].columns[c].cells[i] {
+            *active = windows.iter().position(|w| *w == id).unwrap();
         }
+        self.focus = Some(id);
     }
 
     /// Every window's rectangle in plane coordinates. Rows stack from
@@ -496,6 +501,7 @@ impl Layout {
             // explode back into a stack of bare windows, in tab order
             let windows = windows.clone();
             col.cells.splice(i..=i, windows.into_iter().map(CellNode::Window));
+            self.scroll_to_focus();
             return;
         }
         let windows: Vec<WindowId> = col
@@ -997,5 +1003,30 @@ mod tests {
         l.toggle_tabbed(); // 1-window groups don't exist
         assert_eq!(l.rect_of(a), Some(Rect::new(0, 0, 640, 720)));
         assert!(l.tab_strips().is_empty());
+    }
+
+    #[test]
+    fn focusing_a_hidden_tab_activates_it() {
+        let mut l = layout();
+        let a = l.insert_window();
+        let b = l.insert_window_below();
+        l.toggle_tabbed(); // active: b
+        l.set_focus(a);
+        assert_eq!(l.focused(), Some(a));
+        assert!(l.rect_of(a).is_some()); // a is the visible tab now
+        assert_eq!(l.rect_of(b), None);
+    }
+
+    #[test]
+    fn focus_entering_a_tabbed_cell_lands_on_the_active_tab() {
+        let mut l = layout();
+        let a = l.insert_window();
+        let _b = l.insert_window_below();
+        l.toggle_tabbed(); // active: b... then activate a:
+        l.set_focus(a);
+        let c = l.insert_window(); // new column right, focus c
+        assert_eq!(l.focused(), Some(c));
+        l.focus_dir(Dir::Left);
+        assert_eq!(l.focused(), Some(a)); // the ACTIVE tab, not b
     }
 }
