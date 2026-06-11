@@ -1,8 +1,3 @@
-[package]
-name = "atlaswm"
-version = "0.1.0"
-edition = "2021"
-description = "A Wayland compositor with an infinite 2D plane: place windows anywhere, pan instead of switching workspaces"
-license = "MIT"
-
-[dependencies]
+[workspace]
+resolver = "2"
+members = ["atlas-layout", "atlaswm"]

@@ -1,0 +1,15 @@
+[package]
+name = "atlaswm"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+
+[dependencies]
+atlas-layout = { path = "../atlas-layout" }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+[dependencies.smithay]
+version = "0.7.0"
+default-features = false
+features = ["backend_winit", "wayland_frontend", "desktop"]
