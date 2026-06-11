@@ -100,8 +100,29 @@ binds {
     "Mod+f" "fullscreen"
     "Mod+q" "close"
     "Mod+Shift+e" "quit"
+    "Mod+w" "submap:pan"
+}
+
+submaps {
+    pan {
+        "h" "pan-left"
+        "j" "pan-down"
+        "k" "pan-up"
+        "l" "pan-right"
+        "Escape" "submap-exit"
+        "Return" "submap-exit"
+    }
 }
 ```
+
+### Submaps
+
+Modal bind tables (Hyprland submaps / i3 modes). A bind with the
+`"submap:<name>"` action enters the mode; while it's active its table
+replaces the normal binds (typically bare keys — no chords), unbound keys
+are swallowed instead of reaching the focused app, and **Escape always
+exits — it cannot be rebound into a trap**. Try the default: `Mod+w`,
+then pan around with bare `h/j/k/l`, `Escape` to leave.
 
 ## Stack
 
