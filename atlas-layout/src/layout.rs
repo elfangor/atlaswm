@@ -311,6 +311,7 @@ mod tests {
         let mut l = layout();
         let a = l.insert_window();
         let b = l.insert_window_below(); // one column, two cells
+        l.set_focus(a); // removal of the FOCUSED cell must hand focus to b
         l.remove_window(a);
         assert_eq!(l.focused(), Some(b));
         assert_eq!(l.rect_of(b), Some(Rect::new(0, 0, 640, 720)));
