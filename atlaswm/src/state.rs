@@ -17,6 +17,7 @@ use smithay::{
     utils::{Logical, Point},
     wayland::{
         compositor::{CompositorClientState, CompositorState},
+        dmabuf::{DmabufGlobal, DmabufState},
         output::OutputManagerState,
         selection::data_device::DataDeviceState,
         shell::xdg::{decoration::XdgDecorationState, ToplevelSurface, XdgShellState},
@@ -52,6 +53,7 @@ pub struct AtlasState {
     pub windows: Vec<(WindowId, Window)>,
     pub output: Option<Output>,
     pub backend: Option<WinitGraphicsBackend<GlesRenderer>>,
+    pub dmabuf_state: Option<(DmabufState, DmabufGlobal)>,
     pub next_insert: InsertMode,
 }
 
@@ -102,6 +104,7 @@ impl AtlasState {
             windows: Vec::new(),
             output: None,
             backend: None,
+            dmabuf_state: None,
             next_insert: InsertMode::default(),
         }
     }

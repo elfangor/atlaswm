@@ -2,15 +2,17 @@ use std::time::Duration;
 
 use smithay::{
     backend::{
+        egl::EGLDevice,
         renderer::{
             damage::OutputDamageTracker, element::surface::WaylandSurfaceRenderElement,
-            gles::GlesRenderer,
+            gles::GlesRenderer, ImportDma,
         },
         winit::{self, WinitEvent},
     },
     output::{Mode, Output, PhysicalProperties, Subpixel},
     reexports::calloop::EventLoop,
     utils::{Rectangle, Transform},
+    wayland::dmabuf::{DmabufFeedbackBuilder, DmabufState},
 };
 
 use crate::{AtlasState, CalloopData};
@@ -22,7 +24,8 @@ pub fn init_winit(
     let display_handle = &mut data.display_handle;
     let state = &mut data.state;
 
-    let (backend, winit) = winit::init()?;
+    let (mut backend, winit): (smithay::backend::winit::WinitGraphicsBackend<GlesRenderer>, _) =
+        winit::init()?;
 
     let mode = Mode {
         size: backend.window_size(),
@@ -53,6 +56,31 @@ pub fn init_winit(
         w: mode.size.w,
         h: mode.size.h,
     });
+
+    // dmabuf global: v4 with default feedback when we can identify the
+    // render node (required for Mesa clients to go hardware-accelerated),
+    // v3 otherwise.
+    let render_node = EGLDevice::device_for_display(backend.renderer().egl_context().display())
+        .and_then(|device| device.try_get_render_node());
+    let mut dmabuf_state = DmabufState::new();
+    let dmabuf_global = match render_node {
+        Ok(Some(node)) => {
+            let formats = backend.renderer().dmabuf_formats();
+            let feedback = DmabufFeedbackBuilder::new(node.dev_id(), formats)
+                .build()
+                .unwrap();
+            dmabuf_state.create_global_with_default_feedback::<AtlasState>(display_handle, &feedback)
+        }
+        Ok(None) => {
+            tracing::warn!("no render node; creating dmabuf v3 global without feedback");
+            dmabuf_state.create_global::<AtlasState>(display_handle, backend.renderer().dmabuf_formats())
+        }
+        Err(_) => {
+            tracing::warn!("no render node; creating dmabuf v3 global without feedback");
+            dmabuf_state.create_global::<AtlasState>(display_handle, backend.renderer().dmabuf_formats())
+        }
+    };
+    state.dmabuf_state = Some((dmabuf_state, dmabuf_global));
 
     state.backend = Some(backend);
 
