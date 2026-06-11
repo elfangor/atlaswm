@@ -1041,6 +1041,44 @@ mod tests {
     }
 
     #[test]
+    fn removing_the_active_tab_activates_a_neighbor() {
+        let mut l = layout();
+        let a = l.insert_window();
+        let b = l.insert_window_below();
+        let c = l.insert_window_below();
+        l.toggle_tabbed(); // tabs [a, b, c], active c
+        l.remove_window(c);
+        // group shrank to [a, b]; b (the new last) is active and focused
+        assert_eq!(l.focused(), Some(b));
+        assert!(l.rect_of(b).is_some());
+        assert_eq!(l.tab_strips().len(), 2);
+    }
+
+    #[test]
+    fn a_two_tab_group_collapses_to_a_bare_window() {
+        let mut l = layout();
+        let a = l.insert_window();
+        let _b = l.insert_window_below();
+        l.toggle_tabbed();
+        l.remove_window(a);
+        assert!(l.tab_strips().is_empty()); // no group left
+        // the survivor fills the whole cell again (no strip inset)
+        let b_rect = l.placements()[0].1;
+        assert_eq!(b_rect, Rect::new(0, 0, 640, 720));
+    }
+
+    #[test]
+    fn removing_a_hidden_tab_keeps_the_active_one() {
+        let mut l = layout();
+        let a = l.insert_window();
+        let b = l.insert_window_below();
+        l.toggle_tabbed(); // active b
+        l.remove_window(a); // hidden tab goes
+        assert_eq!(l.focused(), Some(b));
+        assert!(l.rect_of(b).is_some());
+    }
+
+    #[test]
     fn spawning_below_a_tabbed_cell_joins_the_group() {
         let mut l = layout();
         let a = l.insert_window();
