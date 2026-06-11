@@ -46,6 +46,11 @@ enum KeyAction {
 
 /// Alt is the M1 modifier: nested under another compositor, the host owns
 /// Super. Shift selects the secondary variant of each bind.
+///
+/// Known M1 warts (fixed when the config file lands in M3): `modified_sym`
+/// folds Caps Lock in, so Caps+Alt+h reads as `H` and pans instead of
+/// focusing; and a bound key's release is forwarded to the client, which
+/// then sees a release without a press (harmless for terminals).
 fn action_for(modifiers: &ModifiersState, sym: Keysym) -> Option<KeyAction> {
     if !modifiers.alt {
         return None;
@@ -124,7 +129,7 @@ impl AtlasState {
             }
             InputEvent::PointerButton { event, .. } => {
                 let pointer = self.seat.get_pointer().unwrap();
-                let _keyboard = self.seat.get_keyboard().unwrap();
+                let keyboard = self.seat.get_keyboard().unwrap();
 
                 let serial = SERIAL_COUNTER.next_serial();
 
@@ -145,7 +150,7 @@ impl AtlasState {
                             self.sync_layout();
                         } else {
                             self.space.raise_element(&window, true);
-                            _keyboard.set_focus(
+                            keyboard.set_focus(
                                 self,
                                 Some(window.toplevel().unwrap().wl_surface().clone()),
                                 serial,
@@ -156,7 +161,7 @@ impl AtlasState {
                             window.set_activated(false);
                             window.toplevel().unwrap().send_pending_configure();
                         });
-                        _keyboard.set_focus(self, Option::<WlSurface>::None, serial);
+                        keyboard.set_focus(self, Option::<WlSurface>::None, serial);
                     }
                 };
 
