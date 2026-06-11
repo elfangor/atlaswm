@@ -254,8 +254,8 @@ impl Layout {
     /// Free panning (keyboard step or, later, gestures). The plane is
     /// infinite: no clamping.
     pub fn pan(&mut self, dx: i32, dy: i32) {
-        self.viewport.x += dx;
-        self.viewport.y += dy;
+        self.viewport.x = self.viewport.x.saturating_add(dx);
+        self.viewport.y = self.viewport.y.saturating_add(dy);
     }
 
     /// The output told us its size changed (winit window resize).
@@ -496,6 +496,8 @@ mod tests {
         let _b = l.insert_window();
         let _c = l.insert_window(); // viewport now at x = 640
         l.set_focus(a);
+        // set_focus never scrolls, even though a (0..640) is off-screen
+        assert_eq!(l.viewport(), Point { x: 640, y: 0 });
         l.focus_dir(Dir::Right); // no scroll needed: b is visible at 640..1280
         assert_eq!(l.viewport(), Point { x: 640, y: 0 });
         l.focus_dir(Dir::Left); // a (0..640) is off-screen left -> scroll
