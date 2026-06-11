@@ -40,5 +40,15 @@ nix develop -c cargo run -p atlaswm   # opens the nested compositor window
 nix develop -c cargo test --workspace
 ```
 
+Keyboard layout follows the standard XKB environment variables until the
+config file lands (M3):
+
+```sh
+XKB_DEFAULT_LAYOUT=fr nix develop -c cargo run -p atlaswm   # azerty
+```
+
+The terminal spawned by `Alt+Return` is `$ATLASWM_TERM`, falling back to
+foot/alacritty/kitty/weston-terminal.
+
 The dev shell provides the Rust toolchain and the system libraries Smithay
 needs (libinput, libxkbcommon, udev, EGL/GBM, …).

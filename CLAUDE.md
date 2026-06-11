@@ -26,7 +26,8 @@ windows snap into implicit groups), [halley](https://github.com/saltnpepper97/ha
 
 ## Current state (2026-06-11)
 
-M1 complete (pending the user's manual acceptance run): cargo workspace with
+M1 complete and **user-accepted** (full 10-point manual checklist passed
+nested under Hyprland on 2026-06-11): cargo workspace with
 `atlas-layout` (pure layout core: columns, cells, focus, viewport —
 unit-tested, zero Smithay deps) and `atlaswm` (Smithay 0.7 winit compositor,
 ported from smallvil). Runs nested: terminals tile into columns, Alt keybinds
@@ -40,5 +41,15 @@ M1 plan: `docs/superpowers/plans/2026-06-11-m1-nested-compositor.md`.
 M2 per the spec: rows reachable by users, recursive container trees, tabs,
 resize keybinds, floating, fullscreen, pointer move/resize grabs.
 
+Items queued for M2 from M1 field testing:
+- **dmabuf support** (`DmabufState` + renderer DRM device): GL clients
+  (kitty) currently fall back to software rendering with MESA-LOADER
+  warning spam
+- **clean shutdown**: spawned clients are orphaned on quit (GLFW
+  broken-pipe spam)
+- keyboard layout comes from `XKB_DEFAULT_*` env vars until the M3 config
+  (user's layout is **azerty/fr** — don't test with bare qwerty assumptions)
+
 User context: runs NixOS + Hyprland + NVIDIA RTX 3080, so test nested
 (winit backend) first; NVIDIA quirks matter for the DRM backend later.
+Keyboard layout azerty (fr); terminal is kitty.
