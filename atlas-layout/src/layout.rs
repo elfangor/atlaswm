@@ -377,21 +377,33 @@ impl Layout {
         let Some((r, c, i)) = self.find(id) else {
             return;
         };
-        // Inside a tab group: Left/Right reorder tabs; Up/Down extract
-        // the active tab into its own cell beside the group.
+        // Inside a tab group: Left/Right reorder tabs (wrapping at the
+        // strip's ends); Up/Down extract the active tab into its own cell
+        // beside the group.
         if let CellNode::Tabs { windows, active } = &mut self.rows[r].columns[c].cells[i] {
             match dir {
-                Dir::Left if *active > 0 => {
-                    windows.swap(*active, *active - 1);
-                    *active -= 1;
+                Dir::Left => {
+                    if *active > 0 {
+                        windows.swap(*active, *active - 1);
+                        *active -= 1;
+                    } else {
+                        let w = windows.remove(0);
+                        windows.push(w);
+                        *active = windows.len() - 1;
+                    }
                     return;
                 }
-                Dir::Right if *active + 1 < windows.len() => {
-                    windows.swap(*active, *active + 1);
-                    *active += 1;
+                Dir::Right => {
+                    if *active + 1 < windows.len() {
+                        windows.swap(*active, *active + 1);
+                        *active += 1;
+                    } else {
+                        let w = windows.pop().expect("groups hold >= 2 windows");
+                        windows.insert(0, w);
+                        *active = 0;
+                    }
                     return;
                 }
-                Dir::Left | Dir::Right => return, // edge of the strip
                 Dir::Up | Dir::Down => {
                     let w = windows.remove(*active);
                     *active = (*active).min(windows.len() - 1);
@@ -438,16 +450,46 @@ impl Layout {
         }
     }
 
+    /// A bare window at cell `i` is absorbed into the tab group at cell
+    /// `gi` (same column). Entering from above makes it the first tab,
+    /// from below the last; either way it becomes active and keeps focus.
+    fn join_group(&mut self, r: usize, c: usize, i: usize, gi: usize, from_below: bool) {
+        let CellNode::Window(w) = self.rows[r].columns[c].cells.remove(i) else {
+            unreachable!("caller ensures the moving cell is a bare window");
+        };
+        let gi = if i < gi { gi - 1 } else { gi }; // removal shifted the group?
+        if let CellNode::Tabs { windows, active } = &mut self.rows[r].columns[c].cells[gi] {
+            if from_below {
+                windows.push(w);
+                *active = windows.len() - 1;
+            } else {
+                windows.insert(0, w);
+                *active = 0;
+            }
+        }
+    }
+
     fn move_vertical(&mut self, r: usize, c: usize, i: usize, dir: Dir) {
         let cells_len = self.rows[r].columns[c].cells.len();
-        // 1) Reorder within the column.
+        // 1) Within the column: swap with the neighbor cell — or, when the
+        // neighbor is a tab group, get absorbed into it (move toward a
+        // group = join it; the extract arm in move_window_dir is the way
+        // back out).
         match dir {
             Dir::Up if i > 0 => {
-                self.rows[r].columns[c].cells.swap(i, i - 1);
+                if matches!(self.rows[r].columns[c].cells[i - 1], CellNode::Tabs { .. }) {
+                    self.join_group(r, c, i, i - 1, true);
+                } else {
+                    self.rows[r].columns[c].cells.swap(i, i - 1);
+                }
                 return;
             }
             Dir::Down if i + 1 < cells_len => {
-                self.rows[r].columns[c].cells.swap(i, i + 1);
+                if matches!(self.rows[r].columns[c].cells[i + 1], CellNode::Tabs { .. }) {
+                    self.join_group(r, c, i, i + 1, false);
+                } else {
+                    self.rows[r].columns[c].cells.swap(i, i + 1);
+                }
                 return;
             }
             _ => {}
@@ -1173,8 +1215,34 @@ mod tests {
         let strips = l.tab_strips();
         assert_eq!(strips[0], (Rect::new(0, 0, 320, 10), true)); // b first, active
         assert_eq!(l.focused(), Some(b));
-        l.move_window_dir(Dir::Left); // at the edge: no-op
-        assert_eq!(l.tab_strips()[0].1, true);
+    }
+
+    #[test]
+    fn tab_reorder_wraps_around_the_strip() {
+        let mut l = layout();
+        let _a = l.insert_window();
+        let b = l.insert_window_below();
+        l.toggle_tabbed(); // [a, b], active b (last)
+        l.move_window_dir(Dir::Right); // wraps: b moves to the front
+        assert_eq!(l.tab_strips()[0], (Rect::new(0, 0, 320, 10), true));
+        assert_eq!(l.focused(), Some(b));
+        l.move_window_dir(Dir::Left); // wraps back: b to the end
+        assert_eq!(l.tab_strips()[1], (Rect::new(320, 0, 320, 10), true));
+    }
+
+    #[test]
+    fn moving_a_window_onto_a_group_joins_it() {
+        let mut l = layout();
+        let _a = l.insert_window();
+        let _b = l.insert_window_below();
+        let c = l.insert_window_below();
+        l.toggle_tabbed(); // [a, b, c], active c
+        l.move_window_dir(Dir::Down); // c extracted below the group
+        assert_eq!(l.tab_strips().len(), 2);
+        l.move_window_dir(Dir::Up); // c rejoins the group as a tab
+        assert_eq!(l.tab_strips().len(), 3);
+        assert_eq!(l.focused(), Some(c));
+        assert!(l.rect_of(c).is_some()); // c is the active tab again
     }
 
     #[test]
