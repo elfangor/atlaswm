@@ -23,6 +23,7 @@ moves directionally. Keybinds (Alt is the modifier while nested):
 | `Alt+s` / `Alt+Shift+s` | cycle column width presets |
 | `Alt+t` | tab/untab the focused column |
 | `Alt+Tab` / `Alt+Shift+Tab` | cycle tabs |
+| `Alt+Ctrl+Shift+h/j/k/l` | eject a tab out of its group |
 | `Alt+q` | close window |
 | `Alt+Shift+e` | quit |
 

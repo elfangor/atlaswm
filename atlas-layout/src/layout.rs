@@ -450,6 +450,46 @@ impl Layout {
         }
     }
 
+    /// Force the focused window out of its tab group in any direction:
+    /// Left/Right into its own column beside the group, Up/Down into a
+    /// cell above/below it. For a bare window this is just a move.
+    pub fn eject_dir(&mut self, dir: Dir) {
+        let Some((r, c, i)) = self.focus.and_then(|f| self.find(f)) else {
+            return;
+        };
+        if !matches!(self.rows[r].columns[c].cells[i], CellNode::Tabs { .. }) {
+            self.move_window_dir(dir);
+            return;
+        }
+        let width = self.default_column_width();
+        let CellNode::Tabs { windows, active } = &mut self.rows[r].columns[c].cells[i] else {
+            unreachable!("checked above");
+        };
+        let w = windows.remove(*active);
+        *active = (*active).min(windows.len() - 1);
+        if windows.len() == 1 {
+            let survivor = windows[0];
+            self.rows[r].columns[c].cells[i] = CellNode::Window(survivor);
+        }
+        match dir {
+            Dir::Left | Dir::Right => {
+                let new_c = if dir == Dir::Left { c } else { c + 1 };
+                self.rows[r].columns.insert(
+                    new_c,
+                    Column {
+                        width,
+                        cells: vec![CellNode::Window(w)],
+                    },
+                );
+            }
+            Dir::Up | Dir::Down => {
+                let at = if dir == Dir::Down { i + 1 } else { i };
+                self.rows[r].columns[c].cells.insert(at, CellNode::Window(w));
+            }
+        }
+        self.scroll_to_focus();
+    }
+
     /// A bare window at cell `i` is absorbed into the tab group at cell
     /// `gi` (same column). Entering from above makes it the first tab,
     /// from below the last; either way it becomes active and keeps focus.
@@ -1228,6 +1268,33 @@ mod tests {
         assert_eq!(l.focused(), Some(b));
         l.move_window_dir(Dir::Left); // wraps back: b to the end
         assert_eq!(l.tab_strips()[1], (Rect::new(320, 0, 320, 10), true));
+    }
+
+    #[test]
+    fn eject_pops_a_tab_out_to_the_side() {
+        let mut l = layout();
+        let a = l.insert_window();
+        let _b = l.insert_window_below();
+        let c = l.insert_window_below();
+        l.toggle_tabbed(); // [a, b, c], active c
+        l.eject_dir(Dir::Right);
+        assert_eq!(l.tab_strips().len(), 2); // group [a, b] survives
+        assert_eq!(l.rect_of(c), Some(Rect::new(640, 0, 640, 720))); // own column
+        assert_eq!(l.focused(), Some(c));
+        l.set_focus(a);
+        l.eject_dir(Dir::Left); // a pops out left; group collapses to bare b
+        assert_eq!(l.rect_of(a).unwrap().x, 0);
+        assert!(l.tab_strips().is_empty());
+    }
+
+    #[test]
+    fn eject_on_a_bare_window_is_a_plain_move() {
+        let mut l = layout();
+        let a = l.insert_window();
+        let b = l.insert_window();
+        l.eject_dir(Dir::Left); // delegates to move: columns swap
+        assert_eq!(l.rect_of(b).unwrap().x, 0);
+        assert_eq!(l.rect_of(a).unwrap().x, 640);
     }
 
     #[test]
