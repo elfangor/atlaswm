@@ -61,7 +61,8 @@ pub struct AtlasState {
     pub dmabuf_state: Option<(DmabufState, DmabufGlobal)>,
     pub next_insert: InsertMode,
     pub children: Vec<std::process::Child>,
-    /// Tab strip segments in plane coordinates, rebuilt by sync_layout.
+    /// Compositor-drawn solids (tab strips, float borders) in plane
+    /// coordinates, rebuilt by sync_layout.
     pub tab_strips: Vec<(atlas_layout::Point, SolidColorBuffer)>,
     /// At most one window covers the output; it keeps its layout slot.
     pub fullscreen: Option<WindowId>,
@@ -302,6 +303,30 @@ impl AtlasState {
                 )
             })
             .collect();
+
+        // Floating windows get a visible border (they'd otherwise be
+        // indistinguishable from tiled neighbors the moment they lift in
+        // place). Four thin rects per float, reusing the strip pipeline.
+        const FLOAT_BORDER: i32 = 3;
+        for (id, rect) in &placements {
+            if !self.layout.is_floating(*id) {
+                continue;
+            }
+            let color = self.config.tab_active; // border = accent color
+            let b = FLOAT_BORDER;
+            let edges = [
+                (rect.x - b, rect.y - b, rect.w + 2 * b, b), // top
+                (rect.x - b, rect.y + rect.h, rect.w + 2 * b, b), // bottom
+                (rect.x - b, rect.y, b, rect.h),             // left
+                (rect.x + rect.w, rect.y, b, rect.h),        // right
+            ];
+            for (x, y, w, h) in edges {
+                self.tab_strips.push((
+                    atlas_layout::Point { x, y },
+                    SolidColorBuffer::new((w, h), color),
+                ));
+            }
+        }
 
         if let Some(output) = self.output.clone() {
             let vp = self.layout.viewport();
