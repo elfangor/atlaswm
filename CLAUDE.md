@@ -91,6 +91,16 @@ qwerty assumptions).
   (was M2d-2), fine-grained column width beyond the Alt+s presets, float
   resize (keyboard steps + the M2e-2 mouse resize grab — smallvil
   `resize_grab.rs` at the smithay v0.7.0 tag is the porting reference)
+- **Plane anchors (user request, 2026-06-11)** — named positions on a
+  plane, vim-marks style: set dynamically (bind, e.g. a future mark
+  submap: `$mod+m` then a letter) AND declared in config
+  (`anchors { "mail" x=4000 y=0 }`); a bind/`atlasctl` action to jump or
+  **center the viewport on an anchor**; spawn-at-anchor (per-spawn bind
+  variant and/or window rule "app X opens at anchor Y" — the new window
+  starts a column/row there). Enables hub-and-satellite working sets
+  ("graph of apps": central hub, satellites around it). Natural home:
+  the navigation milestone (zoom/overview) + the window-rules config
+  section; anchors should also render as labels in the overview later.
 - **XWayland** (raised in priority: required for Steam — most games are X11)
 - **Gaming / Steam**: pointer-constraints + relative-pointer protocols
   (mouse-look in games), fullscreen (M2), idle-inhibit, direct scanout on
