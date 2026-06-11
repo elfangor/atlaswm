@@ -9,9 +9,10 @@ scrollable strip, but in two dimensions.
 
 ## Status
 
-Milestone M1: runs **nested** in a window under your existing compositor.
-Terminals tile into columns on one plane, the viewport pans in X/Y, and focus
-moves directionally. Keybinds (Alt is the modifier while nested):
+Runs **nested** in a window under your existing compositor: tiling on one
+infinite plane (columns, rows, tabs, recursive splits), floating,
+fullscreen, panning in X/Y — all configurable. Default keybinds (`Mod` is
+Alt while nested; every bind below is rebindable in the config):
 
 | Keys | Action |
 |---|---|
@@ -34,6 +35,73 @@ moves directionally. Keybinds (Alt is the modifier while nested):
 
 The full design (planes, tags, scratchpads, free viewports, zoom) lives in
 [`docs/superpowers/specs/`](docs/superpowers/specs/).
+
+## Configuration
+
+`~/.config/atlaswm/config.kdl`, live-reloaded within a second of saving.
+A missing or empty file means the defaults below; a broken file keeps the
+previous config running and logs the parse error — the session never goes
+down over a typo. Your file only needs the lines you want to change:
+sections override, binds merge (same key pattern = override, new pattern =
+added).
+
+Notes:
+- Binds follow the **letter**, not the physical key: `Mod+q` on azerty is
+  the key that types `q`. Caps Lock and Num Lock never affect binds.
+- `xkb-layout "fr"` is how azerty works without `XKB_DEFAULT_*` env vars.
+- The full default config (kept in sync with `DEFAULT_CONFIG` in
+  `atlaswm/src/config.rs`):
+
+```kdl
+mod "auto"
+
+input {
+    xkb-layout ""
+    xkb-variant ""
+    xkb-options ""
+    repeat-delay 200
+    repeat-rate 25
+}
+
+pan-step 200
+
+appearance {
+    tab-active "#7aa1f7"
+    tab-inactive "#545c75"
+}
+
+binds {
+    "Mod+Return" "spawn-column"
+    "Mod+Shift+Return" "spawn-below"
+    "Mod+Ctrl+Return" "spawn-split-h"
+    "Mod+Ctrl+Shift+Return" "spawn-split-v"
+    "Mod+h" "focus-left"
+    "Mod+j" "focus-down"
+    "Mod+k" "focus-up"
+    "Mod+l" "focus-right"
+    "Mod+Shift+h" "move-left"
+    "Mod+Shift+j" "move-down"
+    "Mod+Shift+k" "move-up"
+    "Mod+Shift+l" "move-right"
+    "Mod+Ctrl+h" "pan-left"
+    "Mod+Ctrl+j" "pan-down"
+    "Mod+Ctrl+k" "pan-up"
+    "Mod+Ctrl+l" "pan-right"
+    "Mod+Ctrl+Shift+h" "eject-left"
+    "Mod+Ctrl+Shift+j" "eject-down"
+    "Mod+Ctrl+Shift+k" "eject-up"
+    "Mod+Ctrl+Shift+l" "eject-right"
+    "Mod+s" "cycle-width"
+    "Mod+Shift+s" "cycle-width-back"
+    "Mod+t" "toggle-tabs"
+    "Mod+Tab" "tab-next"
+    "Mod+Shift+Tab" "tab-prev"
+    "Mod+space" "toggle-float"
+    "Mod+f" "fullscreen"
+    "Mod+q" "close"
+    "Mod+Shift+e" "quit"
+}
+```
 
 ## Stack
 
