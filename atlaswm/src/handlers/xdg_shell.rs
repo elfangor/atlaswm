@@ -129,6 +129,42 @@ pub fn handle_commit(popups: &mut PopupManager, space: &Space<Window>, surface: 
     }
 }
 
+//
+// Xdg Decoration
+//
+
+use smithay::delegate_xdg_decoration;
+use smithay::reexports::wayland_protocols::xdg::decoration::zv1::server::zxdg_toplevel_decoration_v1::Mode as DecorationMode;
+use smithay::wayland::shell::xdg::decoration::XdgDecorationHandler;
+
+/// Tiled windows are bare rectangles: the compositor owns decoration
+/// (border styling comes with M2 appearance work). We never grant
+/// client-side decorations.
+impl XdgDecorationHandler for AtlasState {
+    fn new_decoration(&mut self, toplevel: ToplevelSurface) {
+        toplevel.with_pending_state(|state| {
+            state.decoration_mode = Some(DecorationMode::ServerSide);
+        });
+        AtlasState::configure_if_mapped(&toplevel);
+    }
+
+    fn request_mode(&mut self, toplevel: ToplevelSurface, _mode: DecorationMode) {
+        toplevel.with_pending_state(|state| {
+            state.decoration_mode = Some(DecorationMode::ServerSide);
+        });
+        AtlasState::configure_if_mapped(&toplevel);
+    }
+
+    fn unset_mode(&mut self, toplevel: ToplevelSurface) {
+        toplevel.with_pending_state(|state| {
+            state.decoration_mode = Some(DecorationMode::ServerSide);
+        });
+        AtlasState::configure_if_mapped(&toplevel);
+    }
+}
+
+delegate_xdg_decoration!(AtlasState);
+
 impl AtlasState {
     fn unconstrain_popup(&self, popup: &PopupSurface) {
         let Ok(root) = find_popup_root_surface(&PopupKind::Xdg(popup.clone())) else {
