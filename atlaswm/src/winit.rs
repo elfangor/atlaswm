@@ -5,12 +5,16 @@ use smithay::{
         egl::EGLDevice,
         renderer::{
             damage::OutputDamageTracker,
-            element::{solid::SolidColorRenderElement, Kind},
+            element::{
+                render_elements, solid::SolidColorRenderElement,
+                surface::WaylandSurfaceRenderElement, utils::RescaleRenderElement, Kind,
+            },
             gles::GlesRenderer,
-            ImportDma,
+            ImportAll, ImportDma,
         },
         winit::{self, WinitEvent},
     },
+    desktop::space::{space_render_elements, SpaceRenderElements},
     output::{Mode, Output, PhysicalProperties, Subpixel},
     reexports::calloop::EventLoop,
     utils::{Physical, Point, Rectangle, Transform},
@@ -18,6 +22,22 @@ use smithay::{
 };
 
 use crate::{AtlasState, CalloopData};
+
+// One enum so the space's window/popup elements and our solid-color tab
+// strips share a render-element type — the same composition smithay's
+// `space::render_output` builds internally (custom + space elements).
+render_elements! {
+    pub AtlasRenderElement<R, E> where R: ImportAll;
+    Space = SpaceRenderElements<R, E>,
+    Solid = SolidColorRenderElement,
+}
+
+/// Every element wrapped for zoom: `RescaleRenderElement` scales
+/// geometry and damage around the output origin; at factor 1.0 the
+/// integer math is exact, so it's the identity.
+type ZoomedElement = RescaleRenderElement<
+    AtlasRenderElement<GlesRenderer, WaylandSurfaceRenderElement<GlesRenderer>>,
+>;
 
 pub fn init_winit(
     event_loop: &mut EventLoop<CalloopData>,
@@ -144,24 +164,42 @@ pub fn init_winit(
                 };
 
                 {
+                    let zoom = state.layout.zoom() as f64;
+                    let origin = Point::<i32, Physical>::from((0, 0));
                     let (renderer, mut framebuffer) = backend.bind().unwrap();
-                    smithay::desktop::space::render_output::<
-                        _,
-                        SolidColorRenderElement,
-                        _,
-                        _,
-                    >(
-                        &output,
-                        renderer,
-                        &mut framebuffer,
-                        1.0,
-                        0,
-                        [&state.space],
-                        &strips,
-                        &mut damage_tracker,
-                        [0.1, 0.1, 0.1, 1.0],
-                    )
-                    .unwrap();
+                    let space_elems =
+                        space_render_elements(renderer, [&state.space], &output, 1.0).unwrap();
+                    // The damage tracker takes elements front-to-back
+                    // (first = topmost). Strips go first so they draw
+                    // above windows — the same order render_output used
+                    // (custom elements prepended to space elements).
+                    let mut elements: Vec<ZoomedElement> =
+                        Vec::with_capacity(strips.len() + space_elems.len());
+                    elements.extend(strips.into_iter().map(|strip| {
+                        RescaleRenderElement::from_element(
+                            AtlasRenderElement::Solid(strip),
+                            origin,
+                            zoom,
+                        )
+                    }));
+                    elements.extend(space_elems.into_iter().map(|elem| {
+                        RescaleRenderElement::from_element(
+                            AtlasRenderElement::Space(elem),
+                            origin,
+                            zoom,
+                        )
+                    }));
+                    // age 0 = full redraw every frame, exactly what the
+                    // old render_output call passed.
+                    damage_tracker
+                        .render_output(
+                            renderer,
+                            &mut framebuffer,
+                            0,
+                            &elements,
+                            [0.1, 0.1, 0.1, 1.0],
+                        )
+                        .unwrap();
                 }
                 backend.submit(Some(&[damage])).unwrap();
 
