@@ -387,8 +387,28 @@ impl AtlasState {
             KeyAction::SubmapExit => {
                 self.active_submap = None;
             }
-            // wired in the next commit
-            KeyAction::ResizeX(_) | KeyAction::ResizeY(_) | KeyAction::ResizeRow(_) => {}
+            KeyAction::ResizeX(grow) => {
+                self.layout.resize_focused(
+                    atlas_layout::Axis::X,
+                    grow,
+                    self.config.resize_step_px,
+                    self.config.resize_step_share,
+                );
+                self.sync_layout();
+            }
+            KeyAction::ResizeY(grow) => {
+                self.layout.resize_focused(
+                    atlas_layout::Axis::Y,
+                    grow,
+                    self.config.resize_step_px,
+                    self.config.resize_step_share,
+                );
+                self.sync_layout();
+            }
+            KeyAction::ResizeRow(grow) => {
+                self.layout.resize_row(grow, self.config.resize_step_px);
+                self.sync_layout();
+            }
         }
     }
 }
