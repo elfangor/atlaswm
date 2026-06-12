@@ -38,14 +38,27 @@ M1 plan: `docs/superpowers/plans/2026-06-11-m1-nested-compositor.md`.
 
 ## Next step
 
+**M3e (zoom ladder + fit-plane) shipped (2026-06-12), pending user
+acceptance** (checklist: M3e plan Task 4 Step 5, 8 items): fixed-step
+zoom ladder (`zoom-steps` config, default 1.0 0.5) ending in fit-plane
+— the per-plane overview, stay-zoomed and fully interactive. `Mod+z` /
+`Mod+Shift+z` / Mod+scroll step the ladder; `zoom-fit` / `zoom-reset`
+actions; pointer transform unzooms before translating; rendering wraps
+everything in `RescaleRenderElement` (identity at 100%); `query
+viewport` reports `zoom`. Spec:
+`docs/superpowers/specs/2026-06-12-m3e-zoom-design.md`; plan:
+`docs/superpowers/plans/2026-06-12-m3e-zoom.md`. **M3 is now COMPLETE
+pending acceptances** — next milestone per the core spec: M4 (tags:
+gather/summon, scratchpads, global overview).
+
 **M3d (IPC + atlasctl) shipped (2026-06-12), pending user acceptance**
 (checklist: M3d plan Task 5 Step 4, 9 items): JSON-over-Unix-socket IPC
 — `atlasctl action|query|subscribe` (snapshot-first event stream:
 submap/focus/window/config), socket exported as `ATLASWM_SOCKET` to
 spawned children, bounded subscriber outboxes so no client can stall
 the session. Spec: `docs/superpowers/specs/2026-06-12-m3d-ipc-design.md`;
-plan: `docs/superpowers/plans/2026-06-12-m3d-ipc.md`. Next in line:
-M3e — zoom ladder + fit-plane overview.
+plan: `docs/superpowers/plans/2026-06-12-m3d-ipc.md`. Next in line was
+M3e — zoom ladder + fit-plane overview (now shipped, above).
 
 **M3c (resize) shipped and user-accepted (2026-06-12)** ("most things
 work" — mechanics accepted; the missing *feedback* layer became the
@@ -128,6 +141,13 @@ qwerty assumptions).
    9 items, two-subscriber kill -9 test included). Shipped through a
    multi-stage review with a hardening round applied (EOF flush, buffer
    cap, utf-8 framing, accept-loop errors), gated green (144 tests).
+5. **M3e acceptance run** — checklist in the M3e plan (Task 4 Step 5,
+   8 items, interact-while-zoomed and pixel-identity-at-100% included).
+   Shipped and reviewed (the review caught render culling:
+   `space_render_elements` culls to the 1:1 output rect, so zoomed-out
+   frames lost every window outside it — fixed by rendering the
+   zoom-expanded visible region directly, commit 815e3e4), gated green
+   (156 tests).
 
 ## Roadmap (user-requested, 2026-06-11 — beyond the spec's milestones)
 

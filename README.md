@@ -11,8 +11,8 @@ scrollable strip, but in two dimensions.
 
 Runs **nested** in a window under your existing compositor: tiling on one
 infinite plane (columns, rows, tabs, recursive splits), floating,
-fullscreen, panning in X/Y, resizing by keyboard and mouse — all
-configurable. Default keybinds (`Mod` is Alt while nested; every bind
+fullscreen, panning in X/Y, resizing by keyboard and mouse, and a zoom
+ladder ending in a fit-plane overview — all configurable. Default keybinds (`Mod` is Alt while nested; every bind
 below is rebindable in the config):
 
 | Keys | Action |
@@ -25,6 +25,8 @@ below is rebindable in the config):
 | `Alt+Shift+h/j/k/l` | move the window (creates a new row at the top/bottom edge) |
 | `Alt+Ctrl+h/j/k/l` | pan the viewport |
 | `Alt+s` / `Alt+Shift+s` | cycle column width presets |
+| `Alt+z` / `Alt+Shift+z` | zoom out / in along the ladder (see below) |
+| `Alt+scroll` | same ladder by mouse wheel (down = out, up = in) |
 | `Alt+t` | tab/untab the focused column |
 | `Alt+Tab` / `Alt+Shift+Tab` | cycle tabs |
 | `Alt+Ctrl+Shift+h/j/k/l` | force: eject a tab out of its group, or push a window into an adjacent group |
@@ -72,6 +74,10 @@ input {
 
 pan-step 200
 
+// Zoom ladder factors: descending, each in (0, 1]. Mod+z / zoom-out
+// steps down the list; fit-plane is always the last rung after these.
+zoom-steps 1.0 0.5
+
 // Keyboard resize steps: px for absolute targets (column width, row
 // height, floats), share fraction for weighted ones (splits, cells).
 // step-px must be > 0; step-share strictly between 0 and 0.5.
@@ -117,6 +123,8 @@ binds {
     "Mod+t" "toggle-tabs"
     "Mod+Tab" "tab-next"
     "Mod+Shift+Tab" "tab-prev"
+    "Mod+z" "zoom-out"
+    "Mod+Shift+z" "zoom-in"
     "Mod+space" "toggle-float"
     "Mod+f" "fullscreen"
     "Mod+q" "close"
@@ -190,6 +198,35 @@ Cell and split sizes are share **weights**, so they survive structure
 changes: spawning into a resized column inserts at an equal share
 without disturbing the existing ratios, and closing a split child keeps
 the survivors at their on-screen sizes (geometry-preserving flatten).
+
+### Zoom
+
+The viewport doesn't just pan — it zooms, along a fixed **ladder**:
+`Mod+z` steps out (`100% → 50% → fit-plane → back to 100%`),
+`Mod+Shift+z` steps back in, and `Mod+scroll` rides the same ladder by
+wheel (down = out, up = in; the app under the pointer never sees the
+scroll). Every step keeps the visible **center** fixed, so what you
+were looking at stays put.
+
+The last rung is **fit-plane**: the zoom that shows every window on
+the plane (floats included) with a small margin, viewport centered on
+them — this *is* the per-plane overview. It's a plain zoom level, not
+a mode: while zoomed you keep working — click to focus, spawn, close,
+resize, drag floats and seams; nothing jumps the zoom back. Fit never
+zooms *in* (a plane that already fits stays at 100%), and it's a
+snapshot — windows added later don't re-fit until you trigger it again.
+
+Zoom is a pure viewport transform: clients keep rendering at native
+size and the compositor scales the picture, so stepping the ladder
+costs no client round-trips.
+
+The rungs come from the `zoom-steps` config node — descending factors,
+each in (0, 1], at least one (fit-plane is always appended as the
+implicit last rung). Invalid lists are rejected like any config error:
+the previous config keeps running. Two more actions exist for binds
+and `atlasctl action`: `zoom-fit` (jump straight to fit-plane) and
+`zoom-reset` (jump to 100%). `atlasctl query viewport` reports the
+current factor in its `zoom` field.
 
 ## IPC (`atlasctl`)
 

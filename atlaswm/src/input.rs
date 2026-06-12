@@ -214,7 +214,11 @@ impl AtlasState {
 
                 let output_geo = self.space.output_geometry(output).unwrap();
 
-                let pos = event.position_transformed(output_geo.size) + output_geo.loc.to_f64();
+                // Screen -> plane: unzoom first, then translate by the viewport.
+                let zoom = self.layout.zoom() as f64;
+                let raw = event.position_transformed(output_geo.size);
+                let pos = smithay::utils::Point::from((raw.x / zoom, raw.y / zoom))
+                    + output_geo.loc.to_f64();
 
                 let serial = SERIAL_COUNTER.next_serial();
 
@@ -383,6 +387,18 @@ impl AtlasState {
                 let vertical_amount = event.amount(Axis::Vertical).unwrap_or_else(|| {
                     event.amount_v120(Axis::Vertical).unwrap_or(0.0) * 15.0 / 120.
                 });
+
+                // Mod+scroll steps the zoom ladder: wheel up (negative)
+                // zooms in, down zooms out. The event is swallowed — the
+                // client under the pointer never sees it.
+                if self.mod_held() && vertical_amount != 0.0 {
+                    self.handle_action(
+                        KeyAction::ZoomLadder(vertical_amount > 0.0),
+                        ActionSource::Key,
+                    );
+                    return;
+                }
+
                 let horizontal_amount_discrete = event.amount_v120(Axis::Horizontal);
                 let vertical_amount_discrete = event.amount_v120(Axis::Vertical);
 
