@@ -18,6 +18,11 @@ use crate::CalloopData;
 /// disconnected rather than stalling the compositor.
 const MAX_OUTBOX: usize = 256;
 
+/// Per-client read buffer cap, generously above any legal request line;
+/// a client streaming newline-free garbage is cut, per the spec's
+/// a-client-can-never-hurt-the-session rule.
+const MAX_REQUEST_BYTES: usize = 64 * 1024;
+
 #[derive(Default)]
 pub struct Ipc {
     /// Bound socket path, for unlink on shutdown. None = IPC disabled.
@@ -147,6 +152,8 @@ pub fn init(state: &mut AtlasState, loop_handle: &LoopHandle<'static, CalloopDat
         return;
     }
     // Children (terminals → scripts → atlasctl) find us without discovery.
+    // Must run before any thread exists (winit/EGL spawn later in main):
+    // set_var is only sound single-threaded.
     std::env::set_var("ATLASWM_SOCKET", &path);
     state.ipc.path = Some(path.clone());
 
@@ -156,11 +163,22 @@ pub fn init(state: &mut AtlasState, loop_handle: &LoopHandle<'static, CalloopDat
         move |_, listener, data| {
             // Accept every pending client; register each as its own source.
             // (NoIoDrop derefs to &UnixListener; accept takes &self.)
-            while let Ok((stream, _)) = listener.accept() {
-                let _ = stream.set_nonblocking(true);
-                let id = data.state.ipc.next_client;
-                data.state.ipc.next_client += 1;
-                register_client(&handle, stream, id);
+            loop {
+                match listener.accept() {
+                    Ok((stream, _)) => {
+                        let _ = stream.set_nonblocking(true);
+                        let id = data.state.ipc.next_client;
+                        data.state.ipc.next_client += 1;
+                        register_client(&handle, stream, id);
+                    }
+                    Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => break,
+                    Err(e) => {
+                        // Level mode will re-fire; warn beats a silent
+                        // 100% CPU spin on EMFILE and friends.
+                        tracing::warn!("IPC accept error: {e}");
+                        break;
+                    }
+                }
             }
             Ok(PostAction::Continue)
         },
@@ -174,7 +192,7 @@ pub fn init(state: &mut AtlasState, loop_handle: &LoopHandle<'static, CalloopDat
 }
 
 fn register_client(handle: &LoopHandle<'static, CalloopData>, stream: UnixStream, id: u64) {
-    let mut buf = String::new(); // the closure owns this client's read buffer
+    let mut buf: Vec<u8> = Vec::new(); // the closure owns this client's read buffer
     let mut subscribed = false;
     if handle
         .insert_source(
@@ -187,10 +205,30 @@ fn register_client(handle: &LoopHandle<'static, CalloopData>, stream: UnixStream
                 loop {
                     match reader.read(&mut chunk) {
                         Ok(0) => {
+                            // EOF: a fire-and-forget client (`echo .. | nc -U`)
+                            // may have shut down before we read — still
+                            // process its buffered lines; its reply write
+                            // may fail, which is fine on this path.
+                            let _ = process_lines(
+                                &mut buf,
+                                &mut subscribed,
+                                &mut data.state,
+                                stream,
+                                id,
+                            );
                             data.state.ipc.drop_subscriber(id);
                             return Ok(PostAction::Remove);
                         }
-                        Ok(n) => buf.push_str(&String::from_utf8_lossy(&chunk[..n])),
+                        Ok(n) => {
+                            buf.extend_from_slice(&chunk[..n]);
+                            if buf.len() > MAX_REQUEST_BYTES {
+                                let mut writer: &UnixStream = stream;
+                                let _ =
+                                    writer.write_all(b"{\"error\":\"request line too long\"}\n");
+                                data.state.ipc.drop_subscriber(id);
+                                return Ok(PostAction::Remove);
+                            }
+                        }
                         Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => break,
                         Err(_) => {
                             data.state.ipc.drop_subscriber(id);
@@ -198,22 +236,9 @@ fn register_client(handle: &LoopHandle<'static, CalloopData>, stream: UnixStream
                         }
                     }
                 }
-                while let Some(nl) = buf.find('\n') {
-                    let line: String = buf.drain(..=nl).collect();
-                    let line = line.trim();
-                    if line.is_empty() || subscribed {
-                        continue; // subscribed connections are one-way
-                    }
-                    let reply = handle_request(&mut data.state, line, stream, id, &mut subscribed);
-                    if let Some(reply) = reply {
-                        let mut out = serde_json::to_string(&reply).expect("Response serializes");
-                        out.push('\n');
-                        let mut writer: &UnixStream = stream;
-                        if writer.write_all(out.as_bytes()).is_err() {
-                            data.state.ipc.drop_subscriber(id);
-                            return Ok(PostAction::Remove);
-                        }
-                    }
+                if !process_lines(&mut buf, &mut subscribed, &mut data.state, stream, id) {
+                    data.state.ipc.drop_subscriber(id);
+                    return Ok(PostAction::Remove);
                 }
                 Ok(PostAction::Continue)
             },
@@ -222,6 +247,37 @@ fn register_client(handle: &LoopHandle<'static, CalloopData>, stream: UnixStream
     {
         tracing::warn!("IPC client {id}: source registration failed");
     }
+}
+
+/// Dispatch every complete line in `buf`, writing each reply in order.
+/// Bytes are framed on b'\n' BEFORE utf-8 conversion, so a multi-byte
+/// char split across read chunks stays intact in the buffer. Returns
+/// false when a reply write failed (caller drops the client).
+fn process_lines(
+    buf: &mut Vec<u8>,
+    subscribed: &mut bool,
+    state: &mut AtlasState,
+    stream: &UnixStream,
+    id: u64,
+) -> bool {
+    while let Some(nl) = buf.iter().position(|&b| b == b'\n') {
+        let raw: Vec<u8> = buf.drain(..=nl).collect();
+        let line = String::from_utf8_lossy(&raw);
+        let line = line.trim();
+        if line.is_empty() || *subscribed {
+            continue; // subscribed connections are one-way
+        }
+        let reply = handle_request(state, line, stream, id, subscribed);
+        if let Some(reply) = reply {
+            let mut out = serde_json::to_string(&reply).expect("Response serializes");
+            out.push('\n');
+            let mut writer: &UnixStream = stream;
+            if writer.write_all(out.as_bytes()).is_err() {
+                return false;
+            }
+        }
+    }
+    true
 }
 
 /// None = no response line (the subscribe path answers with a snapshot
@@ -349,5 +405,49 @@ mod tests {
             viewport_json(&l),
             serde_json::json!({"x": 0, "y": 0, "w": 1280, "h": 800})
         );
+    }
+
+    #[test]
+    fn mod_name_reflects_resolved_mod() {
+        // Default config: mod is Auto, which resolves to Alt on winit.
+        let c = crate::config::Config::default();
+        assert_eq!(mod_name(&c), "alt");
+        let c = crate::config::Config::parse(r#"mod "super""#).unwrap();
+        assert_eq!(mod_name(&c), "super");
+    }
+
+    #[test]
+    fn subscriber_outbox_clamps_and_survives_wouldblock() {
+        let (a, b) = std::os::unix::net::UnixStream::pair().unwrap();
+        a.set_nonblocking(true).unwrap();
+        b.set_nonblocking(true).unwrap();
+        let mut sub = Subscriber { id: 0, stream: a, outbox: VecDeque::new() };
+
+        // A small line writes straight through the kernel buffer.
+        assert!(sub.push_line("{\"hello\":1}"));
+        assert!(sub.outbox.is_empty(), "small line written through");
+
+        // Nobody reads from `b`: large lines eventually hit WouldBlock
+        // and start queueing — the subscriber must stay alive.
+        let big = "x".repeat(8 * 1024);
+        let mut queued = false;
+        for _ in 0..10_000 {
+            assert!(sub.push_line(&big), "WouldBlock must not kill the subscriber");
+            if !sub.outbox.is_empty() {
+                queued = true;
+                break;
+            }
+        }
+        assert!(queued, "kernel buffer should fill well before 10k pushes");
+
+        // Keep pushing: once MAX_OUTBOX is exceeded the push reports dead.
+        let mut overflowed = false;
+        for _ in 0..=MAX_OUTBOX {
+            if !sub.push_line(&big) {
+                overflowed = true;
+                break;
+            }
+        }
+        assert!(overflowed, "overflowing push must return false");
     }
 }
