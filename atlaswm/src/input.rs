@@ -51,8 +51,9 @@ pub enum KeyAction {
     ToggleFullscreen,
     Submap(String),
     SubmapExit,
-    /// Innermost-first grow/shrink along an axis (true = grow).
+    /// Innermost-first width grow/shrink (true = grow).
     ResizeX(bool),
+    /// Innermost-first height grow/shrink (true = grow).
     ResizeY(bool),
     /// Whole-row height (true = grow).
     ResizeRow(bool),

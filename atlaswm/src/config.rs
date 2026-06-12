@@ -56,6 +56,7 @@ pan-step 200
 
 // Keyboard resize steps: px for absolute targets (column width, row
 // height, floats), share fraction for weighted ones (splits, cells).
+// step-px must be > 0; step-share strictly between 0 and 0.5.
 resize {
     step-px 50
     step-share 0.05
@@ -333,7 +334,7 @@ fn collect(text: &str) -> Result<CollectResult, String> {
                     let cname = child.name().value();
                     match cname {
                         "step-px" => {
-                            let val = child.get(0).ok_or("step-px: expected a value")?;
+                            let val = child.get(0).ok_or("resize step-px: expected a value")?;
                             let v = parse_i32_entry("resize step-px", val)?;
                             if v <= 0 {
                                 return Err(format!(
@@ -343,9 +344,13 @@ fn collect(text: &str) -> Result<CollectResult, String> {
                             scalars.resize_step_px = Some(v);
                         }
                         "step-share" => {
-                            let val = child.get(0).ok_or("step-share: expected a value")?;
+                            let val =
+                                child.get(0).ok_or("resize step-share: expected a value")?;
                             let s = val
                                 .as_float()
+                                // Integers can never pass the range check, but falling back
+                                // here upgrades "step-share 1" from a type error to the
+                                // range message.
                                 .or_else(|| val.as_integer().map(|i| i as f64))
                                 .ok_or_else(|| {
                                     format!("resize step-share: expected a number, got {val:?}")
@@ -860,6 +865,9 @@ mod tests {
         assert!(Config::parse(r#"resize { step-px 0 }"#).is_err());
         assert!(Config::parse(r#"resize { step-share 0.6 }"#).is_err());
         assert!(Config::parse(r#"resize { step-share -0.1 }"#).is_err());
+        assert!(Config::parse(r#"resize { step-share 0.5 }"#).is_err());
+        assert!(Config::parse(r#"resize { step-share 0.0 }"#).is_err());
+        assert!(Config::parse(r#"resize { step-share "x" }"#).is_err());
     }
 
     #[test]

@@ -144,6 +144,11 @@ qwerty assumptions).
   layer. Full keybinding redesign happens HERE, once the verb set is
   complete (post M2d/M2e) — the M2 chords (Alt+Ctrl+Shift+… "force" etc.)
   are placeholders accumulated empirically, not the final UX
+- **Config hardening (review note, 2026-06-12)**: KDL 2.0 treats same-line
+  tokens as extra node arguments and every scalar section silently ignores
+  them ("pan-step 300 999" parses as 300; a one-line
+  "step-px 80 step-share 0.1" silently drops the share) — add an
+  expect-single-argument check crate-wide in some M3 polish pass.
 - **xdg-system-bell protocol**: Hyprland advertises it and swallows bells;
   atlaswm doesn't, so kitty plays its own bell sound (audible difference,
   diagnosed 2026-06-11). Smithay 0.7 has no helper — manual protocol impl;
