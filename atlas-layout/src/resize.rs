@@ -85,6 +85,8 @@ impl Layout {
         let px = if grow { step_px } else { -step_px };
         let share = if grow { step_share } else { -step_share };
         if self.is_floating(f) {
+            // Floats never auto-scroll (matches move_floating_step): the user
+            // placed it off-viewport deliberately or is about to drag it.
             if let Some(mut rect) = self.float_rect(f) {
                 match axis {
                     Axis::X => rect.w = (rect.w + px).max(MIN_FLOAT_PX),
@@ -106,6 +108,7 @@ impl Layout {
                 continue;
             };
             if *horizontal == want_horizontal {
+                debug_assert!(children.len() >= 2, "splits hold >= 2 children (collapse invariant)");
                 grow_share(children, path[depth], share);
                 self.scroll_to_focus();
                 return;
@@ -319,6 +322,58 @@ mod tests {
         l.set_focus(b);
         l.resize_focused(Axis::Y, true, 50, 0.05);
         assert_eq!(l.rect_of(b).unwrap().h, 850, "no v-split, 1 cell: row grows");
+    }
+
+    #[test]
+    fn grow_y_inside_v_split_adjusts_split_share() {
+        let mut l = layout();
+        let a = l.insert_window();
+        let b = l.split_spawn(false); // v-split: a above b inside one cell
+        l.set_focus(a);
+        l.resize_focused(Axis::Y, true, 50, 0.05);
+        let (ra, rb) = (l.rect_of(a).unwrap(), l.rect_of(b).unwrap());
+        assert_eq!(ra.h, (800.0_f32 * 0.55) as i32); // 440
+        assert_eq!(rb.y, 440);
+        assert_eq!(ra.h + rb.h, 800, "row height unchanged");
+    }
+
+    #[test]
+    fn grow_x_picks_innermost_matching_split() {
+        let mut l = layout();
+        let a = l.insert_window();
+        let b = l.split_spawn(true); // h[a, b], 320 each
+        let _c = l.split_spawn(false); // b wraps: h[a, v[b, c]]
+        l.set_focus(b);
+        let d = l.split_spawn(true); // b wraps again: h[a, v[h[b, d], c]]
+        l.set_focus(b);
+        l.resize_focused(Axis::X, true, 50, 0.05);
+        let (ra, rb, rd) = (
+            l.rect_of(a).unwrap(),
+            l.rect_of(b).unwrap(),
+            l.rect_of(d).unwrap(),
+        );
+        assert_eq!(ra.w, 320, "outer h-split untouched");
+        // inner h-split spans 320px; b's share grew to 0.55
+        assert_eq!(rb.w, (320.0_f32 * 0.55) as i32); // 176
+        assert_eq!(rb.w + rd.w, 320, "inner extent unchanged");
+    }
+
+    #[test]
+    fn grow_x_with_focus_in_nested_tabs_resizes_the_group() {
+        let mut l = layout();
+        let a = l.insert_window();
+        let b = l.insert_window_below(); // stack: a / b
+        l.toggle_tabbed(); // Tabs[a, b] at the cell root, b active
+        let c = l.split_spawn(true); // wraps the whole group: h[Tabs[a, b], c]
+        l.set_focus(b); // focus INSIDE the tab group
+        l.resize_focused(Axis::X, true, 50, 0.05);
+        // The path's last element indexes the Tabs node in its parent
+        // h-split, so grow_share targets the GROUP's share (0.5 -> 0.55 of
+        // the 640px column), not a tab: visible tab b is 640 * 0.55 wide.
+        let (rb, rc) = (l.rect_of(b).unwrap(), l.rect_of(c).unwrap());
+        assert_eq!(rb.w, (640.0_f32 * 0.55) as i32); // 352
+        assert_eq!(rb.w + rc.w, 640, "column width unchanged");
+        let _ = a;
     }
 
     #[test]
