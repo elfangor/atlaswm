@@ -66,6 +66,10 @@ pub struct AtlasState {
     pub tab_strips: Vec<(atlas_layout::Point, SolidColorBuffer)>,
     /// At most one window covers the output; it keeps its layout slot.
     pub fullscreen: Option<WindowId>,
+    /// Live left/top-edge float resize: the far edge to glue the float
+    /// back to on the client's next commit (see `handle_commit`). Set
+    /// by the resize drag's motion, cleared when the grab ends.
+    pub pending_float_anchor: Option<crate::grabs::FloatAnchor>,
 
     // Config
     pub config: crate::config::Config,
@@ -143,6 +147,7 @@ impl AtlasState {
             children: Vec::new(),
             tab_strips: Vec::new(),
             fullscreen: None,
+            pending_float_anchor: None,
 
             config,
             config_mtime: None,

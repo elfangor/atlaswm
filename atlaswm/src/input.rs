@@ -223,77 +223,64 @@ impl AtlasState {
                 let button_state = event.state();
 
                 if ButtonState::Pressed == button_state && !pointer.is_grabbed() {
-                    let mod_held = self.mod_held();
-                    if mod_held && (button == BTN_LEFT || button == BTN_RIGHT) {
-                        if let Some(id) = self
-                            .space
-                            .element_under(pointer.current_location())
-                            .map(|(w, _)| w.clone())
-                            .and_then(|w| {
-                                self.id_for_surface(w.toplevel().unwrap().wl_surface())
-                            })
-                        {
-                            self.layout.set_focus(id);
-                            self.sync_layout();
-                            let loc = pointer.current_location();
-                            let start_data = smithay::input::pointer::GrabStartData {
-                                focus: None,
-                                button,
-                                location: loc,
-                            };
-                            // Pointer location IS plane coordinates: windows are
-                            // mapped into the Space at their plane rects and the
-                            // output sits at the viewport offset.
-                            if button == BTN_LEFT && self.layout.is_floating(id) {
-                                let rect = self.layout.float_rect(id).unwrap();
-                                let grab = crate::grabs::MoveFloatingGrab {
-                                    start_data,
-                                    id,
-                                    initial: (rect.x, rect.y).into(),
-                                };
-                                pointer.set_grab(
-                                    self,
-                                    grab,
-                                    serial,
-                                    smithay::input::pointer::Focus::Clear,
-                                );
-                                return;
-                            }
-                            if button == BTN_RIGHT && self.layout.is_floating(id) {
-                                let rect = self.layout.float_rect(id).unwrap();
-                                // Resize from the quadrant under the pointer.
-                                let edge_x =
-                                    if (loc.x as i32) < rect.x + rect.w / 2 { -1 } else { 1 };
-                                let edge_y =
-                                    if (loc.y as i32) < rect.y + rect.h / 2 { -1 } else { 1 };
-                                let grab = crate::grabs::ResizeFloatGrab {
-                                    start_data,
-                                    id,
-                                    initial: rect,
-                                    edge_x,
-                                    edge_y,
-                                };
-                                pointer.set_grab(
-                                    self,
-                                    grab,
-                                    serial,
-                                    smithay::input::pointer::Focus::Clear,
-                                );
-                                return;
-                            }
-                            // tiled seam grab arrives with the next commit
-                        }
-                    }
-                    if let Some((window, _loc)) = self
+                    if let Some(window) = self
                         .space
                         .element_under(pointer.current_location())
-                        .map(|(w, l)| (w.clone(), l))
+                        .map(|(w, _)| w.clone())
                     {
-                        if let Some(id) = self
-                            .id_for_surface(window.toplevel().unwrap().wl_surface())
+                        if let Some(id) =
+                            self.id_for_surface(window.toplevel().unwrap().wl_surface())
                         {
                             self.layout.set_focus(id);
                             self.sync_layout();
+                            // Mod+drag on a float: left moves, right resizes
+                            // (tiled seam drags arrive as DragMode's next
+                            // variant). The press is NOT forwarded below —
+                            // the grab owns it from here.
+                            if self.mod_held()
+                                && (button == BTN_LEFT || button == BTN_RIGHT)
+                                && self.layout.is_floating(id)
+                            {
+                                let rect = self.layout.float_rect(id).unwrap();
+                                // Pointer location IS plane coordinates:
+                                // windows are mapped into the Space at their
+                                // plane rects and the output sits at the
+                                // viewport offset.
+                                let loc = pointer.current_location();
+                                let mode = if button == BTN_LEFT {
+                                    crate::grabs::DragMode::MoveFloat {
+                                        id,
+                                        initial: atlas_layout::Point { x: rect.x, y: rect.y },
+                                    }
+                                } else {
+                                    // Resize from the quadrant under the pointer.
+                                    let edge_x =
+                                        if (loc.x as i32) < rect.x + rect.w / 2 { -1 } else { 1 };
+                                    let edge_y =
+                                        if (loc.y as i32) < rect.y + rect.h / 2 { -1 } else { 1 };
+                                    crate::grabs::DragMode::ResizeFloat {
+                                        id,
+                                        initial: rect,
+                                        edge_x,
+                                        edge_y,
+                                    }
+                                };
+                                let grab = crate::grabs::PlaneDragGrab {
+                                    start_data: smithay::input::pointer::GrabStartData {
+                                        focus: None,
+                                        button,
+                                        location: loc,
+                                    },
+                                    mode,
+                                };
+                                pointer.set_grab(
+                                    self,
+                                    grab,
+                                    serial,
+                                    smithay::input::pointer::Focus::Clear,
+                                );
+                                return;
+                            }
                         } else {
                             self.space.raise_element(&window, true);
                             keyboard.set_focus(

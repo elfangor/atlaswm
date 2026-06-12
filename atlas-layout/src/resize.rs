@@ -52,7 +52,9 @@ pub struct SeamGrab {
 pub(crate) const MIN_SHARE: f32 = 0.05;
 pub(crate) const MIN_COLUMN_PX: i32 = 100;
 pub(crate) const MIN_ROW_PX: i32 = 100;
-pub(crate) const MIN_FLOAT_PX: i32 = 50;
+/// Floats may not shrink below this (per axis), enforced by the
+/// keyboard resize verbs here and by the compositor's pointer grabs.
+pub const MIN_FLOAT_PX: i32 = 50;
 
 /// Grow (delta > 0) or shrink the share of `items[idx]` by `delta`
 /// (a fraction of the container). The target's share is clamped to

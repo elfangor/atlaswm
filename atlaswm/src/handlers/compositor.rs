@@ -45,7 +45,7 @@ impl CompositorHandler for AtlasState {
             }
         };
 
-        xdg_shell::handle_commit(&mut self.popups, &self.windows, surface);
+        xdg_shell::handle_commit(self, surface);
     }
 }
 

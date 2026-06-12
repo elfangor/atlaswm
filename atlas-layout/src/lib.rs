@@ -7,4 +7,4 @@ mod resize;
 
 pub use geometry::{Point, Rect, Size};
 pub use layout::{Dir, Layout, WindowId};
-pub use resize::{Axis, SeamGrab, SeamTarget};
+pub use resize::{Axis, SeamGrab, SeamTarget, MIN_FLOAT_PX};

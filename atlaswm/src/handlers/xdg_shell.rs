@@ -1,8 +1,6 @@
 use smithay::{
     delegate_xdg_shell,
-    desktop::{
-        find_popup_root_surface, get_popup_toplevel_coords, PopupKind, PopupManager, Window,
-    },
+    desktop::{find_popup_root_surface, get_popup_toplevel_coords, PopupKind, Window},
     reexports::{
         wayland_server::protocol::{wl_seat, wl_surface::WlSurface},
         wayland_protocols::xdg::shell::server::xdg_toplevel,
@@ -16,8 +14,6 @@ use smithay::{
         },
     },
 };
-
-use atlas_layout::WindowId;
 
 use crate::state::InsertMode;
 use crate::AtlasState;
@@ -98,10 +94,12 @@ impl XdgShellHandler for AtlasState {
         let Some(rect) = self.layout.float_rect(id) else {
             return;
         };
-        let grab = crate::grabs::MoveFloatingGrab {
+        let grab = crate::grabs::PlaneDragGrab {
             start_data,
-            id,
-            initial: (rect.x, rect.y).into(),
+            mode: crate::grabs::DragMode::MoveFloat {
+                id,
+                initial: atlas_layout::Point { x: rect.x, y: rect.y },
+            },
         };
         pointer.set_grab(self, grab, serial, smithay::input::pointer::Focus::Clear);
     }
@@ -164,15 +162,15 @@ impl XdgShellHandler for AtlasState {
             E::TopRight => (1, -1),
             E::BottomLeft => (-1, 1),
             E::BottomRight => (1, 1),
-            // ResizeEdge::None and non_exhaustive future variants.
-            _ => (0, 0),
+            // ResizeEdge::None and non_exhaustive future variants: a
+            // (0, 0) grab resizes nothing but still swallows pointer
+            // focus until release — a client sending resize(None) is
+            // misbehaving, so ignore the request entirely.
+            _ => return,
         };
-        let grab = crate::grabs::ResizeFloatGrab {
+        let grab = crate::grabs::PlaneDragGrab {
             start_data,
-            id,
-            initial: rect,
-            edge_x,
-            edge_y,
+            mode: crate::grabs::DragMode::ResizeFloat { id, initial: rect, edge_x, edge_y },
         };
         pointer.set_grab(self, grab, serial, smithay::input::pointer::Focus::Clear);
     }
@@ -190,13 +188,9 @@ delegate_xdg_shell!(AtlasState);
 /// window hidden behind a tab is unmapped from the Space, and if its FIRST
 /// commit arrives while hidden, missing it here would leave the client
 /// waiting for its initial configure forever (permanently blank tab).
-pub fn handle_commit(
-    popups: &mut PopupManager,
-    windows: &[(WindowId, Window)],
-    surface: &WlSurface,
-) {
+pub fn handle_commit(state: &mut AtlasState, surface: &WlSurface) {
     // Handle toplevel commits.
-    if let Some((_, window)) = windows.iter().find(|(_, w)| {
+    if let Some((_, window)) = state.windows.iter().find(|(_, w)| {
         w.toplevel()
             .map(|t| t.wl_surface() == surface)
             .unwrap_or(false)
@@ -216,9 +210,40 @@ pub fn handle_commit(
         }
     }
 
+    // Commit-anchored repositioning for a live left/top-edge float
+    // resize: motion only staged the new size, so once the client
+    // commits real geometry, glue the anchored far edge back in place.
+    // Only the ORIGIN comes from the committed size — overwriting the
+    // layout rect's size with a stale committed size would configure
+    // the client backwards mid-drag and lose the tail of the drag.
+    // sync_layout stays the single choke point: we just update the
+    // layout's truth here and let it do the mapping.
+    if let Some(anchor) = state.pending_float_anchor {
+        if state.id_for_surface(surface) == Some(anchor.id) {
+            let committed = state.window_for(anchor.id).map(|w| w.geometry().size);
+            if let (Some(committed), Some(mut rect)) =
+                (committed, state.layout.float_rect(anchor.id))
+            {
+                let mut moved = false;
+                if let Some(right) = anchor.right {
+                    moved |= rect.x != right - committed.w;
+                    rect.x = right - committed.w;
+                }
+                if let Some(bottom) = anchor.bottom {
+                    moved |= rect.y != bottom - committed.h;
+                    rect.y = bottom - committed.h;
+                }
+                if moved {
+                    state.layout.set_float_rect(anchor.id, rect);
+                    state.sync_layout();
+                }
+            }
+        }
+    }
+
     // Handle popup commits.
-    popups.commit(surface);
-    if let Some(popup) = popups.find_popup(surface) {
+    state.popups.commit(surface);
+    if let Some(popup) = state.popups.find_popup(surface) {
         match popup {
             PopupKind::Xdg(ref xdg) => {
                 if !xdg.is_initial_configure_sent() {
