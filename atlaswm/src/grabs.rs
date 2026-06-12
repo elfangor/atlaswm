@@ -1,6 +1,6 @@
 //! Pointer grabs. One grab type, [`PlaneDragGrab`], drives every
 //! compositor-side drag; [`DragMode`] says what motion does — move a
-//! float, resize a float (tiled seam drags are the next variant).
+//! float, resize a float, or drag tiled seams.
 //! Grabs start from Mod+click in input.rs or from client CSD
 //! move/resize requests in handlers/xdg_shell.rs.
 
@@ -32,6 +32,12 @@ pub enum DragMode {
     /// edge, +1 right/bottom, 0 axis not grabbed (pure edge drags from
     /// CSD requests).
     ResizeFloat { id: WindowId, initial: atlas_layout::Rect, edge_x: i32, edge_y: i32 },
+    /// Mod+RightClick on a tiled window: drag the two seams nearest the
+    /// button-down point, resolved innermost-first by the layout at
+    /// grab time. Deltas are absolute since button-down; the layout
+    /// re-validates indices and identity anchors on every event, so
+    /// windows closing mid-drag degrade to a no-op.
+    Seam(atlas_layout::SeamGrab),
 }
 
 /// Pending reposition for a left/top-edge float resize, applied on the
@@ -104,6 +110,15 @@ impl PointerGrab<AtlasState> for PlaneDragGrab {
                     });
                 }
                 data.layout.set_float_rect(id, rect);
+                data.sync_layout();
+            }
+            DragMode::Seam(seams) => {
+                if let Some(t) = &seams.x {
+                    data.layout.drag_seam(t, delta.x as i32);
+                }
+                if let Some(t) = &seams.y {
+                    data.layout.drag_seam(t, delta.y as i32);
+                }
                 data.sync_layout();
             }
         }

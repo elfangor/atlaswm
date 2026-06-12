@@ -233,10 +233,9 @@ impl AtlasState {
                         {
                             self.layout.set_focus(id);
                             self.sync_layout();
-                            // Mod+drag on a float: left moves, right resizes
-                            // (tiled seam drags arrive as DragMode's next
-                            // variant). The press is NOT forwarded below —
-                            // the grab owns it from here.
+                            // Mod+drag on a float: left moves, right resizes.
+                            // The press is NOT forwarded below — the grab
+                            // owns it from here.
                             if self.mod_held()
                                 && (button == BTN_LEFT || button == BTN_RIGHT)
                                 && self.layout.is_floating(id)
@@ -280,6 +279,35 @@ impl AtlasState {
                                     smithay::input::pointer::Focus::Clear,
                                 );
                                 return;
+                            }
+                            // Mod+RightClick on a tiled window: drag the
+                            // two seams nearest the pointer (resolved
+                            // innermost-first by the layout).
+                            if self.mod_held() && button == BTN_RIGHT {
+                                let loc = pointer.current_location();
+                                let at =
+                                    atlas_layout::Point { x: loc.x as i32, y: loc.y as i32 };
+                                if let Some(seams) = self.layout.seam_grab(id, at) {
+                                    let grab = crate::grabs::PlaneDragGrab {
+                                        start_data: smithay::input::pointer::GrabStartData {
+                                            focus: None,
+                                            button,
+                                            location: loc,
+                                        },
+                                        mode: crate::grabs::DragMode::Seam(seams),
+                                    };
+                                    pointer.set_grab(
+                                        self,
+                                        grab,
+                                        serial,
+                                        smithay::input::pointer::Focus::Clear,
+                                    );
+                                    return;
+                                }
+                                // seam_grab returning None for a tiled
+                                // window shouldn't happen — fall through
+                                // to normal click handling rather than
+                                // panic.
                             }
                         } else {
                             self.space.raise_element(&window, true);
