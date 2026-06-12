@@ -109,8 +109,11 @@ qwerty assumptions).
   xdg-desktop-portal — either implement wlr-screencopy and ride
   xdg-desktop-portal-wlr, or ship a small portal backend like niri does;
   pairs with the dmabuf work
-- **Eye candy, configurable**: animations (pan/zoom easing, window
-  open/close), window border colors by state (focused/urgent), gaps as an
+- **Eye candy, configurable**: animations — pan/zoom easing, window
+  open/close, AND window movement (windows sliding when moved/swapped/
+  ejected, layout reflow when columns resize) plus focus travel (the
+  viewport easing to the newly focused window) — clarified by user
+  2026-06-12; window border colors by state (focused/urgent), gaps as an
   option even though the sheet is gapless by default — all through the M3
   config file
 - **M3 config must-haves (user request, 2026-06-11)**: a generic `$mod`
