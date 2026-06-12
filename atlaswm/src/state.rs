@@ -446,6 +446,10 @@ impl AtlasState {
         }
         self.trace.log("config reloaded");
         self.ipc.emit(&atlas_ipc::Event::Config { change: "reloaded".into() });
+        if self.active_submap.is_some() {
+            self.trace.log("submap exit (config reload)");
+            self.ipc.emit(&atlas_ipc::Event::Submap { state: "exit".into(), name: None });
+        }
         self.active_submap = None;
         let keyboard = self.seat.get_keyboard().unwrap();
         if input_changed {

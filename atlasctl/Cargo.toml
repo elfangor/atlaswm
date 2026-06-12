@@ -1,0 +1,9 @@
+[package]
+name = "atlasctl"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+atlas-ipc = { path = "../atlas-ipc" }
+serde_json = "1"

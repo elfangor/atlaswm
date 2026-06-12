@@ -46,10 +46,14 @@ impl XdgShellHandler for AtlasState {
             if self.trace.is_enabled() {
                 self.trace.log(&format!("window {id:?} closed"));
             }
-            self.ipc.emit(&atlas_ipc::Event::Window { id: id.raw(), change: "closed".into() });
             if self.fullscreen == Some(id) {
+                // fullscreen-off before closed: a bar's boolean clears
+                // before the window vanishes.
+                self.ipc
+                    .emit(&atlas_ipc::Event::Window { id: id.raw(), change: "fullscreen-off".into() });
                 self.fullscreen = None;
             }
+            self.ipc.emit(&atlas_ipc::Event::Window { id: id.raw(), change: "closed".into() });
             if let Some(pos) = self.windows.iter().position(|(w, _)| *w == id) {
                 let (_, window) = self.windows.remove(pos);
                 self.space.unmap_elem(&window);

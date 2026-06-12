@@ -89,6 +89,14 @@ name = "atlas-layout"
 version = "0.1.0"
 
 [[package]]
+name = "atlasctl"
+version = "0.1.0"
+dependencies = [
+ "atlas-ipc",
+ "serde_json",
+]
+
+[[package]]
 name = "atlaswm"
 version = "0.1.0"
 dependencies = [

@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["atlas-layout", "atlas-ipc", "atlaswm"]
+members = ["atlas-layout", "atlas-ipc", "atlasctl", "atlaswm"]
 
 [workspace.package]
 version = "0.1.0"
