@@ -1,5 +1,5 @@
 use crate::geometry::{Point, Rect, Size};
-use crate::node::{mean_w, Node, Weighted};
+use crate::node::{mean_w, share_px, Node, Weighted};
 
 /// Opaque handle for a window. Allocated by [`Layout`]; the shell maps it
 /// to its Wayland window object.
@@ -332,7 +332,7 @@ impl Layout {
                     let h = if i == n - 1 {
                         y + row.height - cy
                     } else {
-                        ((row.height as f32) * cell.w / total) as i32
+                        share_px(row.height, cell.w, total)
                     };
                     cell.node.place(Rect::new(x, cy, col.width, h), &mut out, &mut strips);
                     cy += h;

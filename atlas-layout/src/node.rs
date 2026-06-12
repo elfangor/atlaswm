@@ -33,6 +33,15 @@ pub(crate) fn mean_w(items: &[Weighted]) -> f32 {
     }
 }
 
+/// One share's pixel extent: trunc(extent · w / total). The single
+/// definition of the share rounding rule — every share-holding
+/// container must use it (the LAST child instead takes the remainder,
+/// keeping the container exactly filled).
+pub(crate) fn share_px(extent: i32, w: f32, total: f32) -> i32 {
+    debug_assert!(total > 0.0, "weights must stay positive (got total {total})");
+    (extent as f32 * w / total) as i32
+}
+
 #[derive(Debug, Clone)]
 pub(crate) enum Node {
     Window(WindowId),
@@ -147,7 +156,7 @@ impl Node {
                         let w = if k == n - 1 {
                             rect.x + rect.w - x
                         } else {
-                            (rect.w as f32 * ch.w / total) as i32
+                            share_px(rect.w, ch.w, total)
                         };
                         ch.node.place(Rect::new(x, rect.y, w, rect.h), out, strips);
                         x += w;
@@ -158,7 +167,7 @@ impl Node {
                         let h = if k == n - 1 {
                             rect.y + rect.h - y
                         } else {
-                            (rect.h as f32 * ch.w / total) as i32
+                            share_px(rect.h, ch.w, total)
                         };
                         ch.node.place(Rect::new(rect.x, y, rect.w, h), out, strips);
                         y += h;
@@ -395,6 +404,39 @@ mod tests {
         };
         assert_eq!(children.len(), 3);
         assert_eq!(tree.path_to(id(4)), Some(vec![2]));
+    }
+
+    #[test]
+    fn flatten_scales_inner_weights_into_the_removed_childs_share() {
+        // h[a (w=3), h[c (w=1), d (w=3)] (w=1)] — flattening the inner
+        // h-split must scale its shares (1/4 and 3/4) into the removed
+        // child's weight of 1.0: [a, c, d] with weights [3.0, 0.25, 0.75]
+        let mut tree = Node::Split {
+            horizontal: true,
+            children: vec![
+                Weighted { w: 3.0, node: w(1) },
+                Weighted {
+                    w: 1.0,
+                    node: Node::Split {
+                        horizontal: true,
+                        children: vec![
+                            Weighted { w: 1.0, node: w(2) },
+                            Weighted { w: 3.0, node: w(3) },
+                        ],
+                    },
+                },
+            ],
+        };
+        tree.flatten_child(1);
+        let Node::Split { children, .. } = &tree else {
+            panic!("root stays a split");
+        };
+        let ids: Vec<_> = children.iter().map(|c| c.node.visible()).collect();
+        assert_eq!(ids, vec![id(1), id(2), id(3)]);
+        let weights: Vec<f32> = children.iter().map(|c| c.w).collect();
+        for (got, want) in weights.iter().zip([3.0, 0.25, 0.75]) {
+            assert!((got - want).abs() < 1e-6, "weights {weights:?}");
+        }
     }
 
     #[test]
