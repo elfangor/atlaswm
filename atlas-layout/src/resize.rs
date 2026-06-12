@@ -46,9 +46,9 @@ pub struct SeamGrab {
     pub y: Option<SeamTarget>,
 }
 
-/// Floor for the RESIZED child's share of its container. Siblings
-/// absorb changes proportionally and an already-small sibling can end
-/// up below the floor — only the resize target is clamped.
+/// No child's share may fall below this fraction of its container —
+/// resize targets are clamped and siblings are floored during
+/// redistribution.
 pub(crate) const MIN_SHARE: f32 = 0.05;
 pub(crate) const MIN_COLUMN_PX: i32 = 100;
 pub(crate) const MIN_ROW_PX: i32 = 100;
@@ -59,8 +59,9 @@ pub const MIN_FLOAT_PX: i32 = 50;
 /// Grow (delta > 0) or shrink the share of `items[idx]` by `delta`
 /// (a fraction of the container). The target's share is clamped to
 /// [MIN_SHARE, 1 - MIN_SHARE·(n-1)] (lower-bounded to MIN_SHARE for
-/// large n); siblings shrink proportionally and may fall below
-/// MIN_SHARE.
+/// large n); siblings absorb the change proportionally to their old
+/// weights, each floored at MIN_SHARE. The container's total weight
+/// is preserved.
 pub(crate) fn grow_share(items: &mut [Weighted], idx: usize, delta: f32) {
     let n = items.len();
     if n < 2 || idx >= n {
@@ -77,9 +78,49 @@ pub(crate) fn grow_share(items: &mut [Weighted], idx: usize, delta: f32) {
     if others <= 0.0 || (1.0 - f2) <= 0.0 {
         return;
     }
-    // Solve w' so that w' / (others + w') == f2; siblings keep their
-    // weights, so their shares shrink/grow proportionally.
-    items[idx].w = f2 * others / (1.0 - f2);
+    // Distribute 1 - f2 among the siblings proportionally to their old
+    // weights, flooring each at MIN_SHARE. A pinned sibling keeps MORE
+    // than its proportional cut, shrinking the pool for the rest, so a
+    // later sibling can be pushed under the floor too — iterate until
+    // no new sibling pins. The loop terminates: every pass pins at
+    // least one sibling or assigns and breaks, and the target clamp
+    // keeps pool >= MIN_SHARE per unpinned sibling, so the candidates
+    // average >= MIN_SHARE and at least one always stays unpinned.
+    let mut frac: Vec<Option<f32>> = vec![None; n];
+    frac[idx] = Some(f2);
+    loop {
+        let pool = 1.0 - frac.iter().flatten().sum::<f32>();
+        let unpinned_w: f32 = items
+            .iter()
+            .zip(&frac)
+            .filter(|(_, f)| f.is_none())
+            .map(|(c, _)| c.w)
+            .sum();
+        if unpinned_w <= 0.0 {
+            // every sibling pinned — only possible when n·MIN_SHARE > 1
+            // (the container can't fit n floors); all floored is the
+            // least-bad answer there
+            break;
+        }
+        let mut pinned_any = false;
+        for (item, f) in items.iter().zip(frac.iter_mut()) {
+            if f.is_none() && pool * item.w / unpinned_w < MIN_SHARE {
+                *f = Some(MIN_SHARE);
+                pinned_any = true;
+            }
+        }
+        if !pinned_any {
+            for (item, f) in items.iter().zip(frac.iter_mut()) {
+                if f.is_none() {
+                    *f = Some(pool * item.w / unpinned_w);
+                }
+            }
+            break;
+        }
+    }
+    for (item, f) in items.iter_mut().zip(&frac) {
+        item.w = f.unwrap_or(MIN_SHARE) * total;
+    }
 }
 
 /// Set the boundary between items[idx-1] and items[idx] from its
@@ -433,6 +474,32 @@ mod tests {
         grow_share(&mut items, 0, 0.1); // must not panic (clamp min > max)
         for s in shares(&items) {
             assert!(s.is_finite() && s > 0.0, "share {s} not finite-positive");
+        }
+    }
+
+    #[test]
+    fn repeated_grows_never_starve_a_middle_sibling() {
+        // The final-review sequence: max-grow A, then B, then A again
+        // drove the middle sibling's share to ~0.0006 (a 0-px window)
+        // before siblings were floored during redistribution.
+        let mut items = vec![
+            Weighted::new(Node::Window(WindowId::test(1))),
+            Weighted::new(Node::Window(WindowId::test(2))),
+            Weighted::new(Node::Window(WindowId::test(3))),
+        ];
+        grow_share(&mut items, 0, 5.0);
+        grow_share(&mut items, 1, 5.0);
+        grow_share(&mut items, 0, 5.0);
+        let s = shares(&items);
+        for sh in &s {
+            assert!(*sh >= MIN_SHARE - 1e-4, "share fell under the floor: {s:?}");
+        }
+        // and through the real rounding rule: no child truncates to 0 px
+        // (the last child takes the remainder, so check the first two)
+        let total: f32 = items.iter().map(|c| c.w).sum();
+        for c in items.iter().take(2) {
+            let px = crate::node::share_px(800, c.w, total);
+            assert!(px >= 39, "0.05 of 800 px truncates to 39, got {px}");
         }
     }
 

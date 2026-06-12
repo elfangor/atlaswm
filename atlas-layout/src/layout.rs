@@ -1,5 +1,6 @@
 use crate::geometry::{Point, Rect, Size};
 use crate::node::{mean_w, share_px, Node, Weighted};
+use crate::resize::MIN_COLUMN_PX;
 
 /// Opaque handle for a window. Allocated by [`Layout`]; the shell maps it
 /// to its Wayland window object.
@@ -126,7 +127,8 @@ impl Layout {
             row.columns.insert(
                 idx,
                 Column {
-                    width: rect.w.max(1),
+                    // a 50-px float retiles into a legal column
+                    width: rect.w.max(MIN_COLUMN_PX),
                     cells: vec![Weighted::new(Node::Window(id))],
                 },
             );
