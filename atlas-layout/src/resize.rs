@@ -1,13 +1,38 @@
 //! Resize verbs and seam dragging. Shares live in `Weighted` weights
 //! (geometry divides by the sum); columns/rows are absolute px.
 
-use crate::layout::Layout;
+use crate::geometry::Point;
+use crate::layout::{Layout, WindowId};
 use crate::node::{Node, Weighted};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Axis {
     X,
     Y,
+}
+
+/// One draggable seam, captured at button-down with the initial state
+/// it needs to apply absolute deltas statelessly. Indices are
+/// re-validated on every drag (windows may close mid-drag → no-op).
+#[derive(Debug, Clone)]
+pub enum SeamTarget {
+    /// Vertical seam owned by column (r, c): width = start + sign·delta.
+    /// sign is -1 only for the sheet-boundary left edge of column 0.
+    ColumnWidth { r: usize, c: usize, start_px: i32, sign: i32 },
+    /// Horizontal seam owned by row r.
+    RowHeight { r: usize, start_px: i32, sign: i32 },
+    /// Seam between cells idx-1 and idx of column (r, c).
+    CellBoundary { r: usize, c: usize, idx: usize, extent_px: i32, start_a: f32, start_b: f32 },
+    /// Seam between children idx-1 and idx of the split at `depth`
+    /// along the path from `window`'s cell root.
+    SplitBoundary { window: WindowId, depth: usize, idx: usize, extent_px: i32, start_a: f32, start_b: f32 },
+}
+
+/// The two seams a Mod+RightClick drag on a tiled window controls.
+#[derive(Debug, Clone)]
+pub struct SeamGrab {
+    pub x: Option<SeamTarget>,
+    pub y: Option<SeamTarget>,
 }
 
 /// Floor for the RESIZED child's share of its container. Siblings
@@ -50,7 +75,6 @@ pub(crate) fn grow_share(items: &mut [Weighted], idx: usize, delta: f32) {
 /// must not accumulate rounding). Positive delta moves the boundary
 /// toward the later child, growing the earlier one. Total weight is
 /// preserved; only the pair changes.
-#[allow(dead_code)] // consumed by Task 4 (seam grab + drag)
 pub(crate) fn set_boundary(
     items: &mut [Weighted],
     idx: usize,
@@ -143,6 +167,157 @@ impl Layout {
         let row = &mut self.rows[r];
         row.height = (row.height + px).max(MIN_ROW_PX);
         self.scroll_to_focus();
+    }
+
+    /// Resolve the two seams a drag starting at `at` (plane coords)
+    /// inside tiled window `id` controls. None for floats/unknown ids.
+    pub fn seam_grab(&self, id: WindowId, at: Point) -> Option<SeamGrab> {
+        if self.is_floating(id) {
+            return None;
+        }
+        let rect = self.rect_of(id)?;
+        let (r, c, i) = self.find(id)?;
+        let root = &self.rows[r].columns[c].cells[i].node;
+        let path = root.path_to(id)?;
+        let left = at.x < rect.x + rect.w / 2;
+        let top = at.y < rect.y + rect.h / 2;
+
+        let x = self
+            .split_seam(root, &path, id, true, !left)
+            .or_else(|| {
+                let col = &self.rows[r].columns[c];
+                Some(if !left {
+                    SeamTarget::ColumnWidth { r, c, start_px: col.width, sign: 1 }
+                } else if c > 0 {
+                    SeamTarget::ColumnWidth { r, c: c - 1, start_px: self.rows[r].columns[c - 1].width, sign: 1 }
+                } else {
+                    SeamTarget::ColumnWidth { r, c: 0, start_px: col.width, sign: -1 }
+                })
+            });
+
+        let y = self
+            .split_seam(root, &path, id, false, !top)
+            .or_else(|| {
+                let cells = &self.rows[r].columns[c].cells;
+                let total: f32 = cells.iter().map(|w| w.w).sum();
+                if !top && i + 1 < cells.len() {
+                    Some(SeamTarget::CellBoundary {
+                        r, c, idx: i + 1, extent_px: self.rows[r].height,
+                        start_a: cells[i].w / total, start_b: cells[i + 1].w / total,
+                    })
+                } else if top && i > 0 {
+                    Some(SeamTarget::CellBoundary {
+                        r, c, idx: i, extent_px: self.rows[r].height,
+                        start_a: cells[i - 1].w / total, start_b: cells[i].w / total,
+                    })
+                } else if !top {
+                    Some(SeamTarget::RowHeight { r, start_px: self.rows[r].height, sign: 1 })
+                } else if r > 0 {
+                    Some(SeamTarget::RowHeight { r: r - 1, start_px: self.rows[r - 1].height, sign: 1 })
+                } else {
+                    Some(SeamTarget::RowHeight { r: 0, start_px: self.rows[0].height, sign: -1 })
+                }
+            });
+
+        Some(SeamGrab { x, y })
+    }
+
+    /// Innermost matching-orientation split seam on the chosen side of
+    /// the window, if any.
+    fn split_seam(
+        &self,
+        root: &Node,
+        path: &[usize],
+        id: WindowId,
+        horizontal: bool,
+        later_side: bool, // right/bottom half
+    ) -> Option<SeamTarget> {
+        for depth in (0..path.len()).rev() {
+            let Node::Split { horizontal: h, children } = root.at(&path[..depth]) else {
+                continue;
+            };
+            if *h != horizontal {
+                continue;
+            }
+            let idx = path[depth];
+            let boundary = if later_side && idx + 1 < children.len() {
+                Some(idx + 1)
+            } else if !later_side && idx > 0 {
+                Some(idx)
+            } else {
+                None
+            };
+            if let Some(bidx) = boundary {
+                let total: f32 = children.iter().map(|c| c.w).sum();
+                let extent = self.subtree_extent(children, horizontal);
+                return Some(SeamTarget::SplitBoundary {
+                    window: id,
+                    depth,
+                    idx: bidx,
+                    extent_px: extent,
+                    start_a: children[bidx - 1].w / total,
+                    start_b: children[bidx].w / total,
+                });
+            }
+        }
+        None
+    }
+
+    /// Pixel extent of a split (= union of its children's placed
+    /// windows) along an axis. Hidden tabs aren't placed, but their
+    /// active sibling spans the same rect, so the union is exact.
+    fn subtree_extent(&self, children: &[Weighted], horizontal: bool) -> i32 {
+        let placements = self.placements();
+        let ids: Vec<WindowId> = children.iter().flat_map(|c| c.node.windows()).collect();
+        let placed: Vec<_> = placements.iter().filter(|(w, _)| ids.contains(w)).collect();
+        let lo = placed.iter().map(|(_, r)| if horizontal { r.x } else { r.y }).min().unwrap_or(0);
+        let hi = placed
+            .iter()
+            .map(|(_, r)| if horizontal { r.x + r.w } else { r.y + r.h })
+            .max()
+            .unwrap_or(1);
+        (hi - lo).max(1)
+    }
+
+    /// Apply an absolute drag delta (px since button-down) to a seam.
+    /// Every index is re-validated; a stale target is a no-op.
+    pub fn drag_seam(&mut self, target: &SeamTarget, delta_px: i32) {
+        match target {
+            SeamTarget::ColumnWidth { r, c, start_px, sign } => {
+                let Some(col) = self.rows.get_mut(*r).and_then(|row| row.columns.get_mut(*c)) else {
+                    return;
+                };
+                col.width = (start_px + sign * delta_px).max(MIN_COLUMN_PX);
+            }
+            SeamTarget::RowHeight { r, start_px, sign } => {
+                let Some(row) = self.rows.get_mut(*r) else { return };
+                row.height = (start_px + sign * delta_px).max(MIN_ROW_PX);
+            }
+            SeamTarget::CellBoundary { r, c, idx, extent_px, start_a, start_b } => {
+                let Some(col) = self.rows.get_mut(*r).and_then(|row| row.columns.get_mut(*c)) else {
+                    return;
+                };
+                if *idx == 0 || *idx >= col.cells.len() {
+                    return;
+                }
+                set_boundary(&mut col.cells, *idx, *start_a, *start_b, delta_px, *extent_px);
+            }
+            SeamTarget::SplitBoundary { window, depth, idx, extent_px, start_a, start_b } => {
+                let Some((r, c, i)) = self.find(*window) else { return };
+                let root = &mut self.rows[r].columns[c].cells[i].node;
+                let Some(path) = root.path_to(*window) else { return };
+                if *depth >= path.len() {
+                    return;
+                }
+                let Node::Split { children, .. } = root.at_mut(&path[..*depth]) else {
+                    return;
+                };
+                if *idx == 0 || *idx >= children.len() {
+                    return;
+                }
+                set_boundary(children, *idx, *start_a, *start_b, delta_px, *extent_px);
+            }
+        }
     }
 }
 
@@ -410,5 +585,99 @@ mod tests {
         l.resize_row(true, 50); // no-op on floats
         let after = l.float_rect(a).unwrap();
         assert_eq!((after.w, after.h), (before.w, before.h));
+    }
+
+    #[test]
+    fn seam_grab_solo_column_right_half_targets_column_width() {
+        let mut l = layout();
+        let a = l.insert_window(); // 640x800 at origin
+        let g = l.seam_grab(a, Point { x: 600, y: 100 }).unwrap();
+        match g.x {
+            Some(SeamTarget::ColumnWidth { c: 0, sign: 1, start_px: 640, .. }) => {}
+            other => panic!("want ColumnWidth c=0 sign=1, got {other:?}"),
+        }
+        // top half, first row: sheet boundary → row itself, inverted
+        match g.y {
+            Some(SeamTarget::RowHeight { r: 0, sign: -1, .. }) => {}
+            other => panic!("want RowHeight r=0 sign=-1, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn seam_grab_left_half_targets_previous_column() {
+        let mut l = layout();
+        let _a = l.insert_window();
+        let b = l.insert_window(); // second column, x 640..1280
+        let g = l.seam_grab(b, Point { x: 650, y: 700 }).unwrap();
+        match g.x {
+            Some(SeamTarget::ColumnWidth { c: 0, sign: 1, .. }) => {}
+            other => panic!("left edge of col 1 is col 0's seam, got {other:?}"),
+        }
+        match g.y {
+            Some(SeamTarget::RowHeight { r: 0, sign: 1, .. }) => {}
+            other => panic!("bottom half → row 0 bottom seam, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn seam_grab_stacked_cells_targets_cell_boundary() {
+        let mut l = layout();
+        let a = l.insert_window();
+        let _b = l.insert_window_below();
+        // a occupies y 0..400; bottom half of a → boundary between cells 0|1
+        let g = l.seam_grab(a, Point { x: 100, y: 350 }).unwrap();
+        match g.y {
+            Some(SeamTarget::CellBoundary { idx: 1, extent_px: 800, .. }) => {}
+            other => panic!("got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn seam_grab_h_split_targets_split_boundary() {
+        let mut l = layout();
+        let a = l.insert_window();
+        let _b = l.split_spawn(true); // a | b in one cell
+        l.set_focus(a);
+        // a occupies x 0..320; right half of a → boundary inside the split
+        let g = l.seam_grab(a, Point { x: 300, y: 100 }).unwrap();
+        match g.x {
+            Some(SeamTarget::SplitBoundary { idx: 1, extent_px: 640, .. }) => {}
+            other => panic!("got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn drag_seam_column_width_applies_and_clamps() {
+        let mut l = layout();
+        let a = l.insert_window();
+        let g = l.seam_grab(a, Point { x: 600, y: 700 }).unwrap();
+        let t = g.x.unwrap();
+        l.drag_seam(&t, 100);
+        assert_eq!(l.rect_of(a).unwrap().w, 740);
+        l.drag_seam(&t, -10_000);
+        assert_eq!(l.rect_of(a).unwrap().w, MIN_COLUMN_PX, "absolute from start, clamped");
+    }
+
+    #[test]
+    fn drag_seam_cell_boundary_moves_shares_pairwise() {
+        let mut l = layout();
+        let a = l.insert_window();
+        let b = l.insert_window_below();
+        let g = l.seam_grab(a, Point { x: 100, y: 350 }).unwrap();
+        let t = g.y.unwrap();
+        l.drag_seam(&t, 80); // boundary down 80px of 800 → +0.1 share
+        assert_eq!(l.rect_of(a).unwrap().h, 480);
+        assert_eq!(l.rect_of(b).unwrap().y, 480);
+    }
+
+    #[test]
+    fn drag_seam_survives_structure_change() {
+        let mut l = layout();
+        let a = l.insert_window();
+        let b = l.insert_window_below();
+        let g = l.seam_grab(a, Point { x: 100, y: 350 }).unwrap();
+        let t = g.y.unwrap();
+        l.remove_window(b); // structure changes mid-drag
+        l.drag_seam(&t, 80); // must not panic; no-op is fine
     }
 }
