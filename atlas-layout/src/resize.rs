@@ -46,6 +46,23 @@ pub struct SeamGrab {
     pub y: Option<SeamTarget>,
 }
 
+/// What a resize verb resolved to (innermost-first), so the shell can
+/// trace or visualize the action. `None` from the verbs = no-op (no
+/// focus / unknown id).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ResizeTarget {
+    /// Share shifted inside the nearest matching-orientation split.
+    SplitShare { horizontal: bool, child: usize },
+    /// Column width changed (push-X); px is the new width.
+    ColumnWidth { r: usize, c: usize, px: i32 },
+    /// Cell share shifted within the column.
+    CellShare { r: usize, c: usize, i: usize },
+    /// Row height changed (ripple-Y); px is the new height.
+    RowHeight { r: usize, px: i32 },
+    /// Float resized; the new size.
+    Float { w: i32, h: i32 },
+}
+
 /// No child's share may fall below this fraction of its container —
 /// resize targets are clamped and siblings are floored during
 /// redistribution.
@@ -157,24 +174,30 @@ impl Layout {
     /// focused window: nearest matching-orientation split share, else
     /// column width (X, push-X) / cell share then row height (Y).
     /// Floats step their rect instead. `step_px` drives absolute
-    /// targets, `step_share` weight-based ones.
-    pub fn resize_focused(&mut self, axis: Axis, grow: bool, step_px: i32, step_share: f32) {
-        let Some(f) = self.focus else { return };
+    /// targets, `step_share` weight-based ones. Returns what the verb
+    /// resolved to; `None` = no-op (no focus / unknown id).
+    pub fn resize_focused(
+        &mut self,
+        axis: Axis,
+        grow: bool,
+        step_px: i32,
+        step_share: f32,
+    ) -> Option<ResizeTarget> {
+        let f = self.focus?;
         let px = if grow { step_px } else { -step_px };
         let share = if grow { step_share } else { -step_share };
         if self.is_floating(f) {
             // Floats never auto-scroll (matches move_floating_step): the user
             // placed it off-viewport deliberately or is about to drag it.
-            if let Some(mut rect) = self.float_rect(f) {
-                match axis {
-                    Axis::X => rect.w = (rect.w + px).max(MIN_FLOAT_PX),
-                    Axis::Y => rect.h = (rect.h + px).max(MIN_FLOAT_PX),
-                }
-                self.set_float_rect(f, rect);
+            let mut rect = self.float_rect(f)?;
+            match axis {
+                Axis::X => rect.w = (rect.w + px).max(MIN_FLOAT_PX),
+                Axis::Y => rect.h = (rect.h + px).max(MIN_FLOAT_PX),
             }
-            return;
+            self.set_float_rect(f, rect);
+            return Some(ResizeTarget::Float { w: rect.w, h: rect.h });
         }
-        let Some((r, c, i)) = self.find(f) else { return };
+        let (r, c, i) = self.find(f)?;
         let path = self.rows[r].columns[c].cells[i]
             .node
             .path_to(f)
@@ -189,38 +212,47 @@ impl Layout {
                 debug_assert!(children.len() >= 2, "splits hold >= 2 children (collapse invariant)");
                 grow_share(children, path[depth], share);
                 self.scroll_to_focus();
-                return;
+                return Some(ResizeTarget::SplitShare {
+                    horizontal: want_horizontal,
+                    child: path[depth],
+                });
             }
         }
-        match axis {
+        let target = match axis {
             Axis::X => {
                 let col = &mut self.rows[r].columns[c];
                 col.width = (col.width + px).max(MIN_COLUMN_PX);
+                ResizeTarget::ColumnWidth { r, c, px: col.width }
             }
             Axis::Y => {
                 if self.rows[r].columns[c].cells.len() > 1 {
                     grow_share(&mut self.rows[r].columns[c].cells, i, share);
+                    ResizeTarget::CellShare { r, c, i }
                 } else {
                     let row = &mut self.rows[r];
                     row.height = (row.height + px).max(MIN_ROW_PX);
+                    ResizeTarget::RowHeight { r, px: row.height }
                 }
             }
-        }
+        };
         self.scroll_to_focus();
+        Some(target)
     }
 
-    /// Grow/shrink the focused window's whole row (ripple-Y). No-op on
-    /// floats.
-    pub fn resize_row(&mut self, grow: bool, step_px: i32) {
-        let Some(f) = self.focus else { return };
+    /// Grow/shrink the focused window's whole row (ripple-Y). No-op
+    /// (`None`) on floats.
+    pub fn resize_row(&mut self, grow: bool, step_px: i32) -> Option<ResizeTarget> {
+        let f = self.focus?;
         if self.is_floating(f) {
-            return;
+            return None;
         }
-        let Some((r, _, _)) = self.find(f) else { return };
+        let (r, _, _) = self.find(f)?;
         let px = if grow { step_px } else { -step_px };
         let row = &mut self.rows[r];
         row.height = (row.height + px).max(MIN_ROW_PX);
+        let height = row.height;
         self.scroll_to_focus();
+        Some(ResizeTarget::RowHeight { r, px: height })
     }
 
     /// Resolve the two seams a drag starting at `at` (plane coords)
@@ -560,7 +592,8 @@ mod tests {
         let a = l.insert_window();
         let b = l.insert_window(); // column to the right of a
         l.set_focus(a);
-        l.resize_focused(Axis::X, true, 50, 0.05);
+        let target = l.resize_focused(Axis::X, true, 50, 0.05);
+        assert_eq!(target, Some(ResizeTarget::ColumnWidth { r: 0, c: 0, px: 690 }));
         assert_eq!(l.rect_of(a).unwrap().w, 690);
         assert_eq!(l.rect_of(b).unwrap().x, 690, "push-X: b slides right");
     }
@@ -581,7 +614,8 @@ mod tests {
         let a = l.insert_window();
         let b = l.insert_window_below(); // stacked under a, equal 400/400
         l.set_focus(a);
-        l.resize_focused(Axis::Y, true, 50, 0.05);
+        let target = l.resize_focused(Axis::Y, true, 50, 0.05);
+        assert_eq!(target, Some(ResizeTarget::CellShare { r: 0, c: 0, i: 0 }));
         assert_eq!(l.rect_of(a).unwrap().h, 440); // 0.55 * 800
         assert_eq!(l.rect_of(b).unwrap().y, 440);
     }
@@ -590,7 +624,8 @@ mod tests {
     fn grow_y_single_cell_falls_through_to_row_height() {
         let mut l = layout();
         let a = l.insert_window();
-        l.resize_focused(Axis::Y, true, 50, 0.05);
+        let target = l.resize_focused(Axis::Y, true, 50, 0.05);
+        assert_eq!(target, Some(ResizeTarget::RowHeight { r: 0, px: 850 }));
         assert_eq!(l.rect_of(a).unwrap().h, 850, "row grew");
     }
 
@@ -600,7 +635,8 @@ mod tests {
         let a = l.insert_window();
         let b = l.split_spawn(true); // h-split: a | b inside one cell
         l.set_focus(a);
-        l.resize_focused(Axis::X, true, 50, 0.05);
+        let target = l.resize_focused(Axis::X, true, 50, 0.05);
+        assert_eq!(target, Some(ResizeTarget::SplitShare { horizontal: true, child: 0 }));
         let (ra, rb) = (l.rect_of(a).unwrap(), l.rect_of(b).unwrap());
         assert_eq!(ra.w + rb.w, 640, "column width unchanged");
         assert_eq!(ra.w, (640.0_f32 * 0.55) as i32);
@@ -681,7 +717,8 @@ mod tests {
             w
         };
         l.set_focus(a);
-        l.resize_row(true, 50);
+        let target = l.resize_row(true, 50);
+        assert_eq!(target, Some(ResizeTarget::RowHeight { r: 0, px: 850 }));
         assert_eq!(l.rect_of(a).unwrap().h, 850);
         assert_eq!(l.rect_of(b).unwrap().y, 850, "ripple-Y");
     }
@@ -692,7 +729,8 @@ mod tests {
         let a = l.insert_window();
         l.toggle_floating();
         let before = l.float_rect(a).unwrap();
-        l.resize_focused(Axis::X, true, 50, 0.05);
+        let target = l.resize_focused(Axis::X, true, 50, 0.05);
+        assert_eq!(target, Some(ResizeTarget::Float { w: before.w + 50, h: before.h }));
         assert_eq!(l.float_rect(a).unwrap().w, before.w + 50);
         for _ in 0..100 {
             l.resize_focused(Axis::Y, false, 50, 0.05);
