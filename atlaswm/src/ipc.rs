@@ -153,7 +153,7 @@ fn toplevel_meta(window: &smithay::desktop::Window) -> (Option<String>, Option<S
 pub fn viewport_json(layout: &Layout) -> serde_json::Value {
     let vp = layout.viewport();
     let size = layout.viewport_size();
-    serde_json::json!({"x": vp.x, "y": vp.y, "w": size.w, "h": size.h})
+    serde_json::json!({"x": vp.x, "y": vp.y, "w": size.w, "h": size.h, "zoom": layout.zoom()})
 }
 
 /// Bind the socket and register the accept source. Failures warn and
@@ -472,7 +472,7 @@ mod tests {
         let (l, _) = layout();
         assert_eq!(
             viewport_json(&l),
-            serde_json::json!({"x": 0, "y": 0, "w": 1280, "h": 800})
+            serde_json::json!({"x": 0, "y": 0, "w": 1280, "h": 800, "zoom": 1.0})
         );
     }
 

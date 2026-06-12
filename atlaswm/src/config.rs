@@ -54,6 +54,10 @@ input {
 
 pan-step 200
 
+// Zoom ladder factors: descending, each in (0, 1]. Mod+z / zoom-out
+// steps down the list; fit-plane is always the last rung after these.
+zoom-steps 1.0 0.5
+
 // Keyboard resize steps: px for absolute targets (column width, row
 // height, floats), share fraction for weighted ones (splits, cells).
 // step-px must be > 0; step-share strictly between 0 and 0.5.
@@ -99,6 +103,8 @@ binds {
     "Mod+t" "toggle-tabs"
     "Mod+Tab" "tab-next"
     "Mod+Shift+Tab" "tab-prev"
+    "Mod+z" "zoom-out"
+    "Mod+Shift+z" "zoom-in"
     "Mod+space" "toggle-float"
     "Mod+f" "fullscreen"
     "Mod+q" "close"
@@ -142,6 +148,7 @@ pub struct Config {
     pub repeat_delay: i32,
     pub repeat_rate: i32,
     pub pan_step: i32,
+    pub zoom_steps: Vec<f32>,
     pub resize_step_px: i32,
     pub resize_step_share: f32,
     pub debug_trace: bool,
@@ -166,6 +173,7 @@ struct ScalarOverrides {
     repeat_delay: Option<i32>,
     repeat_rate: Option<i32>,
     pan_step: Option<i32>,
+    zoom_steps: Option<Vec<f32>>,
     resize_step_px: Option<i32>,
     resize_step_share: Option<f32>,
     debug_trace: Option<bool>,
@@ -183,6 +191,7 @@ impl ScalarOverrides {
             repeat_delay: None,
             repeat_rate: None,
             pan_step: None,
+            zoom_steps: None,
             resize_step_px: None,
             resize_step_share: None,
             debug_trace: None,
@@ -201,6 +210,7 @@ impl ScalarOverrides {
             repeat_delay: other.repeat_delay.or(self.repeat_delay),
             repeat_rate: other.repeat_rate.or(self.repeat_rate),
             pan_step: other.pan_step.or(self.pan_step),
+            zoom_steps: other.zoom_steps.or(self.zoom_steps),
             resize_step_px: other.resize_step_px.or(self.resize_step_px),
             resize_step_share: other.resize_step_share.or(self.resize_step_share),
             debug_trace: other.debug_trace.or(self.debug_trace),
@@ -219,6 +229,7 @@ impl ScalarOverrides {
             repeat_delay: self.repeat_delay.unwrap_or(200),
             repeat_rate: self.repeat_rate.unwrap_or(25),
             pan_step: self.pan_step.unwrap_or(200),
+            zoom_steps: self.zoom_steps.unwrap_or_else(|| vec![1.0, 0.5]),
             resize_step_px: self.resize_step_px.unwrap_or(50),
             resize_step_share: self.resize_step_share.unwrap_or(0.05),
             debug_trace: self.debug_trace.unwrap_or(false),
@@ -336,6 +347,47 @@ fn collect(text: &str) -> Result<CollectResult, String> {
             "pan-step" => {
                 let val = node.get(0).ok_or("pan-step: expected a value")?;
                 scalars.pan_step = Some(parse_i32_entry("pan-step", val)?);
+            }
+            "zoom-steps" => {
+                // The one multi-argument node: every entry on the line is a
+                // ladder factor, so unlike the single-value scalars we read
+                // (and validate) the whole argument list.
+                let mut steps: Vec<f32> = Vec::new();
+                for entry in node.entries() {
+                    if let Some(name) = entry.name() {
+                        return Err(format!(
+                            "zoom-steps: unexpected property {:?}, expected bare factors",
+                            name.value()
+                        ));
+                    }
+                    let val = entry.value();
+                    let f = val
+                        .as_float()
+                        // Integers fall back so "zoom-steps 1" is the valid
+                        // factor 1.0, not a type error.
+                        .or_else(|| val.as_integer().map(|i| i as f64))
+                        .ok_or_else(|| {
+                            format!("zoom-steps: expected a number, got {val:?}")
+                        })?;
+                    if !(0.0 < f && f <= 1.0) {
+                        return Err(format!(
+                            "zoom-steps: factors must be in (0, 1], got {f}"
+                        ));
+                    }
+                    let f = f as f32;
+                    if let Some(&prev) = steps.last() {
+                        if f >= prev {
+                            return Err(format!(
+                                "zoom-steps: factors must be strictly descending, got {prev} then {f}"
+                            ));
+                        }
+                    }
+                    steps.push(f);
+                }
+                if steps.is_empty() {
+                    return Err("zoom-steps: expected at least one factor".into());
+                }
+                scalars.zoom_steps = Some(steps);
             }
             "resize" => {
                 let children = node
@@ -714,6 +766,10 @@ pub(crate) fn parse_action(s: &str, pan_step: i32) -> Result<KeyAction, String> 
         "shrink-y" => KeyAction::ResizeY(false),
         "grow-row" => KeyAction::ResizeRow(true),
         "shrink-row" => KeyAction::ResizeRow(false),
+        "zoom-out" => KeyAction::ZoomLadder(true),
+        "zoom-in" => KeyAction::ZoomLadder(false),
+        "zoom-fit" => KeyAction::ZoomFit,
+        "zoom-reset" => KeyAction::ZoomReset,
         "toggle-tabs" => KeyAction::ToggleTabs,
         "tab-next" => KeyAction::TabCycle(true),
         "tab-prev" => KeyAction::TabCycle(false),
@@ -777,7 +833,7 @@ mod tests {
         assert_eq!(c.mod_key, ModKey::Auto);
         assert_eq!(c.repeat_delay, 200);
         assert_eq!(c.pan_step, 200);
-        assert_eq!(c.binds.len(), 31);
+        assert_eq!(c.binds.len(), 33);
         assert!(c.xkb_layout.is_empty());
     }
 
@@ -798,7 +854,7 @@ mod tests {
         assert_eq!(c.mod_key, ModKey::Super);
         assert_eq!(c.xkb_layout, "fr");
         assert_eq!(c.pan_step, 400);
-        assert_eq!(c.binds.len(), 32); // 31 defaults, Mod+q overridden, Mod+d added
+        assert_eq!(c.binds.len(), 34); // 33 defaults, Mod+q overridden, Mod+d added
         let q = c
             .binds
             .iter()
@@ -941,6 +997,36 @@ mod tests {
         assert_eq!(find(Keysym::j, true), Some(KeyAction::ResizeRow(false)));
         assert_eq!(find(Keysym::k, true), Some(KeyAction::ResizeRow(true)));
         assert_eq!(find(Keysym::s, false), Some(KeyAction::CycleWidth(true)));
+    }
+
+    #[test]
+    fn zoom_steps_default_and_override() {
+        assert_eq!(Config::default().zoom_steps, vec![1.0, 0.5]);
+        let c = Config::parse(r#"zoom-steps 1.0 0.6 0.3"#).unwrap();
+        assert_eq!(c.zoom_steps, vec![1.0, 0.6, 0.3]);
+    }
+
+    #[test]
+    fn zoom_steps_validation() {
+        assert!(Config::parse(r#"zoom-steps 0.5 1.0"#).is_err(), "must descend");
+        assert!(Config::parse(r#"zoom-steps 1.0 0.0"#).is_err(), "must be > 0");
+        assert!(Config::parse(r#"zoom-steps 1.5"#).is_err(), "must be <= 1");
+        assert!(Config::parse(r#"zoom-steps"#).is_err(), "needs at least one");
+    }
+
+    #[test]
+    fn zoom_actions_parse() {
+        assert_eq!(parse_action("zoom-out", 200).unwrap(), KeyAction::ZoomLadder(true));
+        assert_eq!(parse_action("zoom-in", 200).unwrap(), KeyAction::ZoomLadder(false));
+        assert_eq!(parse_action("zoom-fit", 200).unwrap(), KeyAction::ZoomFit);
+        assert_eq!(parse_action("zoom-reset", 200).unwrap(), KeyAction::ZoomReset);
+    }
+
+    #[test]
+    fn default_binds_zoom() {
+        let c = Config::default();
+        assert!(c.binds.iter().any(|b| b.action == KeyAction::ZoomLadder(true) && b.pattern.use_mod && !b.pattern.shift));
+        assert!(c.binds.iter().any(|b| b.action == KeyAction::ZoomLadder(false) && b.pattern.use_mod && b.pattern.shift));
     }
 
     #[test]

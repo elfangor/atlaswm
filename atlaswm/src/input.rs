@@ -61,6 +61,12 @@ pub enum KeyAction {
     ResizeY(bool),
     /// Whole-row height (true = grow).
     ResizeRow(bool),
+    /// Step the zoom ladder (true = forward, toward fit-plane).
+    ZoomLadder(bool),
+    /// Jump straight to fit-plane (the per-plane overview).
+    ZoomFit,
+    /// Jump straight back to 100%.
+    ZoomReset,
 }
 
 /// Who asked for an action — keybind or IPC client. Only the action
@@ -543,6 +549,28 @@ impl AtlasState {
                 let target = self.layout.resize_row(grow, self.config.resize_step_px);
                 if self.trace.is_enabled() {
                     self.trace.log(&format!("  -> {target:?}"));
+                }
+                self.sync_layout();
+            }
+            KeyAction::ZoomLadder(forward) => {
+                let f = self.layout.zoom_ladder(forward, &self.config.zoom_steps);
+                if self.trace.is_enabled() {
+                    let fit = if self.layout.at_fit() { " (fit)" } else { "" };
+                    self.trace.log(&format!("  -> zoom {f:.2}{fit}"));
+                }
+                self.sync_layout();
+            }
+            KeyAction::ZoomFit => {
+                let f = self.layout.zoom_fit();
+                if self.trace.is_enabled() {
+                    self.trace.log(&format!("  -> zoom fit {f:.2}"));
+                }
+                self.sync_layout();
+            }
+            KeyAction::ZoomReset => {
+                self.layout.zoom_reset();
+                if self.trace.is_enabled() {
+                    self.trace.log("  -> zoom 1.00");
                 }
                 self.sync_layout();
             }
