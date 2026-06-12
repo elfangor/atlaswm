@@ -14,10 +14,9 @@ use smithay::{
         },
         winit::{self, WinitEvent},
     },
-    desktop::space::{space_render_elements, SpaceRenderElements},
     output::{Mode, Output, PhysicalProperties, Subpixel},
     reexports::calloop::EventLoop,
-    utils::{Physical, Point, Rectangle, Transform},
+    utils::{Logical, Physical, Point, Rectangle, Transform},
     wayland::dmabuf::{DmabufFeedbackBuilder, DmabufState},
 };
 
@@ -26,18 +25,20 @@ use crate::{AtlasState, CalloopData};
 // One enum so the space's window/popup elements and our solid-color tab
 // strips share a render-element type — the same composition smithay's
 // `space::render_output` builds internally (custom + space elements).
+// The window variant is `WaylandSurfaceRenderElement` (not
+// `SpaceRenderElements`) because we collect windows through
+// `Space::render_elements_for_region`, which returns the windows'
+// surface elements directly.
 render_elements! {
-    pub AtlasRenderElement<R, E> where R: ImportAll;
-    Space = SpaceRenderElements<R, E>,
+    pub AtlasRenderElement<R> where R: ImportAll;
+    Window = WaylandSurfaceRenderElement<R>,
     Solid = SolidColorRenderElement,
 }
 
 /// Every element wrapped for zoom: `RescaleRenderElement` scales
 /// geometry and damage around the output origin; at factor 1.0 the
 /// integer math is exact, so it's the identity.
-type ZoomedElement = RescaleRenderElement<
-    AtlasRenderElement<GlesRenderer, WaylandSurfaceRenderElement<GlesRenderer>>,
->;
+type ZoomedElement = RescaleRenderElement<AtlasRenderElement<GlesRenderer>>;
 
 pub fn init_winit(
     event_loop: &mut EventLoop<CalloopData>,
@@ -167,8 +168,31 @@ pub fn init_winit(
                     let zoom = state.layout.zoom() as f64;
                     let origin = Point::<i32, Physical>::from((0, 0));
                     let (renderer, mut framebuffer) = backend.bind().unwrap();
-                    let space_elems =
-                        space_render_elements(renderer, [&state.space], &output, 1.0).unwrap();
+                    // Collect window elements for the ZOOM-EXPANDED visible
+                    // region, not via `space_render_elements`: that helper
+                    // culls to `output_geometry` — the unzoomed 1:1 viewport
+                    // rect — so at zoom < 1 every window outside it would be
+                    // dropped before `RescaleRenderElement` could scale it
+                    // into view (strips would float over missing windows).
+                    //
+                    // Coordinate contract: windows are mapped at PLANE
+                    // coords and the output sits at the viewport top-left,
+                    // so `region.loc = vp` and the returned element
+                    // locations are `plane - vp` — viewport-relative, the
+                    // same origin the strips use (`pos - vp`) and the same
+                    // origin the old output-culled path produced. Both then
+                    // rescale around (0, 0) = the viewport top-left. At
+                    // zoom 1.0 the region equals the old output rect.
+                    let region: Rectangle<i32, Logical> = Rectangle::new(
+                        (vp.x, vp.y).into(),
+                        (
+                            (size.w as f64 / zoom).ceil() as i32,
+                            (size.h as f64 / zoom).ceil() as i32,
+                        )
+                            .into(),
+                    );
+                    let space_elems: Vec<WaylandSurfaceRenderElement<GlesRenderer>> =
+                        state.space.render_elements_for_region(renderer, &region, 1.0, 1.0);
                     // The damage tracker takes elements front-to-back
                     // (first = topmost). Strips go first so they draw
                     // above windows — the same order render_output used
@@ -184,7 +208,7 @@ pub fn init_winit(
                     }));
                     elements.extend(space_elems.into_iter().map(|elem| {
                         RescaleRenderElement::from_element(
-                            AtlasRenderElement::Space(elem),
+                            AtlasRenderElement::Window(elem),
                             origin,
                             zoom,
                         )
