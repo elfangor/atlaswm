@@ -1,0 +1,206 @@
+//! atlaswm's IPC wire protocol: newline-delimited JSON over a Unix
+//! socket. This crate is the single definition of the wire format —
+//! the compositor and atlasctl both speak through these types, and
+//! the round-trip tests double as the format documentation.
+
+use std::path::{Path, PathBuf};
+
+/// One request line from a client.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(untagged)]
+pub enum Request {
+    /// Dispatch a bindable action string (same vocabulary as config binds).
+    Action { action: String },
+    /// Read state. The set of query names is open-ended (see the spec).
+    Query { query: String },
+    /// Convert this connection into a one-way event stream.
+    Subscribe { subscribe: bool },
+}
+
+/// One response line. Every request gets exactly one (subscribe gets
+/// a snapshot Event instead).
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(untagged)]
+pub enum Response {
+    Ok { ok: serde_json::Value },
+    Err { error: String },
+}
+
+/// One event line on a subscribed connection.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(tag = "event", rename_all = "kebab-case")]
+pub enum Event {
+    /// First line every subscriber receives: current state, so bars
+    /// need no query-then-subscribe dance.
+    Snapshot { submap: Option<String>, r#mod: String, focused: Option<u64> },
+    /// state: "enter" (with name) or "exit" (name omitted).
+    Submap {
+        state: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        name: Option<String>,
+    },
+    Focus { id: Option<u64> },
+    /// change: "mapped" | "closed" | "float-on" | "float-off"
+    ///       | "fullscreen-on" | "fullscreen-off"
+    Window { id: u64, change: String },
+    /// change: "reloaded"
+    Config { change: String },
+}
+
+/// `query windows` row. Hidden tabs have no on-screen rect → None.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct WindowInfo {
+    pub id: u64,
+    pub x: Option<i32>,
+    pub y: Option<i32>,
+    pub w: Option<i32>,
+    pub h: Option<i32>,
+    pub floating: bool,
+    pub fullscreen: bool,
+    pub focused: bool,
+}
+
+/// The socket path for a session, under the runtime dir.
+pub fn socket_path_in(runtime_dir: &Path, wayland_socket: &str) -> PathBuf {
+    runtime_dir.join("atlaswm").join(format!("{wayland_socket}.sock"))
+}
+
+/// Compositor-side: resolve from $XDG_RUNTIME_DIR. None (with no
+/// runtime dir) means IPC stays disabled.
+pub fn socket_path(wayland_socket: &str) -> Option<PathBuf> {
+    std::env::var_os("XDG_RUNTIME_DIR")
+        .map(|d| socket_path_in(Path::new(&d), wayland_socket))
+}
+
+/// Client-side discovery: $ATLASWM_SOCKET wins; otherwise the runtime
+/// dir must contain exactly one socket. Pure on its inputs for
+/// testability — `discover_socket()` is the env-reading wrapper.
+pub fn discover_socket_from(
+    socket_env: Option<std::ffi::OsString>,
+    runtime_dir: Option<std::ffi::OsString>,
+) -> Result<PathBuf, String> {
+    if let Some(p) = socket_env {
+        return Ok(PathBuf::from(p));
+    }
+    let dir = PathBuf::from(
+        runtime_dir.ok_or("XDG_RUNTIME_DIR is not set; set ATLASWM_SOCKET")?,
+    )
+    .join("atlaswm");
+    let socks: Vec<PathBuf> = std::fs::read_dir(&dir)
+        .map_err(|e| format!("cannot read {}: {e}; set ATLASWM_SOCKET", dir.display()))?
+        .filter_map(|e| e.ok().map(|e| e.path()))
+        .filter(|p| p.extension().is_some_and(|x| x == "sock"))
+        .collect();
+    match socks.as_slice() {
+        [one] => Ok(one.clone()),
+        [] => Err(format!("no atlaswm socket in {}; is atlaswm running?", dir.display())),
+        _ => Err(format!(
+            "multiple atlaswm sockets in {}; set ATLASWM_SOCKET",
+            dir.display()
+        )),
+    }
+}
+
+pub fn discover_socket() -> Result<PathBuf, String> {
+    discover_socket_from(
+        std::env::var_os("ATLASWM_SOCKET"),
+        std::env::var_os("XDG_RUNTIME_DIR"),
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn rt<T: serde::Serialize + for<'a> serde::Deserialize<'a> + PartialEq + std::fmt::Debug>(
+        v: &T,
+        json: &str,
+    ) {
+        assert_eq!(serde_json::to_string(v).unwrap(), json, "serialize");
+        assert_eq!(&serde_json::from_str::<T>(json).unwrap(), v, "deserialize");
+    }
+
+    #[test]
+    fn request_wire_format() {
+        rt(&Request::Action { action: "grow-x".into() }, r#"{"action":"grow-x"}"#);
+        rt(&Request::Query { query: "windows".into() }, r#"{"query":"windows"}"#);
+        rt(&Request::Subscribe { subscribe: true }, r#"{"subscribe":true}"#);
+    }
+
+    #[test]
+    fn response_wire_format() {
+        rt(
+            &Response::Ok { ok: serde_json::json!(null) },
+            r#"{"ok":null}"#,
+        );
+        rt(
+            &Response::Err { error: "unknown action".into() },
+            r#"{"error":"unknown action"}"#,
+        );
+    }
+
+    #[test]
+    fn event_wire_format() {
+        rt(
+            &Event::Snapshot { submap: None, r#mod: "alt".into(), focused: Some(3) },
+            r#"{"event":"snapshot","submap":null,"mod":"alt","focused":3}"#,
+        );
+        rt(
+            &Event::Submap { state: "enter".into(), name: Some("resize".into()) },
+            r#"{"event":"submap","state":"enter","name":"resize"}"#,
+        );
+        rt(
+            &Event::Submap { state: "exit".into(), name: None },
+            r#"{"event":"submap","state":"exit"}"#,
+        );
+        rt(&Event::Focus { id: None }, r#"{"event":"focus","id":null}"#);
+        rt(
+            &Event::Window { id: 3, change: "float-on".into() },
+            r#"{"event":"window","id":3,"change":"float-on"}"#,
+        );
+        rt(
+            &Event::Config { change: "reloaded".into() },
+            r#"{"event":"config","change":"reloaded"}"#,
+        );
+    }
+
+    #[test]
+    fn window_info_wire_format() {
+        rt(
+            &WindowInfo {
+                id: 1, x: Some(0), y: Some(0), w: Some(640), h: Some(800),
+                floating: false, fullscreen: false, focused: true,
+            },
+            r#"{"id":1,"x":0,"y":0,"w":640,"h":800,"floating":false,"fullscreen":false,"focused":true}"#,
+        );
+    }
+
+    #[test]
+    fn socket_path_resolution() {
+        let p = socket_path_in("/run/user/1000".as_ref(), "wayland-1");
+        assert_eq!(p, std::path::PathBuf::from("/run/user/1000/atlaswm/wayland-1.sock"));
+    }
+
+    #[test]
+    fn discovery_prefers_env_then_single_entry() {
+        let dir = std::env::temp_dir().join(format!("atlas-ipc-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("atlaswm")).unwrap();
+        // env wins
+        let explicit = dir.join("explicit.sock");
+        assert_eq!(
+            discover_socket_from(Some(explicit.clone().into()), Some(dir.clone().into())).unwrap(),
+            explicit
+        );
+        // no env, empty dir → error
+        assert!(discover_socket_from(None, Some(dir.clone().into())).is_err());
+        // exactly one .sock → found
+        let one = dir.join("atlaswm/wayland-9.sock");
+        std::fs::write(&one, b"").unwrap();
+        assert_eq!(discover_socket_from(None, Some(dir.clone().into())).unwrap(), one);
+        // two .socks → error
+        std::fs::write(dir.join("atlaswm/wayland-8.sock"), b"").unwrap();
+        assert!(discover_socket_from(None, Some(dir.clone().into())).is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

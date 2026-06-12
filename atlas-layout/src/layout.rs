@@ -12,6 +12,12 @@ impl WindowId {
     pub(crate) fn test(raw: u64) -> Self {
         WindowId(raw)
     }
+
+    /// The raw id for serialization (IPC). Ids are monotonic and never
+    /// reused within a session.
+    pub fn raw(self) -> u64 {
+        self.0
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -977,6 +983,10 @@ impl Layout {
     /// The output told us its size changed (winit window resize).
     /// Affects default sizes of future columns/rows and visibility math;
     /// existing geometry is not rewritten.
+    pub fn viewport_size(&self) -> Size {
+        self.viewport_size
+    }
+
     pub fn set_viewport_size(&mut self, size: Size) {
         self.viewport_size = size;
     }
