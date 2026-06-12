@@ -54,6 +54,13 @@ input {
 
 pan-step 200
 
+// Keyboard resize steps: px for absolute targets (column width, row
+// height, floats), share fraction for weighted ones (splits, cells).
+resize {
+    step-px 50
+    step-share 0.05
+}
+
 appearance {
     tab-active "#7aa1f7"
     tab-inactive "#545c75"
@@ -90,6 +97,7 @@ binds {
     "Mod+q" "close"
     "Mod+Shift+e" "quit"
     "Mod+w" "submap:pan"
+    "Mod+r" "submap:resize"
 }
 
 // Modal keybind tables. Enter with the "submap:<name>" action; Escape
@@ -101,6 +109,17 @@ submaps {
         "j" "pan-down"
         "k" "pan-up"
         "l" "pan-right"
+        "Escape" "submap-exit"
+        "Return" "submap-exit"
+    }
+    resize {
+        "h" "shrink-x"
+        "l" "grow-x"
+        "j" "shrink-y"
+        "k" "grow-y"
+        "Shift+j" "shrink-row"
+        "Shift+k" "grow-row"
+        "s" "cycle-width"
         "Escape" "submap-exit"
         "Return" "submap-exit"
     }
@@ -116,6 +135,8 @@ pub struct Config {
     pub repeat_delay: i32,
     pub repeat_rate: i32,
     pub pan_step: i32,
+    pub resize_step_px: i32,
+    pub resize_step_share: f32,
     pub tab_active: [f32; 4],
     pub tab_inactive: [f32; 4],
     pub binds: Vec<Bind>,
@@ -137,6 +158,8 @@ struct ScalarOverrides {
     repeat_delay: Option<i32>,
     repeat_rate: Option<i32>,
     pan_step: Option<i32>,
+    resize_step_px: Option<i32>,
+    resize_step_share: Option<f32>,
     tab_active: Option<[f32; 4]>,
     tab_inactive: Option<[f32; 4]>,
 }
@@ -151,6 +174,8 @@ impl ScalarOverrides {
             repeat_delay: None,
             repeat_rate: None,
             pan_step: None,
+            resize_step_px: None,
+            resize_step_share: None,
             tab_active: None,
             tab_inactive: None,
         }
@@ -166,6 +191,8 @@ impl ScalarOverrides {
             repeat_delay: other.repeat_delay.or(self.repeat_delay),
             repeat_rate: other.repeat_rate.or(self.repeat_rate),
             pan_step: other.pan_step.or(self.pan_step),
+            resize_step_px: other.resize_step_px.or(self.resize_step_px),
+            resize_step_share: other.resize_step_share.or(self.resize_step_share),
             tab_active: other.tab_active.or(self.tab_active),
             tab_inactive: other.tab_inactive.or(self.tab_inactive),
         }
@@ -181,6 +208,8 @@ impl ScalarOverrides {
             repeat_delay: self.repeat_delay.unwrap_or(200),
             repeat_rate: self.repeat_rate.unwrap_or(25),
             pan_step: self.pan_step.unwrap_or(200),
+            resize_step_px: self.resize_step_px.unwrap_or(50),
+            resize_step_share: self.resize_step_share.unwrap_or(0.05),
             tab_active: self.tab_active.unwrap_or([0.48, 0.63, 0.97, 1.0]),
             tab_inactive: self.tab_inactive.unwrap_or([0.33, 0.35, 0.46, 1.0]),
             binds: Vec::new(),
@@ -296,6 +325,44 @@ fn collect(text: &str) -> Result<CollectResult, String> {
                 let val = node.get(0).ok_or("pan-step: expected a value")?;
                 scalars.pan_step = Some(parse_i32_entry("pan-step", val)?);
             }
+            "resize" => {
+                let children = node
+                    .children()
+                    .ok_or("resize: expected a children block")?;
+                for child in children.nodes() {
+                    let cname = child.name().value();
+                    match cname {
+                        "step-px" => {
+                            let val = child.get(0).ok_or("step-px: expected a value")?;
+                            let v = parse_i32_entry("resize step-px", val)?;
+                            if v <= 0 {
+                                return Err(format!(
+                                    "resize step-px: must be positive, got {v}"
+                                ));
+                            }
+                            scalars.resize_step_px = Some(v);
+                        }
+                        "step-share" => {
+                            let val = child.get(0).ok_or("step-share: expected a value")?;
+                            let s = val
+                                .as_float()
+                                .or_else(|| val.as_integer().map(|i| i as f64))
+                                .ok_or_else(|| {
+                                    format!("resize step-share: expected a number, got {val:?}")
+                                })?;
+                            if !(0.0 < s && s < 0.5) {
+                                return Err(format!(
+                                    "resize step-share: must be between 0 and 0.5 exclusive, got {s}"
+                                ));
+                            }
+                            scalars.resize_step_share = Some(s as f32);
+                        }
+                        other => {
+                            return Err(format!("resize: unknown key {other:?}"));
+                        }
+                    }
+                }
+            }
             "appearance" => {
                 let children = node
                     .children()
@@ -392,7 +459,7 @@ impl Config {
     /// Resolve Mod for the running backend. Only the winit (nested)
     /// backend exists today, so Auto means Alt; the DRM backend will
     /// thread its identity through here when it lands.
-    fn resolved_mod(&self) -> ModKey {
+    pub fn resolved_mod(&self) -> ModKey {
         match self.mod_key {
             ModKey::Auto => ModKey::Alt,
             other => other,
@@ -605,6 +672,12 @@ pub(crate) fn parse_action(s: &str, pan_step: i32) -> Result<KeyAction, String> 
         "eject-right" => KeyAction::Eject(Dir::Right),
         "cycle-width" => KeyAction::CycleWidth(true),
         "cycle-width-back" => KeyAction::CycleWidth(false),
+        "grow-x" => KeyAction::ResizeX(true),
+        "shrink-x" => KeyAction::ResizeX(false),
+        "grow-y" => KeyAction::ResizeY(true),
+        "shrink-y" => KeyAction::ResizeY(false),
+        "grow-row" => KeyAction::ResizeRow(true),
+        "shrink-row" => KeyAction::ResizeRow(false),
         "toggle-tabs" => KeyAction::ToggleTabs,
         "tab-next" => KeyAction::TabCycle(true),
         "tab-prev" => KeyAction::TabCycle(false),
@@ -668,7 +741,7 @@ mod tests {
         assert_eq!(c.mod_key, ModKey::Auto);
         assert_eq!(c.repeat_delay, 200);
         assert_eq!(c.pan_step, 200);
-        assert_eq!(c.binds.len(), 30);
+        assert_eq!(c.binds.len(), 31);
         assert!(c.xkb_layout.is_empty());
     }
 
@@ -689,7 +762,7 @@ mod tests {
         assert_eq!(c.mod_key, ModKey::Super);
         assert_eq!(c.xkb_layout, "fr");
         assert_eq!(c.pan_step, 400);
-        assert_eq!(c.binds.len(), 31); // 30 defaults, Mod+q overridden, Mod+d added
+        assert_eq!(c.binds.len(), 32); // 31 defaults, Mod+q overridden, Mod+d added
         let q = c
             .binds
             .iter()
@@ -764,6 +837,59 @@ mod tests {
         assert_eq!(c.submap("pan").unwrap().len(), 7);
         assert_eq!(c.submap("widths").unwrap().len(), 2);
         assert!(c.submap("nope").is_none());
+    }
+
+    #[test]
+    fn resize_defaults_resolve() {
+        let c = Config::default();
+        assert_eq!(c.resize_step_px, 50);
+        assert!((c.resize_step_share - 0.05).abs() < 1e-6);
+    }
+
+    #[test]
+    fn resize_section_overrides() {
+        // KDL 2.0 needs `;` (or a newline) between children on one line —
+        // without it, "step-share 0.1" becomes extra ARGUMENTS of step-px.
+        let c = Config::parse(r#"resize { step-px 80; step-share 0.1 }"#).unwrap();
+        assert_eq!(c.resize_step_px, 80);
+        assert!((c.resize_step_share - 0.1).abs() < 1e-6);
+    }
+
+    #[test]
+    fn resize_rejects_nonpositive_and_oversized() {
+        assert!(Config::parse(r#"resize { step-px 0 }"#).is_err());
+        assert!(Config::parse(r#"resize { step-share 0.6 }"#).is_err());
+        assert!(Config::parse(r#"resize { step-share -0.1 }"#).is_err());
+    }
+
+    #[test]
+    fn resize_actions_parse() {
+        assert_eq!(parse_action("grow-x", 200).unwrap(), KeyAction::ResizeX(true));
+        assert_eq!(parse_action("shrink-x", 200).unwrap(), KeyAction::ResizeX(false));
+        assert_eq!(parse_action("grow-y", 200).unwrap(), KeyAction::ResizeY(true));
+        assert_eq!(parse_action("shrink-y", 200).unwrap(), KeyAction::ResizeY(false));
+        assert_eq!(parse_action("grow-row", 200).unwrap(), KeyAction::ResizeRow(true));
+        assert_eq!(parse_action("shrink-row", 200).unwrap(), KeyAction::ResizeRow(false));
+    }
+
+    #[test]
+    fn default_has_resize_submap_and_entry_bind() {
+        let c = Config::default();
+        assert!(c.binds.iter().any(|b| b.action == KeyAction::Submap("resize".into())));
+        let binds = c.submap("resize").expect("resize submap exists");
+        let find = |sym: Keysym, shift: bool| {
+            binds
+                .iter()
+                .find(|b| b.pattern.sym == sym && b.pattern.shift == shift && !b.pattern.use_mod)
+                .map(|b| b.action.clone())
+        };
+        assert_eq!(find(Keysym::h, false), Some(KeyAction::ResizeX(false)));
+        assert_eq!(find(Keysym::l, false), Some(KeyAction::ResizeX(true)));
+        assert_eq!(find(Keysym::j, false), Some(KeyAction::ResizeY(false)));
+        assert_eq!(find(Keysym::k, false), Some(KeyAction::ResizeY(true)));
+        assert_eq!(find(Keysym::j, true), Some(KeyAction::ResizeRow(false)));
+        assert_eq!(find(Keysym::k, true), Some(KeyAction::ResizeRow(true)));
+        assert_eq!(find(Keysym::s, false), Some(KeyAction::CycleWidth(true)));
     }
 
     #[test]

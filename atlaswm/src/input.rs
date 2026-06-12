@@ -51,6 +51,11 @@ pub enum KeyAction {
     ToggleFullscreen,
     Submap(String),
     SubmapExit,
+    /// Innermost-first grow/shrink along an axis (true = grow).
+    ResizeX(bool),
+    ResizeY(bool),
+    /// Whole-row height (true = grow).
+    ResizeRow(bool),
 }
 
 /// Carrier for what the keyboard filter intercepts.
@@ -381,6 +386,8 @@ impl AtlasState {
             KeyAction::SubmapExit => {
                 self.active_submap = None;
             }
+            // wired in the next commit
+            KeyAction::ResizeX(_) | KeyAction::ResizeY(_) | KeyAction::ResizeRow(_) => {}
         }
     }
 }
