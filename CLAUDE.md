@@ -147,6 +147,13 @@ qwerty assumptions).
   config reload). Target highlighting still builds on the
   border/overlay rendering from the eye-candy work. Expect more items
   from daily use.
+  First real-world case (trace-diagnosed, 2026-06-12): the user grew a
+  row to 2179px without realizing — `k` (grow-y) on solo-column windows
+  falls through to ROW height with zero on-screen indication that the
+  target was the row (bottom extends past the viewport). Open UX
+  question for the visual layer: should the row fall-through stay on
+  bare j/k, or should rows require the explicit Shift+j/k (verbs
+  exist; one-line default-submap change)?
 - **Plane anchors (user request, 2026-06-11)** — named positions on a
   plane, vim-marks style: set dynamically (bind, e.g. a future mark
   submap: `$mod+m` then a letter) AND declared in config
