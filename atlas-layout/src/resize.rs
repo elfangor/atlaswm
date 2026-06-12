@@ -587,6 +587,11 @@ mod tests {
     }
 
     #[test]
+    fn resize_with_no_focus_is_none() {
+        assert_eq!(layout().resize_focused(Axis::X, true, 50, 0.05), None);
+    }
+
+    #[test]
     fn grow_x_widens_column_and_slides_later_columns() {
         let mut l = layout();
         let a = l.insert_window();
@@ -737,7 +742,8 @@ mod tests {
         }
         assert_eq!(l.float_rect(a).unwrap().h, MIN_FLOAT_PX);
         let before = l.float_rect(a).unwrap();
-        l.resize_row(true, 50); // no-op on floats
+        let row_target = l.resize_row(true, 50); // no-op on floats
+        assert_eq!(row_target, None);
         let after = l.float_rect(a).unwrap();
         assert_eq!((after.w, after.h), (before.w, before.h));
     }

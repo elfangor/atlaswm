@@ -75,6 +75,9 @@ pub struct AtlasState {
     pub config: crate::config::Config,
     pub config_mtime: Option<std::time::SystemTime>,
 
+    /// Per-session action trace (no-op unless `debug { trace #true }`).
+    pub trace: crate::trace::Trace,
+
     // Input mode
     pub active_submap: Option<String>,
 }
@@ -119,6 +122,13 @@ impl AtlasState {
 
         let loop_signal = event_loop.get_signal();
 
+        // Startup enable: a trace requested by the loaded config must not
+        // need a live reload to start writing.
+        let mut trace = crate::trace::Trace::new();
+        if config.debug_trace {
+            trace.enable();
+        }
+
         Self {
             start_time,
             display_handle: dh,
@@ -151,6 +161,8 @@ impl AtlasState {
 
             config,
             config_mtime: None,
+
+            trace,
 
             active_submap: None,
         }
@@ -402,7 +414,16 @@ impl AtlasState {
         let options = new.xkb_options.clone();
         let repeat_delay = new.repeat_delay;
         let repeat_rate = new.repeat_rate;
+        let trace_was = self.config.debug_trace;
         self.config = new;
+        if self.config.debug_trace != trace_was {
+            if self.config.debug_trace {
+                self.trace.enable();
+            } else {
+                self.trace.disable();
+            }
+        }
+        self.trace.log("config reloaded");
         self.active_submap = None;
         let keyboard = self.seat.get_keyboard().unwrap();
         if input_changed {
@@ -436,7 +457,10 @@ impl AtlasState {
             Err(_) => self.apply_config(crate::config::Config::default()),
             Ok(text) => match crate::config::Config::parse(&text) {
                 Ok(cfg) => self.apply_config(cfg),
-                Err(e) => tracing::error!("config error, keeping the previous one: {e}"),
+                Err(e) => {
+                    tracing::error!("config error, keeping the previous one: {e}");
+                    self.trace.log(&format!("config error, kept last-good: {e}"));
+                }
             },
         }
     }

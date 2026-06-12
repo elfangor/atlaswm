@@ -5,6 +5,7 @@ mod grabs;
 mod handlers;
 mod input;
 mod state;
+mod trace;
 mod winit;
 
 use smithay::reexports::{

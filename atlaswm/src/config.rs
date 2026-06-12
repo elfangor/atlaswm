@@ -62,6 +62,12 @@ resize {
     step-share 0.05
 }
 
+// Diagnostics: when on, every action and its resolved target is
+// appended to $XDG_STATE_HOME/atlaswm/trace.log (fresh per session).
+debug {
+    trace #false
+}
+
 appearance {
     tab-active "#7aa1f7"
     tab-inactive "#545c75"
@@ -138,6 +144,7 @@ pub struct Config {
     pub pan_step: i32,
     pub resize_step_px: i32,
     pub resize_step_share: f32,
+    pub debug_trace: bool,
     pub tab_active: [f32; 4],
     pub tab_inactive: [f32; 4],
     pub binds: Vec<Bind>,
@@ -161,6 +168,7 @@ struct ScalarOverrides {
     pan_step: Option<i32>,
     resize_step_px: Option<i32>,
     resize_step_share: Option<f32>,
+    debug_trace: Option<bool>,
     tab_active: Option<[f32; 4]>,
     tab_inactive: Option<[f32; 4]>,
 }
@@ -177,6 +185,7 @@ impl ScalarOverrides {
             pan_step: None,
             resize_step_px: None,
             resize_step_share: None,
+            debug_trace: None,
             tab_active: None,
             tab_inactive: None,
         }
@@ -194,6 +203,7 @@ impl ScalarOverrides {
             pan_step: other.pan_step.or(self.pan_step),
             resize_step_px: other.resize_step_px.or(self.resize_step_px),
             resize_step_share: other.resize_step_share.or(self.resize_step_share),
+            debug_trace: other.debug_trace.or(self.debug_trace),
             tab_active: other.tab_active.or(self.tab_active),
             tab_inactive: other.tab_inactive.or(self.tab_inactive),
         }
@@ -211,6 +221,7 @@ impl ScalarOverrides {
             pan_step: self.pan_step.unwrap_or(200),
             resize_step_px: self.resize_step_px.unwrap_or(50),
             resize_step_share: self.resize_step_share.unwrap_or(0.05),
+            debug_trace: self.debug_trace.unwrap_or(false),
             tab_active: self.tab_active.unwrap_or([0.48, 0.63, 0.97, 1.0]),
             tab_inactive: self.tab_inactive.unwrap_or([0.33, 0.35, 0.46, 1.0]),
             binds: Vec::new(),
@@ -364,6 +375,26 @@ fn collect(text: &str) -> Result<CollectResult, String> {
                         }
                         other => {
                             return Err(format!("resize: unknown key {other:?}"));
+                        }
+                    }
+                }
+            }
+            "debug" => {
+                let children = node
+                    .children()
+                    .ok_or("debug: expected a children block")?;
+                for child in children.nodes() {
+                    let cname = child.name().value();
+                    match cname {
+                        "trace" => {
+                            let val = child.get(0).ok_or("debug trace: expected a value")?;
+                            let b = val
+                                .as_bool()
+                                .ok_or("debug trace: expected a boolean (#true / #false)")?;
+                            scalars.debug_trace = Some(b);
+                        }
+                        other => {
+                            return Err(format!("debug: unknown key {other:?}"));
                         }
                     }
                 }
@@ -868,6 +899,18 @@ mod tests {
         assert!(Config::parse(r#"resize { step-share 0.5 }"#).is_err());
         assert!(Config::parse(r#"resize { step-share 0.0 }"#).is_err());
         assert!(Config::parse(r#"resize { step-share "x" }"#).is_err());
+    }
+
+    #[test]
+    fn debug_trace_defaults_off_and_overrides() {
+        assert!(!Config::default().debug_trace);
+        assert!(Config::parse(r#"debug { trace #true }"#).unwrap().debug_trace);
+    }
+
+    #[test]
+    fn debug_rejects_non_bool_and_unknown_keys() {
+        assert!(Config::parse(r#"debug { trace 1 }"#).is_err());
+        assert!(Config::parse(r#"debug { tracee #true }"#).is_err());
     }
 
     #[test]
