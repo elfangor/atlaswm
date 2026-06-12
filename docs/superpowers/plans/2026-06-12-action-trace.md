@@ -18,7 +18,7 @@
 - Modify: `atlas-layout/src/resize.rs`
 - Modify: `atlas-layout/src/lib.rs`
 
-- [ ] **Step 1: Extend existing tests with outcome assertions (red)**
+- [x] **Step 1: Extend existing tests with outcome assertions (red)**
 
 In resize.rs tests, capture and assert the return value in these existing tests (add the `let target = ...` binding and the one assert; change nothing else):
 
@@ -31,7 +31,7 @@ In resize.rs tests, capture and assert the return value in these existing tests 
 
 Run: `nix develop -c cargo test -p atlas-layout resize` — FAILS to compile (no return value / no type).
 
-- [ ] **Step 2: Implement (green)**
+- [x] **Step 2: Implement (green)**
 
 In resize.rs:
 
@@ -56,7 +56,7 @@ pub enum ResizeTarget {
 
 Change signatures: `pub fn resize_focused(...) -> Option<ResizeTarget>` and `pub fn resize_row(...) -> Option<ResizeTarget>`. Each existing branch returns its variant: float branch → `Some(Float { w: rect.w, h: rect.h })` (post-clamp values); split-walk hit → `Some(SplitShare { horizontal: want_horizontal, child: path[depth] })`; X fall-through → `Some(ColumnWidth { r, c, px: col.width })` (post-clamp); Y cell branch → `Some(CellShare { r, c, i })`; Y row branch and `resize_row` → `Some(RowHeight { r, px: row.height })`; every early-return guard → `None`. Export: add `ResizeTarget` to lib.rs's `pub use resize::{...}`.
 
-- [ ] **Step 3: Gate + commit**
+- [x] **Step 3: Gate + commit**
 
 Both gates green (the compositor's `handle_action` ignores the new return values until Task 3 — `let _ = ...` is NOT needed; Rust only lints unused `#[must_use]`; verify no new warnings).
 
@@ -74,7 +74,7 @@ git add -A && git commit -m "atlas-layout: resize verbs report their resolved ta
 - Modify: `atlaswm/src/config.rs`
 - Modify: `atlaswm/src/state.rs`
 
-- [ ] **Step 1: Config tests (red)**
+- [x] **Step 1: Config tests (red)**
 
 ```rust
     #[test]
@@ -92,7 +92,7 @@ git add -A && git commit -m "atlas-layout: resize verbs report their resolved ta
 
 Run config tests — FAIL (no field).
 
-- [ ] **Step 2: Config implementation**
+- [x] **Step 2: Config implementation**
 
 `Config.debug_trace: bool` (default false), threaded through `ScalarOverrides` (Option<bool>, empty/merged_with/resolve). `collect()` gains a `"debug"` section arm in the style of `resize`: child `trace` reads `val.as_bool()` (`ok_or("debug trace: expected a boolean (#true / #false)")`), unknown children error. DEFAULT_CONFIG gains, next to the resize section:
 
@@ -104,7 +104,7 @@ debug {
 }
 ```
 
-- [ ] **Step 3: trace.rs**
+- [x] **Step 3: trace.rs**
 
 ```rust
 //! Per-session action trace: one line per user action with the target
@@ -177,11 +177,11 @@ impl Trace {
 
 `mod trace;` in main.rs. `pub trace: trace::Trace` field on AtlasState, initialized `Trace::new()` in `AtlasState::new` — and right after the initial config is loaded there (find where `config` is first set), `if config.debug_trace { trace.enable() }` so a startup-enabled trace needs no reload.
 
-- [ ] **Step 4: Live-reload toggle**
+- [x] **Step 4: Live-reload toggle**
 
 In `apply_config` (state.rs): before `self.config = new`, capture `let trace_was = self.config.debug_trace;`. After the assignment: `if self.config.debug_trace != trace_was { if self.config.debug_trace { self.trace.enable() } else { self.trace.disable() } }`, then `self.trace.log("config reloaded");`. In `maybe_reload_config`'s parse-error branch, add `self.trace.log(&format!("config error, kept last-good: {e}"));` — note the borrow: format first if needed.
 
-- [ ] **Step 5: Gate + commit**
+- [x] **Step 5: Gate + commit**
 
 ```bash
 git add -A && git commit -m "atlaswm: action trace module behind debug { trace } config"
@@ -197,7 +197,7 @@ git add -A && git commit -m "atlaswm: action trace module behind debug { trace }
 - Modify: `atlaswm/src/handlers/xdg_shell.rs`
 - Modify: `README.md`, `CLAUDE.md`
 
-- [ ] **Step 1: handle_action lines**
+- [x] **Step 1: handle_action lines**
 
 At the top of `handle_action`, log every dispatched action with submap context (cheap guard so the format! only runs when enabled):
 
@@ -213,19 +213,19 @@ At the top of `handle_action`, log every dispatched action with submap context (
 
 The three Resize arms additionally log the outcome: `let target = self.layout.resize_focused(...); if self.trace.is_enabled() { self.trace.log(&format!("  -> {target:?}")); }` (same for resize_row). The Submap arm logs `submap enter {name}` (log BEFORE moving `name` into self.active_submap), SubmapExit logs `submap exit`; in `process_input_event`, the `SubmapInput::Exit` (Escape hatch) branch logs `submap exit (escape)`. The ToggleFloat arm logs `float toggle` followed by the focused id.
 
-- [ ] **Step 2: Grab lines**
+- [x] **Step 2: Grab lines**
 
 In the pointer dispatch (input.rs), just before each `pointer.set_grab`: `self.trace.log(&format!("grab move-float id={id:?}"))` / `grab resize-float id={id:?} edges=({edge_x},{edge_y})` / `grab seam x={:?} y={:?}` with the SeamGrab fields. In `PlaneDragGrab::unset` (grabs.rs): `data.trace.log("grab end");` (before the existing anchor clear). In xdg_shell.rs `move_request`/`resize_request`, log `grab move-float (client request) ...` / `grab resize-float (client request) ...` similarly.
 
-- [ ] **Step 3: Window lifecycle lines**
+- [x] **Step 3: Window lifecycle lines**
 
 Find where a new toplevel receives its layout id (follow `new_toplevel` in xdg_shell.rs to the insert call — it may be in the commit-mapping path; log at the point the WindowId exists): `window {id:?} mapped`. In `toplevel_destroyed`: `window {id:?} closed` (resolve the id BEFORE the window list is pruned; if the handler removes it, capture first).
 
-- [ ] **Step 4: Docs**
+- [x] **Step 4: Docs**
 
 README: one bullet in the config/features area: `debug { trace #true }` writes a per-session action trace to `~/.local/state/atlaswm/trace.log` — turn it on when something behaves oddly and share the file. CLAUDE.md: in the interaction-feedback UX roadmap bullet, note the diagnostic half shipped (action trace, 2026-06-12) and the visual half remains; add one line to "Current state"/Next-step section: action trace shipped (spec + plan paths).
 
-- [ ] **Step 5: Gate + commit**
+- [x] **Step 5: Gate + commit**
 
 ```bash
 git add -A && git commit -m "atlaswm: trace every action, grab, and window event to the session log"

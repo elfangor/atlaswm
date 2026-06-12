@@ -49,6 +49,14 @@ step-share }` config. Spec:
 `docs/superpowers/plans/2026-06-12-m3c-resize.md`. Next in line per the
 M3b plan: M3d — IPC + `atlasctl`, then zoom/overview.
 
+Action trace shipped (2026-06-12): `debug { trace #true }` appends every
+bind (with submap context), resize outcome (`ResizeTarget` from the
+layout), grab start/end, submap enter/exit, window map/close, and config
+reload to `$XDG_STATE_HOME/atlaswm/trace.log` (fresh per session,
+self-disabling on IO errors). Spec:
+`docs/superpowers/specs/2026-06-12-action-trace-design.md`; plan:
+`docs/superpowers/plans/2026-06-12-action-trace.md`.
+
 M3b (submaps) shipped (2026-06-11): modal keysym→Action tables in the
 config (`submaps { ... }`), entered by `submap:<name>` binds, Escape
 always exits; default `pan` submap on Mod+w. Plan:
@@ -112,7 +120,9 @@ qwerty assumptions).
 
 - **Interaction-feedback UX (user request, 2026-06-12, post-M3c)** — the
   user accepted M3c noting the *mechanics* work but the *feedback* layer
-  is missing; concrete wishlist to be refined during daily use:
+  is missing. The **diagnostic half shipped** (action trace,
+  2026-06-12 — see Next step); the **visual half remains**; concrete
+  wishlist to be refined during daily use:
   a **bar/indicator showing compositor state** (active submap, resolved
   Mod, at least), and **visuals that show which window(s)/seam a pending
   action will target** (e.g. highlight the resize target(s) while the

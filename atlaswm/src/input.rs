@@ -182,7 +182,10 @@ impl AtlasState {
                 if let Some(input) = action {
                     match input {
                         SubmapInput::Action(a) => self.handle_action(a),
-                        SubmapInput::Exit => self.active_submap = None,
+                        SubmapInput::Exit => {
+                            self.trace.log("submap exit (escape)");
+                            self.active_submap = None;
+                        }
                         SubmapInput::Swallow => {}
                     }
                 }
@@ -249,6 +252,9 @@ impl AtlasState {
                                 // viewport offset.
                                 let loc = pointer.current_location();
                                 let mode = if button == BTN_LEFT {
+                                    if self.trace.is_enabled() {
+                                        self.trace.log(&format!("grab move-float id={id:?}"));
+                                    }
                                     crate::grabs::DragMode::MoveFloat {
                                         id,
                                         initial: atlas_layout::Point { x: rect.x, y: rect.y },
@@ -259,6 +265,11 @@ impl AtlasState {
                                         if (loc.x as i32) < rect.x + rect.w / 2 { -1 } else { 1 };
                                     let edge_y =
                                         if (loc.y as i32) < rect.y + rect.h / 2 { -1 } else { 1 };
+                                    if self.trace.is_enabled() {
+                                        self.trace.log(&format!(
+                                            "grab resize-float id={id:?} edges=({edge_x},{edge_y})"
+                                        ));
+                                    }
                                     crate::grabs::DragMode::ResizeFloat {
                                         id,
                                         initial: rect,
@@ -290,6 +301,12 @@ impl AtlasState {
                                 let at =
                                     atlas_layout::Point { x: loc.x as i32, y: loc.y as i32 };
                                 if let Some(seams) = self.layout.seam_grab(id, at) {
+                                    if self.trace.is_enabled() {
+                                        self.trace.log(&format!(
+                                            "grab seam x={:?} y={:?}",
+                                            seams.x, seams.y
+                                        ));
+                                    }
                                     let grab = crate::grabs::PlaneDragGrab {
                                         start_data: smithay::input::pointer::GrabStartData {
                                             focus: None,
@@ -383,6 +400,13 @@ impl AtlasState {
     }
 
     fn handle_action(&mut self, action: KeyAction) {
+        if self.trace.is_enabled() {
+            let ctx = match &self.active_submap {
+                Some(name) => format!(" (submap: {name})"),
+                None => String::new(),
+            };
+            self.trace.log(&format!("key {action:?}{ctx}"));
+        }
         match action {
             KeyAction::Spawn { mode } => {
                 self.next_insert = mode;
@@ -429,6 +453,16 @@ impl AtlasState {
             }
             KeyAction::ToggleFloat => {
                 self.layout.toggle_floating();
+                if self.trace.is_enabled() {
+                    let line = match self.layout.focused() {
+                        Some(id) => format!(
+                            "float toggle {id:?} -> {}",
+                            if self.layout.is_floating(id) { "on" } else { "off" }
+                        ),
+                        None => "float toggle (no focus)".to_string(),
+                    };
+                    self.trace.log(&line);
+                }
                 self.sync_layout();
             }
             KeyAction::ToggleFullscreen => {
@@ -439,31 +473,44 @@ impl AtlasState {
                 self.set_fullscreen(target);
             }
             KeyAction::Submap(name) => {
+                if self.trace.is_enabled() {
+                    self.trace.log(&format!("submap enter {name}"));
+                }
                 self.active_submap = Some(name);
             }
             KeyAction::SubmapExit => {
+                self.trace.log("submap exit");
                 self.active_submap = None;
             }
             KeyAction::ResizeX(grow) => {
-                self.layout.resize_focused(
+                let target = self.layout.resize_focused(
                     atlas_layout::Axis::X,
                     grow,
                     self.config.resize_step_px,
                     self.config.resize_step_share,
                 );
+                if self.trace.is_enabled() {
+                    self.trace.log(&format!("  -> {target:?}"));
+                }
                 self.sync_layout();
             }
             KeyAction::ResizeY(grow) => {
-                self.layout.resize_focused(
+                let target = self.layout.resize_focused(
                     atlas_layout::Axis::Y,
                     grow,
                     self.config.resize_step_px,
                     self.config.resize_step_share,
                 );
+                if self.trace.is_enabled() {
+                    self.trace.log(&format!("  -> {target:?}"));
+                }
                 self.sync_layout();
             }
             KeyAction::ResizeRow(grow) => {
-                self.layout.resize_row(grow, self.config.resize_step_px);
+                let target = self.layout.resize_row(grow, self.config.resize_step_px);
+                if self.trace.is_enabled() {
+                    self.trace.log(&format!("  -> {target:?}"));
+                }
                 self.sync_layout();
             }
         }

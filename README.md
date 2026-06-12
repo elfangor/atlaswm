@@ -52,6 +52,10 @@ Notes:
 - Binds follow the **letter**, not the physical key: `Mod+q` on azerty is
   the key that types `q`. Caps Lock and Num Lock never affect binds.
 - `xkb-layout "fr"` is how azerty works without `XKB_DEFAULT_*` env vars.
+- `debug { trace #true }` writes a per-session action trace (every bind,
+  resize outcome, grab, and window map/close) to
+  `~/.local/state/atlaswm/trace.log` — turn it on when something behaves
+  oddly and share the file.
 - The full default config (kept in sync with `DEFAULT_CONFIG` in
   `atlaswm/src/config.rs`):
 
@@ -74,6 +78,12 @@ pan-step 200
 resize {
     step-px 50
     step-share 0.05
+}
+
+// Diagnostics: when on, every action and its resolved target is
+// appended to $XDG_STATE_HOME/atlaswm/trace.log (fresh per session).
+debug {
+    trace #false
 }
 
 appearance {

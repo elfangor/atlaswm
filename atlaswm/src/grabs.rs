@@ -247,6 +247,7 @@ impl PointerGrab<AtlasState> for PlaneDragGrab {
     }
 
     fn unset(&mut self, data: &mut AtlasState) {
+        data.trace.log("grab end");
         // A stale anchor must not outlive its drag: the next unrelated
         // commit from that window would teleport it.
         data.pending_float_anchor = None;

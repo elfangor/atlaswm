@@ -31,6 +31,9 @@ impl XdgShellHandler for AtlasState {
             InsertMode::SplitH => self.layout.split_spawn(true),
             InsertMode::SplitV => self.layout.split_spawn(false),
         };
+        if self.trace.is_enabled() {
+            self.trace.log(&format!("window {id:?} mapped"));
+        }
         self.windows.push((id, window));
         // sync_layout maps the window into the Space at its slot and stages
         // its size; the initial configure goes out on the first commit.
@@ -39,6 +42,9 @@ impl XdgShellHandler for AtlasState {
 
     fn toplevel_destroyed(&mut self, surface: ToplevelSurface) {
         if let Some(id) = self.id_for_surface(surface.wl_surface()) {
+            if self.trace.is_enabled() {
+                self.trace.log(&format!("window {id:?} closed"));
+            }
             if self.fullscreen == Some(id) {
                 self.fullscreen = None;
             }
@@ -94,6 +100,9 @@ impl XdgShellHandler for AtlasState {
         let Some(rect) = self.layout.float_rect(id) else {
             return;
         };
+        if self.trace.is_enabled() {
+            self.trace.log(&format!("grab move-float (client request) id={id:?}"));
+        }
         let grab = crate::grabs::PlaneDragGrab {
             start_data,
             mode: crate::grabs::DragMode::MoveFloat {
@@ -168,6 +177,11 @@ impl XdgShellHandler for AtlasState {
             // misbehaving, so ignore the request entirely.
             _ => return,
         };
+        if self.trace.is_enabled() {
+            self.trace.log(&format!(
+                "grab resize-float (client request) id={id:?} edges=({edge_x},{edge_y})"
+            ));
+        }
         let grab = crate::grabs::PlaneDragGrab {
             start_data,
             mode: crate::grabs::DragMode::ResizeFloat { id, initial: rect, edge_x, edge_y },
