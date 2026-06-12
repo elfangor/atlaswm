@@ -31,17 +31,17 @@ type GeometryOut = (Vec<(WindowId, Rect)>, Vec<(Rect, bool)>);
 /// A column: a horizontal slot in a row holding a vertical stack of cells;
 /// a cell is a window or a tabbed group.
 #[derive(Debug, Clone)]
-struct Column {
-    width: i32,
-    cells: Vec<Weighted>,
+pub(crate) struct Column {
+    pub(crate) width: i32,
+    pub(crate) cells: Vec<Weighted>,
 }
 
 /// A row: a horizontal strip of columns. M1 only ever creates one row, but
 /// the structure (and placement math) already supports many.
 #[derive(Debug, Clone)]
-struct Row {
-    height: i32,
-    columns: Vec<Column>,
+pub(crate) struct Row {
+    pub(crate) height: i32,
+    pub(crate) columns: Vec<Column>,
 }
 
 /// One infinite plane's tiled sheet plus focus and viewport.
@@ -49,8 +49,8 @@ struct Row {
 /// (0, 0) and grows right/down. The viewport is the top-left plane
 /// coordinate the output currently looks at.
 pub struct Layout {
-    rows: Vec<Row>,
-    focus: Option<WindowId>,
+    pub(crate) rows: Vec<Row>,
+    pub(crate) focus: Option<WindowId>,
     viewport: Point,
     viewport_size: Size,
     next_id: u64,
@@ -173,7 +173,7 @@ impl Layout {
     }
 
     /// Locate the cell holding a window: (row index, column index, cell index).
-    fn find(&self, id: WindowId) -> Option<(usize, usize, usize)> {
+    pub(crate) fn find(&self, id: WindowId) -> Option<(usize, usize, usize)> {
         for (r, row) in self.rows.iter().enumerate() {
             for (c, col) in row.columns.iter().enumerate() {
                 if let Some(i) = col.cells.iter().position(|c| c.node.contains(id)) {
@@ -1040,7 +1040,7 @@ impl Layout {
 
     /// Slide the viewport the minimal distance that makes the focused
     /// window fully visible. Oversized windows align their top-left edge.
-    fn scroll_to_focus(&mut self) {
+    pub(crate) fn scroll_to_focus(&mut self) {
         let Some(rect) = self.focus.and_then(|f| self.rect_of(f)) else {
             return;
         };

@@ -1,7 +1,8 @@
 //! Resize verbs and seam dragging. Shares live in `Weighted` weights
 //! (geometry divides by the sum); columns/rows are absolute px.
 
-use crate::node::Weighted;
+use crate::layout::Layout;
+use crate::node::{Node, Weighted};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Axis {
@@ -13,11 +14,8 @@ pub enum Axis {
 /// absorb changes proportionally and an already-small sibling can end
 /// up below the floor — only the resize target is clamped.
 pub(crate) const MIN_SHARE: f32 = 0.05;
-#[allow(dead_code)] // consumed by Task 3 (resize_focused column clamp)
 pub(crate) const MIN_COLUMN_PX: i32 = 100;
-#[allow(dead_code)] // consumed by Task 3 (resize_row clamp)
 pub(crate) const MIN_ROW_PX: i32 = 100;
-#[allow(dead_code)] // consumed by Tasks 3 and 7 (float resize clamps)
 pub(crate) const MIN_FLOAT_PX: i32 = 50;
 
 /// Grow (delta > 0) or shrink the share of `items[idx]` by `delta`
@@ -25,7 +23,6 @@ pub(crate) const MIN_FLOAT_PX: i32 = 50;
 /// [MIN_SHARE, 1 - MIN_SHARE·(n-1)] (lower-bounded to MIN_SHARE for
 /// large n); siblings shrink proportionally and may fall below
 /// MIN_SHARE.
-#[allow(dead_code)] // consumed by Task 3 (resize_focused)
 pub(crate) fn grow_share(items: &mut [Weighted], idx: usize, delta: f32) {
     let n = items.len();
     if n < 2 || idx >= n {
@@ -77,10 +74,80 @@ pub(crate) fn set_boundary(
     items[idx].w = fb * total;
 }
 
+impl Layout {
+    /// Innermost-first resize of whatever flexes on `axis` around the
+    /// focused window: nearest matching-orientation split share, else
+    /// column width (X, push-X) / cell share then row height (Y).
+    /// Floats step their rect instead. `step_px` drives absolute
+    /// targets, `step_share` weight-based ones.
+    pub fn resize_focused(&mut self, axis: Axis, grow: bool, step_px: i32, step_share: f32) {
+        let Some(f) = self.focus else { return };
+        let px = if grow { step_px } else { -step_px };
+        let share = if grow { step_share } else { -step_share };
+        if self.is_floating(f) {
+            if let Some(mut rect) = self.float_rect(f) {
+                match axis {
+                    Axis::X => rect.w = (rect.w + px).max(MIN_FLOAT_PX),
+                    Axis::Y => rect.h = (rect.h + px).max(MIN_FLOAT_PX),
+                }
+                self.set_float_rect(f, rect);
+            }
+            return;
+        }
+        let Some((r, c, i)) = self.find(f) else { return };
+        let path = self.rows[r].columns[c].cells[i]
+            .node
+            .path_to(f)
+            .expect("focus is in this cell");
+        let want_horizontal = axis == Axis::X;
+        for depth in (0..path.len()).rev() {
+            let root = &mut self.rows[r].columns[c].cells[i].node;
+            let Node::Split { horizontal, children } = root.at_mut(&path[..depth]) else {
+                continue;
+            };
+            if *horizontal == want_horizontal {
+                grow_share(children, path[depth], share);
+                self.scroll_to_focus();
+                return;
+            }
+        }
+        match axis {
+            Axis::X => {
+                let col = &mut self.rows[r].columns[c];
+                col.width = (col.width + px).max(MIN_COLUMN_PX);
+            }
+            Axis::Y => {
+                if self.rows[r].columns[c].cells.len() > 1 {
+                    grow_share(&mut self.rows[r].columns[c].cells, i, share);
+                } else {
+                    let row = &mut self.rows[r];
+                    row.height = (row.height + px).max(MIN_ROW_PX);
+                }
+            }
+        }
+        self.scroll_to_focus();
+    }
+
+    /// Grow/shrink the focused window's whole row (ripple-Y). No-op on
+    /// floats.
+    pub fn resize_row(&mut self, grow: bool, step_px: i32) {
+        let Some(f) = self.focus else { return };
+        if self.is_floating(f) {
+            return;
+        }
+        let Some((r, _, _)) = self.find(f) else { return };
+        let px = if grow { step_px } else { -step_px };
+        let row = &mut self.rows[r];
+        row.height = (row.height + px).max(MIN_ROW_PX);
+        self.scroll_to_focus();
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::layout::WindowId;
+    use crate::geometry::Size;
+    use crate::layout::{Dir, Layout, WindowId};
     use crate::node::{Node, Weighted};
 
     fn pair() -> Vec<Weighted> {
@@ -186,5 +253,107 @@ mod tests {
         set_boundary(&mut items, 1, 0.5, 0.5, -5000, 800);
         let s = shares(&items);
         assert!((s[0] - MIN_SHARE).abs() < 1e-4, "got {s:?}");
+    }
+
+    fn layout() -> Layout {
+        Layout::new(Size { w: 1280, h: 800 })
+    }
+
+    #[test]
+    fn grow_x_widens_column_and_slides_later_columns() {
+        let mut l = layout();
+        let a = l.insert_window();
+        let b = l.insert_window(); // column to the right of a
+        l.set_focus(a);
+        l.resize_focused(Axis::X, true, 50, 0.05);
+        assert_eq!(l.rect_of(a).unwrap().w, 690);
+        assert_eq!(l.rect_of(b).unwrap().x, 690, "push-X: b slides right");
+    }
+
+    #[test]
+    fn shrink_x_clamps_at_min_column_px() {
+        let mut l = layout();
+        let a = l.insert_window();
+        for _ in 0..100 {
+            l.resize_focused(Axis::X, false, 50, 0.05);
+        }
+        assert_eq!(l.rect_of(a).unwrap().w, MIN_COLUMN_PX);
+    }
+
+    #[test]
+    fn grow_y_adjusts_cell_share_in_column() {
+        let mut l = layout();
+        let a = l.insert_window();
+        let b = l.insert_window_below(); // stacked under a, equal 400/400
+        l.set_focus(a);
+        l.resize_focused(Axis::Y, true, 50, 0.05);
+        assert_eq!(l.rect_of(a).unwrap().h, 440); // 0.55 * 800
+        assert_eq!(l.rect_of(b).unwrap().y, 440);
+    }
+
+    #[test]
+    fn grow_y_single_cell_falls_through_to_row_height() {
+        let mut l = layout();
+        let a = l.insert_window();
+        l.resize_focused(Axis::Y, true, 50, 0.05);
+        assert_eq!(l.rect_of(a).unwrap().h, 850, "row grew");
+    }
+
+    #[test]
+    fn grow_x_inside_h_split_adjusts_split_share() {
+        let mut l = layout();
+        let a = l.insert_window();
+        let b = l.split_spawn(true); // h-split: a | b inside one cell
+        l.set_focus(a);
+        l.resize_focused(Axis::X, true, 50, 0.05);
+        let (ra, rb) = (l.rect_of(a).unwrap(), l.rect_of(b).unwrap());
+        assert_eq!(ra.w + rb.w, 640, "column width unchanged");
+        assert_eq!(ra.w, (640.0_f32 * 0.55) as i32);
+    }
+
+    #[test]
+    fn grow_y_inside_h_split_falls_through_past_it() {
+        let mut l = layout();
+        let _a = l.insert_window();
+        let b = l.split_spawn(true); // h-split, single cell in column
+        l.set_focus(b);
+        l.resize_focused(Axis::Y, true, 50, 0.05);
+        assert_eq!(l.rect_of(b).unwrap().h, 850, "no v-split, 1 cell: row grows");
+    }
+
+    #[test]
+    fn resize_row_grows_and_rows_below_slide() {
+        let mut l = layout();
+        let a = l.insert_window();
+        l.set_focus(a);
+        let b = {
+            // second row below: move a window down past the sheet edge
+            let w = l.insert_window();
+            l.set_focus(w);
+            l.move_window_dir(Dir::Down);
+            w
+        };
+        l.set_focus(a);
+        l.resize_row(true, 50);
+        assert_eq!(l.rect_of(a).unwrap().h, 850);
+        assert_eq!(l.rect_of(b).unwrap().y, 850, "ripple-Y");
+    }
+
+    #[test]
+    fn float_resize_steps_and_clamps() {
+        let mut l = layout();
+        let a = l.insert_window();
+        l.toggle_floating();
+        let before = l.float_rect(a).unwrap();
+        l.resize_focused(Axis::X, true, 50, 0.05);
+        assert_eq!(l.float_rect(a).unwrap().w, before.w + 50);
+        for _ in 0..100 {
+            l.resize_focused(Axis::Y, false, 50, 0.05);
+        }
+        assert_eq!(l.float_rect(a).unwrap().h, MIN_FLOAT_PX);
+        let before = l.float_rect(a).unwrap();
+        l.resize_row(true, 50); // no-op on floats
+        let after = l.float_rect(a).unwrap();
+        assert_eq!((after.w, after.h), (before.w, before.h));
     }
 }
