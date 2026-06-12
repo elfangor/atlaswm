@@ -22,6 +22,13 @@ yourself). A click-to-dive picker can become an option later.
   plane per press (natural).
 - **Zoom changes keep the visible center fixed** (the spec's
   "center + zoom" viewport): `top_left' = center - visible'/2`.
+  *Note added post-acceptance (2026-06-13):* `zoom_set` then scrolls
+  minimally (`scroll_to_focus`) to keep the focused window visible —
+  user report: a center-preserving zoom-in back to 100% could leave
+  the focus off-screen. When the focus is already visible the scroll
+  is a no-op, so center preservation still holds; `zoom_fit` is
+  untouched (it centers the bbox — everything is visible by
+  construction and fit must not depend on focus).
 - Ops (pure, unit-tested):
   - `zoom_ladder(forward)` — cycle `steps[0] → steps[1] → … → fit →
     steps[0]`; backward reverses. `steps` come from config (default

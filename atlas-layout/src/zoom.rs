@@ -14,7 +14,11 @@ impl Layout {
         self.at_fit
     }
 
-    /// Set an absolute zoom factor, keeping the visible center fixed.
+    /// Set an absolute zoom factor, keeping the visible center fixed —
+    /// then scroll minimally so the focused window stays in view
+    /// (acceptance finding: a center-preserving zoom-in could leave the
+    /// focus off-screen). When the focus remains visible the scroll is
+    /// a no-op, so center preservation still holds.
     pub fn zoom_set(&mut self, f: f32) {
         let f = f.clamp(0.01, 1.0);
         let old = self.visible_size();
@@ -24,6 +28,7 @@ impl Layout {
         self.at_fit = false;
         let new = self.visible_size();
         self.viewport = Point { x: cx - new.w / 2, y: cy - new.h / 2 };
+        self.scroll_to_focus();
     }
 
     /// Jump back to 100%.
@@ -96,7 +101,7 @@ fn union(a: Rect, b: Rect) -> Rect {
 
 #[cfg(test)]
 mod tests {
-    use crate::geometry::{Point, Size};
+    use crate::geometry::{Point, Rect, Size};
     use crate::layout::Layout;
 
     fn layout() -> Layout {
@@ -125,14 +130,43 @@ mod tests {
 
     #[test]
     fn zoom_keeps_the_visible_center_fixed() {
+        // Reworked when zoom_set gained its trailing scroll_to_focus:
+        // the original pan(1000, 600) left the focused window (a, at
+        // 0..640 x 0..800) off-view, so the round trip now scrolls. To
+        // isolate the center math, pan only as far as keeps a fully
+        // visible at BOTH zoom levels — then the scroll is a no-op and
+        // center preservation must hold exactly.
         let mut l = layout();
         let _a = l.insert_window();
-        l.pan(1000, 600); // viewport at (1000, 600), 1280x800 visible
-        // center = (1640, 1000)
+        l.pan(-320, 0); // viewport (-320, 0); a visible in -320..960 x 0..800
+        // center = (320, 400)
         l.zoom_set(0.5); // visible becomes 2560x1600
-        assert_eq!(l.viewport(), Point { x: 360, y: 200 }, "center preserved");
+        assert_eq!(l.viewport(), Point { x: -960, y: -400 }, "center preserved");
         l.zoom_set(1.0); // back: visible 1280x800 around the same center
-        assert_eq!(l.viewport(), Point { x: 1000, y: 600 });
+        assert_eq!(l.viewport(), Point { x: -320, y: 0 });
+    }
+
+    #[test]
+    fn zoom_in_keeps_the_focused_window_visible() {
+        let mut l = layout();
+        let a = l.insert_window(); // col 0: 0..640 x 0..800
+        let _b = l.insert_window(); // col 1: 640..1280
+        l.zoom_set(0.5); // visible 2560x1600, viewport recenters to (-640, -400)
+        l.set_focus(a); // a fully visible in -640..1920: no scroll
+        // 400 screen px = 800 plane px at 0.5: viewport (-1440, -400);
+        // the view spans -1440..1120, a is fully visible but sits right
+        // of the view center (-160).
+        l.pan(-400, 0);
+        // A purely center-preserving zoom-in would land the viewport at
+        // (-800, 0): the view -800..480 cuts a (0..640) off at the right.
+        l.zoom_set(1.0);
+        let vis = l.visible_size();
+        let vp = Rect::new(l.viewport().x, l.viewport().y, vis.w, vis.h);
+        let rect = l.rect_of(a).unwrap();
+        assert!(
+            vp.contains_rect(&rect),
+            "focused window {rect:?} fell out of the visible rect {vp:?}"
+        );
     }
 
     #[test]
