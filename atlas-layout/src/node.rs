@@ -1,5 +1,5 @@
 //! The recursive container tree living inside a cell: bare windows,
-//! tab groups, and equal-share splits. Pure data + geometry; the
+//! tab groups, and weighted splits. Pure data + geometry; the
 //! rows/columns/cells shell lives in `layout.rs`.
 
 use crate::geometry::Rect;
@@ -8,11 +8,36 @@ use crate::layout::WindowId;
 /// Height of the strip the compositor draws above a tabbed container.
 pub(crate) const TAB_STRIP_H: i32 = 10;
 
+/// A share-weighted child. Geometry divides by the SUM of sibling
+/// weights, so weights are arbitrary positive floats and never need
+/// renormalizing; equal weights reproduce the old equal shares.
+#[derive(Debug, Clone)]
+pub(crate) struct Weighted {
+    pub(crate) w: f32,
+    pub(crate) node: Node,
+}
+
+impl Weighted {
+    pub(crate) fn new(node: Node) -> Self {
+        Weighted { w: 1.0, node }
+    }
+}
+
+/// Weight for a child about to be inserted among `items` so it lands
+/// with an equal share (the mean of current weights; 1.0 when empty).
+pub(crate) fn mean_w(items: &[Weighted]) -> f32 {
+    if items.is_empty() {
+        1.0
+    } else {
+        items.iter().map(|c| c.w).sum::<f32>() / items.len() as f32
+    }
+}
+
 #[derive(Debug, Clone)]
 pub(crate) enum Node {
     Window(WindowId),
     Tabs { windows: Vec<WindowId>, active: usize },
-    Split { horizontal: bool, children: Vec<Node> },
+    Split { horizontal: bool, children: Vec<Weighted> },
 }
 
 impl Node {
@@ -22,7 +47,7 @@ impl Node {
         match self {
             Node::Window(w) => *w,
             Node::Tabs { windows, active } => windows[*active],
-            Node::Split { children, .. } => children[0].visible(),
+            Node::Split { children, .. } => children[0].node.visible(),
         }
     }
 
@@ -32,7 +57,7 @@ impl Node {
             Node::Window(w) => vec![*w],
             Node::Tabs { windows, .. } => windows.clone(),
             Node::Split { children, .. } => {
-                children.iter().flat_map(|c| c.windows()).collect()
+                children.iter().flat_map(|c| c.node.windows()).collect()
             }
         }
     }
@@ -41,7 +66,7 @@ impl Node {
         match self {
             Node::Window(w) => *w == id,
             Node::Tabs { windows, .. } => windows.contains(&id),
-            Node::Split { children, .. } => children.iter().any(|c| c.contains(id)),
+            Node::Split { children, .. } => children.iter().any(|c| c.node.contains(id)),
         }
     }
 
@@ -53,7 +78,7 @@ impl Node {
             Node::Tabs { windows, .. } => windows.contains(&id).then(Vec::new),
             Node::Split { children, .. } => {
                 children.iter().enumerate().find_map(|(idx, ch)| {
-                    ch.path_to(id).map(|mut p| {
+                    ch.node.path_to(id).map(|mut p| {
                         p.insert(0, idx);
                         p
                     })
@@ -66,7 +91,7 @@ impl Node {
         match path.split_first() {
             None => self,
             Some((&idx, rest)) => match self {
-                Node::Split { children, .. } => children[idx].at(rest),
+                Node::Split { children, .. } => children[idx].node.at(rest),
                 _ => self,
             },
         }
@@ -76,7 +101,7 @@ impl Node {
         match path.split_first() {
             None => self,
             Some((&idx, rest)) => match self {
-                Node::Split { children, .. } => children[idx].at_mut(rest),
+                Node::Split { children, .. } => children[idx].node.at_mut(rest),
                 _ => self,
             },
         }
@@ -112,29 +137,30 @@ impl Node {
                 ));
             }
             Node::Split { horizontal, children } => {
-                let n = children.len() as i32;
+                // share = weight / sum of sibling weights, truncated to
+                // pixels; the last child takes the remainder
+                let total: f32 = children.iter().map(|c| c.w).sum();
+                let n = children.len();
                 if *horizontal {
-                    let base = rect.w / n;
                     let mut x = rect.x;
                     for (k, ch) in children.iter().enumerate() {
-                        let w = if k as i32 == n - 1 {
-                            rect.w - base * (n - 1)
+                        let w = if k == n - 1 {
+                            rect.x + rect.w - x
                         } else {
-                            base
+                            (rect.w as f32 * ch.w / total) as i32
                         };
-                        ch.place(Rect::new(x, rect.y, w, rect.h), out, strips);
+                        ch.node.place(Rect::new(x, rect.y, w, rect.h), out, strips);
                         x += w;
                     }
                 } else {
-                    let base = rect.h / n;
                     let mut y = rect.y;
                     for (k, ch) in children.iter().enumerate() {
-                        let h = if k as i32 == n - 1 {
-                            rect.h - base * (n - 1)
+                        let h = if k == n - 1 {
+                            rect.y + rect.h - y
                         } else {
-                            base
+                            (rect.h as f32 * ch.w / total) as i32
                         };
-                        ch.place(Rect::new(rect.x, y, rect.w, h), out, strips);
+                        ch.node.place(Rect::new(rect.x, y, rect.w, h), out, strips);
                         y += h;
                     }
                 }
@@ -164,14 +190,14 @@ impl Node {
                 false
             }
             Node::Split { children, .. } => {
-                if let Some(idx) = children.iter().position(|c| c.contains(id)) {
-                    let child_emptied = children[idx].remove(id);
+                if let Some(idx) = children.iter().position(|c| c.node.contains(id)) {
+                    let child_emptied = children[idx].node.remove(id);
                     if child_emptied {
                         children.remove(idx);
                     }
                     if children.len() == 1 {
                         let only = children.remove(0);
-                        *self = only;
+                        *self = only.node;
                         return false;
                     }
                     if !child_emptied {
@@ -187,22 +213,32 @@ impl Node {
 
     /// If the child at `idx` is a split with the same orientation as this
     /// split, splice its children in place — collapses must not leave
-    /// same-orientation splits nested (they'd skew the equal shares).
-    /// No-op for any other shape.
+    /// same-orientation splits nested (they'd skew the shares). The inner
+    /// weights are scaled into the removed child's weight so every spliced
+    /// child keeps its on-screen share. No-op for any other shape.
     pub(crate) fn flatten_child(&mut self, idx: usize) {
         let Node::Split { horizontal, children } = self else {
             return;
         };
         let same = matches!(
             children.get(idx),
-            Some(Node::Split { horizontal: h, .. }) if h == horizontal
+            Some(Weighted { node: Node::Split { horizontal: h, .. }, .. }) if h == horizontal
         );
-        if same {
-            let Node::Split { children: inner, .. } = children.remove(idx) else {
-                unreachable!("just matched");
-            };
-            children.splice(idx..idx, inner);
+        if !same {
+            return;
         }
+        let removed = children.remove(idx);
+        let Node::Split { children: inner, .. } = removed.node else {
+            unreachable!("just matched");
+        };
+        let inner_total: f32 = inner.iter().map(|c| c.w).sum();
+        children.splice(
+            idx..idx,
+            inner.into_iter().map(|c| Weighted {
+                w: removed.w * c.w / inner_total,
+                node: c.node,
+            }),
+        );
     }
 }
 
@@ -214,7 +250,7 @@ pub(crate) fn entry_leaf(node: &Node, forward: bool) -> WindowId {
         Node::Tabs { windows, active } => windows[*active],
         Node::Split { children, .. } => {
             let child = if forward { children.first() } else { children.last() };
-            entry_leaf(child.expect("splits are never empty"), forward)
+            entry_leaf(&child.expect("splits are never empty").node, forward)
         }
     }
 }
@@ -237,10 +273,10 @@ pub(crate) fn tree_neighbor(
         }
         let idx = path[depth];
         if forward && idx + 1 < children.len() {
-            return Some(entry_leaf(&children[idx + 1], true));
+            return Some(entry_leaf(&children[idx + 1].node, true));
         }
         if !forward && idx > 0 {
-            return Some(entry_leaf(&children[idx - 1], false));
+            return Some(entry_leaf(&children[idx - 1].node, false));
         }
     }
     None
@@ -256,17 +292,21 @@ mod tests {
     fn id(raw: u64) -> WindowId {
         WindowId::test(raw)
     }
+    /// Equal-weight children for test trees.
+    fn ws(nodes: Vec<Node>) -> Vec<Weighted> {
+        nodes.into_iter().map(Weighted::new).collect()
+    }
 
     #[test]
     fn place_divides_splits_equally_with_remainder_to_the_last() {
         // h-split [1, 2] with a nested v-split [3, 4] as the third child
         let tree = Node::Split {
             horizontal: true,
-            children: vec![
+            children: ws(vec![
                 w(1),
                 w(2),
-                Node::Split { horizontal: false, children: vec![w(3), w(4)] },
-            ],
+                Node::Split { horizontal: false, children: ws(vec![w(3), w(4)]) },
+            ]),
         };
         let mut out = Vec::new();
         let mut strips = Vec::new();
@@ -282,10 +322,10 @@ mod tests {
     fn place_reserves_strips_for_nested_tabs() {
         let tree = Node::Split {
             horizontal: true,
-            children: vec![
+            children: ws(vec![
                 w(1),
                 Node::Tabs { windows: vec![id(2), id(3)], active: 1 },
-            ],
+            ]),
         };
         let mut out = Vec::new();
         let mut strips = Vec::new();
@@ -305,10 +345,10 @@ mod tests {
     fn path_to_walks_nested_splits() {
         let tree = Node::Split {
             horizontal: true,
-            children: vec![
+            children: ws(vec![
                 w(1),
-                Node::Split { horizontal: false, children: vec![w(2), w(3)] },
-            ],
+                Node::Split { horizontal: false, children: ws(vec![w(2), w(3)]) },
+            ]),
         };
         assert_eq!(tree.path_to(id(1)), Some(vec![0]));
         assert_eq!(tree.path_to(id(3)), Some(vec![1, 1]));
@@ -320,10 +360,10 @@ mod tests {
     fn remove_prunes_and_collapses() {
         let mut tree = Node::Split {
             horizontal: true,
-            children: vec![
+            children: ws(vec![
                 w(1),
-                Node::Split { horizontal: false, children: vec![w(2), w(3)] },
-            ],
+                Node::Split { horizontal: false, children: ws(vec![w(2), w(3)]) },
+            ]),
         };
         tree.remove(id(2)); // inner split collapses to bare 3
         assert_eq!(tree.path_to(id(3)), Some(vec![1]));
@@ -338,16 +378,16 @@ mod tests {
         // inner h-split, which must merge into the outer one: h[1, 3, 4]
         let mut tree = Node::Split {
             horizontal: true,
-            children: vec![
+            children: ws(vec![
                 w(1),
                 Node::Split {
                     horizontal: false,
-                    children: vec![
+                    children: ws(vec![
                         w(2),
-                        Node::Split { horizontal: true, children: vec![w(3), w(4)] },
-                    ],
+                        Node::Split { horizontal: true, children: ws(vec![w(3), w(4)]) },
+                    ]),
                 },
-            ],
+            ]),
         };
         tree.remove(id(2));
         let Node::Split { children, .. } = &tree else {
@@ -361,10 +401,10 @@ mod tests {
     fn remove_collapses_a_two_tab_group_inside_a_split() {
         let mut tree = Node::Split {
             horizontal: true,
-            children: vec![
+            children: ws(vec![
                 w(1),
                 Node::Tabs { windows: vec![id(2), id(3)], active: 0 },
-            ],
+            ]),
         };
         tree.remove(id(2));
         assert!(matches!(tree.at(&[1]), Node::Window(_)));

@@ -1,5 +1,5 @@
 use crate::geometry::{Point, Rect, Size};
-use crate::node::Node;
+use crate::node::{mean_w, Node, Weighted};
 
 /// Opaque handle for a window. Allocated by [`Layout`]; the shell maps it
 /// to its Wayland window object.
@@ -33,7 +33,7 @@ type GeometryOut = (Vec<(WindowId, Rect)>, Vec<(Rect, bool)>);
 #[derive(Debug, Clone)]
 struct Column {
     width: i32,
-    cells: Vec<Node>,
+    cells: Vec<Weighted>,
 }
 
 /// A row: a horizontal strip of columns. M1 only ever creates one row, but
@@ -127,7 +127,7 @@ impl Layout {
                 idx,
                 Column {
                     width: rect.w.max(1),
-                    cells: vec![Node::Window(id)],
+                    cells: vec![Weighted::new(Node::Window(id))],
                 },
             );
             self.focus = Some(id);
@@ -176,7 +176,7 @@ impl Layout {
     fn find(&self, id: WindowId) -> Option<(usize, usize, usize)> {
         for (r, row) in self.rows.iter().enumerate() {
             for (c, col) in row.columns.iter().enumerate() {
-                if let Some(i) = col.cells.iter().position(|n| n.contains(id)) {
+                if let Some(i) = col.cells.iter().position(|c| c.node.contains(id)) {
                     return Some((r, c, i));
                 }
             }
@@ -191,7 +191,7 @@ impl Layout {
         let id = self.alloc_id();
         let column = Column {
             width: self.default_column_width(),
-            cells: vec![Node::Window(id)],
+            cells: vec![Weighted::new(Node::Window(id))],
         };
         match self.focus.and_then(|f| self.find(f)) {
             Some((r, c, _)) => self.rows[r].columns.insert(c + 1, column),
@@ -221,13 +221,14 @@ impl Layout {
         let id = self.alloc_id();
         // if-let/else (not match): the scrutinee's &mut borrow must be dead
         // in the else branch so the Vec can be re-borrowed for insert.
-        if let Node::Tabs { windows, active } = &mut self.rows[r].columns[c].cells[i] {
+        if let Node::Tabs { windows, active } = &mut self.rows[r].columns[c].cells[i].node {
             windows.insert(*active + 1, id);
             *active += 1;
         } else {
+            let w = mean_w(&self.rows[r].columns[c].cells);
             self.rows[r].columns[c]
                 .cells
-                .insert(i + 1, Node::Window(id));
+                .insert(i + 1, Weighted { w, node: Node::Window(id) });
         }
         self.focus = Some(id);
         self.scroll_to_focus();
@@ -244,7 +245,7 @@ impl Layout {
         };
         let f = self.focus.unwrap();
         let id = self.alloc_id();
-        let root = &mut self.rows[r].columns[c].cells[i];
+        let root = &mut self.rows[r].columns[c].cells[i].node;
         let path = root.path_to(f).expect("focus is in this cell");
         let (parent_path, leaf_idx) = match path.split_last() {
             Some((&last, rest)) => (rest, Some(last)),
@@ -258,8 +259,8 @@ impl Layout {
                     Node::Split { horizontal, children: Vec::new() },
                 );
                 let Node::Split { children, .. } = root else { unreachable!() };
-                children.push(old);
-                children.push(Node::Window(id));
+                children.push(Weighted::new(old));
+                children.push(Weighted::new(Node::Window(id)));
             }
             Some(idx) => {
                 let parent = root.at_mut(parent_path);
@@ -267,17 +268,20 @@ impl Layout {
                     unreachable!("paths descend through splits");
                 };
                 if *ph == horizontal {
-                    children.insert(idx + 1, Node::Window(id));
+                    let w = mean_w(children);
+                    children.insert(idx + 1, Weighted { w, node: Node::Window(id) });
                 } else {
+                    // wrap only the leaf's node: the wrapper keeps the
+                    // leaf's outer weight for the new split
                     let old = std::mem::replace(
-                        &mut children[idx],
+                        &mut children[idx].node,
                         Node::Split { horizontal, children: Vec::new() },
                     );
-                    let Node::Split { children: inner, .. } = &mut children[idx] else {
+                    let Node::Split { children: inner, .. } = &mut children[idx].node else {
                         unreachable!()
                     };
-                    inner.push(old);
-                    inner.push(Node::Window(id));
+                    inner.push(Weighted::new(old));
+                    inner.push(Weighted::new(Node::Window(id)));
                 }
             }
         }
@@ -301,7 +305,7 @@ impl Layout {
         let Some((r, c, i)) = self.find(id) else {
             return;
         };
-        let root = &mut self.rows[r].columns[c].cells[i];
+        let root = &mut self.rows[r].columns[c].cells[i].node;
         if let Some(path) = root.path_to(id) {
             if let Node::Tabs { windows, active } = root.at_mut(&path) {
                 *active = windows.iter().position(|w| *w == id).unwrap();
@@ -318,19 +322,19 @@ impl Layout {
         for row in &self.rows {
             let mut x = 0;
             for col in &row.columns {
-                let n = col.cells.len() as i32;
+                let n = col.cells.len();
                 if n == 0 {
                     continue;
                 }
-                let base = row.height / n;
+                let total: f32 = col.cells.iter().map(|c| c.w).sum();
                 let mut cy = y;
-                for (i, node) in col.cells.iter().enumerate() {
-                    let h = if i as i32 == n - 1 {
-                        row.height - base * (n - 1)
+                for (i, cell) in col.cells.iter().enumerate() {
+                    let h = if i == n - 1 {
+                        y + row.height - cy
                     } else {
-                        base
+                        ((row.height as f32) * cell.w / total) as i32
                     };
-                    node.place(Rect::new(x, cy, col.width, h), &mut out, &mut strips);
+                    cell.node.place(Rect::new(x, cy, col.width, h), &mut out, &mut strips);
                     cy += h;
                 }
                 x += col.width;
@@ -343,9 +347,10 @@ impl Layout {
 
     /// Every window's rectangle in plane coordinates. Rows stack from
     /// y = 0 downward; columns run from x = 0 rightward; a column's cells
-    /// split its row's height equally; within a cell, the container tree
-    /// divides its rectangle recursively (equal shares, last child takes
-    /// the remainder). Hidden tabs have no placement.
+    /// split its row's height by weight (equal until resized); within a
+    /// cell, the container tree divides its rectangle recursively the
+    /// same way (last child takes the remainder). Hidden tabs have no
+    /// placement.
     pub fn placements(&self) -> Vec<(WindowId, Rect)> {
         self.layout_geometry().0
     }
@@ -361,7 +366,7 @@ impl Layout {
     fn window_at_clamped(&self, r: usize, c: usize, i: usize) -> Option<WindowId> {
         let row = self.rows.get(r.min(self.rows.len().checked_sub(1)?))?;
         let col = row.columns.get(c.min(row.columns.len().checked_sub(1)?))?;
-        col.cells.get(i.min(col.cells.len().checked_sub(1)?)).map(|n| n.visible())
+        col.cells.get(i.min(col.cells.len().checked_sub(1)?)).map(|c| c.node.visible())
     }
 
     /// Remove a window from the sheet, pruning its tree: splits collapse
@@ -379,7 +384,7 @@ impl Layout {
         let Some((r, c, i)) = self.find(id) else {
             return;
         };
-        if self.rows[r].columns[c].cells[i].remove(id) {
+        if self.rows[r].columns[c].cells[i].node.remove(id) {
             self.rows[r].columns[c].cells.remove(i);
             if self.rows[r].columns[c].cells.is_empty() {
                 self.rows[r].columns.remove(c);
@@ -394,7 +399,7 @@ impl Layout {
                 .get(r)
                 .and_then(|row| row.columns.get(c.min(row.columns.len().saturating_sub(1))))
                 .and_then(|col| col.cells.get(i.min(col.cells.len().saturating_sub(1))))
-                .map(|n| n.visible())
+                .map(|c| c.node.visible())
                 .or_else(|| self.window_at_clamped(r, c, i));
         }
     }
@@ -412,7 +417,7 @@ impl Layout {
         };
         let horizontal_axis = matches!(dir, Dir::Left | Dir::Right);
         let forward = matches!(dir, Dir::Right | Dir::Down);
-        let root = &self.rows[r].columns[c].cells[i];
+        let root = &self.rows[r].columns[c].cells[i].node;
         if let Some(path) = root.path_to(self.focus.unwrap()) {
             if let Some(target) = crate::node::tree_neighbor(root, &path, horizontal_axis, forward) {
                 self.set_focus(target); // activates tab chains
@@ -424,24 +429,24 @@ impl Layout {
             Dir::Left => {
                 if c > 0 {
                     let col = &self.rows[r].columns[c - 1];
-                    Some(col.cells[i.min(col.cells.len() - 1)].visible())
+                    Some(col.cells[i.min(col.cells.len() - 1)].node.visible())
                 } else {
                     None
                 }
             }
             Dir::Right => self.rows[r].columns.get(c + 1).map(|col| {
-                col.cells[i.min(col.cells.len() - 1)].visible()
+                col.cells[i.min(col.cells.len() - 1)].node.visible()
             }),
             Dir::Up => {
                 if i > 0 {
-                    Some(self.rows[r].columns[c].cells[i - 1].visible())
+                    Some(self.rows[r].columns[c].cells[i - 1].node.visible())
                 } else if r > 0 {
                     // cross rows geometrically: land in the column that
                     // contains this column's x-center, not the same index
                     let x = self.column_center_x(r, c);
                     let row = &self.rows[r - 1];
                     let tc = Self::column_at_x(row, x).min(row.columns.len() - 1);
-                    row.columns[tc].cells.last().map(|n| n.visible())
+                    row.columns[tc].cells.last().map(|c| c.node.visible())
                 } else {
                     None
                 }
@@ -449,12 +454,12 @@ impl Layout {
             Dir::Down => {
                 let col = &self.rows[r].columns[c];
                 if i + 1 < col.cells.len() {
-                    Some(col.cells[i + 1].visible())
+                    Some(col.cells[i + 1].node.visible())
                 } else {
                     let x = self.column_center_x(r, c);
                     self.rows.get(r + 1).map(|row| {
                         let tc = Self::column_at_x(row, x).min(row.columns.len() - 1);
-                        row.columns[tc].cells[0].visible()
+                        row.columns[tc].cells[0].node.visible()
                     })
                 }
             }
@@ -522,13 +527,14 @@ impl Layout {
         let horizontal_axis = matches!(dir, Dir::Left | Dir::Right);
         let forward = matches!(dir, Dir::Right | Dir::Down);
         let path = self.rows[r].columns[c].cells[i]
+            .node
             .path_to(id)
             .expect("focus is in this cell");
 
         // 1) The node directly holding the focus is a tab group (any
         // depth): the M2c strip grammar applies.
         if matches!(
-            self.rows[r].columns[c].cells[i].at(&path),
+            self.rows[r].columns[c].cells[i].node.at(&path),
             Node::Tabs { .. }
         ) {
             self.move_within_tabs(r, c, i, &path, dir);
@@ -538,7 +544,7 @@ impl Layout {
         // 2) Inside a split: swap with the sibling on this axis, or eject
         // one level at the container's edge.
         if !path.is_empty() {
-            let root = &mut self.rows[r].columns[c].cells[i];
+            let root = &mut self.rows[r].columns[c].cells[i].node;
             for depth in (0..path.len()).rev() {
                 let Node::Split { horizontal, children } = root.at(&path[..depth]) else {
                     continue;
@@ -577,7 +583,7 @@ impl Layout {
     }
 
     fn move_within_tabs(&mut self, r: usize, c: usize, i: usize, path: &[usize], dir: Dir) {
-        let root = &mut self.rows[r].columns[c].cells[i];
+        let root = &mut self.rows[r].columns[c].cells[i].node;
         let Node::Tabs { windows, active } = root.at_mut(path) else {
             unreachable!();
         };
@@ -612,17 +618,21 @@ impl Layout {
                 if path.is_empty() {
                     // group at cell root: new cell beside it (M2c behavior)
                     let at = if dir == Dir::Down { i + 1 } else { i };
-                    self.rows[r].columns[c].cells.insert(at, Node::Window(w));
+                    let wt = mean_w(&self.rows[r].columns[c].cells);
+                    self.rows[r].columns[c]
+                        .cells
+                        .insert(at, Weighted { w: wt, node: Node::Window(w) });
                 } else {
                     // nested group: become a sibling in the parent split
                     let (parent_path, idx) = (&path[..path.len() - 1], path[path.len() - 1]);
                     let Node::Split { children, .. } =
-                        self.rows[r].columns[c].cells[i].at_mut(parent_path)
+                        self.rows[r].columns[c].cells[i].node.at_mut(parent_path)
                     else {
                         unreachable!();
                     };
                     let at = if dir == Dir::Down { idx + 1 } else { idx };
-                    children.insert(at, Node::Window(w));
+                    let wt = mean_w(children);
+                    children.insert(at, Weighted { w: wt, node: Node::Window(w) });
                 }
                 self.scroll_to_focus();
             }
@@ -636,14 +646,14 @@ impl Layout {
     fn eject_one_level(&mut self, r: usize, c: usize, i: usize, path: &[usize], forward: bool) {
         debug_assert!(!path.is_empty());
         let (parent_path, idx) = (&path[..path.len() - 1], path[path.len() - 1]);
-        let root = &mut self.rows[r].columns[c].cells[i];
+        let root = &mut self.rows[r].columns[c].cells[i].node;
         let Node::Split { children, .. } = root.at_mut(parent_path) else {
             unreachable!("paths descend through splits");
         };
-        let leaf = children.remove(idx);
+        let leaf = children.remove(idx); // keeps its weight wherever it lands
         if children.len() == 1 {
             let only = children.remove(0);
-            *root.at_mut(parent_path) = only;
+            *root.at_mut(parent_path) = only.node;
         }
         if parent_path.is_empty() {
             // the split was the cell root: leaf becomes a new cell
@@ -655,7 +665,7 @@ impl Layout {
                 parent_path[parent_path.len() - 1],
             );
             let Node::Split { children, .. } =
-                self.rows[r].columns[c].cells[i].at_mut(gp_path)
+                self.rows[r].columns[c].cells[i].node.at_mut(gp_path)
             else {
                 unreachable!();
             };
@@ -666,6 +676,7 @@ impl Layout {
             // insert shifted the collapsed node when it landed before it.
             let collapsed_idx = if at <= pidx { pidx + 1 } else { pidx };
             self.rows[r].columns[c].cells[i]
+                .node
                 .at_mut(gp_path)
                 .flatten_child(collapsed_idx);
         }
@@ -684,13 +695,14 @@ impl Layout {
             row.columns.swap(c, target);
         } else {
             // stacked: extract the node into a fresh column beside this one
-            let node = row.columns[c].cells.remove(i);
+            // (sole cell of a fresh column: weight resets to 1.0)
+            let cell = row.columns[c].cells.remove(i);
             let new_c = if dir == Dir::Left { c } else { c + 1 };
             row.columns.insert(
                 new_c,
                 Column {
                     width,
-                    cells: vec![node],
+                    cells: vec![Weighted::new(cell.node)],
                 },
             );
         }
@@ -706,23 +718,25 @@ impl Layout {
             return;
         };
         let path = self.rows[r].columns[c].cells[i]
+            .node
             .path_to(self.focus.unwrap())
             .expect("focus is in this cell");
         let holder_is_tabs = matches!(
-            self.rows[r].columns[c].cells[i].at(&path),
+            self.rows[r].columns[c].cells[i].node.at(&path),
             Node::Tabs { .. }
         );
         if holder_is_tabs && path.is_empty() {
             // cell-root tab group: existing full-pop logic
             let width = self.default_column_width();
-            let Node::Tabs { windows, active } = &mut self.rows[r].columns[c].cells[i] else {
+            let Node::Tabs { windows, active } = &mut self.rows[r].columns[c].cells[i].node
+            else {
                 unreachable!("checked above");
             };
             let w = windows.remove(*active);
             *active = (*active).min(windows.len() - 1);
             if windows.len() == 1 {
                 let survivor = windows[0];
-                self.rows[r].columns[c].cells[i] = Node::Window(survivor);
+                self.rows[r].columns[c].cells[i].node = Node::Window(survivor);
             }
             match dir {
                 Dir::Left | Dir::Right => {
@@ -731,13 +745,16 @@ impl Layout {
                         new_c,
                         Column {
                             width,
-                            cells: vec![Node::Window(w)],
+                            cells: vec![Weighted::new(Node::Window(w))],
                         },
                     );
                 }
                 Dir::Up | Dir::Down => {
                     let at = if dir == Dir::Down { i + 1 } else { i };
-                    self.rows[r].columns[c].cells.insert(at, Node::Window(w));
+                    let wt = mean_w(&self.rows[r].columns[c].cells);
+                    self.rows[r].columns[c]
+                        .cells
+                        .insert(at, Weighted { w: wt, node: Node::Window(w) });
                 }
             }
             self.scroll_to_focus();
@@ -772,7 +789,7 @@ impl Layout {
         path: &[usize],
         forward: bool,
     ) {
-        let root = &mut self.rows[r].columns[c].cells[i];
+        let root = &mut self.rows[r].columns[c].cells[i].node;
         let Node::Tabs { windows, active } = root.at_mut(path) else {
             unreachable!();
         };
@@ -784,12 +801,13 @@ impl Layout {
         }
         let (parent_path, idx) = (&path[..path.len() - 1], path[path.len() - 1]);
         let Node::Split { children, .. } =
-            self.rows[r].columns[c].cells[i].at_mut(parent_path)
+            self.rows[r].columns[c].cells[i].node.at_mut(parent_path)
         else {
             unreachable!("nested tabs live inside splits");
         };
         let at = if forward { idx + 1 } else { idx };
-        children.insert(at, Node::Window(w));
+        let wt = mean_w(children);
+        children.insert(at, Weighted { w: wt, node: Node::Window(w) });
     }
 
     /// If the cell adjacent to (r, c, i) in `dir` is a tab group, return
@@ -810,14 +828,14 @@ impl Layout {
             }
             _ => return None,
         };
-        matches!(row.columns[tc].cells[ti], Node::Tabs { .. }).then_some((tc, ti, as_first))
+        matches!(row.columns[tc].cells[ti].node, Node::Tabs { .. }).then_some((tc, ti, as_first))
     }
 
     /// A bare window at cell (c, i) is absorbed into the tab group at
     /// (tc, ti) in the same row. The emptied source column collapses; the
     /// window becomes the active tab and keeps focus.
     fn force_join(&mut self, r: usize, c: usize, i: usize, tc: usize, ti: usize, as_first: bool) {
-        let Node::Window(w) = self.rows[r].columns[c].cells.remove(i) else {
+        let Node::Window(w) = self.rows[r].columns[c].cells.remove(i).node else {
             unreachable!("caller ensures the moving cell is a bare window");
         };
         let (tc, ti) = if tc == c {
@@ -828,7 +846,7 @@ impl Layout {
         } else {
             (tc, ti)
         };
-        if let Node::Tabs { windows, active } = &mut self.rows[r].columns[tc].cells[ti] {
+        if let Node::Tabs { windows, active } = &mut self.rows[r].columns[tc].cells[ti].node {
             if as_first {
                 windows.insert(0, w);
                 *active = 0;
@@ -847,7 +865,7 @@ impl Layout {
         // back out).
         match dir {
             Dir::Up if i > 0 => {
-                if matches!(self.rows[r].columns[c].cells[i - 1], Node::Tabs { .. }) {
+                if matches!(self.rows[r].columns[c].cells[i - 1].node, Node::Tabs { .. }) {
                     self.force_join(r, c, i, c, i - 1, false);
                 } else {
                     self.rows[r].columns[c].cells.swap(i, i - 1);
@@ -855,7 +873,7 @@ impl Layout {
                 return;
             }
             Dir::Down if i + 1 < cells_len => {
-                if matches!(self.rows[r].columns[c].cells[i + 1], Node::Tabs { .. }) {
+                if matches!(self.rows[r].columns[c].cells[i + 1].node, Node::Tabs { .. }) {
                     self.force_join(r, c, i, c, i + 1, true);
                 } else {
                     self.rows[r].columns[c].cells.swap(i, i + 1);
@@ -883,7 +901,7 @@ impl Layout {
         // so the row crossing can keep it in the same column position.
         let src_x = self.column_center_x(r, c);
         // Detach the node; collapse what it leaves behind.
-        let node = self.rows[r].columns[c].cells.remove(i);
+        let cell = self.rows[r].columns[c].cells.remove(i);
         if self.rows[r].columns[c].cells.is_empty() {
             self.rows[r].columns.remove(c);
         }
@@ -929,7 +947,7 @@ impl Layout {
             pos,
             Column {
                 width,
-                cells: vec![node],
+                cells: vec![Weighted::new(cell.node)],
             },
         );
     }
@@ -972,23 +990,28 @@ impl Layout {
             return;
         };
         let col = &mut self.rows[r].columns[c];
-        if let Node::Tabs { windows, .. } = &col.cells[i] {
-            // explode back into a stack of bare windows, in tab order
+        if let Node::Tabs { windows, .. } = &col.cells[i].node {
+            // explode back into a stack of bare windows, in tab order,
+            // splitting the cell's weight equally among them
             let windows = windows.clone();
-            col.cells.splice(i..=i, windows.into_iter().map(Node::Window));
+            let w = col.cells[i].w / windows.len() as f32;
+            col.cells.splice(
+                i..=i,
+                windows.into_iter().map(|win| Weighted { w, node: Node::Window(win) }),
+            );
             self.scroll_to_focus();
             return;
         }
         let windows: Vec<WindowId> = col
             .cells
             .iter()
-            .flat_map(|n| n.windows())
+            .flat_map(|c| c.node.windows())
             .collect();
         if windows.len() < 2 {
             return;
         }
         let active = windows.iter().position(|w| *w == f).unwrap();
-        col.cells = vec![Node::Tabs { windows, active }];
+        col.cells = vec![Weighted::new(Node::Tabs { windows, active })];
         self.scroll_to_focus();
     }
 
@@ -1004,7 +1027,7 @@ impl Layout {
         let Some((r, c, i)) = self.focus.and_then(|f| self.find(f)) else {
             return;
         };
-        if let Node::Tabs { windows, active } = &mut self.rows[r].columns[c].cells[i] {
+        if let Node::Tabs { windows, active } = &mut self.rows[r].columns[c].cells[i].node {
             let len = windows.len();
             *active = if forward {
                 (*active + 1) % len
@@ -1850,7 +1873,9 @@ mod tests {
         let _d = l.split_spawn(true); // [a | [b / [c|d]]]
         l.remove_window(b); // v collapses; inner h merges: [a | c | d]
         let widths: Vec<i32> = l.placements().iter().map(|(_, r)| r.w).collect();
-        assert_eq!(widths, vec![213, 213, 214]);
+        // flatten is geometry-preserving: merged-in children keep their
+        // pre-collapse sizes (a stays 1/2; c, d keep 1/4 each).
+        assert_eq!(widths, vec![320, 160, 160]);
     }
 
     #[test]
@@ -1863,7 +1888,10 @@ mod tests {
         l.set_focus(b);
         l.eject_dir(Dir::Left); // b pops out; v collapses; h merges
         let widths: Vec<i32> = l.placements().iter().map(|(_, r)| r.w).collect();
-        assert_eq!(widths, vec![160, 160, 160, 160]); // [a|b|c|d]
+        // flatten is geometry-preserving: after b joins the outer split
+        // (a, b, collapsed-h each 1/3), c and d keep their halves of the
+        // collapsed slot — 1/6 each, modulo the trunc-and-remainder pixels.
+        assert_eq!(widths, vec![213, 213, 106, 108]); // [a|b|c|d]
     }
 
     #[test]
