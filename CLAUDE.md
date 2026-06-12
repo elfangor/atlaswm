@@ -38,6 +38,15 @@ M1 plan: `docs/superpowers/plans/2026-06-11-m1-nested-compositor.md`.
 
 ## Next step
 
+**M3d (IPC + atlasctl) shipped (2026-06-12), pending user acceptance**
+(checklist: M3d plan Task 5 Step 4, 9 items): JSON-over-Unix-socket IPC
+— `atlasctl action|query|subscribe` (snapshot-first event stream:
+submap/focus/window/config), socket exported as `ATLASWM_SOCKET` to
+spawned children, bounded subscriber outboxes so no client can stall
+the session. Spec: `docs/superpowers/specs/2026-06-12-m3d-ipc-design.md`;
+plan: `docs/superpowers/plans/2026-06-12-m3d-ipc.md`. Next in line:
+M3e — zoom ladder + fit-plane overview.
+
 **M3c (resize) shipped and user-accepted (2026-06-12)** ("most things
 work" — mechanics accepted; the missing *feedback* layer became the
 interaction-feedback UX roadmap item below): weights for cells/split
@@ -115,6 +124,10 @@ qwerty assumptions).
 3. **Floats + keyboard focus** — M2e makes Alt+hjkl a no-op on floating
    windows (click to leave). Fine as interim, or want a cheap
    keyboard escape hatch in M2e already?
+4. **M3d acceptance run** — checklist in the M3d plan (Task 5 Step 4,
+   9 items, two-subscriber kill -9 test included). Shipped through a
+   multi-stage review with a hardening round applied (EOF flush, buffer
+   cap, utf-8 framing, accept-loop errors), gated green (144 tests).
 
 ## Roadmap (user-requested, 2026-06-11 — beyond the spec's milestones)
 
@@ -127,10 +140,13 @@ qwerty assumptions).
   Mod, at least), and **visuals that show which window(s)/seam a pending
   action will target** (e.g. highlight the resize target(s) while the
   resize submap is active, seam/edge highlight for Mod+RightClick).
-  Natural home: the bar wants M3d's IPC (`atlasctl subscribe` must emit
-  submap-enter/exit and mod-resolution events — design M3d's event set
-  with this in mind); target highlighting builds on the border/overlay
-  rendering from the eye-candy work. Expect more items from daily use.
+  The bar is now **UNBLOCKED** — M3d shipped `atlasctl subscribe` with
+  submap/mod/focus events, snapshot-first so a bar starts correct;
+  during the M3d review two bar-consistency events were added
+  (fullscreen-off when the fullscreen window closes, submap-exit on
+  config reload). Target highlighting still builds on the
+  border/overlay rendering from the eye-candy work. Expect more items
+  from daily use.
 - **Plane anchors (user request, 2026-06-11)** — named positions on a
   plane, vim-marks style: set dynamically (bind, e.g. a future mark
   submap: `$mod+m` then a letter) AND declared in config

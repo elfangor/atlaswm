@@ -191,6 +191,42 @@ changes: spawning into a resized column inserts at an equal share
 without disturbing the existing ratios, and closing a split child keeps
 the survivors at their on-screen sizes (geometry-preserving flatten).
 
+## IPC (`atlasctl`)
+
+The compositor listens on a Unix socket at
+`$XDG_RUNTIME_DIR/atlaswm/<wayland-socket>.sock` (newline-delimited
+JSON, one object per line) and exports the full path as
+**`ATLASWM_SOCKET`** to everything it spawns — so `atlasctl` just works
+from any terminal inside the session, and from outside it after
+`export ATLASWM_SOCKET=…`. Three verbs:
+
+```sh
+atlasctl action submap:resize   # dispatch any bindable action string
+atlasctl query windows | jq     # windows|focused|viewport|submap|mod|version
+atlasctl subscribe              # stream events, one JSON object per line
+```
+
+`action` takes the same vocabulary as config binds — anything bindable
+is invocable. `subscribe`'s first line is always a **snapshot** of the
+current state (`{"event":"snapshot","submap":null,"mod":"alt","focused":3}`),
+so a bar needs no query-then-subscribe dance; after that, events stream
+as they happen:
+
+| event | payload |
+|---|---|
+| `submap` | `{"state":"enter","name":"resize"}` / `{"state":"exit"}` |
+| `focus` | `{"id":3}` / `{"id":null}` |
+| `window` | `{"id":3,"change":…}` — `mapped`, `closed`, `float-on`, `float-off`, `fullscreen-on`, `fullscreen-off` |
+| `config` | `{"change":"reloaded"}` |
+
+Exit codes: 0 ok, 1 error response from the compositor, 2 usage or
+connection error. `atlasctl default-config` prints the annotated
+default config (the KDL above) — pipe it into
+`~/.config/atlaswm/config.kdl` to start from a documented baseline.
+No client can hurt the session: a subscriber that stops reading is
+disconnected, a garbage line gets an `{"error":…}` reply on a
+still-open connection, and the compositor never blocks on IPC.
+
 ## Stack
 
 - Rust, built on [Smithay](https://github.com/Smithay/smithay)
