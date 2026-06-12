@@ -34,6 +34,7 @@ impl XdgShellHandler for AtlasState {
         if self.trace.is_enabled() {
             self.trace.log(&format!("window {id:?} mapped"));
         }
+        self.ipc.emit(&atlas_ipc::Event::Window { id: id.raw(), change: "mapped".into() });
         self.windows.push((id, window));
         // sync_layout maps the window into the Space at its slot and stages
         // its size; the initial configure goes out on the first commit.
@@ -45,6 +46,7 @@ impl XdgShellHandler for AtlasState {
             if self.trace.is_enabled() {
                 self.trace.log(&format!("window {id:?} closed"));
             }
+            self.ipc.emit(&atlas_ipc::Event::Window { id: id.raw(), change: "closed".into() });
             if self.fullscreen == Some(id) {
                 self.fullscreen = None;
             }

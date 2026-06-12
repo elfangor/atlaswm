@@ -192,6 +192,10 @@ impl AtlasState {
                         SubmapInput::Action(a) => self.handle_action(a, ActionSource::Key),
                         SubmapInput::Exit => {
                             self.trace.log("submap exit (escape)");
+                            self.ipc.emit(&atlas_ipc::Event::Submap {
+                                state: "exit".into(),
+                                name: None,
+                            });
                             self.active_submap = None;
                         }
                         SubmapInput::Swallow => {}
@@ -475,6 +479,14 @@ impl AtlasState {
                     };
                     self.trace.log(&line);
                 }
+                if let Some(id) = self.layout.focused() {
+                    let change =
+                        if self.layout.is_floating(id) { "float-on" } else { "float-off" };
+                    self.ipc.emit(&atlas_ipc::Event::Window {
+                        id: id.raw(),
+                        change: change.into(),
+                    });
+                }
                 self.sync_layout();
             }
             KeyAction::ToggleFullscreen => {
@@ -488,10 +500,15 @@ impl AtlasState {
                 if self.trace.is_enabled() {
                     self.trace.log(&format!("submap enter {name}"));
                 }
+                self.ipc.emit(&atlas_ipc::Event::Submap {
+                    state: "enter".into(),
+                    name: Some(name.clone()),
+                });
                 self.active_submap = Some(name);
             }
             KeyAction::SubmapExit => {
                 self.trace.log("submap exit");
+                self.ipc.emit(&atlas_ipc::Event::Submap { state: "exit".into(), name: None });
                 self.active_submap = None;
             }
             KeyAction::ResizeX(grow) => {

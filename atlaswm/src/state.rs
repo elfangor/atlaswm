@@ -232,6 +232,10 @@ impl AtlasState {
                     Self::configure_if_mapped(toplevel);
                 }
             }
+            self.ipc.emit(&atlas_ipc::Event::Window {
+                id: old.raw(),
+                change: "fullscreen-off".into(),
+            });
         }
         if let Some(id) = target {
             if let Some(window) = self.window_for(id).cloned() {
@@ -243,6 +247,10 @@ impl AtlasState {
                 }
                 self.fullscreen = Some(id);
                 self.layout.set_focus(id);
+                self.ipc.emit(&atlas_ipc::Event::Window {
+                    id: id.raw(),
+                    change: "fullscreen-on".into(),
+                });
             }
         }
         self.sync_layout();
@@ -401,6 +409,14 @@ impl AtlasState {
                 self.space.raise_element(&window, false);
             }
         }
+
+        // Every focus change funnels through here — diff against the last
+        // emitted value so subscribers see one event per actual change.
+        let focus_now = self.layout.focused();
+        if self.ipc.last_focus != Some(focus_now) {
+            self.ipc.last_focus = Some(focus_now);
+            self.ipc.emit(&atlas_ipc::Event::Focus { id: focus_now.map(|w| w.raw()) });
+        }
     }
 
     /// Swap in a new config at runtime: binds take effect immediately
@@ -429,6 +445,7 @@ impl AtlasState {
             }
         }
         self.trace.log("config reloaded");
+        self.ipc.emit(&atlas_ipc::Event::Config { change: "reloaded".into() });
         self.active_submap = None;
         let keyboard = self.seat.get_keyboard().unwrap();
         if input_changed {
