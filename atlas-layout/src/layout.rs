@@ -1594,7 +1594,7 @@ mod tests {
     #[test]
     fn removing_the_active_tab_activates_a_neighbor() {
         let mut l = layout();
-        let a = l.insert_window();
+        let _a = l.insert_window();
         let b = l.insert_window_below();
         let c = l.insert_window_below();
         l.toggle_tabbed(); // tabs [a, b, c], active c
@@ -1646,7 +1646,7 @@ mod tests {
     #[test]
     fn moving_horizontally_reorders_tabs() {
         let mut l = layout();
-        let a = l.insert_window();
+        let _a = l.insert_window();
         let b = l.insert_window_below();
         l.toggle_tabbed(); // [a, b], active b
         l.move_window_dir(Dir::Left); // [b, a]
@@ -1729,8 +1729,8 @@ mod tests {
     #[test]
     fn moving_vertically_extracts_the_active_tab() {
         let mut l = layout();
-        let a = l.insert_window();
-        let b = l.insert_window_below();
+        let _a = l.insert_window();
+        let _b = l.insert_window_below();
         let c = l.insert_window_below();
         l.toggle_tabbed(); // [a, b, c], active c
         l.move_window_dir(Dir::Down); // c leaves the group, cell below
