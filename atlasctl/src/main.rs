@@ -65,5 +65,9 @@ fn main() {
             Err(e) => fail(&format!("bad response: {e}")),
         }
     }
+    if !subscribe {
+        // One-shot: the connection closed before any response line.
+        fail("connection closed without a response");
+    }
     // subscribe stream ended (compositor gone) — normal exit
 }

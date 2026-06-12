@@ -66,8 +66,12 @@ impl Subscriber {
     /// hard IO error).
     fn push_line(&mut self, line: &str) -> bool {
         if self.outbox.len() >= MAX_OUTBOX {
-            // Best-effort goodbye; then gone.
+            // Best-effort goodbye; then gone. Shut the socket down so
+            // the calloop read source (holding the original fd) wakes
+            // with EOF and removes itself — dropping our clone alone
+            // would leave a resumed-but-lagged bar hanging forever.
             let _ = self.stream.write_all(b"{\"error\":\"lagged\"}\n");
+            let _ = self.stream.shutdown(std::net::Shutdown::Both);
             return false;
         }
         self.outbox.push_back(format!("{line}\n"));
@@ -86,7 +90,12 @@ impl Subscriber {
                     return true; // partial write: stop, stay alive
                 }
                 Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => return true,
-                Err(_) => return false,
+                Err(_) => {
+                    // Hard write error: shut down so the read source
+                    // sees EOF and removes itself (see push_line).
+                    let _ = self.stream.shutdown(std::net::Shutdown::Both);
+                    return false;
+                }
             }
         }
         true
@@ -302,10 +311,13 @@ fn handle_request(
     match req {
         Request::Action { action } => {
             match crate::config::parse_action(&action, state.config.pan_step) {
-                Ok(a) => {
-                    state.handle_action(a, crate::input::ActionSource::Ipc);
-                    Some(Response::Ok { ok: serde_json::Value::Null })
-                }
+                Ok(a) => match action_rejection(&a, &state.config) {
+                    Some(error) => Some(Response::Err { error }),
+                    None => {
+                        state.handle_action(a, crate::input::ActionSource::Ipc);
+                        Some(Response::Ok { ok: serde_json::Value::Null })
+                    }
+                },
                 Err(e) => Some(Response::Err { error: e }),
             }
         }
@@ -326,6 +338,22 @@ fn handle_request(
         Request::Subscribe { subscribe: false } => {
             Some(Response::Err { error: "subscribe must be true".into() })
         }
+    }
+}
+
+/// Config-aware validation `parse_action` can't do alone: config-file
+/// binds to unknown submaps are rejected at parse time, but IPC actions
+/// arrive later — dispatching `submap:typo` would put the keyboard in a
+/// modal state with no bind table (everything swallowed until Escape).
+fn action_rejection(
+    action: &crate::input::KeyAction,
+    config: &crate::config::Config,
+) -> Option<String> {
+    match action {
+        crate::input::KeyAction::Submap(name) if config.submap(name).is_none() => {
+            Some(format!("unknown submap {name:?}"))
+        }
+        _ => None,
     }
 }
 
@@ -449,5 +477,50 @@ mod tests {
             }
         }
         assert!(overflowed, "overflowing push must return false");
+
+        // The overflow path must shut the connection down, not just
+        // report dead: drain the peer's pending bytes until EOF.
+        // Nonblocking read: retry briefly on WouldBlock.
+        let mut reader: &std::os::unix::net::UnixStream = &b;
+        let mut chunk = [0u8; 16 * 1024];
+        let mut eof = false;
+        for _ in 0..10_000 {
+            match reader.read(&mut chunk) {
+                Ok(0) => {
+                    eof = true;
+                    break;
+                }
+                Ok(_) => {} // draining buffered data
+                Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                    std::thread::sleep(std::time::Duration::from_millis(1));
+                }
+                Err(e) => panic!("unexpected read error: {e}"),
+            }
+        }
+        assert!(eof, "peer must observe EOF: overflow shuts the socket down");
+    }
+
+    #[test]
+    fn unknown_submap_actions_are_rejected() {
+        let config = crate::config::Config::parse(
+            r#"
+            submaps {
+                resize {
+                    "h" "grow-x"
+                    "Escape" "submap-exit"
+                }
+            }
+            "#,
+        )
+        .unwrap();
+        let known = crate::input::KeyAction::Submap("resize".into());
+        assert_eq!(action_rejection(&known, &config), None);
+        let unknown = crate::input::KeyAction::Submap("typo".into());
+        assert_eq!(
+            action_rejection(&unknown, &config),
+            Some("unknown submap \"typo\"".into())
+        );
+        // Non-submap actions pass through untouched.
+        assert_eq!(action_rejection(&crate::input::KeyAction::SubmapExit, &config), None);
     }
 }

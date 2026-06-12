@@ -507,8 +507,12 @@ impl AtlasState {
                 self.active_submap = Some(name);
             }
             KeyAction::SubmapExit => {
-                self.trace.log("submap exit");
-                self.ipc.emit(&atlas_ipc::Event::Submap { state: "exit".into(), name: None });
+                // IPC can send submap-exit anytime; only trace/emit when
+                // there is actually a submap to exit.
+                if self.active_submap.is_some() {
+                    self.trace.log("submap exit");
+                    self.ipc.emit(&atlas_ipc::Event::Submap { state: "exit".into(), name: None });
+                }
                 self.active_submap = None;
             }
             KeyAction::ResizeX(grow) => {
