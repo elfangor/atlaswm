@@ -48,6 +48,9 @@ pub enum Event {
 }
 
 /// `query windows` row. Hidden tabs have no on-screen rect → None.
+/// title/app_id come from the client's xdg toplevel state and are
+/// null until the client sets them (always serialized, never skipped —
+/// bars want stable columns).
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct WindowInfo {
     pub id: u64,
@@ -58,6 +61,8 @@ pub struct WindowInfo {
     pub floating: bool,
     pub fullscreen: bool,
     pub focused: bool,
+    pub title: Option<String>,
+    pub app_id: Option<String>,
 }
 
 /// The socket path for a session, under the runtime dir.
@@ -170,8 +175,18 @@ mod tests {
             &WindowInfo {
                 id: 1, x: Some(0), y: Some(0), w: Some(640), h: Some(800),
                 floating: false, fullscreen: false, focused: true,
+                title: Some("vim".into()), app_id: Some("kitty".into()),
             },
-            r#"{"id":1,"x":0,"y":0,"w":640,"h":800,"floating":false,"fullscreen":false,"focused":true}"#,
+            r#"{"id":1,"x":0,"y":0,"w":640,"h":800,"floating":false,"fullscreen":false,"focused":true,"title":"vim","app_id":"kitty"}"#,
+        );
+        // Never-set title/app_id serialize as nulls, not skipped.
+        rt(
+            &WindowInfo {
+                id: 2, x: None, y: None, w: None, h: None,
+                floating: false, fullscreen: false, focused: false,
+                title: None, app_id: None,
+            },
+            r#"{"id":2,"x":null,"y":null,"w":null,"h":null,"floating":false,"fullscreen":false,"focused":false,"title":null,"app_id":null}"#,
         );
     }
 

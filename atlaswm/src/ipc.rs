@@ -102,15 +102,18 @@ impl Subscriber {
     }
 }
 
+/// Entries are (id, title, app_id) — the metadata comes from the xdg
+/// toplevel role data, read by the caller so this stays pure on Layout.
 pub fn windows_json(
-    ids: &[WindowId],
+    entries: &[(WindowId, Option<String>, Option<String>)],
     layout: &Layout,
     fullscreen: Option<WindowId>,
 ) -> serde_json::Value {
     let focused = layout.focused();
-    let rows: Vec<WindowInfo> = ids
+    let rows: Vec<WindowInfo> = entries
         .iter()
-        .map(|&id| {
+        .map(|(id, title, app_id)| {
+            let id = *id;
             let rect = layout.rect_of(id);
             WindowInfo {
                 id: id.raw(),
@@ -121,10 +124,30 @@ pub fn windows_json(
                 floating: layout.is_floating(id),
                 fullscreen: fullscreen == Some(id),
                 focused: focused == Some(id),
+                title: title.clone(),
+                app_id: app_id.clone(),
             }
         })
         .collect();
     serde_json::to_value(rows).expect("WindowInfo serializes")
+}
+
+/// Title/app_id from a window's xdg toplevel role data. Both None for
+/// a never-set title or a surface without the toplevel role data.
+fn toplevel_meta(window: &smithay::desktop::Window) -> (Option<String>, Option<String>) {
+    use smithay::wayland::compositor;
+    use smithay::wayland::shell::xdg::XdgToplevelSurfaceData;
+    let Some(toplevel) = window.toplevel() else {
+        return (None, None);
+    };
+    compositor::with_states(toplevel.wl_surface(), |states| {
+        states
+            .data_map
+            .get::<XdgToplevelSurfaceData>()
+            .and_then(|d| d.lock().ok())
+            .map(|attrs| (attrs.title.clone(), attrs.app_id.clone()))
+            .unwrap_or((None, None))
+    })
 }
 
 pub fn viewport_json(layout: &Layout) -> serde_json::Value {
@@ -373,9 +396,16 @@ pub fn mod_name(config: &crate::config::Config) -> String {
 }
 
 fn run_query(state: &mut AtlasState, query: &str) -> Response {
-    let ids: Vec<WindowId> = state.windows.iter().map(|(id, _)| *id).collect();
+    let entries: Vec<(WindowId, Option<String>, Option<String>)> = state
+        .windows
+        .iter()
+        .map(|(id, win)| {
+            let (title, app_id) = toplevel_meta(win);
+            (*id, title, app_id)
+        })
+        .collect();
     let ok = match query {
-        "windows" => windows_json(&ids, &state.layout, state.fullscreen),
+        "windows" => windows_json(&entries, &state.layout, state.fullscreen),
         "focused" => serde_json::json!(state.layout.focused().map(|w| w.raw())),
         "viewport" => viewport_json(&state.layout),
         "submap" => serde_json::json!(state.active_submap),
@@ -402,13 +432,15 @@ mod tests {
     #[test]
     fn windows_query_reports_rects_flags_and_focus() {
         let (l, ids) = layout();
-        let v = windows_json(&ids, &l, None);
+        let entries: Vec<_> = ids.iter().map(|&id| (id, None, None)).collect();
+        let v = windows_json(&entries, &l, None);
         let rows: Vec<atlas_ipc::WindowInfo> = serde_json::from_value(v).unwrap();
         assert_eq!(rows.len(), 2);
         assert_eq!(rows[0].id, ids[0].raw());
         assert_eq!((rows[0].x, rows[0].w), (Some(0), Some(640)));
         assert!(!rows[0].floating && !rows[0].fullscreen && !rows[0].focused);
         assert!(rows[1].focused, "second insert holds focus");
+        assert_eq!((rows[0].title.as_deref(), rows[0].app_id.as_deref()), (None, None));
     }
 
     #[test]
@@ -418,12 +450,21 @@ mod tests {
         let a = l.insert_window();
         let b = l.insert_window_below();
         l.toggle_tabbed();
-        let v = windows_json(&[a, b], &l, Some(a));
-        let rows: Vec<atlas_ipc::WindowInfo> = serde_json::from_value(v).unwrap();
+        let v = windows_json(
+            &[(a, Some("kitty".into()), Some("kitty".into())), (b, None, None)],
+            &l,
+            Some(a),
+        );
+        let rows: Vec<atlas_ipc::WindowInfo> = serde_json::from_value(v.clone()).unwrap();
         let ra = &rows[0];
         assert!(ra.fullscreen);
         assert_eq!(ra.x, None, "hidden tab has no rect");
         assert!(rows[1].x.is_some(), "active tab is placed");
+        // Metadata rides through to the wire JSON, nulls included.
+        assert_eq!(v[0]["title"], serde_json::json!("kitty"));
+        assert_eq!(v[0]["app_id"], serde_json::json!("kitty"));
+        assert_eq!(v[1]["title"], serde_json::Value::Null);
+        assert_eq!(v[1]["app_id"], serde_json::Value::Null);
     }
 
     #[test]

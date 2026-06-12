@@ -69,7 +69,7 @@ the logging site — same line format otherwise).
 
 | `query` | `ok` payload |
 |---|---|
-| `windows` | array of `{id, x, y, w, h, floating, fullscreen, focused}` (plane coordinates; hidden tabs have no rect → `null` rect fields) |
+| `windows` | array of `{id, x, y, w, h, floating, fullscreen, focused, title, app_id}` (plane coordinates; hidden tabs have no rect → `null` rect fields; `title`/`app_id` from xdg toplevel state, `null` until set — added post-review on user request, 2026-06-12) |
 | `focused` | window id or `null` |
 | `viewport` | `{x, y, w, h}` |
 | `submap` | active submap name or `null` |
@@ -94,7 +94,8 @@ need no query-then-subscribe dance. Then, as they happen:
 | `config` | `{"change":"reloaded"}` (also fires when a reload changes `mod`; the snapshot's `mod` field is the source of truth — re-query or reconnect) |
 
 Not in v1 (noted for later): viewport/pan events, layout-reflow
-events, per-window title/app-id (needs toplevel metadata plumbing).
+events. (Per-window title/app-id was on this list, then added
+post-review on user request, 2026-06-12 — see the `windows` query.)
 Emission is explicit (`emit(Event)`) at the same call sites as the
 action trace — option chosen over snapshot-diffing in sync_layout
 (semantically precise; submap/mod aren't in the layout anyway).
