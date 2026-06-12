@@ -38,8 +38,9 @@ M1 plan: `docs/superpowers/plans/2026-06-11-m1-nested-compositor.md`.
 
 ## Next step
 
-**M3c (resize) shipped (2026-06-12), pending user acceptance**
-(checklist: M3c plan Task 9 Step 4, 11 items): weights for cells/split
+**M3c (resize) shipped and user-accepted (2026-06-12)** ("most things
+work" — mechanics accepted; the missing *feedback* layer became the
+interaction-feedback UX roadmap item below): weights for cells/split
 children with innermost-first grow/shrink verbs in a `Mod+r` resize
 submap, fine column width and whole-row height, float resize (keyboard
 + CSD), Mod+RightClick seam/quadrant drags, `resize { step-px
@@ -103,16 +104,23 @@ qwerty assumptions).
 2. **M2e acceptance run** — checklist in the M2e plan (Task 5 Step 4,
    8 items, YouTube fullscreen included). Shipped, reviewed (four review
    fixes applied), gated green (80 tests).
-3. **M3c acceptance run** — checklist in the M3c plan (Task 9 Step 4,
-   11 items, incl. the eject-weight UX feel check). Shipped, multi-stage
-   review with fixes applied (grab consolidation, fullscreen drag-grab
-   guard), gated green (129 tests).
-4. **Floats + keyboard focus** — M2e makes Alt+hjkl a no-op on floating
+3. **Floats + keyboard focus** — M2e makes Alt+hjkl a no-op on floating
    windows (click to leave). Fine as interim, or want a cheap
    keyboard escape hatch in M2e already?
 
 ## Roadmap (user-requested, 2026-06-11 — beyond the spec's milestones)
 
+- **Interaction-feedback UX (user request, 2026-06-12, post-M3c)** — the
+  user accepted M3c noting the *mechanics* work but the *feedback* layer
+  is missing; concrete wishlist to be refined during daily use:
+  a **bar/indicator showing compositor state** (active submap, resolved
+  Mod, at least), and **visuals that show which window(s)/seam a pending
+  action will target** (e.g. highlight the resize target(s) while the
+  resize submap is active, seam/edge highlight for Mod+RightClick).
+  Natural home: the bar wants M3d's IPC (`atlasctl subscribe` must emit
+  submap-enter/exit and mod-resolution events — design M3d's event set
+  with this in mind); target highlighting builds on the border/overlay
+  rendering from the eye-candy work. Expect more items from daily use.
 - **Plane anchors (user request, 2026-06-11)** — named positions on a
   plane, vim-marks style: set dynamically (bind, e.g. a future mark
   submap: `$mod+m` then a letter) AND declared in config
