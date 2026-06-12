@@ -58,8 +58,14 @@ pub(crate) struct Row {
 pub struct Layout {
     pub(crate) rows: Vec<Row>,
     pub(crate) focus: Option<WindowId>,
-    viewport: Point,
-    viewport_size: Size,
+    pub(crate) viewport: Point,
+    pub(crate) viewport_size: Size,
+    /// Viewport zoom factor, 1.0 = 100%. A pure viewport transform:
+    /// plane geometry and client sizes are untouched (M3e spec §1).
+    pub(crate) zoom: f32,
+    /// True while sitting on the ladder's fit-plane rung (set by
+    /// `zoom_fit`, cleared by `zoom_set`).
+    pub(crate) at_fit: bool,
     next_id: u64,
     /// Floating windows above the sheet: plane-coordinate rects. They pan
     /// with the plane and never participate in the tree.
@@ -73,6 +79,8 @@ impl Layout {
             focus: None,
             viewport: Point { x: 0, y: 0 },
             viewport_size,
+            zoom: 1.0,
+            at_fit: false,
             next_id: 0,
             floating: Vec::new(),
         }
@@ -482,9 +490,26 @@ impl Layout {
         self.viewport
     }
 
+    /// The current zoom factor (1.0 = 100%).
+    pub fn zoom(&self) -> f32 {
+        self.zoom
+    }
+
+    /// The plane rect visible on screen is `viewport_size / zoom` at the
+    /// viewport top-left; this is its size.
+    pub(crate) fn visible_size(&self) -> Size {
+        Size {
+            w: (self.viewport_size.w as f32 / self.zoom) as i32,
+            h: (self.viewport_size.h as f32 / self.zoom) as i32,
+        }
+    }
+
     /// Free panning (keyboard step or, later, gestures). No clamping to
     /// content — the plane is unbounded; arithmetic saturates at i32 bounds.
     pub fn pan(&mut self, dx: i32, dy: i32) {
+        // pan steps are screen px; zoomed out they cover more plane
+        let dx = (dx as f32 / self.zoom) as i32;
+        let dy = (dy as f32 / self.zoom) as i32;
         self.viewport.x = self.viewport.x.saturating_add(dx);
         self.viewport.y = self.viewport.y.saturating_add(dy);
     }
@@ -1057,12 +1082,8 @@ impl Layout {
         let Some(rect) = self.focus.and_then(|f| self.rect_of(f)) else {
             return;
         };
-        let vp = Rect::new(
-            self.viewport.x,
-            self.viewport.y,
-            self.viewport_size.w,
-            self.viewport_size.h,
-        );
+        let visible = self.visible_size();
+        let vp = Rect::new(self.viewport.x, self.viewport.y, visible.w, visible.h);
         if vp.contains_rect(&rect) {
             return;
         }

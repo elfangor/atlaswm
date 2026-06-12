@@ -25,7 +25,11 @@ yourself). A click-to-dive picker can become an option later.
 - Ops (pure, unit-tested):
   - `zoom_ladder(forward)` — cycle `steps[0] → steps[1] → … → fit →
     steps[0]`; backward reverses. `steps` come from config (default
-    `[1.0, 0.5]`), fit is always the implicit last rung.
+    `[1.0, 0.5]`), fit is always the implicit last rung. When the
+    current zoom sits between rungs (a computed fit factor counts as
+    the fit rung; anything else can only come from a future
+    continuous gesture), step from the NEAREST rung — same
+    nearest-then-step rule as the column width presets.
   - `zoom_fit()` — bounding box of every placed window plus floats,
     plus a fixed margin (32 plane px each side); zoom = the factor
     that fits the bbox in the output, **clamped to ≤ 1.0** (fit never
