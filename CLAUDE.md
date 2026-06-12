@@ -38,6 +38,26 @@ M1 plan: `docs/superpowers/plans/2026-06-11-m1-nested-compositor.md`.
 
 ## Next step
 
+**M3c (resize) is in flight (2026-06-12)**: design approved and spec'd
+(`docs/superpowers/specs/2026-06-12-m3c-resize-design.md`) — weights for
+cells/split children, innermost-first grow/shrink verbs, fine column
+width, float resize, Mod+RightClick seam/corner drags, all in a `Mod+r`
+resize submap. Implementation plan next.
+
+M3b (submaps) shipped (2026-06-11): modal keysym→Action tables in the
+config (`submaps { ... }`), entered by `submap:<name>` binds, Escape
+always exits; default `pan` submap on Mod+w. Plan:
+`docs/superpowers/plans/2026-06-11-m3b-submaps.md`.
+
+M3a (KDL config + live reload) shipped (2026-06-11): config at the XDG
+path drives binds, xkb input, and colors; bad config never takes the
+session down (load errors fall back, live reload via 1 Hz mtime poll
+keeps last-good). Plan: `docs/superpowers/plans/2026-06-11-m3a-config.md`.
+
+M2e (floating + fullscreen) shipped, **pending user acceptance**
+(checklist: M2e plan Task 5 Step 4): float toggle with accent border,
+move grab (Mod+drag), fullscreen incl. client requests.
+
 M2d (recursive splits) shipped, **pending user acceptance** (checklist:
 M2d plan Task 9 Step 4): cells hold arbitrary trees of h/v splits and tab
 groups (equal shares; weights/ratios deferred — see decision queue),
