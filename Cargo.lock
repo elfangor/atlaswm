@@ -92,8 +92,10 @@ version = "0.1.0"
 name = "atlaswm"
 version = "0.1.0"
 dependencies = [
+ "atlas-ipc",
  "atlas-layout",
  "kdl",
+ "serde_json",
  "smithay",
  "tracing",
  "tracing-subscriber",

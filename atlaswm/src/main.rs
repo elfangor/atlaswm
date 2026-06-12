@@ -4,6 +4,7 @@ mod config;
 mod grabs;
 mod handlers;
 mod input;
+mod ipc;
 mod state;
 mod trace;
 mod winit;
@@ -42,6 +43,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         state,
         display_handle,
     };
+
+    let handle = event_loop.handle();
+    ipc::init(&mut data.state, &handle);
 
     crate::winit::init_winit(&mut event_loop, &mut data)?;
 

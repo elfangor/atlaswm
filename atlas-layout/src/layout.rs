@@ -980,13 +980,14 @@ impl Layout {
         row.columns.len()
     }
 
-    /// The output told us its size changed (winit window resize).
-    /// Affects default sizes of future columns/rows and visibility math;
-    /// existing geometry is not rewritten.
+    /// The viewport's (output's) current size.
     pub fn viewport_size(&self) -> Size {
         self.viewport_size
     }
 
+    /// The output told us its size changed (winit window resize).
+    /// Affects default sizes of future columns/rows and visibility math;
+    /// existing geometry is not rewritten.
     pub fn set_viewport_size(&mut self, size: Size) {
         self.viewport_size = size;
     }

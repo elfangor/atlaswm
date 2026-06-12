@@ -78,6 +78,9 @@ pub struct AtlasState {
     /// Per-session action trace (no-op unless `debug { trace #true }`).
     pub trace: crate::trace::Trace,
 
+    /// IPC socket state: subscriber registry + bound path.
+    pub ipc: crate::ipc::Ipc,
+
     // Input mode
     pub active_submap: Option<String>,
 }
@@ -163,6 +166,8 @@ impl AtlasState {
             config_mtime: None,
 
             trace,
+
+            ipc: crate::ipc::Ipc::new(),
 
             active_submap: None,
         }
@@ -490,6 +495,9 @@ impl AtlasState {
         for mut child in self.children.drain(..) {
             let _ = child.kill();
             let _ = child.wait();
+        }
+        if let Some(path) = self.ipc.path.take() {
+            let _ = std::fs::remove_file(path);
         }
         self.loop_signal.stop();
     }

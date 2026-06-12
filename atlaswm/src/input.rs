@@ -63,6 +63,14 @@ pub enum KeyAction {
     ResizeRow(bool),
 }
 
+/// Who asked for an action — keybind or IPC client. Only the action
+/// trace cares (its line prefix), the dispatch is identical.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ActionSource {
+    Key,
+    Ipc,
+}
+
 /// Carrier for what the keyboard filter intercepts.
 enum SubmapInput {
     /// Run this action.
@@ -181,7 +189,7 @@ impl AtlasState {
 
                 if let Some(input) = action {
                     match input {
-                        SubmapInput::Action(a) => self.handle_action(a),
+                        SubmapInput::Action(a) => self.handle_action(a, ActionSource::Key),
                         SubmapInput::Exit => {
                             self.trace.log("submap exit (escape)");
                             self.active_submap = None;
@@ -399,13 +407,17 @@ impl AtlasState {
         }
     }
 
-    fn handle_action(&mut self, action: KeyAction) {
+    pub(crate) fn handle_action(&mut self, action: KeyAction, source: ActionSource) {
         if self.trace.is_enabled() {
+            let src = match source {
+                ActionSource::Key => "key",
+                ActionSource::Ipc => "ipc",
+            };
             let ctx = match &self.active_submap {
                 Some(name) => format!(" (submap: {name})"),
                 None => String::new(),
             };
-            self.trace.log(&format!("key {action:?}{ctx}"));
+            self.trace.log(&format!("{src} {action:?}{ctx}"));
         }
         match action {
             KeyAction::Spawn { mode } => {
