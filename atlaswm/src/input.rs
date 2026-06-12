@@ -15,6 +15,10 @@ use atlas_layout::Dir;
 
 use crate::state::AtlasState;
 
+/// Linux input button codes (input-event-codes.h).
+const BTN_LEFT: u32 = 0x110;
+const BTN_RIGHT: u32 = 0x111;
+
 /// Spawn the user's terminal: $ATLASWM_TERM if set, else the first of a
 /// fallback list found on PATH. Children inherit WAYLAND_DISPLAY (set to
 /// our socket in winit.rs) and so connect to atlaswm. Returns the child
@@ -94,6 +98,15 @@ fn is_modifier_sym(sym: Keysym) -> bool {
 }
 
 impl AtlasState {
+    /// Is the configured Mod (resolved for this backend) held?
+    fn mod_held(&self) -> bool {
+        let mods = self.seat.get_keyboard().unwrap().modifier_state();
+        match self.config.resolved_mod() {
+            crate::config::ModKey::Super => mods.logo,
+            _ => mods.alt,
+        }
+    }
+
     /// Nested-compositor hygiene, called when our winit window loses focus.
     ///
     /// The host compositor delivers a bare modifier press (e.g. Super) to
@@ -210,25 +223,29 @@ impl AtlasState {
                 let button_state = event.state();
 
                 if ButtonState::Pressed == button_state && !pointer.is_grabbed() {
-                    let alt_held = keyboard.modifier_state().alt;
-                    if alt_held {
-                        if let Some((window, _)) = self
+                    let mod_held = self.mod_held();
+                    if mod_held && (button == BTN_LEFT || button == BTN_RIGHT) {
+                        if let Some(id) = self
                             .space
                             .element_under(pointer.current_location())
-                            .map(|(w, l)| (w.clone(), l))
+                            .map(|(w, _)| w.clone())
+                            .and_then(|w| {
+                                self.id_for_surface(w.toplevel().unwrap().wl_surface())
+                            })
                         {
-                            if let Some(id) = self
-                                .id_for_surface(window.toplevel().unwrap().wl_surface())
-                                .filter(|id| self.layout.is_floating(*id))
-                            {
-                                self.layout.set_focus(id);
-                                self.sync_layout();
+                            self.layout.set_focus(id);
+                            self.sync_layout();
+                            let loc = pointer.current_location();
+                            let start_data = smithay::input::pointer::GrabStartData {
+                                focus: None,
+                                button,
+                                location: loc,
+                            };
+                            // Pointer location IS plane coordinates: windows are
+                            // mapped into the Space at their plane rects and the
+                            // output sits at the viewport offset.
+                            if button == BTN_LEFT && self.layout.is_floating(id) {
                                 let rect = self.layout.float_rect(id).unwrap();
-                                let start_data = smithay::input::pointer::GrabStartData {
-                                    focus: None,
-                                    button: event.button_code(),
-                                    location: pointer.current_location(),
-                                };
                                 let grab = crate::grabs::MoveFloatingGrab {
                                     start_data,
                                     id,
@@ -242,6 +259,29 @@ impl AtlasState {
                                 );
                                 return;
                             }
+                            if button == BTN_RIGHT && self.layout.is_floating(id) {
+                                let rect = self.layout.float_rect(id).unwrap();
+                                // Resize from the quadrant under the pointer.
+                                let edge_x =
+                                    if (loc.x as i32) < rect.x + rect.w / 2 { -1 } else { 1 };
+                                let edge_y =
+                                    if (loc.y as i32) < rect.y + rect.h / 2 { -1 } else { 1 };
+                                let grab = crate::grabs::ResizeFloatGrab {
+                                    start_data,
+                                    id,
+                                    initial: rect,
+                                    edge_x,
+                                    edge_y,
+                                };
+                                pointer.set_grab(
+                                    self,
+                                    grab,
+                                    serial,
+                                    smithay::input::pointer::Focus::Clear,
+                                );
+                                return;
+                            }
+                            // tiled seam grab arrives with the next commit
                         }
                     }
                     if let Some((window, _loc)) = self

@@ -127,12 +127,54 @@ impl XdgShellHandler for AtlasState {
 
     fn resize_request(
         &mut self,
-        _surface: ToplevelSurface,
-        _seat: wl_seat::WlSeat,
-        _serial: Serial,
-        _edges: xdg_toplevel::ResizeEdge,
+        surface: ToplevelSurface,
+        seat: wl_seat::WlSeat,
+        serial: Serial,
+        edges: xdg_toplevel::ResizeEdge,
     ) {
-        // Tiled in M1: interactive resize arrives with floating support (M2).
+        use smithay::input::Seat;
+        let Some(seat) = Seat::<AtlasState>::from_resource(&seat) else {
+            return;
+        };
+        let Some(pointer) = seat.get_pointer() else {
+            return;
+        };
+        if !pointer.has_grab(serial) {
+            return;
+        }
+        let Some(start_data) = pointer.grab_start_data() else {
+            return;
+        };
+        let Some(id) = self
+            .id_for_surface(surface.wl_surface())
+            .filter(|id| self.layout.is_floating(*id))
+        else {
+            return; // tiled windows ignore CSD resize in M3c
+        };
+        let Some(rect) = self.layout.float_rect(id) else {
+            return;
+        };
+        use xdg_toplevel::ResizeEdge as E;
+        let (edge_x, edge_y) = match edges {
+            E::Left => (-1, 0),
+            E::Right => (1, 0),
+            E::Top => (0, -1),
+            E::Bottom => (0, 1),
+            E::TopLeft => (-1, -1),
+            E::TopRight => (1, -1),
+            E::BottomLeft => (-1, 1),
+            E::BottomRight => (1, 1),
+            // ResizeEdge::None and non_exhaustive future variants.
+            _ => (0, 0),
+        };
+        let grab = crate::grabs::ResizeFloatGrab {
+            start_data,
+            id,
+            initial: rect,
+            edge_x,
+            edge_y,
+        };
+        pointer.set_grab(self, grab, serial, smithay::input::pointer::Focus::Clear);
     }
 
     fn grab(&mut self, _surface: PopupSurface, _seat: wl_seat::WlSeat, _serial: Serial) {
