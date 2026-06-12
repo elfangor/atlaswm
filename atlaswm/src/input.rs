@@ -233,10 +233,12 @@ impl AtlasState {
                         {
                             self.layout.set_focus(id);
                             self.sync_layout();
+                            // No drag grabs under fullscreen: they'd mutate the covered layout invisibly.
+                            let drag_ok = self.fullscreen.is_none() && self.mod_held();
                             // Mod+drag on a float: left moves, right resizes.
                             // The press is NOT forwarded below — the grab
                             // owns it from here.
-                            if self.mod_held()
+                            if drag_ok
                                 && (button == BTN_LEFT || button == BTN_RIGHT)
                                 && self.layout.is_floating(id)
                             {
@@ -283,7 +285,7 @@ impl AtlasState {
                             // Mod+RightClick on a tiled window: drag the
                             // two seams nearest the pointer (resolved
                             // innermost-first by the layout).
-                            if self.mod_held() && button == BTN_RIGHT {
+                            if drag_ok && button == BTN_RIGHT {
                                 let loc = pointer.current_location();
                                 let at =
                                     atlas_layout::Point { x: loc.x as i32, y: loc.y as i32 };

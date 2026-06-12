@@ -11,8 +11,9 @@ scrollable strip, but in two dimensions.
 
 Runs **nested** in a window under your existing compositor: tiling on one
 infinite plane (columns, rows, tabs, recursive splits), floating,
-fullscreen, panning in X/Y — all configurable. Default keybinds (`Mod` is
-Alt while nested; every bind below is rebindable in the config):
+fullscreen, panning in X/Y, resizing by keyboard and mouse — all
+configurable. Default keybinds (`Mod` is Alt while nested; every bind
+below is rebindable in the config):
 
 | Keys | Action |
 |---|---|
@@ -29,7 +30,9 @@ Alt while nested; every bind below is rebindable in the config):
 | `Alt+Ctrl+Shift+h/j/k/l` | force: eject a tab out of its group, or push a window into an adjacent group |
 | `Alt+space` | float / re-tile the focused window |
 | `Alt+f` | fullscreen toggle |
-| `Alt+LeftClick drag` | move a floating window |
+| `Alt+r` | enter the resize submap (see below) |
+| `Alt+LeftClick drag` | move a floating window (left button only) |
+| `Alt+RightClick drag` | resize: drag tiled seams, or a float's corner |
 | `Alt+q` | close window |
 | `Alt+Shift+e` | quit |
 
@@ -64,6 +67,14 @@ input {
 }
 
 pan-step 200
+
+// Keyboard resize steps: px for absolute targets (column width, row
+// height, floats), share fraction for weighted ones (splits, cells).
+// step-px must be > 0; step-share strictly between 0 and 0.5.
+resize {
+    step-px 50
+    step-share 0.05
+}
 
 appearance {
     tab-active "#7aa1f7"
@@ -101,6 +112,7 @@ binds {
     "Mod+q" "close"
     "Mod+Shift+e" "quit"
     "Mod+w" "submap:pan"
+    "Mod+r" "submap:resize"
 }
 
 submaps {
@@ -109,6 +121,17 @@ submaps {
         "j" "pan-down"
         "k" "pan-up"
         "l" "pan-right"
+        "Escape" "submap-exit"
+        "Return" "submap-exit"
+    }
+    resize {
+        "h" "shrink-x"
+        "l" "grow-x"
+        "j" "shrink-y"
+        "k" "grow-y"
+        "Shift+j" "shrink-row"
+        "Shift+k" "grow-row"
+        "s" "cycle-width"
         "Escape" "submap-exit"
         "Return" "submap-exit"
     }
@@ -123,6 +146,40 @@ replaces the normal binds (typically bare keys — no chords), unbound keys
 are swallowed instead of reaching the focused app, and **Escape always
 exits — it cannot be rebound into a trap**. Try the default: `Mod+w`,
 then pan around with bare `h/j/k/l`, `Escape` to leave.
+
+### Resizing
+
+`Mod+r` enters the resize submap. Verbs target **innermost-first**: they
+resize the closest thing around the focused window that flexes on that
+axis, falling outward when there isn't one.
+
+- `h` / `l` — shrink/grow horizontally: the nearest horizontal split's
+  share if the window is inside one, otherwise the column's width (later
+  columns slide over).
+- `j` / `k` — shrink/grow vertically: the nearest vertical split's
+  share, else the window's cell share within its column, else (single
+  cell) the whole row's height.
+- `Shift+j` / `Shift+k` — shrink/grow the whole row (rows below slide).
+- `s` — cycle the column width presets, same as `Mod+s` outside.
+- `Escape` / `Return` — exit.
+
+Floats resize by the same keys in pixel steps. Steps come from the
+`resize { step-px step-share }` config section: `step-px` (absolute
+targets — column width, row height, floats; must be > 0) and
+`step-share` (weighted targets — splits, cells; strictly between 0
+and 0.5).
+
+By mouse: `Mod+RightClick`-drag on a tiled window drags the two seams
+nearest the button-down point (grab near a corner region to drag both
+axes at once; the sheet-boundary edges of column 0 / row 0 resize the
+column/row itself). On a float it resizes from the quadrant under the
+pointer; client-side resize handles (CSD edges/corners) work on floats
+too. `Mod+LeftClick`-drag stays move-only, floats only.
+
+Cell and split sizes are share **weights**, so they survive structure
+changes: spawning into a resized column inserts at an equal share
+without disturbing the existing ratios, and closing a split child keeps
+the survivors at their on-screen sizes (geometry-preserving flatten).
 
 ## Stack
 

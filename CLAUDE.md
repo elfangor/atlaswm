@@ -38,11 +38,15 @@ M1 plan: `docs/superpowers/plans/2026-06-11-m1-nested-compositor.md`.
 
 ## Next step
 
-**M3c (resize) is in flight (2026-06-12)**: design approved and spec'd
-(`docs/superpowers/specs/2026-06-12-m3c-resize-design.md`) — weights for
-cells/split children, innermost-first grow/shrink verbs, fine column
-width, float resize, Mod+RightClick seam/corner drags, all in a `Mod+r`
-resize submap. Implementation plan next.
+**M3c (resize) shipped (2026-06-12), pending user acceptance**
+(checklist: M3c plan Task 9 Step 4, 11 items): weights for cells/split
+children with innermost-first grow/shrink verbs in a `Mod+r` resize
+submap, fine column width and whole-row height, float resize (keyboard
++ CSD), Mod+RightClick seam/quadrant drags, `resize { step-px
+step-share }` config. Spec:
+`docs/superpowers/specs/2026-06-12-m3c-resize-design.md`; plan:
+`docs/superpowers/plans/2026-06-12-m3c-resize.md`. Next in line per the
+M3b plan: M3d — IPC + `atlasctl`, then zoom/overview.
 
 M3b (submaps) shipped (2026-06-11): modal keysym→Action tables in the
 config (`submaps { ... }`), entered by `submap:<name>` binds, Escape
@@ -60,14 +64,15 @@ move grab (Mod+drag), fullscreen incl. client requests.
 
 M2d (recursive splits) shipped, **pending user acceptance** (checklist:
 M2d plan Task 9 Step 4): cells hold arbitrary trees of h/v splits and tab
-groups (equal shares; weights/ratios deferred — see decision queue),
-spawned in place with Alt+Ctrl+Return / +Shift. Focus, move, force, and
+groups (weights/ratios landed later in M3c), spawned in place with
+Alt+Ctrl+Return / +Shift. Focus, move, force, and
 close all walk the tree. Whole-milestone review passed (71 tests, zero
 critical findings); minor notes in the tree backlog below.
 
 Tree backlog (from the M2d review, all minor):
 - direction-blind cross-cell focus entry (enters at first leaf, not
-  nearest edge) — revisit with geometric focus or M2d-2
+  nearest edge) — revisit with geometric focus (M3c shipped weights
+  without touching focus entry)
 - cross-axis eject placement is coarse (Up out of a nested h-split lands
   beside, not above) — UX observation
 - toggle_tabbed flattens split subtrees irreversibly — revisit when tabs
@@ -98,19 +103,16 @@ qwerty assumptions).
 2. **M2e acceptance run** — checklist in the M2e plan (Task 5 Step 4,
    8 items, YouTube fullscreen included). Shipped, reviewed (four review
    fixes applied), gated green (80 tests).
-3. **Floats + keyboard focus** — M2e makes Alt+hjkl a no-op on floating
+3. **M3c acceptance run** — checklist in the M3c plan (Task 9 Step 4,
+   11 items, incl. the eject-weight UX feel check). Shipped, multi-stage
+   review with fixes applied (grab consolidation, fullscreen drag-grab
+   guard), gated green (129 tests).
+4. **Floats + keyboard focus** — M2e makes Alt+hjkl a no-op on floating
    windows (click to leave). Fine as interim, or want a cheap
    keyboard escape hatch in M2e already?
 
 ## Roadmap (user-requested, 2026-06-11 — beyond the spec's milestones)
 
-- **Resize milestone (user-confirmed "later", 2026-06-11)** — the one
-  remaining hole in the window model, collecting three deferrals into one
-  piece of work, ideally born inside M3's `$mod+r` submap:
-  weights/ratios for column cells and split children with grow/shrink ops
-  (was M2d-2), fine-grained column width beyond the Alt+s presets, float
-  resize (keyboard steps + the M2e-2 mouse resize grab — smallvil
-  `resize_grab.rs` at the smithay v0.7.0 tag is the porting reference)
 - **Plane anchors (user request, 2026-06-11)** — named positions on a
   plane, vim-marks style: set dynamically (bind, e.g. a future mark
   submap: `$mod+m` then a letter) AND declared in config
