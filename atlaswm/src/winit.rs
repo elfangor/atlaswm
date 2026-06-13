@@ -116,7 +116,7 @@ pub fn init_winit(
     };
     state.dmabuf_state = Some((dmabuf_state, dmabuf_global));
 
-    state.backend = Some(backend);
+    state.backend = Some(crate::backend::Backend::Winit(backend));
 
     let mut damage_tracker = OutputDamageTracker::from_output(&output);
 
@@ -154,7 +154,7 @@ pub fn init_winit(
             // our xkb state. Release everything on focus-out.
             WinitEvent::Focus(false) => state.release_all_keys(),
             WinitEvent::Redraw => {
-                let size = state.backend.as_ref().unwrap().window_size();
+                let size = state.backend.as_ref().unwrap().winit().window_size();
                 let damage = Rectangle::from_size(size);
 
                 if !state.overview {
@@ -164,7 +164,7 @@ pub fn init_winit(
                     let vp = state.viewport().pan_point();
                     let zoom = state.viewport().zoom() as f64;
 
-                    let backend = state.backend.as_mut().unwrap();
+                    let backend = state.backend.as_mut().unwrap().winit_mut();
 
                     // Custom elements draw above every space element — a
                     // fullscreen surface must not have tab strips bleeding
@@ -357,7 +357,7 @@ pub fn init_winit(
                     }
 
                     let identity = Point::<i32, Physical>::from((0, 0));
-                    let (renderer, mut framebuffer) = state.backend.as_mut().unwrap().bind().unwrap();
+                    let (renderer, mut framebuffer) = state.backend.as_mut().unwrap().winit_mut().bind().unwrap();
                     let mut elements: Vec<ZoomedElement> = Vec::new();
 
                     // Highlight frame first (front = topmost), as identity
@@ -434,7 +434,7 @@ pub fn init_winit(
                         .unwrap();
                 }
 
-                state.backend.as_mut().unwrap().submit(Some(&[damage])).unwrap();
+                state.backend.as_mut().unwrap().winit_mut().submit(Some(&[damage])).unwrap();
 
                 if state.overview {
                     // Keep every plane's clients drawing so the mini-canvases
@@ -467,6 +467,7 @@ pub fn init_winit(
                     .backend
                     .as_mut()
                     .unwrap()
+                    .winit_mut()
                     .window()
                     .request_redraw();
             }

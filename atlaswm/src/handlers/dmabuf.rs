@@ -20,7 +20,7 @@ impl DmabufHandler for AtlasState {
             notifier.failed();
             return;
         };
-        if backend.renderer().import_dmabuf(&dmabuf, None).is_ok() {
+        if backend.winit_mut().renderer().import_dmabuf(&dmabuf, None).is_ok() {
             let _ = notifier.successful::<AtlasState>();
         } else {
             notifier.failed();

@@ -2,10 +2,7 @@ use std::{ffi::OsString, sync::Arc};
 
 use atlas_layout::{Layout, Size as LayoutSize, WindowId};
 use smithay::{
-    backend::{
-        renderer::{element::solid::SolidColorBuffer, gles::GlesRenderer},
-        winit::WinitGraphicsBackend,
-    },
+    backend::renderer::element::solid::SolidColorBuffer,
     desktop::{PopupManager, Space, Window, WindowSurfaceType},
     input::{Seat, SeatState},
     output::Output,
@@ -156,7 +153,7 @@ pub struct AtlasState {
     /// snapshotted `InsertMode` keeps a per-spawn chord bound to THIS
     /// window across a racing spawn. See handlers/xdg_shell.rs.
     pub unmapped: Vec<(Window, InsertMode)>,
-    pub backend: Option<WinitGraphicsBackend<GlesRenderer>>,
+    pub backend: Option<crate::backend::Backend>,
     pub dmabuf_state: Option<(DmabufState, DmabufGlobal)>,
     pub next_insert: InsertMode,
     pub children: Vec<std::process::Child>,
