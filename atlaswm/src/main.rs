@@ -6,6 +6,7 @@ mod handlers;
 mod input;
 mod ipc;
 mod state;
+mod tags;
 mod trace;
 mod winit;
 
