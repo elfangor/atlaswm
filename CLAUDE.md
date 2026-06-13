@@ -38,6 +38,40 @@ M1 plan: `docs/superpowers/plans/2026-06-11-m1-nested-compositor.md`.
 
 ## Next step
 
+**M5 Phase 0 (viewport extraction) shipped (2026-06-13), pending user
+acceptance** (checklist: M5-phase0 plan Task 5 Step 4, 8 items): the
+viewport (pan/zoom/at_fit + scroll-to-focus) moved OFF the per-plane
+`Layout` onto a pure `atlas_layout::Viewport` type + a single shell-held
+`AtlasState.viewport`; `Layout` is now pure content + focus +
+`reference_size` (the default-column-width / row-height reference, the
+content-only role the old `viewport_size` also played); `zoom.rs`
+deleted (its ladder/fit/scroll math is `Viewport`'s now); the M3e zoom
+verbs, anchors `center_on`/`viewport_center`, the pointer transform, and
+the winit render all read `state.viewport`; scroll-to-focus is now an
+explicit shell step (`AtlasState::scroll_to_focus()`) after
+focus/geometry-changing ops (the ~24 internal `scroll_to_focus` calls in
+`layout.rs`/`resize.rs` were removed). This is the **foundational M5
+refactor** (a plane can no longer store a viewport, because one plane
+will be shown by several monitors at different pan/zoom in later phases);
+verified entirely **nested in winit** (no DRM code). Built green-at-every-
+commit (218 tests; an opus correctness pass confirmed the scroll
+placement matches the auto-scrollers exactly and single-plane ops are
+behavior-neutral). **TWO INTENDED behavior changes** (the output-owned
+viewport model arriving early — NOT regressions, this resolves M4a OPEN
+flag #1): (1) **plane switch no longer "returns where you left off"
+per-plane** — the single output viewport persists across planes and
+scrolls to the new plane's focus; (2) **zoom now persists** across plane
+switches and into gather (old: gather's throwaway layout was at 100%).
+Both are coherent (the view never lands at a nonsense position) and are
+the deliberate consequence of viewport-is-output-owned. The Minor
+ToggleFloat-lift over-scroll (inert, arguably more correct) was left as-
+is. Spec: `docs/superpowers/specs/2026-06-13-m5-drm-backend-design.md`
+§2; plan: `docs/superpowers/plans/2026-06-13-m5-phase0-viewport-extraction.md`.
+**Next: M5 Phase 1** (backend abstraction — `Backend` enum {Winit, Drm},
+state holds `Vec<OutputState>`, the single `AtlasState.viewport` moves
+into per-output `OutputState`). Then Phase 2 (DRM plumbing), 3
+(multi-output + shared-plane attach), 4 (session/.desktop).
+
 **plane-anchors (named viewport positions) shipped (2026-06-13), pending
 user acceptance** (checklist: plane-anchors plan Task 7 Step 4, 8 items):
 per-plane named plane points (viewport bookmarks). `anchor-set:<name>`
@@ -475,6 +509,23 @@ qwerty assumptions).
    while in overview, works again after exit. Navigation-only
    (spawn-at-anchor deferred). Shipped through the full multi-stage review,
    gated green (224 tests).
+14. **M5 Phase 0 (viewport extraction) acceptance run** — checklist in the
+   M5-phase0 plan (Task 5 Step 4, 8 items), nested under Hyprland.
+   **Behavior must be identical to before for SINGLE-PLANE ops** (it's
+   groundwork): (1) tile/move/focus — focus scrolls offscreen windows into
+   view; (2) `Mod+Ctrl+hjkl` pan, covers more plane when zoomed out; (3)
+   `Mod+z`/`Mod+Shift+z` ladder → 50% → fit, `Mod+scroll`, zoom keeps focus
+   visible, reset to 100% pixel-identical; (4) overview (per-plane + global)
+   render; (5) `anchor-set`/`anchor-jump` re-centers; (6) gather/summon +
+   resize submap + floats; (7) `atlasctl query viewport` right zoom/pan; (8)
+   new-window-scrolls-into-view, tab cycle, resize all scroll right. **TWO
+   INTENDED changes to ACCEPT (not regressions — output-owned viewport, M4a
+   OPEN #1):** plane switch now scrolls to the new plane's focus instead of
+   restoring its old per-plane pan/zoom; and zoom persists across plane
+   switches + into gather (old: 100%). Shipped through a multi-stage review
+   incl. an opus correctness pass, gated green (218 tests). **Only the
+   nested run validates** the behavior-neutrality + the two model changes'
+   feel on real pixels.
 
 ## Roadmap (user-requested, 2026-06-11 — beyond the spec's milestones)
 
