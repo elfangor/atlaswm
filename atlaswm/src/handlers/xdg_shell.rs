@@ -78,6 +78,13 @@ impl XdgShellHandler for AtlasState {
             if let Some(g) = self.gather.as_mut() {
                 g.layout.remove_window(id);
             }
+            // Closing the LAST gathered window empties the view: auto-dismiss
+            // rather than stranding the user on a blank gather with no exit.
+            // The "closed" IPC event above is emitted first (close then
+            // dismiss); the trailing sync_layout below is then idempotent.
+            if self.gather.as_ref().is_some_and(|g| g.layout.placements().is_empty()) {
+                self.gather_dismiss();
+            }
             self.sync_layout();
         }
     }

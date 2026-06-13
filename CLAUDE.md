@@ -293,6 +293,7 @@ qwerty assumptions).
   question for the visual layer: should the row fall-through stay on
   bare j/k, or should rows require the explicit Shift+j/k (verbs
   exist; one-line default-submap change)?
+  Another (M4c, 2026-06-13): window-to-plane-* while gathered dismisses the gather then moves the active PLANE's focused window — not the gathered window you were looking at; a visual gather indicator + a 'you are gathering tag X' affordance would prevent the surprise.
 - **Plane anchors (user request, 2026-06-11)** — named positions on a
   plane, vim-marks style: set dynamically (bind, e.g. a future mark
   submap: `$mod+m` then a letter) AND declared in config

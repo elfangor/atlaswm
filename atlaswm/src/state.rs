@@ -506,6 +506,10 @@ impl AtlasState {
         for id in &ids {
             layout.adopt_window(*id);
         }
+        // Spec §2: focus the FIRST gathered window. The adopt loop leaves
+        // focus on the last-adopted, so set it explicitly. ids is non-empty
+        // (the is_empty check returned earlier).
+        layout.set_focus(ids[0]);
         self.set_fullscreen(None);
         if self.trace.is_enabled() {
             self.trace.log(&format!("gather enter {tag:?} ({} windows)", ids.len()));
