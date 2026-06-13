@@ -294,6 +294,8 @@ impl AtlasState {
         }
         self.active = id;
         self.sync_layout();
+        let ev = atlas_ipc::Event::Plane { change: "switch".into(), id: self.active.0 };
+        self.ipc.emit(&ev);
     }
 
     /// Switch to the plane one step from the active one in pool order
@@ -356,7 +358,9 @@ impl AtlasState {
             return; // never silently orphan windows
         }
         let dead = self.active;
-        self.step_plane(true); // move active to a neighbor (syncs)
+        self.step_plane(true); // move active to a neighbor (syncs + emits switch)
+        let ev = atlas_ipc::Event::Plane { change: "closed".into(), id: dead.0 };
+        self.ipc.emit(&ev);
         self.planes.retain(|p| p.id != dead);
     }
 

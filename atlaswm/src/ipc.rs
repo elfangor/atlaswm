@@ -7,7 +7,7 @@ use std::collections::VecDeque;
 use std::io::{Read, Write};
 use std::os::unix::net::{UnixListener, UnixStream};
 
-use atlas_ipc::{Event, Request, Response, WindowInfo};
+use atlas_ipc::{Event, PlaneInfo, Request, Response, WindowInfo};
 use atlas_layout::{Layout, WindowId};
 use smithay::reexports::calloop::{generic::Generic, Interest, LoopHandle, Mode, PostAction};
 
@@ -102,17 +102,18 @@ impl Subscriber {
     }
 }
 
-/// Entries are (id, title, app_id) — the metadata comes from the xdg
-/// toplevel role data, read by the caller so this stays pure on Layout.
+/// Entries are (id, title, app_id, plane) — the metadata comes from the
+/// xdg toplevel role data and `window_plane`, read by the caller so this
+/// stays pure on Layout.
 pub fn windows_json(
-    entries: &[(WindowId, Option<String>, Option<String>)],
+    entries: &[(WindowId, Option<String>, Option<String>, u64)],
     layout: &Layout,
     fullscreen: Option<WindowId>,
 ) -> serde_json::Value {
     let focused = layout.focused();
     let rows: Vec<WindowInfo> = entries
         .iter()
-        .map(|(id, title, app_id)| {
+        .map(|(id, title, app_id, plane)| {
             let id = *id;
             let rect = layout.rect_of(id);
             WindowInfo {
@@ -126,6 +127,7 @@ pub fn windows_json(
                 focused: focused == Some(id),
                 title: title.clone(),
                 app_id: app_id.clone(),
+                plane: *plane,
             }
         })
         .collect();
@@ -385,6 +387,7 @@ pub fn snapshot(state: &AtlasState) -> Event {
         submap: state.active_submap.clone(),
         r#mod: mod_name(&state.config),
         focused: state.active_layout().focused().map(|w| w.raw()),
+        active_plane: state.active.0,
     }
 }
 
@@ -396,12 +399,13 @@ pub fn mod_name(config: &crate::config::Config) -> String {
 }
 
 fn run_query(state: &mut AtlasState, query: &str) -> Response {
-    let entries: Vec<(WindowId, Option<String>, Option<String>)> = state
+    let entries: Vec<(WindowId, Option<String>, Option<String>, u64)> = state
         .windows
         .iter()
         .map(|(id, win)| {
             let (title, app_id) = toplevel_meta(win);
-            (*id, title, app_id)
+            let plane = state.window_plane.get(id).map(|p| p.0).unwrap_or(0);
+            (*id, title, app_id, plane)
         })
         .collect();
     let ok = match query {
@@ -410,6 +414,20 @@ fn run_query(state: &mut AtlasState, query: &str) -> Response {
         "viewport" => viewport_json(state.active_layout()),
         "submap" => serde_json::json!(state.active_submap),
         "mod" => serde_json::json!(mod_name(&state.config)),
+        "planes" => {
+            let rows: Vec<PlaneInfo> = state
+                .planes
+                .iter()
+                .map(|p| PlaneInfo {
+                    id: p.id.0,
+                    name: p.name.clone(),
+                    active: p.id == state.active,
+                    windows: state.window_plane.values().filter(|&&pl| pl == p.id).count() as u32,
+                    focused: p.layout.focused().map(|w| w.raw()),
+                })
+                .collect();
+            serde_json::to_value(rows).expect("PlaneInfo serializes")
+        }
         "version" => serde_json::json!(env!("CARGO_PKG_VERSION")),
         "default-config" => serde_json::json!(crate::config::DEFAULT_CONFIG),
         other => return Response::Err { error: format!("unknown query {other:?}") },
@@ -432,7 +450,7 @@ mod tests {
     #[test]
     fn windows_query_reports_rects_flags_and_focus() {
         let (l, ids) = layout();
-        let entries: Vec<_> = ids.iter().map(|&id| (id, None, None)).collect();
+        let entries: Vec<_> = ids.iter().map(|&id| (id, None, None, 0u64)).collect();
         let v = windows_json(&entries, &l, None);
         let rows: Vec<atlas_ipc::WindowInfo> = serde_json::from_value(v).unwrap();
         assert_eq!(rows.len(), 2);
@@ -451,7 +469,7 @@ mod tests {
         let b = l.insert_window_below();
         l.toggle_tabbed();
         let v = windows_json(
-            &[(a, Some("kitty".into()), Some("kitty".into())), (b, None, None)],
+            &[(a, Some("kitty".into()), Some("kitty".into()), 0), (b, None, None, 0)],
             &l,
             Some(a),
         );

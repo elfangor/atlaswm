@@ -32,7 +32,7 @@ pub enum Response {
 pub enum Event {
     /// First line every subscriber receives: current state, so bars
     /// need no query-then-subscribe dance.
-    Snapshot { submap: Option<String>, r#mod: String, focused: Option<u64> },
+    Snapshot { submap: Option<String>, r#mod: String, focused: Option<u64>, active_plane: u64 },
     /// state: "enter" (with name) or "exit" (name omitted).
     Submap {
         state: String,
@@ -43,6 +43,8 @@ pub enum Event {
     /// change: "mapped" | "closed" | "float-on" | "float-off"
     ///       | "fullscreen-on" | "fullscreen-off"
     Window { id: u64, change: String },
+    /// change: "switch" | "created" | "closed" — active-plane changes.
+    Plane { change: String, id: u64 },
     /// change: "reloaded"
     Config { change: String },
 }
@@ -63,6 +65,21 @@ pub struct WindowInfo {
     pub focused: bool,
     pub title: Option<String>,
     pub app_id: Option<String>,
+    /// The PlaneId (raw) of the window's home plane — lets a bar group
+    /// windows by plane.
+    pub plane: u64,
+}
+
+/// `query planes` row, in pool order. `active` marks the plane the
+/// viewport currently shows; `windows` is its window count; `focused`
+/// is that plane's focused window id (None if empty).
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct PlaneInfo {
+    pub id: u64,
+    pub name: Option<String>,
+    pub active: bool,
+    pub windows: u32,
+    pub focused: Option<u64>,
 }
 
 /// The socket path for a session, under the runtime dir.
@@ -147,8 +164,8 @@ mod tests {
     #[test]
     fn event_wire_format() {
         rt(
-            &Event::Snapshot { submap: None, r#mod: "alt".into(), focused: Some(3) },
-            r#"{"event":"snapshot","submap":null,"mod":"alt","focused":3}"#,
+            &Event::Snapshot { submap: None, r#mod: "alt".into(), focused: Some(3), active_plane: 0 },
+            r#"{"event":"snapshot","submap":null,"mod":"alt","focused":3,"active_plane":0}"#,
         );
         rt(
             &Event::Submap { state: "enter".into(), name: Some("resize".into()) },
@@ -176,8 +193,9 @@ mod tests {
                 id: 1, x: Some(0), y: Some(0), w: Some(640), h: Some(800),
                 floating: false, fullscreen: false, focused: true,
                 title: Some("vim".into()), app_id: Some("kitty".into()),
+                plane: 0,
             },
-            r#"{"id":1,"x":0,"y":0,"w":640,"h":800,"floating":false,"fullscreen":false,"focused":true,"title":"vim","app_id":"kitty"}"#,
+            r#"{"id":1,"x":0,"y":0,"w":640,"h":800,"floating":false,"fullscreen":false,"focused":true,"title":"vim","app_id":"kitty","plane":0}"#,
         );
         // Never-set title/app_id serialize as nulls, not skipped.
         rt(
@@ -185,8 +203,21 @@ mod tests {
                 id: 2, x: None, y: None, w: None, h: None,
                 floating: false, fullscreen: false, focused: false,
                 title: None, app_id: None,
+                plane: 0,
             },
-            r#"{"id":2,"x":null,"y":null,"w":null,"h":null,"floating":false,"fullscreen":false,"focused":false,"title":null,"app_id":null}"#,
+            r#"{"id":2,"x":null,"y":null,"w":null,"h":null,"floating":false,"fullscreen":false,"focused":false,"title":null,"app_id":null,"plane":0}"#,
+        );
+    }
+
+    #[test]
+    fn plane_info_and_event_wire_format() {
+        rt(
+            &PlaneInfo { id: 0, name: None, active: true, windows: 2, focused: Some(3) },
+            r#"{"id":0,"name":null,"active":true,"windows":2,"focused":3}"#,
+        );
+        rt(
+            &Event::Plane { change: "switch".into(), id: 1 },
+            r#"{"event":"plane","change":"switch","id":1}"#,
         );
     }
 

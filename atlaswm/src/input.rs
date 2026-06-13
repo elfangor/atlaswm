@@ -614,6 +614,7 @@ impl AtlasState {
             }
             KeyAction::PlaneCreate => {
                 let id = self.create_plane();
+                self.ipc.emit(&atlas_ipc::Event::Plane { change: "created".into(), id: id.0 });
                 self.switch_plane(id);
                 self.trace_plane("create");
             }
