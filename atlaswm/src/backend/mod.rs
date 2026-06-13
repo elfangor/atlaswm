@@ -1,12 +1,18 @@
 //! Backend abstraction: winit (nested dev) and DRM (real session) share
-//! the compositor state; only graphics/presentation differs. The DRM
-//! variant lands in a later M5 task.
+//! the compositor state; only graphics/presentation differs.
 
 pub mod drm;
+use drm::DrmBackend;
 use smithay::backend::{renderer::gles::GlesRenderer, winit::WinitGraphicsBackend};
 
+// The two variants differ a lot in size (the winit graphics backend is
+// ~6.5 KiB, DrmBackend ~136 B), but exactly one `Backend` exists per
+// session and it lives behind `Option` in the state — boxing would only
+// add an allocation and indirection for no benefit.
+#[allow(clippy::large_enum_variant)]
 pub enum Backend {
     Winit(WinitGraphicsBackend<GlesRenderer>),
+    Drm(DrmBackend),
 }
 
 impl Backend {
@@ -14,6 +20,7 @@ impl Backend {
     pub fn winit_mut(&mut self) -> &mut WinitGraphicsBackend<GlesRenderer> {
         match self {
             Backend::Winit(b) => b,
+            Backend::Drm(_) => panic!("winit_mut() called on the DRM backend"),
         }
     }
 
@@ -21,6 +28,7 @@ impl Backend {
     pub fn winit(&self) -> &WinitGraphicsBackend<GlesRenderer> {
         match self {
             Backend::Winit(b) => b,
+            Backend::Drm(_) => panic!("winit() called on the DRM backend"),
         }
     }
 }
