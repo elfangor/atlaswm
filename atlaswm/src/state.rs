@@ -133,6 +133,11 @@ pub struct AtlasState {
     /// to decide click-vs-move at release. `None` = no drag in flight.
     pub overview_drag: Option<OverviewDrag>,
     pub windows: Vec<(WindowId, Window)>,
+    /// Toplevels created but not yet mapped: placement waits for the first
+    /// post-configure commit (where app-id/title exist and rules run). The
+    /// snapshotted `InsertMode` keeps a per-spawn chord bound to THIS
+    /// window across a racing spawn. See handlers/xdg_shell.rs.
+    pub unmapped: Vec<(Window, InsertMode)>,
     pub output: Option<Output>,
     pub backend: Option<WinitGraphicsBackend<GlesRenderer>>,
     pub dmabuf_state: Option<(DmabufState, DmabufGlobal)>,
@@ -249,6 +254,7 @@ impl AtlasState {
             last_pointer_screen: Point::from((0.0, 0.0)),
             overview_drag: None,
             windows: Vec::new(),
+            unmapped: Vec::new(),
             output: None,
             backend: None,
             dmabuf_state: None,
@@ -402,14 +408,22 @@ impl AtlasState {
         self.switch_plane(target);
     }
 
-    /// Switch to the n-th plane (1-based), creating planes until it
-    /// exists.
-    pub fn switch_plane_n(&mut self, n: usize) {
-        self.dismiss_scratchpads();
+    /// Ensure at least `n` planes exist (1-based), creating empty planes to
+    /// fill any gap, and return the n-th plane's id. Does NOT switch the
+    /// active plane (unlike [`switch_plane_n`]) — window rules use this to
+    /// place a window on a target plane in the background. `n` is assumed
+    /// >= 1 (callers validate).
+    pub fn ensure_plane(&mut self, n: usize) -> PlaneId {
         while self.planes.len() < n {
             self.create_plane();
         }
-        let target = self.planes[n - 1].id;
+        self.planes[n - 1].id
+    }
+
+    /// Switch to the n-th plane (1-based), creating planes until it exists.
+    pub fn switch_plane_n(&mut self, n: usize) {
+        self.dismiss_scratchpads();
+        let target = self.ensure_plane(n);
         self.switch_plane(target);
     }
 
@@ -460,6 +474,100 @@ impl AtlasState {
         self.window_plane.insert(id, to);
         if self.trace.is_enabled() {
             self.trace.log(&format!("overview move {} {}->{}", id.raw(), from.0, to.0));
+        }
+        self.sync_layout();
+    }
+
+    /// Map a parked toplevel: resolve window rules against its app-id/title
+    /// and place it accordingly (target plane / column / tab / float +
+    /// size), apply tags, then move it into the live window list. The id is
+    /// minted on the TARGET plane's layout. Non-following: a rule's target
+    /// plane does NOT change the active plane.
+    pub fn map_window(
+        &mut self,
+        window: Window,
+        mode: InsertMode,
+        app_id: Option<&str>,
+        title: Option<&str>,
+    ) {
+        use crate::rules::{centered_float_rect, evaluate, placement_for, Placement};
+        let resolved = evaluate(&self.config.rules, app_id, title);
+
+        // Target plane: a rule's absolute 1-based plane (autocreated, no
+        // switch), else the active plane.
+        let target = match resolved.plane {
+            Some(n) => self.ensure_plane(n as usize),
+            None => self.active,
+        };
+
+        // Place into the target plane's layout, minting the id there.
+        let placement = placement_for(&resolved, mode);
+        let layout = &mut self
+            .planes
+            .iter_mut()
+            .find(|p| p.id == target)
+            .expect("ensure_plane/active guarantees the target plane exists")
+            .layout;
+        let id = match placement {
+            Placement::Float(size) => {
+                let rect = centered_float_rect(size, layout.viewport(), layout.visible_size());
+                layout.insert_float(rect)
+            }
+            Placement::Tab => {
+                let was_tabbed = layout.focused_is_tabbed();
+                let id = layout.insert_window_below();
+                if !was_tabbed {
+                    layout.toggle_tabbed();
+                }
+                id
+            }
+            Placement::Below => layout.insert_window_below(),
+            Placement::SplitH => layout.split_spawn(true),
+            Placement::SplitV => layout.split_spawn(false),
+            Placement::Column => layout.insert_window(),
+        };
+
+        self.window_plane.insert(id, target);
+
+        // Apply tags (same dedup + IPC events as manual tagging). Collect
+        // which ones actually landed so we emit exactly those.
+        let applied: Vec<String> = resolved
+            .tags
+            .iter()
+            .filter(|t| crate::tags::add(&mut self.window_tags, id, t))
+            .cloned()
+            .collect();
+
+        // Trace: a rule line when anything matched, else the plain mapped line.
+        if self.trace.is_enabled() {
+            let matched = resolved.plane.is_some()
+                || !resolved.tags.is_empty()
+                || resolved.float.is_some()
+                || resolved.size.is_some()
+                || resolved.open_as_tab.is_some();
+            let line = if matched {
+                format!(
+                    "rule matched {} app-id={} title={} -> plane={} tags={:?} float={:?} tab={:?}",
+                    id.raw(),
+                    app_id.unwrap_or("-"),
+                    title.unwrap_or("-"),
+                    target.0,
+                    resolved.tags,
+                    resolved.float,
+                    resolved.open_as_tab,
+                )
+            } else {
+                format!("window {id:?} mapped")
+            };
+            self.trace.log(&line);
+        }
+
+        self.windows.push((id, window));
+        self.ipc
+            .emit(&atlas_ipc::Event::Window { id: id.raw(), change: "mapped".into() });
+        for tag in applied {
+            self.ipc
+                .emit(&atlas_ipc::Event::Tag { id: id.raw(), tag, change: "added".into() });
         }
         self.sync_layout();
     }

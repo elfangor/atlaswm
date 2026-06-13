@@ -141,7 +141,7 @@ pub fn windows_json(
 
 /// Title/app_id from a window's xdg toplevel role data. Both None for
 /// a never-set title or a surface without the toplevel role data.
-fn toplevel_meta(window: &smithay::desktop::Window) -> (Option<String>, Option<String>) {
+pub(crate) fn toplevel_meta(window: &smithay::desktop::Window) -> (Option<String>, Option<String>) {
     use smithay::wayland::compositor;
     use smithay::wayland::shell::xdg::XdgToplevelSurfaceData;
     let Some(toplevel) = window.toplevel() else {
