@@ -78,14 +78,15 @@ pub fn init_winit(
     output.set_preferred(mode);
 
     state.space.map_output(&output, (0, 0));
-    state.output = Some(output.clone());
-    state.set_reference_size_all(atlas_layout::Size {
-        w: mode.size.w,
-        h: mode.size.h,
+    state.outputs.push(crate::state::OutputState {
+        output: output.clone(),
+        viewport: atlas_layout::Viewport::new(atlas_layout::Size {
+            w: mode.size.w,
+            h: mode.size.h,
+        }),
     });
-    // Seed the output viewport extent too, so the first frame is correct
-    // even if no Resized event fires before the initial redraw.
-    state.viewport.set_size(atlas_layout::Size {
+    state.active_output = 0;
+    state.set_reference_size_all(atlas_layout::Size {
         w: mode.size.w,
         h: mode.size.h,
     });
@@ -141,7 +142,7 @@ pub fn init_winit(
                     h: size.h,
                 });
                 // The output viewport tracks the output extent too.
-                state.viewport.set_size(atlas_layout::Size {
+                state.viewport_mut().set_size(atlas_layout::Size {
                     w: size.w,
                     h: size.h,
                 });
@@ -158,11 +159,10 @@ pub fn init_winit(
 
                 if !state.overview {
                     // Read the output's view (viewport + zoom) up front:
-                    // `state.viewport` is a field, but reading it here keeps
-                    // the access pattern identical and out of the way of the
-                    // later `backend` mutable borrow off state.
-                    let vp = state.viewport.pan_point();
-                    let zoom = state.viewport.zoom() as f64;
+                    // capture into locals before the later `backend` mutable
+                    // borrow off state.
+                    let vp = state.viewport().pan_point();
+                    let zoom = state.viewport().zoom() as f64;
 
                     let backend = state.backend.as_mut().unwrap();
 

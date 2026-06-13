@@ -41,8 +41,17 @@ const ID_STRIDE_SHIFT: u64 = 40;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct PlaneId(pub u64);
 
+/// One output (monitor): its Smithay `Output`, and the view (pan/zoom)
+/// INTO whatever plane it shows. Output-owned viewport (M5). Phase 3 adds
+/// `attached: PlaneId` + `global_pos`; the DRM backend keys its
+/// per-output `DrmCompositor` by the output's name/crtc separately.
+pub struct OutputState {
+    pub output: Output,
+    pub viewport: atlas_layout::Viewport,
+}
+
 /// One plane in the pool: its own layout (sheet/floats/focus — the
-/// viewport is output-owned now, see `AtlasState.viewport`), id, anchors,
+/// viewport is output-owned now, see `OutputState.viewport`), id, anchors,
 /// and optional name.
 pub struct Plane {
     pub id: PlaneId,
@@ -101,13 +110,12 @@ pub struct AtlasState {
 
     pub seat: Seat<Self>,
 
-    /// The (single, for now) output's view into the active plane: pan,
-    /// zoom, at-fit, output size. Output-owned, not per-plane — the shell
-    /// drives the view from here and scrolls focus into view explicitly
-    /// (see `scroll_to_focus`). The per-plane `Layout` no longer carries a
-    /// viewport — only a `reference_size` for content defaults. M5 Phase 1
-    /// moves this into per-output `OutputState`.
-    pub viewport: atlas_layout::Viewport,
+    /// All outputs (monitors). winit = exactly 1; DRM = one per connected
+    /// connector. Non-empty after backend init.
+    pub outputs: Vec<OutputState>,
+    /// Index into `outputs` of the active output (keyboard focus / verb
+    /// target). Always valid after init.
+    pub active_output: usize,
 
     // Plane pool: an ordered Vec (pool order drives next/prev and
     // numbering); the active plane is the one the viewport shows.
@@ -148,7 +156,6 @@ pub struct AtlasState {
     /// snapshotted `InsertMode` keeps a per-spawn chord bound to THIS
     /// window across a racing spawn. See handlers/xdg_shell.rs.
     pub unmapped: Vec<(Window, InsertMode)>,
-    pub output: Option<Output>,
     pub backend: Option<WinitGraphicsBackend<GlesRenderer>>,
     pub dmabuf_state: Option<(DmabufState, DmabufGlobal)>,
     pub next_insert: InsertMode,
@@ -255,9 +262,10 @@ impl AtlasState {
             popups,
             seat,
 
-            // Same placeholder size the first Layout::new uses; the real
-            // output size lands via the winit Resized handler.
-            viewport: atlas_layout::Viewport::new(LayoutSize { w: 1280, h: 720 }),
+            // outputs is empty until the backend pushes an OutputState
+            // (winit: one push in init_winit; DRM: one per connector).
+            outputs: Vec::new(),
+            active_output: 0,
 
             planes: vec![first],
             active: PlaneId(0),
@@ -271,7 +279,6 @@ impl AtlasState {
             overview_drag: None,
             windows: Vec::new(),
             unmapped: Vec::new(),
-            output: None,
             backend: None,
             dmabuf_state: None,
             next_insert: InsertMode::default(),
@@ -324,6 +331,28 @@ impl AtlasState {
         socket_name
     }
 
+    // ── Output accessors ──────────────────────────────────────────────
+
+    /// The active output (verb target / keyboard focus). Invariant:
+    /// `outputs` is non-empty after backend init.
+    pub fn active_output_state(&self) -> &OutputState {
+        &self.outputs[self.active_output]
+    }
+
+    pub fn active_output_state_mut(&mut self) -> &mut OutputState {
+        let i = self.active_output;
+        &mut self.outputs[i]
+    }
+
+    /// The active output's view. Replaces the old `self.viewport` field.
+    pub fn viewport(&self) -> &atlas_layout::Viewport {
+        &self.active_output_state().viewport
+    }
+
+    pub fn viewport_mut(&mut self) -> &mut atlas_layout::Viewport {
+        &mut self.active_output_state_mut().viewport
+    }
+
     // ── Plane pool ────────────────────────────────────────────────────
 
     /// The layout currently VIEWED/interacted-with: the gather layout
@@ -373,11 +402,12 @@ impl AtlasState {
     /// focused window is in view. Call after a focus- or geometry-changing
     /// op on the active output. No-op when nothing is focused.
     pub fn scroll_to_focus(&mut self) {
-        let layout = self.active_layout();
-        if let Some(id) = layout.focused() {
-            if let Some(rect) = layout.rect_of(id) {
-                self.viewport.scroll_to(rect);
-            }
+        let rect = {
+            let layout = self.active_layout();
+            layout.focused().and_then(|id| layout.rect_of(id))
+        };
+        if let Some(rect) = rect {
+            self.viewport_mut().scroll_to(rect);
         }
     }
 
@@ -539,8 +569,8 @@ impl AtlasState {
         // A rule-floated window centers in the output's visible region;
         // read the (output-owned) viewport before the &mut layout borrow.
         let placement = placement_for(&resolved, mode);
-        let float_vp = self.viewport.pan_point();
-        let float_visible = self.viewport.visible_size();
+        let float_vp = self.viewport().pan_point();
+        let float_visible = self.viewport().visible_size();
         let layout = &mut self
             .planes
             .iter_mut()
@@ -790,8 +820,8 @@ impl AtlasState {
             }
             return;
         }
-        let viewport = self.viewport.pan_point();
-        let visible = self.viewport.visible_size();
+        let viewport = self.viewport().pan_point();
+        let visible = self.viewport().visible_size();
         let rects = crate::summon::summon_rects(viewport, visible, ids.len());
         self.set_fullscreen(None);
         for (id, rect) in ids.iter().zip(rects) {
@@ -892,8 +922,9 @@ impl AtlasState {
     /// Push the output size onto every plane as its content `reference_size`
     /// (default column widths / row heights), so a winit resize updates all
     /// planes (not just the one currently shown). This is the CONTENT
-    /// reference — the output's VIEW extent is `state.viewport.set_size`,
-    /// updated separately at the same call sites.
+    /// reference — the output's VIEW extent is the per-output
+    /// `OutputState.viewport` size (`viewport_mut().set_size`), updated
+    /// separately at the same call sites.
     pub fn set_reference_size_all(&mut self, size: LayoutSize) {
         for p in &mut self.planes {
             p.layout.set_reference_size(size);
@@ -1052,8 +1083,9 @@ impl AtlasState {
             }
         }
 
-        if let Some(output) = self.output.clone() {
-            let vp = self.viewport.pan_point();
+        if !self.outputs.is_empty() {
+            let output = self.active_output_state().output.clone();
+            let vp = self.viewport().pan_point();
             self.space.map_output(&output, (vp.x, vp.y));
         }
 
@@ -1081,24 +1113,25 @@ impl AtlasState {
             .fullscreen
             .filter(|fs| self.window_plane.get(fs) == Some(&self.active))
         {
-            if let (Some(window), Some(output)) =
-                (self.window_for(fs).cloned(), self.output.clone())
-            {
-                if let Some(mode) = output.current_mode() {
-                    let toplevel = window.toplevel().unwrap().clone();
-                    let size: smithay::utils::Size<i32, smithay::utils::Logical> =
-                        (mode.size.w, mode.size.h).into();
-                    let changed = toplevel.with_pending_state(|s| {
-                        let changed = s.size != Some(size);
-                        s.size = Some(size);
-                        changed
-                    });
-                    if changed {
-                        Self::configure_if_mapped(&toplevel);
+            if let Some(window) = self.window_for(fs).cloned() {
+                if !self.outputs.is_empty() {
+                    let output = self.active_output_state().output.clone();
+                    if let Some(mode) = output.current_mode() {
+                        let toplevel = window.toplevel().unwrap().clone();
+                        let size: smithay::utils::Size<i32, smithay::utils::Logical> =
+                            (mode.size.w, mode.size.h).into();
+                        let changed = toplevel.with_pending_state(|s| {
+                            let changed = s.size != Some(size);
+                            s.size = Some(size);
+                            changed
+                        });
+                        if changed {
+                            Self::configure_if_mapped(&toplevel);
+                        }
+                        let vp = self.viewport().pan_point();
+                        self.space.map_element(window.clone(), (vp.x, vp.y), false);
+                        self.space.raise_element(&window, false);
                     }
-                    let vp = self.viewport.pan_point();
-                    self.space.map_element(window.clone(), (vp.x, vp.y), false);
-                    self.space.raise_element(&window, false);
                 }
             }
         }
@@ -1211,7 +1244,7 @@ impl AtlasState {
     /// captures the real plane.
     pub fn anchor_set(&mut self, name: String) {
         self.dismiss_scratchpads();
-        let point = self.viewport.viewport_center();
+        let point = self.viewport().viewport_center();
         let plane = self.active;
         if let Some(p) = self.planes.iter_mut().find(|p| p.id == plane) {
             p.anchors.insert(name.clone(), point);
@@ -1241,7 +1274,7 @@ impl AtlasState {
             .and_then(|p| p.anchors.get(&name).copied());
         match point {
             Some(pt) => {
-                self.viewport.center_on(pt);
+                self.viewport_mut().center_on(pt);
                 if self.trace.is_enabled() {
                     self.trace.log(&format!("anchor jump {name} -> ({},{})", pt.x, pt.y));
                 }

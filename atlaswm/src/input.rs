@@ -264,7 +264,7 @@ impl AtlasState {
                 let output_geo = self.space.output_geometry(output).unwrap();
 
                 // Screen -> plane: unzoom first, then translate by the viewport.
-                let zoom = self.viewport.zoom() as f64;
+                let zoom = self.viewport().zoom() as f64;
                 let raw = event.position_transformed(output_geo.size);
                 // Stash the RAW screen position (px, pre-unzoom/viewport) so
                 // overview click-to-jump can hit-test the grid, which is in
@@ -606,7 +606,7 @@ impl AtlasState {
                 self.sync_layout();
             }
             KeyAction::Pan(dx, dy) => {
-                self.viewport.pan(dx, dy);
+                self.viewport_mut().pan(dx, dy);
                 self.sync_layout();
             }
             KeyAction::Close => {
@@ -727,7 +727,7 @@ impl AtlasState {
                     }
                     return;
                 }
-                if forward && self.viewport.at_fit() {
+                if forward && self.viewport().at_fit() {
                     // already at the fit rung → next step out is overview
                     self.overview_set(true);
                     return;
@@ -735,14 +735,14 @@ impl AtlasState {
                 // The fit rung needs the active view's content bbox.
                 let steps = self.config.zoom_steps.clone();
                 let bbox = self.active_layout().content_bbox();
-                let f = self.viewport.zoom_ladder(forward, &steps, bbox);
+                let f = self.viewport_mut().zoom_ladder(forward, &steps, bbox);
                 // Old behavior: zoom_set (the step rungs) scrolled to focus,
                 // zoom_fit did not. Scroll only when it landed on a step.
-                if !self.viewport.at_fit() {
+                if !self.viewport().at_fit() {
                     self.scroll_to_focus();
                 }
                 if self.trace.is_enabled() {
-                    let fit = if self.viewport.at_fit() { " (fit)" } else { "" };
+                    let fit = if self.viewport().at_fit() { " (fit)" } else { "" };
                     self.trace.log(&format!("  -> zoom {f:.2}{fit}"));
                 }
                 self.sync_layout();
@@ -750,14 +750,14 @@ impl AtlasState {
             KeyAction::ZoomFit => {
                 // fit centers on the content bbox — no scroll-to-focus.
                 let bbox = self.active_layout().content_bbox();
-                let f = self.viewport.zoom_fit(bbox);
+                let f = self.viewport_mut().zoom_fit(bbox);
                 if self.trace.is_enabled() {
                     self.trace.log(&format!("  -> zoom fit {f:.2}"));
                 }
                 self.sync_layout();
             }
             KeyAction::ZoomReset => {
-                self.viewport.zoom_reset();
+                self.viewport_mut().zoom_reset();
                 self.scroll_to_focus();
                 if self.trace.is_enabled() {
                     self.trace.log("  -> zoom 1.00");

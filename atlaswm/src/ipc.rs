@@ -420,7 +420,7 @@ fn run_query(state: &mut AtlasState, query: &str) -> Response {
     let ok = match query {
         "windows" => windows_json(&entries, state.active_layout(), state.fullscreen),
         "focused" => serde_json::json!(state.active_layout().focused().map(|w| w.raw())),
-        "viewport" => viewport_json(&state.viewport),
+        "viewport" => viewport_json(state.viewport()),
         "submap" => serde_json::json!(state.active_submap),
         "mod" => serde_json::json!(mod_name(&state.config)),
         "planes" => {
