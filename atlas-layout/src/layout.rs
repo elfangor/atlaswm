@@ -74,6 +74,13 @@ pub struct Layout {
 
 impl Layout {
     pub fn new(viewport_size: Size) -> Self {
+        Self::with_id_base(viewport_size, 0)
+    }
+
+    /// Like `new`, but window ids start at `base`. The shell gives each
+    /// plane a disjoint base so `WindowId`s stay globally unique across
+    /// planes (base 0 reproduces the historical 0,1,2,… sequence).
+    pub fn with_id_base(viewport_size: Size, base: u64) -> Self {
         Layout {
             rows: Vec::new(),
             focus: None,
@@ -81,7 +88,7 @@ impl Layout {
             viewport_size,
             zoom: 1.0,
             at_fit: false,
-            next_id: 0,
+            next_id: base,
             floating: Vec::new(),
         }
     }
@@ -224,6 +231,31 @@ impl Layout {
         self.focus = Some(id);
         self.scroll_to_focus();
         id
+    }
+
+    /// Insert an already-allocated window id (moved in from another
+    /// plane) as a new column beside the focus, and focus it. Does NOT
+    /// allocate — the id keeps its origin plane's value, which stays
+    /// globally unique because plane id-bases are disjoint.
+    pub fn adopt_window(&mut self, id: WindowId) {
+        let column = Column {
+            width: self.default_column_width(),
+            cells: vec![Weighted::new(Node::Window(id))],
+        };
+        match self.focus.and_then(|f| self.find(f)) {
+            Some((r, c, _)) => self.rows[r].columns.insert(c + 1, column),
+            None => {
+                if self.rows.is_empty() {
+                    self.rows.push(Row {
+                        height: self.viewport_size.h,
+                        columns: Vec::new(),
+                    });
+                }
+                self.rows[0].columns.push(column);
+            }
+        }
+        self.focus = Some(id);
+        self.scroll_to_focus();
     }
 
     /// Stack a new window into the focused column, just below the focused
@@ -2031,5 +2063,39 @@ mod tests {
         l.toggle_floating();
         l.focus_dir(Dir::Left);
         assert_eq!(l.focused(), Some(b)); // M2e: click to leave a float
+    }
+
+    #[test]
+    fn id_base_zero_reproduces_todays_sequence() {
+        let mut l = Layout::new(Size { w: 1280, h: 800 });
+        let a = l.insert_window();
+        let b = l.insert_window();
+        assert_eq!(a.raw(), 0);
+        assert_eq!(b.raw(), 1);
+    }
+
+    #[test]
+    fn distinct_bases_give_disjoint_ids() {
+        let mut p0 = Layout::with_id_base(Size { w: 1280, h: 800 }, 0);
+        let mut p1 = Layout::with_id_base(Size { w: 1280, h: 800 }, 1 << 40);
+        let a = p0.insert_window();
+        let b = p1.insert_window();
+        assert_eq!(a.raw(), 0);
+        assert_eq!(b.raw(), 1 << 40);
+        assert_ne!(a, b);
+    }
+
+    #[test]
+    fn adopt_window_inserts_a_foreign_id_as_a_new_column() {
+        let mut target = Layout::with_id_base(Size { w: 1280, h: 800 }, 1 << 40);
+        let _local = target.insert_window(); // id = 1<<40, occupies col 0
+        let foreign = WindowId::test(0); // came from plane 0
+        target.adopt_window(foreign);
+        // foreign is focused and placed in its own column to the right
+        assert_eq!(target.focused(), Some(foreign));
+        assert!(target.rect_of(foreign).is_some());
+        // adopting does not perturb the local id counter
+        let next = target.insert_window();
+        assert_eq!(next.raw(), (1 << 40) + 1);
     }
 }
