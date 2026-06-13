@@ -39,6 +39,7 @@ pub enum Event {
         focused: Option<u64>,
         active_plane: u64,
         gather: Option<String>,
+        summon: Option<String>,
     },
     /// state: "enter" (with name) or "exit" (name omitted).
     Submap {
@@ -61,6 +62,9 @@ pub enum Event {
     /// The gather view changed. change: "enter" | "dismiss" — on dismiss
     /// the `tag` is the one being left.
     Gather { tag: String, change: String },
+    /// The summon overlay changed. change: "enter" | "dismiss" — on
+    /// dismiss the `tag` is the one being left.
+    Summon { tag: String, change: String },
 }
 
 /// `query windows` row. Hidden tabs have no on-screen rect → None.
@@ -189,8 +193,8 @@ mod tests {
     #[test]
     fn event_wire_format() {
         rt(
-            &Event::Snapshot { submap: None, r#mod: "alt".into(), focused: Some(3), active_plane: 0, gather: None },
-            r#"{"event":"snapshot","submap":null,"mod":"alt","focused":3,"active_plane":0,"gather":null}"#,
+            &Event::Snapshot { submap: None, r#mod: "alt".into(), focused: Some(3), active_plane: 0, gather: None, summon: None },
+            r#"{"event":"snapshot","submap":null,"mod":"alt","focused":3,"active_plane":0,"gather":null,"summon":null}"#,
         );
         rt(
             &Event::Submap { state: "enter".into(), name: Some("resize".into()) },
@@ -251,8 +255,20 @@ mod tests {
             r#"{"event":"gather","tag":"work","change":"enter"}"#,
         );
         rt(
-            &Event::Snapshot { submap: None, r#mod: "alt".into(), focused: Some(3), active_plane: 1, gather: Some("work".into()) },
-            r#"{"event":"snapshot","submap":null,"mod":"alt","focused":3,"active_plane":1,"gather":"work"}"#,
+            &Event::Snapshot { submap: None, r#mod: "alt".into(), focused: Some(3), active_plane: 1, gather: Some("work".into()), summon: None },
+            r#"{"event":"snapshot","submap":null,"mod":"alt","focused":3,"active_plane":1,"gather":"work","summon":null}"#,
+        );
+    }
+
+    #[test]
+    fn summon_event_and_snapshot_field() {
+        rt(
+            &Event::Summon { tag: "comms".into(), change: "enter".into() },
+            r#"{"event":"summon","tag":"comms","change":"enter"}"#,
+        );
+        rt(
+            &Event::Snapshot { submap: None, r#mod: "alt".into(), focused: Some(3), active_plane: 1, gather: None, summon: Some("comms".into()) },
+            r#"{"event":"snapshot","submap":null,"mod":"alt","focused":3,"active_plane":1,"gather":null,"summon":"comms"}"#,
         );
     }
 
