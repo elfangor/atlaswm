@@ -143,6 +143,9 @@ binds {
     //   "Mod+F2" "gather-toggle:work"
     // Summon a tag's windows as a floating overlay, e.g.:
     //   "Mod+F3" "summon-toggle:comms"
+    // Global overview (all planes as a grid). Also reachable by zooming out
+    // past fit-plane (Mod+z). e.g.:
+    //   "Mod+Tab" "overview-toggle"   // Mod+Tab is tab-next by default
 }
 
 submaps {
@@ -320,6 +323,40 @@ the neighbor for you, so `Shift+l` always has somewhere to go.
 > top-row digits are shifted on azerty/fr, so `Mod+1..9` was avoided. Both
 > are one-line config changes.
 
+## Overview
+
+A plane fills the viewport; the **overview** shows them all at once. Toggle
+it with `overview-toggle`, or just keep zooming out — one step past
+fit-plane (`Mod+z` again at the last rung) opens the overview, so the
+ladder runs `100% → 50% → fit → overview`. Every plane in the pool becomes
+a **live scaled mini-canvas** laid out in a grid: the windows keep
+rendering, so a `watch date` on one plane keeps ticking while you look at
+all of them. The **active** plane wears an accent frame so you can tell
+where you are.
+
+It's navigation-only: **click any window** to jump to its plane with that
+window focused, or **click an empty plane** to jump there — either way the
+overview closes and you land on a real plane. Clicking outside every cell
+does nothing (you stay in the overview). While the overview is open the
+normal binds are inert — spawn, focus, resize and the rest do nothing; only
+the exits act. **Leave** with Escape, zoom-in (`Mod+Shift+z`, back to the
+active plane at fit), or `overview-toggle` again. Leaving without a jump
+changes nothing — the planes are exactly as you left them.
+
+There's **no default bind**: zooming out past fit-plane is the discoverable
+path, so no extra key is spent. The default config ships only a commented
+example (`// "Mod+Tab" "overview-toggle"`); `atlasctl action
+overview-toggle` works too.
+
+Over IPC: `atlasctl query overview` reports `true`/`false`; the `subscribe`
+snapshot carries an `overview` field so a bar starts in the right state;
+and an `overview` event — `{"event":"overview","change":"enter"}` (or
+`"exit"`) — fires on every toggle.
+
+Dragging windows **between planes** in the overview — grab a window in one
+mini-canvas, drop it in another — is the next sub-milestone (M4d-2); for
+now the overview moves your view, not your windows.
+
 ## Tags
 
 A **tag** is a free-form label you stick on a window — `work`, `chat`,
@@ -465,7 +502,7 @@ from any terminal inside the session, and from outside it after
 
 ```sh
 atlasctl action submap:resize   # dispatch any bindable action string
-atlasctl query windows | jq     # windows|focused|viewport|submap|mod|planes|tags|gather|summon|version
+atlasctl query windows | jq     # windows|focused|viewport|submap|mod|planes|tags|gather|summon|overview|version
 atlasctl subscribe              # stream events, one JSON object per line
 ```
 
@@ -484,6 +521,7 @@ as they happen:
 | `tag` | `{"id":N,"tag":"work","change":…}` — `added`, `removed` |
 | `gather` | `{"tag":"work","change":…}` — `enter`, `dismiss` |
 | `summon` | `{"tag":"comms","change":…}` — `enter`, `dismiss` |
+| `overview` | `{"change":…}` — `enter`, `exit` |
 | `config` | `{"change":"reloaded"}` |
 
 (The snapshot's `active_plane` and a per-window `plane` field round out the

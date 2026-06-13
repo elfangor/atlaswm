@@ -38,6 +38,33 @@ M1 plan: `docs/superpowers/plans/2026-06-11-m1-nested-compositor.md`.
 
 ## Next step
 
+**M4d-1 (global overview) shipped (2026-06-13), pending user
+acceptance** (checklist: M4d-1 plan Task 6 Step 4, 9 items) — NOTE the
+multi-plane render is compile-verified only; the manual nested run is
+the real gate (a review-caught critical scale==1 bug — the rescale
+fixed point overflowed to i32::MAX for any plane smaller than its cell,
+pinning its windows to the output top-left — was fixed in `0b77ccb`).
+A separate `overview: bool` mode renders every plane as a live scaled
+mini-canvas in a grid (each plane's windows drawn via
+`Window::render_elements`, independent of the Space, wrapped in a
+per-cell `RescaleRenderElement`); the active plane gets an accent frame;
+click a window to jump to its plane focused, click an empty plane to
+jump there, then overview exits. Pure `overview_grid`/`overview_hit`
+helpers (`atlaswm/src/overview.rs`) are shared by render + input and
+unit-tested, so a positioning bug is render-transform-only, not logic.
+Entry: `overview-toggle` verb OR zoom-out past fit (`Mod+z` at the last
+rung → overview, so the ladder is `100% → 50% → fit → overview`); exit:
+toggle again, zoom-in (`Mod+Shift+z`), Escape, or a jump. Navigation-only
+— while in overview the normal binds are inert (cheap guard at the top of
+`handle_action`, exit verbs excepted); live frames go to every window so
+all mini-canvases keep drawing; entering dismisses any scratchpad. No
+default bind (zoom-past-fit is the discoverable path; commented
+DEFAULT_CONFIG example). IPC: `query overview`, `overview` in the
+subscribe snapshot, `overview` enter/exit events. Spec:
+`docs/superpowers/specs/2026-06-13-m4d1-overview-design.md`; plan:
+`docs/superpowers/plans/2026-06-13-m4d1-overview.md`. **Drag windows
+between planes in overview is the next sub-milestone, M4d-2.**
+
 **M4c-2 (summon) shipped (2026-06-13), pending user acceptance**
 (checklist: M4c-2 plan Task 5 Step 4, 8 items): `summon-toggle:<tag>`
 floats every off-active-plane window carrying a tag as interactive
@@ -110,12 +137,13 @@ field on `query windows`, `plane` switch/created/closed events, and
 `active_plane` in the subscribe snapshot. Spec:
 `docs/superpowers/specs/2026-06-13-m4a-planes-design.md`; plan:
 `docs/superpowers/plans/2026-06-13-m4a-planes.md`. **M4 decomposition**
-(like M3, split into shippable sub-milestones), refined during M4b and
-M4c: M4a (multiple planes) done; M4b (manual tags) done; M4c (gather)
-done; M4c-2 (summon) done (above) — **the gather/summon scratchpad pair
-is now complete**; **M4d (global overview: all planes as live
-mini-canvases past fit-plane, click-to-jump and drag-between-planes, on
-the M4a pool + M3e zoom path) is next**, then M4-rules (window rules).
+(like M3, split into shippable sub-milestones), refined during M4b, M4c and
+M4d: M4a (multiple planes) done; M4b (manual tags) done; M4c (gather)
+done; M4c-2 (summon) done — **the gather/summon scratchpad pair is
+complete**; M4d split too — **M4d-1 (global overview: all planes as live
+mini-canvases past fit-plane, render + click-to-jump, on the M4a pool +
+M3e zoom path) done (above); M4d-2 (drag windows between planes in the
+overview) is next**, then M4-rules (window rules).
 **Decided 2026-06-13:** finish M4c/M4d on nested first, THEN the DRM
 backend (M5, the real-session end-goal — see bottom). **Auto-tagging
 by app-id/title — originally bundled into M4b — has MOVED to a dedicated
@@ -300,6 +328,18 @@ qwerty assumptions).
    everywhere, auto-dismiss when last); a plane switch dismisses;
    `query summon` + `subscribe` summon events + snapshot field). Shipped,
    gated green (180 tests).
+10. **M4d-1 acceptance run** — checklist in the M4d-1 plan (Task 6 Step 4,
+   9 items: 3-4 planes with windows then `overview-toggle` shows them as a
+   grid of scaled mini-canvases; the canvases render LIVE (`watch date`
+   keeps ticking); the active cell is highlighted; click a window → jump
+   to that plane focused, overview exits; click an empty plane → jump
+   there; `Mod+z` past fit enters overview, `Mod+Shift+z` and Escape
+   leave; normal binds inert while in overview; `query overview` +
+   `subscribe` overview events + snapshot field; pixel-unchanged at
+   overview-off). Shipped, gated green (185 tests). **The one piece only
+   the manual nested run validates is the multi-plane scaled render** —
+   it is compile-verified only; a review-caught critical scale==1
+   positioning bug was fixed in `0b77ccb` before this gate.
 
 ## Roadmap (user-requested, 2026-06-11 — beyond the spec's milestones)
 
