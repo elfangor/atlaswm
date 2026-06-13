@@ -57,6 +57,14 @@ pub struct Gather {
     pub layout: Layout,
 }
 
+/// A live "summon" overlay: the tag's off-active-plane windows added as
+/// floats on the active plane. `ids` is the exact set floated (for a
+/// clean dismiss). Mutually exclusive with `gather`.
+pub struct Summon {
+    pub tag: String,
+    pub ids: Vec<WindowId>,
+}
+
 pub struct AtlasState {
     pub start_time: std::time::Instant,
     pub socket_name: OsString,
@@ -93,6 +101,10 @@ pub struct AtlasState {
     /// Active gather view (M4c): a transient layout adopting a tag's
     /// windows across all planes. `None` = viewing the active plane.
     pub gather: Option<Gather>,
+    /// Active summon overlay (M4c-2): the tag's off-active-plane windows
+    /// floated over the active plane. `None` = nothing summoned. Mutually
+    /// exclusive with `gather`.
+    pub summon: Option<Summon>,
     pub windows: Vec<(WindowId, Window)>,
     pub output: Option<Output>,
     pub backend: Option<WinitGraphicsBackend<GlesRenderer>>,
@@ -205,6 +217,7 @@ impl AtlasState {
             window_plane: std::collections::HashMap::new(),
             window_tags: std::collections::HashMap::new(),
             gather: None,
+            summon: None,
             windows: Vec::new(),
             output: None,
             backend: None,
