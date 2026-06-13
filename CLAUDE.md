@@ -38,6 +38,46 @@ M1 plan: `docs/superpowers/plans/2026-06-11-m1-nested-compositor.md`.
 
 ## Next step
 
+**M4-rules (window rules + auto-tagging) shipped (2026-06-13), pending
+user acceptance** (checklist: M4-rules plan Task 7 Step 4, 8 items): match
+windows by app-id/title (**regex**) at map time and override **target
+plane / tags / float / size / open-as-tab**; multiple matching rules
+**cascade** (document order, later wins on a scalar; tags union). Config:
+a `rules { rule { match app-id=".." title=".."  plane N; tag ".."; float
+#true; size W H; open-as-tab #true } }` section (regex compiled at parse;
+a bad pattern is a config error → last-good kept; commented
+DEFAULT_CONFIG example). The engine is the **map-on-commit refactor**
+(architecture A, the high-risk piece): `new_toplevel` no longer places the
+window — it parks `(Window, InsertMode)` in `AtlasState.unmapped`;
+`handle_commit` sends the bare initial configure on the first (no-buffer)
+commit, then on the buffer commit reads app-id/title (`toplevel_meta`) and
+calls `AtlasState.map_window`, which `evaluate`s the rules and places the
+window (id minted on the **target** plane's layout; **non-following** — a
+rule's plane does NOT switch active), applies tags, emits `window mapped`
++ per-tag `tag added`, syncs. Pure logic in `atlaswm/src/rules.rs`
+(`RuleMatcher`/`evaluate`/`Placement`/`placement_for`/`centered_float_rect`,
+unit-tested; the **matcher is shared with future plane-anchors**); a thin
+`Layout::insert_float` + `focused_is_tabbed` in atlas-layout;
+`ensure_plane` (autocreate without switching) in state. Precedence: `float
+#true` > explicit per-spawn chord > `open-as-tab` > column. No new IPC
+(resolved `plane`/`tags`/`floating` already surface on `query windows`).
+Trace: `rule matched <id> ... -> plane=.. tags=.. float=.. tab=..`. Gated
+green (209 tests, clippy clean); a multi-stage review incl. an **opus
+correctness pass on the map-on-commit timing** (traced Smithay's
+transaction-apply order — buffer bookkeeping settles before
+`handle_commit`; the new map-on-commit is **strictly safer** than the old
+place-at-`new_toplevel`, mapping later after the configure round-trip; all
+7 timing/edge questions CORRECT, zero Critical/Important). **The one piece
+only the manual nested run validates is the map-on-commit refactor** (the
+no-rules regression item is its gate; plus app-id-set-by-buffer-commit
+timing for real clients). Spec:
+`docs/superpowers/specs/2026-06-13-m4-rules-design.md`; plan:
+`docs/superpowers/plans/2026-06-13-m4-rules.md`. **M4 is now COMPLETE
+pending acceptances** (planes/tags/gather/summon/overview/rules); next:
+**plane-anchors** (named plane positions, reuses `RuleMatcher`), then the
+**DRM backend (M5)** — the real-session end-goal — starting with a
+minimal NVIDIA feasibility spike.
+
 **M4d-2 (overview drag) shipped (2026-06-13), pending user acceptance**
 (checklist: M4d-2 plan Task 4 Step 4, 8 items — test together with
 M4d-1, the overview render is the shared manual-gated piece): in the
@@ -369,6 +409,22 @@ qwerty assumptions).
    trace shows `overview move <id> <from>-><to>`). **Test together with
    M4d-1 — the multi-plane overview render is the shared manual-gated
    piece.** Shipped, gated green (186 tests).
+12. **M4-rules acceptance run** — checklist in the M4-rules plan (Task 7
+   Step 4, 8 items): (1) **no-rules regression** — with no `rules` block,
+   spawn/split/close behave exactly as before (gates the map-on-commit
+   refactor); (2) `rule { match app-id="kitty"  tag "term" }` → spawn
+   kitty → `query windows | jq '.[]|{app_id,tags}'` shows `term` + a
+   `subscribe` `tag added`; (3) `plane 3` rule → window opens on plane 3,
+   you STAY put; (4) `float #true  size 480 270` → floats centered at that
+   size; (5) `open-as-tab #true` → joins focused container as a tab, empty
+   plane → new column; (6) two matching rules cascade (plane + both tags),
+   trace `rule matched …`; (7) a bad regex keeps last-good config alive,
+   logged, fixable via live reload; (8) explicit split chord overrides an
+   open-as-tab rule (chord wins, rule tags/plane still apply). Plus the
+   opus-review manual notes: confirm app-id is populated by the buffer
+   commit for real clients (kitty: yes) and no one-frame 0×0→real-size
+   resize flash. Shipped through a multi-stage review (incl. an opus
+   correctness pass on the map-on-commit timing), gated green (209 tests).
 
 ## Roadmap (user-requested, 2026-06-11 — beyond the spec's milestones)
 
