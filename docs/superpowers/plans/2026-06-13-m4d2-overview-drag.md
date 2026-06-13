@@ -29,7 +29,7 @@
 **Files:**
 - Modify: `atlaswm/src/overview.rs`, `atlaswm/src/state.rs`
 
-- [ ] **Step 1: `drag_outcome` (TDD)**
+- [x] **Step 1: `drag_outcome` (TDD)**
 
 In `overview.rs`:
 
@@ -95,7 +95,7 @@ Tests:
 
 Run `nix develop -c cargo test -p atlaswm drag_outcome` → green.
 
-- [ ] **Step 2: `move_window_to_plane` (state.rs)**
+- [x] **Step 2: `move_window_to_plane` (state.rs)**
 
 ```rust
     /// Move window `id` from plane `from` to plane `to` by id (the
@@ -121,7 +121,7 @@ Run `nix develop -c cargo test -p atlaswm drag_outcome` → green.
     }
 ```
 
-- [ ] **Step 3: Gate + commit**
+- [x] **Step 3: Gate + commit**
 
 `nix develop -c cargo test --workspace` + clippy green. (`move_window_to_plane` is unused until Task 2 → `#[allow(dead_code)] // used by overview drag in Task 2` if clippy flags it.)
 
@@ -136,7 +136,7 @@ git add -A && git commit -m "atlaswm: drag_outcome helper + move_window_to_plane
 **Files:**
 - Modify: `atlaswm/src/state.rs`, `atlaswm/src/input.rs`
 
-- [ ] **Step 1: `OverviewDrag` state**
+- [x] **Step 1: `OverviewDrag` state**
 
 state.rs:
 
@@ -157,7 +157,7 @@ pub struct OverviewDrag {
 
 `AtlasState` field `pub overview_drag: Option<OverviewDrag>,`; init `None`. Module const `const OVERVIEW_DRAG_THRESHOLD: i32 = 10;` (in input.rs where used).
 
-- [ ] **Step 2: Press records (input.rs)**
+- [x] **Step 2: Press records (input.rs)**
 
 Replace the M4d-1 overview press block (the `if ButtonState::Pressed && self.overview { ... overview_jump ...; return; }`) with: record the hit instead of jumping.
 
@@ -188,7 +188,7 @@ Replace the M4d-1 overview press block (the `if ButtonState::Pressed && self.ove
                 }
 ```
 
-- [ ] **Step 3: Release decides (input.rs)**
+- [x] **Step 3: Release decides (input.rs)**
 
 Add a release handler in the `PointerButton` arm (before the normal release path), for `Released && self.overview`:
 
@@ -229,7 +229,7 @@ Add a release handler in the `PointerButton` arm (before the normal release path
 
 (Place both the Pressed and Released overview blocks together at the top of the `PointerButton` arm. The Pressed block above no longer calls `overview_jump`. Remove the now-unused `overview_jump` import path only if nothing else uses it — it's still used here in the Jump arm.)
 
-- [ ] **Step 4: Motion gives no client focus in overview (input.rs)**
+- [x] **Step 4: Motion gives no client focus in overview (input.rs)**
 
 In `PointerMotionAbsolute`, where it computes `under = self.surface_under(pos)` and calls `pointer.motion(self, under, ...)`: when `self.overview`, pass `None` instead of `under` (no client gets pointer focus while the overview is up). Keep `last_pointer_screen` updating as it does.
 
@@ -237,7 +237,7 @@ In `PointerMotionAbsolute`, where it computes `under = self.surface_under(pos)` 
                 let under = if self.overview { None } else { self.surface_under(pos) };
 ```
 
-- [ ] **Step 5: Gate + commit**
+- [x] **Step 5: Gate + commit**
 
 `nix develop -c cargo test --workspace` + clippy green. Remove Task 1's `#[allow(dead_code)]` on `move_window_to_plane`.
 
@@ -252,7 +252,7 @@ git add -A && git commit -m "atlaswm: overview drag — press records, release m
 **Files:**
 - Modify: `atlaswm/src/winit.rs`
 
-- [ ] **Step 1: Highlight the hovered cell while dragging**
+- [x] **Step 1: Highlight the hovered cell while dragging**
 
 In the overview render branch, alongside the active-plane highlight: when `state.overview_drag` is `Some` AND the cursor has moved past the threshold from the drag start, also frame the cell currently under `state.last_pointer_screen` with the accent color (the prospective drop target). Reuse the same 4-bar `SolidColorBuffer` frame the active highlight uses; compute the hovered cell from the grid + `last_pointer_screen`.
 
@@ -278,7 +278,7 @@ In the overview render branch, alongside the active-plane highlight: when `state
 
 (Use the SAME accent color or a distinct one — your call; accent is fine. The drop-target frame is built into the existing local highlight-buffer Vec before `render_output`. If the active cell IS the hovered cell, drawing both is harmless. Keep the borrow structure that already works for the active highlight.)
 
-- [ ] **Step 2: Gate + commit**
+- [x] **Step 2: Gate + commit**
 
 `nix develop -c cargo build` + clippy clean. (No tests — visual, acceptance-gated.) Do NOT run the compositor.
 
@@ -293,11 +293,11 @@ git add -A && git commit -m "atlaswm: highlight the drop-target cell while dragg
 **Files:**
 - Modify: `README.md`, `CLAUDE.md`
 
-- [ ] **Step 1: README** — extend the Overview section: in overview you can **drag a window from one plane's cell to another to move it there** (the drop cell highlights while you drag); a plain click still jumps. Note the dragged window doesn't follow the cursor as a ghost yet (the drop-cell highlight is the cue). The moved window keeps its id and tags; `query windows` shows its new `plane`.
+- [x] **Step 1: README** — extend the Overview section: in overview you can **drag a window from one plane's cell to another to move it there** (the drop cell highlights while you drag); a plain click still jumps. Note the dragged window doesn't follow the cursor as a ghost yet (the drop-cell highlight is the cue). The moved window keeps its id and tags; `query windows` shows its new `plane`.
 
-- [ ] **Step 2: CLAUDE.md** (read current first): Next step → M4d-2 (overview drag) shipped pending acceptance (checklist below); note **M4d (global overview) is now complete** (render + click-jump + drag); next per the decomposition: M4-rules (window rules + auto-tagging); DRM end-goal intact. Decision queue gains the M4d-2 acceptance run (note: test together with M4d-1 — the overview render is the shared manual-gated piece). Keep history intact.
+- [x] **Step 2: CLAUDE.md** (read current first): Next step → M4d-2 (overview drag) shipped pending acceptance (checklist below); note **M4d (global overview) is now complete** (render + click-jump + drag); next per the decomposition: M4-rules (window rules + auto-tagging); DRM end-goal intact. Decision queue gains the M4d-2 acceptance run (note: test together with M4d-1 — the overview render is the shared manual-gated piece). Keep history intact.
 
-- [ ] **Step 3: Full gate**, commit:
+- [x] **Step 3: Full gate**, commit:
 
 ```bash
 git add -A && git commit -m "Complete M4d-2: overview drag (move windows between planes)"

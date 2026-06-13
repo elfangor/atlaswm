@@ -38,6 +38,25 @@ M1 plan: `docs/superpowers/plans/2026-06-11-m1-nested-compositor.md`.
 
 ## Next step
 
+**M4d-2 (overview drag) shipped (2026-06-13), pending user acceptance**
+(checklist: M4d-2 plan Task 4 Step 4, 8 items — test together with
+M4d-1, the overview render is the shared manual-gated piece): in the
+global overview, drag a window from one plane's cell to another to move
+it between planes by id (a plain click still jumps; the prospective drop
+cell highlights once you pass the move threshold). Press records
+`overview_drag` (no immediate action — M4d-1 jumped on press); release
+runs the pure `drag_outcome` helper (`atlaswm/src/overview.rs`, tested)
+to decide Move / Jump / Cancel; `move_window_to_plane` (state.rs) does
+the by-id move (`remove_window` on source, `adopt_window` on target,
+`window_plane` update, no follow — you stay in overview), tags ride
+along, id unchanged. No dragged-window ghost (drop-cell highlight is the
+cue), no plane reorder, no new IPC event (re-query `windows` for the new
+`plane`) — all deferred per the spec. Spec:
+`docs/superpowers/specs/2026-06-13-m4d2-overview-drag-design.md`; plan:
+`docs/superpowers/plans/2026-06-13-m4d2-overview-drag.md`. **M4d (global
+overview) is now COMPLETE** (render + click-jump + drag between planes);
+next per the decomposition: **M4-rules (window rules + auto-tagging)**.
+
 **M4d-1 (global overview) shipped (2026-06-13), pending user
 acceptance** (checklist: M4d-1 plan Task 6 Step 4, 9 items) — NOTE the
 multi-plane render is compile-verified only; the manual nested run is
@@ -63,7 +82,7 @@ DEFAULT_CONFIG example). IPC: `query overview`, `overview` in the
 subscribe snapshot, `overview` enter/exit events. Spec:
 `docs/superpowers/specs/2026-06-13-m4d1-overview-design.md`; plan:
 `docs/superpowers/plans/2026-06-13-m4d1-overview.md`. **Drag windows
-between planes in overview is the next sub-milestone, M4d-2.**
+between planes in overview shipped as M4d-2 (above), completing M4d.**
 
 **M4c-2 (summon) shipped (2026-06-13), pending user acceptance**
 (checklist: M4c-2 plan Task 5 Step 4, 8 items): `summon-toggle:<tag>`
@@ -142,8 +161,9 @@ M4d: M4a (multiple planes) done; M4b (manual tags) done; M4c (gather)
 done; M4c-2 (summon) done — **the gather/summon scratchpad pair is
 complete**; M4d split too — **M4d-1 (global overview: all planes as live
 mini-canvases past fit-plane, render + click-to-jump, on the M4a pool +
-M3e zoom path) done (above); M4d-2 (drag windows between planes in the
-overview) is next**, then M4-rules (window rules).
+M3e zoom path) done; M4d-2 (drag windows between planes in the overview)
+done (above) — M4d (global overview) is now COMPLETE** (render +
+click-jump + drag); **next: M4-rules (window rules + auto-tagging)**.
 **Decided 2026-06-13:** finish M4c/M4d on nested first, THEN the DRM
 backend (M5, the real-session end-goal — see bottom). **Auto-tagging
 by app-id/title — originally bundled into M4b — has MOVED to a dedicated
@@ -340,6 +360,15 @@ qwerty assumptions).
    the manual nested run validates is the multi-plane scaled render** —
    it is compile-verified only; a review-caught critical scale==1
    positioning bug was fixed in `0b77ccb` before this gate.
+11. **M4d-2 acceptance run** — checklist in the M4d-2 plan (Task 4 Step 4,
+   8 items: drag a window from one cell to another plane's cell → it
+   moves; the drop-target cell highlights mid-drag; a plain click still
+   jumps; drag within a cell / off-grid no-ops; `query windows` shows the
+   moved window's `plane` changed, `id` and a tag unchanged; drag to an
+   empty plane's cell; drag the only window off a plane → empty cell; the
+   trace shows `overview move <id> <from>-><to>`). **Test together with
+   M4d-1 — the multi-plane overview render is the shared manual-gated
+   piece.** Shipped, gated green (186 tests).
 
 ## Roadmap (user-requested, 2026-06-11 — beyond the spec's milestones)
 

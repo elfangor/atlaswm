@@ -353,9 +353,15 @@ snapshot carries an `overview` field so a bar starts in the right state;
 and an `overview` event — `{"event":"overview","change":"enter"}` (or
 `"exit"`) — fires on every toggle.
 
-Dragging windows **between planes** in the overview — grab a window in one
-mini-canvas, drop it in another — is the next sub-milestone (M4d-2); for
-now the overview moves your view, not your windows.
+You can also **drag a window from one plane's cell to another plane's cell
+to move it there**: press a window, drag to a different mini-canvas, and
+release — the window leaves its source plane and lands on the target. The
+prospective **drop-target cell highlights** while you drag, so you can see
+where it will go; a plain click (press and release without moving) still
+jumps to that plane/window as before. The dragged window doesn't follow the
+cursor as a ghost yet — the drop-cell highlight is the cue. The moved window
+keeps its id and its tags, and `atlasctl query windows` shows its new
+`plane`.
 
 ## Tags
 
