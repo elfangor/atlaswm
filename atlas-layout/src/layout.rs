@@ -267,6 +267,17 @@ impl Layout {
         self.focus = Some(id);
     }
 
+    /// Mint a NEW window id and place it as a focused FLOAT at `rect` — the
+    /// new-window analog of [`Layout::add_float`] (which adopts a foreign
+    /// id). Used by window rules to open a window floating at a chosen
+    /// size. `remove_window` drops it again.
+    pub fn insert_float(&mut self, rect: Rect) -> WindowId {
+        let id = self.alloc_id();
+        self.floating.push((id, rect));
+        self.focus = Some(id);
+        id
+    }
+
     /// Stack a new window into the focused column, just below the focused
     /// cell. Cells share the column's height equally in M1. Falls back to
     /// [`Layout::insert_window`] when nothing is focused. When the focused
@@ -1092,6 +1103,16 @@ impl Layout {
         let active = windows.iter().position(|w| *w == f).unwrap();
         col.cells = vec![Weighted::new(Node::Tabs { windows, active })];
         self.scroll_to_focus();
+    }
+
+    /// True when the focused window's cell is a tab group (`Node::Tabs`).
+    /// Lets the shell decide whether opening a window "as a tab" needs to
+    /// collapse the column into tabs or just join an existing group.
+    pub fn focused_is_tabbed(&self) -> bool {
+        self.focus
+            .and_then(|f| self.find(f))
+            .map(|(r, c, i)| matches!(self.rows[r].columns[c].cells[i].node, Node::Tabs { .. }))
+            .unwrap_or(false)
     }
 
     /// Every tab segment on the plane: (rect in plane coordinates,
@@ -2122,5 +2143,37 @@ mod tests {
         // remove_window drops the float again
         l.remove_window(foreign);
         assert!(!l.is_floating(foreign));
+    }
+
+    #[test]
+    fn insert_float_mints_a_new_focused_float_at_rect() {
+        let mut l = layout(); // 1280x720, id base 0
+        let a = l.insert_window(); // id 0, tiled
+        let f = l.insert_float(Rect::new(100, 80, 480, 270));
+        assert_ne!(f, a);
+        assert!(l.is_floating(f));
+        assert_eq!(l.rect_of(f), Some(Rect::new(100, 80, 480, 270)));
+        assert_eq!(l.focused(), Some(f));
+        // the float consumed an id slot from the shared counter
+        let c = l.insert_window();
+        assert!(c.raw() > f.raw());
+        // remove drops the float again
+        l.remove_window(f);
+        assert!(!l.is_floating(f));
+    }
+
+    #[test]
+    fn focused_is_tabbed_reflects_the_focused_cell() {
+        let mut l = layout();
+        assert!(!l.focused_is_tabbed()); // nothing focused
+        let _a = l.insert_window();
+        assert!(!l.focused_is_tabbed()); // single tiled window
+        let _b = l.insert_window_below(); // column [a, b], focus b
+        assert!(!l.focused_is_tabbed()); // a plain stack is not tabbed
+        l.toggle_tabbed(); // collapse the column into Tabs{a, b}
+        assert!(l.focused_is_tabbed());
+        // a focused FLOAT is not in the tiled tree → not tabbed
+        let _float = l.insert_float(Rect::new(10, 10, 100, 100));
+        assert!(!l.focused_is_tabbed());
     }
 }
