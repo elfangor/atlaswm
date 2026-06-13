@@ -15,7 +15,6 @@ use smithay::{
     },
 };
 
-use crate::state::InsertMode;
 use crate::AtlasState;
 
 impl XdgShellHandler for AtlasState {
@@ -25,27 +24,27 @@ impl XdgShellHandler for AtlasState {
 
     fn new_toplevel(&mut self, surface: ToplevelSurface) {
         let window = Window::new_wayland_window(surface);
-        let id = match std::mem::take(&mut self.next_insert) {
-            InsertMode::Column => self.active_plane_layout_mut().insert_window(),
-            InsertMode::Below => self.active_plane_layout_mut().insert_window_below(),
-            InsertMode::SplitH => self.active_plane_layout_mut().split_spawn(true),
-            InsertMode::SplitV => self.active_plane_layout_mut().split_spawn(false),
-        };
-        if self.trace.is_enabled() {
-            self.trace.log(&format!("window {id:?} mapped"));
-        }
-        self.ipc.emit(&atlas_ipc::Event::Window { id: id.raw(), change: "mapped".into() });
-        self.windows.push((id, window));
-        // Record the window's home plane (the active one at spawn) so
-        // close/move/query route to the right Layout, not whatever plane
-        // happens to be active later.
-        self.window_plane.insert(id, self.active);
-        // sync_layout maps the window into the Space at its slot and stages
-        // its size; the initial configure goes out on the first commit.
-        self.sync_layout();
+        // Placement is deferred: park the window until its first
+        // post-configure commit, where app-id/title exist and window rules
+        // can run (see handle_commit below). Snapshot the spawn insert mode
+        // NOW so a per-spawn chord stays bound to THIS window even if
+        // another spawn races in before it maps.
+        let mode = std::mem::take(&mut self.next_insert);
+        self.unmapped.push((window, mode));
     }
 
     fn toplevel_destroyed(&mut self, surface: ToplevelSurface) {
+        // Destroyed before it ever mapped: just drop it from the holding
+        // pen. No id, layout slot, plane, tags, or `mapped` event were
+        // assigned, so there is nothing else to undo.
+        if let Some(idx) = self.unmapped.iter().position(|(w, _)| {
+            w.toplevel()
+                .map(|t| t.wl_surface() == surface.wl_surface())
+                .unwrap_or(false)
+        }) {
+            self.unmapped.remove(idx);
+            return;
+        }
         if let Some(id) = self.id_for_surface(surface.wl_surface()) {
             if self.trace.is_enabled() {
                 self.trace.log(&format!("window {id:?} closed"));
@@ -249,6 +248,33 @@ delegate_xdg_shell!(AtlasState);
 /// commit arrives while hidden, missing it here would leave the client
 /// waiting for its initial configure forever (permanently blank tab).
 pub fn handle_commit(state: &mut AtlasState, surface: &WlSurface) {
+    // A parked (unmapped) toplevel: send its initial configure on the first
+    // (no-buffer) commit, then MAP it on the next commit — the buffer
+    // commit, where app-id/title are set and window rules run. Keyed off
+    // `unmapped` membership (not Space visibility), so a first commit that
+    // arrives while the window would be hidden behind a tab still maps.
+    if let Some(idx) = state.unmapped.iter().position(|(w, _)| {
+        w.toplevel().map(|t| t.wl_surface() == surface).unwrap_or(false)
+    }) {
+        let initial_sent = with_states(surface, |states| {
+            states
+                .data_map
+                .get::<XdgToplevelSurfaceData>()
+                .unwrap()
+                .lock()
+                .unwrap()
+                .initial_configure_sent
+        });
+        if !initial_sent {
+            state.unmapped[idx].0.toplevel().unwrap().send_configure();
+            return;
+        }
+        let (window, mode) = state.unmapped.remove(idx);
+        let (title, app_id) = crate::ipc::toplevel_meta(&window);
+        state.map_window(window, mode, app_id.as_deref(), title.as_deref());
+        return;
+    }
+
     // Handle toplevel commits.
     if let Some((_, window)) = state.windows.iter().find(|(_, w)| {
         w.toplevel()
