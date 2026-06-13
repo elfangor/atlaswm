@@ -32,6 +32,23 @@ use smithay::{
 
 use crate::CalloopData;
 
+/// 2^40 windows per plane before bases could overlap — far beyond any
+/// real session; 2^24 planes fit under u64 with that stride.
+const ID_STRIDE_SHIFT: u64 = 40;
+
+/// Stable id for a plane in the pool; allocated from a monotonic
+/// counter, never reused.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct PlaneId(pub u64);
+
+/// One plane in the pool: its own layout (sheet/floats/focus/viewport/
+/// zoom), id, and optional name.
+pub struct Plane {
+    pub id: PlaneId,
+    pub layout: Layout,
+    pub name: Option<String>,
+}
+
 pub struct AtlasState {
     pub start_time: std::time::Instant,
     pub socket_name: OsString,
@@ -53,8 +70,15 @@ pub struct AtlasState {
 
     pub seat: Seat<Self>,
 
-    // Layout
-    pub layout: Layout,
+    // Plane pool: an ordered Vec (pool order drives next/prev and
+    // numbering); the active plane is the one the viewport shows.
+    pub planes: Vec<Plane>,
+    pub active: PlaneId,
+    /// Monotonic plane-creation ordinal: PlaneId(ordinal) and the
+    /// layout id-base (ordinal << ID_STRIDE_SHIFT) both derive from it.
+    next_plane_ordinal: u64,
+    /// Routes a window to its home plane (close/move/query).
+    pub window_plane: std::collections::HashMap<WindowId, PlaneId>,
     pub windows: Vec<(WindowId, Window)>,
     pub output: Option<Output>,
     pub backend: Option<WinitGraphicsBackend<GlesRenderer>>,
@@ -132,6 +156,16 @@ impl AtlasState {
             trace.enable();
         }
 
+        // First plane: ordinal 0 → PlaneId(0), id-base 0 (so the very
+        // first window is id 0, exactly as the single-plane world). The
+        // real output size lands later via set_viewport_size_all on the
+        // first winit Resized; the placeholder matches the old default.
+        let first = Plane {
+            id: PlaneId(0),
+            layout: Layout::new(LayoutSize { w: 1280, h: 720 }),
+            name: None,
+        };
+
         Self {
             start_time,
             display_handle: dh,
@@ -151,7 +185,10 @@ impl AtlasState {
             popups,
             seat,
 
-            layout: Layout::new(LayoutSize { w: 1280, h: 720 }),
+            planes: vec![first],
+            active: PlaneId(0),
+            next_plane_ordinal: 1,
+            window_plane: std::collections::HashMap::new(),
             windows: Vec::new(),
             output: None,
             backend: None,
@@ -206,6 +243,70 @@ impl AtlasState {
         socket_name
     }
 
+    // ── Plane pool ────────────────────────────────────────────────────
+
+    pub fn active_layout(&self) -> &Layout {
+        &self
+            .planes
+            .iter()
+            .find(|p| p.id == self.active)
+            .expect("active plane is always in the pool")
+            .layout
+    }
+
+    pub fn active_layout_mut(&mut self) -> &mut Layout {
+        let active = self.active;
+        &mut self
+            .planes
+            .iter_mut()
+            .find(|p| p.id == active)
+            .expect("active plane is always in the pool")
+            .layout
+    }
+
+    #[allow(dead_code)] // used by the plane verbs in Task 4
+    fn plane_index(&self, id: PlaneId) -> usize {
+        self.planes
+            .iter()
+            .position(|p| p.id == id)
+            .expect("plane id is in the pool")
+    }
+
+    /// Append a fresh empty plane (disjoint id-base) and return its id.
+    #[allow(dead_code)] // used by the plane verbs in Task 4
+    pub fn create_plane(&mut self) -> PlaneId {
+        let ordinal = self.next_plane_ordinal;
+        self.next_plane_ordinal += 1;
+        let id = PlaneId(ordinal);
+        let size = self.active_layout().viewport_size();
+        self.planes.push(Plane {
+            id,
+            layout: Layout::with_id_base(size, ordinal << ID_STRIDE_SHIFT),
+            name: None,
+        });
+        id
+    }
+
+    /// Switch the active plane (no-op if already active). Re-syncs so the
+    /// viewport shows the new plane; keyboard focus follows because
+    /// sync_layout's update_focus sets it from the active layout's focus.
+    #[allow(dead_code)] // used by the plane verbs in Task 4
+    pub fn switch_plane(&mut self, id: PlaneId) {
+        if self.active == id || !self.planes.iter().any(|p| p.id == id) {
+            return;
+        }
+        self.active = id;
+        self.sync_layout();
+    }
+
+    /// Push the active plane's output size onto every plane, so a winit
+    /// resize updates all planes (not just the one currently shown).
+    pub fn set_viewport_size_all(&mut self, size: LayoutSize) {
+        for p in &mut self.planes {
+            p.layout.set_viewport_size(size);
+        }
+    }
+
     /// Send a configure only after the initial one (which `handle_commit`
     /// sends on the surface's first commit) — pending state rides along on
     /// that initial configure otherwise.
@@ -246,7 +347,7 @@ impl AtlasState {
                     Self::configure_if_mapped(toplevel);
                 }
                 self.fullscreen = Some(id);
-                self.layout.set_focus(id);
+                self.active_layout_mut().set_focus(id);
                 self.ipc.emit(&atlas_ipc::Event::Window {
                     id: id.raw(),
                     change: "fullscreen-on".into(),
@@ -286,7 +387,7 @@ impl AtlasState {
     /// sizes/positions, viewport (= output position in the Space), focus
     /// and activation. The single choke point called after every action.
     pub fn sync_layout(&mut self) {
-        let placements = self.layout.placements();
+        let placements = self.active_layout().placements();
         for (id, rect) in &placements {
             // The fullscreen window's slot stays reserved, but configuring
             // it to the slot size here would flap against the fullscreen
@@ -322,7 +423,7 @@ impl AtlasState {
         let tab_active = self.config.tab_active;
         let tab_inactive = self.config.tab_inactive;
         self.tab_strips = self
-            .layout
+            .active_layout()
             .tab_strips()
             .into_iter()
             .map(|(rect, active)| {
@@ -339,7 +440,7 @@ impl AtlasState {
         // place). Four thin rects per float, reusing the strip pipeline.
         const FLOAT_BORDER: i32 = 3;
         for (id, rect) in &placements {
-            if !self.layout.is_floating(*id) {
+            if !self.active_layout().is_floating(*id) {
                 continue;
             }
             let color = self.config.tab_active; // border = accent color
@@ -359,7 +460,7 @@ impl AtlasState {
         }
 
         if let Some(output) = self.output.clone() {
-            let vp = self.layout.viewport();
+            let vp = self.active_layout().viewport();
             self.space.map_output(&output, (vp.x, vp.y));
         }
 
@@ -367,8 +468,8 @@ impl AtlasState {
         // by update_focus, which keeps a focused tiled window above
         // unfocused floats only if it was raised last — so raise floats
         // first, then let update_focus put the focused window on top).
-        for (id, _) in self.layout.placements() {
-            if self.layout.is_floating(id) {
+        for (id, _) in self.active_layout().placements() {
+            if self.active_layout().is_floating(id) {
                 if let Some(window) = self.window_for(id).cloned() {
                     self.space.raise_element(&window, false);
                 }
@@ -393,7 +494,7 @@ impl AtlasState {
                     if changed {
                         Self::configure_if_mapped(&toplevel);
                     }
-                    let vp = self.layout.viewport();
+                    let vp = self.active_layout().viewport();
                     self.space.map_element(window.clone(), (vp.x, vp.y), false);
                     self.space.raise_element(&window, false);
                 }
@@ -412,7 +513,7 @@ impl AtlasState {
 
         // Every focus change funnels through here — diff against the last
         // emitted value so subscribers see one event per actual change.
-        let focus_now = self.layout.focused();
+        let focus_now = self.active_layout().focused();
         if self.ipc.last_focus != Some(focus_now) {
             self.ipc.last_focus = Some(focus_now);
             self.ipc.emit(&atlas_ipc::Event::Focus { id: focus_now.map(|w| w.raw()) });
@@ -524,7 +625,7 @@ impl AtlasState {
     }
 
     fn update_focus(&mut self) {
-        let focused = self.layout.focused().and_then(|id| self.window_for(id).cloned());
+        let focused = self.active_layout().focused().and_then(|id| self.window_for(id).cloned());
 
         let windows: Vec<Window> = self.space.elements().cloned().collect();
         for window in &windows {

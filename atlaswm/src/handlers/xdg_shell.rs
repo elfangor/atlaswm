@@ -26,10 +26,10 @@ impl XdgShellHandler for AtlasState {
     fn new_toplevel(&mut self, surface: ToplevelSurface) {
         let window = Window::new_wayland_window(surface);
         let id = match std::mem::take(&mut self.next_insert) {
-            InsertMode::Column => self.layout.insert_window(),
-            InsertMode::Below => self.layout.insert_window_below(),
-            InsertMode::SplitH => self.layout.split_spawn(true),
-            InsertMode::SplitV => self.layout.split_spawn(false),
+            InsertMode::Column => self.active_layout_mut().insert_window(),
+            InsertMode::Below => self.active_layout_mut().insert_window_below(),
+            InsertMode::SplitH => self.active_layout_mut().split_spawn(true),
+            InsertMode::SplitV => self.active_layout_mut().split_spawn(false),
         };
         if self.trace.is_enabled() {
             self.trace.log(&format!("window {id:?} mapped"));
@@ -58,7 +58,7 @@ impl XdgShellHandler for AtlasState {
                 let (_, window) = self.windows.remove(pos);
                 self.space.unmap_elem(&window);
             }
-            self.layout.remove_window(id);
+            self.active_layout_mut().remove_window(id);
             self.sync_layout();
         }
     }
@@ -99,11 +99,11 @@ impl XdgShellHandler for AtlasState {
         };
         let Some(id) = self
             .id_for_surface(surface.wl_surface())
-            .filter(|id| self.layout.is_floating(*id))
+            .filter(|id| self.active_layout().is_floating(*id))
         else {
             return; // tiled windows don't move by mouse in M2e
         };
-        let Some(rect) = self.layout.float_rect(id) else {
+        let Some(rect) = self.active_layout().float_rect(id) else {
             return;
         };
         if self.trace.is_enabled() {
@@ -160,11 +160,11 @@ impl XdgShellHandler for AtlasState {
         };
         let Some(id) = self
             .id_for_surface(surface.wl_surface())
-            .filter(|id| self.layout.is_floating(*id))
+            .filter(|id| self.active_layout().is_floating(*id))
         else {
             return; // tiled windows ignore CSD resize in M3c
         };
-        let Some(rect) = self.layout.float_rect(id) else {
+        let Some(rect) = self.active_layout().float_rect(id) else {
             return;
         };
         use xdg_toplevel::ResizeEdge as E;
@@ -242,7 +242,7 @@ pub fn handle_commit(state: &mut AtlasState, surface: &WlSurface) {
         if state.id_for_surface(surface) == Some(anchor.id) {
             let committed = state.window_for(anchor.id).map(|w| w.geometry().size);
             if let (Some(committed), Some(mut rect)) =
-                (committed, state.layout.float_rect(anchor.id))
+                (committed, state.active_layout().float_rect(anchor.id))
             {
                 let mut moved = false;
                 if let Some(right) = anchor.right {
@@ -254,7 +254,7 @@ pub fn handle_commit(state: &mut AtlasState, surface: &WlSurface) {
                     rect.y = bottom - committed.h;
                 }
                 if moved {
-                    state.layout.set_float_rect(anchor.id, rect);
+                    state.active_layout_mut().set_float_rect(anchor.id, rect);
                     state.sync_layout();
                 }
             }

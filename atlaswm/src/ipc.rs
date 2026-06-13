@@ -384,7 +384,7 @@ pub fn snapshot(state: &AtlasState) -> Event {
     Event::Snapshot {
         submap: state.active_submap.clone(),
         r#mod: mod_name(&state.config),
-        focused: state.layout.focused().map(|w| w.raw()),
+        focused: state.active_layout().focused().map(|w| w.raw()),
     }
 }
 
@@ -405,9 +405,9 @@ fn run_query(state: &mut AtlasState, query: &str) -> Response {
         })
         .collect();
     let ok = match query {
-        "windows" => windows_json(&entries, &state.layout, state.fullscreen),
-        "focused" => serde_json::json!(state.layout.focused().map(|w| w.raw())),
-        "viewport" => viewport_json(&state.layout),
+        "windows" => windows_json(&entries, state.active_layout(), state.fullscreen),
+        "focused" => serde_json::json!(state.active_layout().focused().map(|w| w.raw())),
+        "viewport" => viewport_json(state.active_layout()),
         "submap" => serde_json::json!(state.active_submap),
         "mod" => serde_json::json!(mod_name(&state.config)),
         "version" => serde_json::json!(env!("CARGO_PKG_VERSION")),

@@ -75,7 +75,7 @@ pub fn init_winit(
 
     state.space.map_output(&output, (0, 0));
     state.output = Some(output.clone());
-    state.layout.set_viewport_size(atlas_layout::Size {
+    state.set_viewport_size_all(atlas_layout::Size {
         w: mode.size.w,
         h: mode.size.h,
     });
@@ -126,7 +126,7 @@ pub fn init_winit(
                     None,
                     None,
                 );
-                state.layout.set_viewport_size(atlas_layout::Size {
+                state.set_viewport_size_all(atlas_layout::Size {
                     w: size.w,
                     h: size.h,
                 });
@@ -138,11 +138,16 @@ pub fn init_winit(
             // our xkb state. Release everything on focus-out.
             WinitEvent::Focus(false) => state.release_all_keys(),
             WinitEvent::Redraw => {
+                // Read the active plane's view (viewport + zoom) up front:
+                // active_layout() borrows all of state, so it can't run
+                // while `backend` (also off state) is mutably borrowed.
+                let vp = state.active_layout().viewport();
+                let zoom = state.active_layout().zoom() as f64;
+
                 let backend = state.backend.as_mut().unwrap();
                 let size = backend.window_size();
                 let damage = Rectangle::from_size(size);
 
-                let vp = state.layout.viewport();
                 // Custom elements draw above every space element — a
                 // fullscreen surface must not have tab strips bleeding
                 // over it.
@@ -165,7 +170,6 @@ pub fn init_winit(
                 };
 
                 {
-                    let zoom = state.layout.zoom() as f64;
                     let origin = Point::<i32, Physical>::from((0, 0));
                     let (renderer, mut framebuffer) = backend.bind().unwrap();
                     // Collect window elements for the ZOOM-EXPANDED visible

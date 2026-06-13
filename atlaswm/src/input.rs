@@ -215,7 +215,7 @@ impl AtlasState {
                 let output_geo = self.space.output_geometry(output).unwrap();
 
                 // Screen -> plane: unzoom first, then translate by the viewport.
-                let zoom = self.layout.zoom() as f64;
+                let zoom = self.active_layout().zoom() as f64;
                 let raw = event.position_transformed(output_geo.size);
                 let pos = smithay::utils::Point::from((raw.x / zoom, raw.y / zoom))
                     + output_geo.loc.to_f64();
@@ -256,7 +256,7 @@ impl AtlasState {
                         if let Some(id) =
                             self.id_for_surface(window.toplevel().unwrap().wl_surface())
                         {
-                            self.layout.set_focus(id);
+                            self.active_layout_mut().set_focus(id);
                             self.sync_layout();
                             // No drag grabs under fullscreen: they'd mutate the covered layout invisibly.
                             let drag_ok = self.fullscreen.is_none() && self.mod_held();
@@ -265,9 +265,9 @@ impl AtlasState {
                             // owns it from here.
                             if drag_ok
                                 && (button == BTN_LEFT || button == BTN_RIGHT)
-                                && self.layout.is_floating(id)
+                                && self.active_layout().is_floating(id)
                             {
-                                let rect = self.layout.float_rect(id).unwrap();
+                                let rect = self.active_layout().float_rect(id).unwrap();
                                 // Pointer location IS plane coordinates:
                                 // windows are mapped into the Space at their
                                 // plane rects and the output sits at the
@@ -322,7 +322,7 @@ impl AtlasState {
                                 let loc = pointer.current_location();
                                 let at =
                                     atlas_layout::Point { x: loc.x as i32, y: loc.y as i32 };
-                                if let Some(seams) = self.layout.seam_grab(id, at) {
+                                if let Some(seams) = self.active_layout().seam_grab(id, at) {
                                     if self.trace.is_enabled() {
                                         self.trace.log(&format!(
                                             "grab seam x={:?} y={:?}",
@@ -452,24 +452,24 @@ impl AtlasState {
                 self.adopt_child(child);
             }
             KeyAction::Focus(dir) => {
-                self.layout.focus_dir(dir);
+                self.active_layout_mut().focus_dir(dir);
                 self.sync_layout();
             }
             KeyAction::Move(dir) => {
-                self.layout.move_window_dir(dir);
+                self.active_layout_mut().move_window_dir(dir);
                 self.sync_layout();
             }
             KeyAction::CycleWidth(forward) => {
-                self.layout.cycle_column_width(forward);
+                self.active_layout_mut().cycle_column_width(forward);
                 self.sync_layout();
             }
             KeyAction::Pan(dx, dy) => {
-                self.layout.pan(dx, dy);
+                self.active_layout_mut().pan(dx, dy);
                 self.sync_layout();
             }
             KeyAction::Close => {
                 if let Some(window) =
-                    self.layout.focused().and_then(|id| self.window_for(id))
+                    self.active_layout().focused().and_then(|id| self.window_for(id))
                 {
                     window.toplevel().unwrap().send_close();
                 }
@@ -478,32 +478,32 @@ impl AtlasState {
                 self.shutdown();
             }
             KeyAction::ToggleTabs => {
-                self.layout.toggle_tabbed();
+                self.active_layout_mut().toggle_tabbed();
                 self.sync_layout();
             }
             KeyAction::TabCycle(forward) => {
-                self.layout.tab_cycle(forward);
+                self.active_layout_mut().tab_cycle(forward);
                 self.sync_layout();
             }
             KeyAction::Eject(dir) => {
-                self.layout.eject_dir(dir);
+                self.active_layout_mut().eject_dir(dir);
                 self.sync_layout();
             }
             KeyAction::ToggleFloat => {
-                self.layout.toggle_floating();
+                self.active_layout_mut().toggle_floating();
                 if self.trace.is_enabled() {
-                    let line = match self.layout.focused() {
+                    let line = match self.active_layout().focused() {
                         Some(id) => format!(
                             "float toggle {id:?} -> {}",
-                            if self.layout.is_floating(id) { "on" } else { "off" }
+                            if self.active_layout().is_floating(id) { "on" } else { "off" }
                         ),
                         None => "float toggle (no focus)".to_string(),
                     };
                     self.trace.log(&line);
                 }
-                if let Some(id) = self.layout.focused() {
+                if let Some(id) = self.active_layout().focused() {
                     let change =
-                        if self.layout.is_floating(id) { "float-on" } else { "float-off" };
+                        if self.active_layout().is_floating(id) { "float-on" } else { "float-off" };
                     self.ipc.emit(&atlas_ipc::Event::Window {
                         id: id.raw(),
                         change: change.into(),
@@ -514,7 +514,7 @@ impl AtlasState {
             KeyAction::ToggleFullscreen => {
                 let target = match self.fullscreen {
                     Some(_) => None,
-                    None => self.layout.focused(),
+                    None => self.active_layout().focused(),
                 };
                 self.set_fullscreen(target);
             }
@@ -538,53 +538,55 @@ impl AtlasState {
                 self.active_submap = None;
             }
             KeyAction::ResizeX(grow) => {
-                let target = self.layout.resize_focused(
-                    atlas_layout::Axis::X,
-                    grow,
-                    self.config.resize_step_px,
-                    self.config.resize_step_share,
-                );
+                // active_layout_mut borrows all of self, so the step
+                // scalars (also off self) must be copied out first.
+                let (px, share) = (self.config.resize_step_px, self.config.resize_step_share);
+                let target =
+                    self.active_layout_mut()
+                        .resize_focused(atlas_layout::Axis::X, grow, px, share);
                 if self.trace.is_enabled() {
                     self.trace.log(&format!("  -> {target:?}"));
                 }
                 self.sync_layout();
             }
             KeyAction::ResizeY(grow) => {
-                let target = self.layout.resize_focused(
-                    atlas_layout::Axis::Y,
-                    grow,
-                    self.config.resize_step_px,
-                    self.config.resize_step_share,
-                );
+                let (px, share) = (self.config.resize_step_px, self.config.resize_step_share);
+                let target =
+                    self.active_layout_mut()
+                        .resize_focused(atlas_layout::Axis::Y, grow, px, share);
                 if self.trace.is_enabled() {
                     self.trace.log(&format!("  -> {target:?}"));
                 }
                 self.sync_layout();
             }
             KeyAction::ResizeRow(grow) => {
-                let target = self.layout.resize_row(grow, self.config.resize_step_px);
+                let px = self.config.resize_step_px;
+                let target = self.active_layout_mut().resize_row(grow, px);
                 if self.trace.is_enabled() {
                     self.trace.log(&format!("  -> {target:?}"));
                 }
                 self.sync_layout();
             }
             KeyAction::ZoomLadder(forward) => {
-                let f = self.layout.zoom_ladder(forward, &self.config.zoom_steps);
+                // active_layout_mut borrows all of self, so the steps
+                // (also off self) must be cloned out first.
+                let steps = self.config.zoom_steps.clone();
+                let f = self.active_layout_mut().zoom_ladder(forward, &steps);
                 if self.trace.is_enabled() {
-                    let fit = if self.layout.at_fit() { " (fit)" } else { "" };
+                    let fit = if self.active_layout().at_fit() { " (fit)" } else { "" };
                     self.trace.log(&format!("  -> zoom {f:.2}{fit}"));
                 }
                 self.sync_layout();
             }
             KeyAction::ZoomFit => {
-                let f = self.layout.zoom_fit();
+                let f = self.active_layout_mut().zoom_fit();
                 if self.trace.is_enabled() {
                     self.trace.log(&format!("  -> zoom fit {f:.2}"));
                 }
                 self.sync_layout();
             }
             KeyAction::ZoomReset => {
-                self.layout.zoom_reset();
+                self.active_layout_mut().zoom_reset();
                 if self.trace.is_enabled() {
                     self.trace.log("  -> zoom 1.00");
                 }

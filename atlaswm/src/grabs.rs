@@ -75,16 +75,16 @@ impl PointerGrab<AtlasState> for PlaneDragGrab {
         let delta = event.location - self.start_data.location;
         match self.mode {
             DragMode::MoveFloat { id, initial } => {
-                let Some(mut rect) = data.layout.float_rect(id) else {
+                let Some(mut rect) = data.active_layout().float_rect(id) else {
                     return; // float vanished mid-drag
                 };
                 rect.x = initial.x + delta.x as i32;
                 rect.y = initial.y + delta.y as i32;
-                data.layout.set_float_rect(id, rect);
+                data.active_layout_mut().set_float_rect(id, rect);
                 data.sync_layout();
             }
             DragMode::ResizeFloat { id, initial, edge_x, edge_y } => {
-                let Some(mut rect) = data.layout.float_rect(id) else {
+                let Some(mut rect) = data.active_layout().float_rect(id) else {
                     return; // float vanished mid-drag
                 };
                 let (dx, dy) = (delta.x as i32, delta.y as i32);
@@ -109,15 +109,15 @@ impl PointerGrab<AtlasState> for PlaneDragGrab {
                         bottom: (edge_y < 0).then_some(initial.y + initial.h),
                     });
                 }
-                data.layout.set_float_rect(id, rect);
+                data.active_layout_mut().set_float_rect(id, rect);
                 data.sync_layout();
             }
             DragMode::Seam(seams) => {
                 if let Some(t) = &seams.x {
-                    data.layout.drag_seam(t, delta.x as i32);
+                    data.active_layout_mut().drag_seam(t, delta.x as i32);
                 }
                 if let Some(t) = &seams.y {
-                    data.layout.drag_seam(t, delta.y as i32);
+                    data.active_layout_mut().drag_seam(t, delta.y as i32);
                 }
                 data.sync_layout();
             }
