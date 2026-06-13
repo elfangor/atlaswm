@@ -335,30 +335,46 @@ pub fn init_winit(
                     }
 
                     // Windows, per cell, scaled around the cell fixed point.
+                    //
+                    // The grid clamps scale to (0, 1]. At/near scale 1.0 (any
+                    // plane whose content bbox fits inside its cell — a single
+                    // plane, an empty one) the rescale fixed point
+                    // origin = content_origin/(1-scale) blows up to i32::MAX,
+                    // which pins every window to the output top-left. So at
+                    // scale ~= 1 we place the content ABSOLUTELY (at
+                    // content_origin + loc) with an identity rescale; below
+                    // that, the fixed point maps `loc` → content_origin + loc*s.
+                    const NEAR_ONE: f64 = 1.0 - 1e-6;
                     for (cell, windows) in grid.iter().zip(cell_windows.iter()) {
-                        // The grid clamps scale to (0, 1]. A degenerate
-                        // scale (<= 0) can't be rendered; at exactly 1.0 the
-                        // fixed-point denominator vanishes, so nudge it just
-                        // below 1 — the rescale is then a harmless near-
-                        // identity and the content still lands at the cell.
-                        let denom = (1.0 - cell.scale as f64).max(f64::EPSILON);
-                        let s = 1.0 - denom;
+                        let s = (cell.scale as f64).min(1.0);
                         if s <= 0.0 {
                             continue;
                         }
-                        // rescale fixed point so `loc` → content_origin + loc*s
-                        let origin = Point::<i32, Physical>::from((
-                            (cell.content_origin.x as f64 / denom) as i32,
-                            (cell.content_origin.y as f64 / denom) as i32,
-                        ));
                         for (loc, window) in windows {
+                            let (render_loc, origin, rescale) = if s >= NEAR_ONE {
+                                (
+                                    Point::<i32, Physical>::from((
+                                        cell.content_origin.x + loc.x,
+                                        cell.content_origin.y + loc.y,
+                                    )),
+                                    Point::<i32, Physical>::from((0, 0)),
+                                    1.0_f64,
+                                )
+                            } else {
+                                let denom = 1.0 - s;
+                                let origin = Point::<i32, Physical>::from((
+                                    (cell.content_origin.x as f64 / denom) as i32,
+                                    (cell.content_origin.y as f64 / denom) as i32,
+                                ));
+                                (*loc, origin, s)
+                            };
                             let win_elems: Vec<WaylandSurfaceRenderElement<GlesRenderer>> = window
-                                .render_elements(renderer, *loc, Scale::from(1.0), 1.0);
+                                .render_elements(renderer, render_loc, Scale::from(1.0), 1.0);
                             for e in win_elems {
                                 elements.push(RescaleRenderElement::from_element(
                                     AtlasRenderElement::Window(e),
                                     origin,
-                                    s,
+                                    rescale,
                                 ));
                             }
                         }
