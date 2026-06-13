@@ -183,6 +183,16 @@ submaps {
 //         tag "comms"
 //     }
 // }
+
+// Plane anchors: named viewport positions, per plane. anchor-set:<name>
+// records the current view center; anchor-jump:<name> re-centers on it;
+// anchor-clear:<name> drops it (bindable + `atlasctl action`, like tags;
+// no default binds). The anchors below seed plane 1. Uncomment and edit:
+//
+// anchors {
+//     "mail" x=4000 y=0
+//     "code" x=0    y=0
+// }
 "##;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -203,6 +213,7 @@ pub struct Config {
     pub binds: Vec<Bind>,
     pub submaps: Vec<(String, Vec<Bind>)>,
     pub rules: Vec<crate::rules::Rule>,
+    pub anchors: Vec<(String, atlas_layout::Point)>,
 }
 
 impl Default for Config {
@@ -285,6 +296,7 @@ impl ScalarOverrides {
             binds: Vec::new(),
             submaps: Vec::new(),
             rules: Vec::new(),
+            anchors: Vec::new(),
         }
     }
 }
@@ -310,8 +322,14 @@ fn parse_non_negative(node_name: &str, val: &kdl::KdlValue) -> Result<i32, Strin
 
 /// Raw (pattern, action) string pairs collected from one KDL document.
 type RawPairs = Vec<(String, String)>;
-/// Collected output from one KDL document: scalars, root bind pairs, submap pairs, rules.
-type CollectResult = (ScalarOverrides, RawPairs, Vec<(String, RawPairs)>, Vec<crate::rules::Rule>);
+/// Collected output from one KDL document: scalars, root bind pairs, submap pairs, rules, anchors.
+type CollectResult = (
+    ScalarOverrides,
+    RawPairs,
+    Vec<(String, RawPairs)>,
+    Vec<crate::rules::Rule>,
+    Vec<(String, atlas_layout::Point)>,
+);
 
 /// Phase 1: walk the KDL document and collect scalars + raw bind string pairs.
 /// Unknown top-level node names are errors (typo safety).
@@ -324,6 +342,7 @@ fn collect(text: &str) -> Result<CollectResult, String> {
     let mut bind_pairs: RawPairs = Vec::new();
     let mut submap_pairs: Vec<(String, RawPairs)> = Vec::new();
     let mut rules: Vec<crate::rules::Rule> = Vec::new();
+    let mut anchors: Vec<(String, atlas_layout::Point)> = Vec::new();
 
     for node in doc.nodes() {
         let name = node.name().value();
@@ -583,13 +602,49 @@ fn collect(text: &str) -> Result<CollectResult, String> {
                     rules.push(parse_rule(rule_node)?);
                 }
             }
+            "anchors" => {
+                let children = node.children().ok_or("anchors: expected a children block")?;
+                for anchor_node in children.nodes() {
+                    // Trim for parity with `verb_arg`: an anchor created in
+                    // config and one created via `anchor-set:<name>` (which
+                    // trims) must resolve to the same name.
+                    let name = anchor_node.name().value().trim().to_string();
+                    if name.is_empty() {
+                        return Err("anchors: anchor name must not be empty".into());
+                    }
+                    if anchors.iter().any(|(n, _)| n == &name) {
+                        return Err(format!("anchors: duplicate anchor {name:?}"));
+                    }
+                    let mut x: Option<i32> = None;
+                    let mut y: Option<i32> = None;
+                    for entry in anchor_node.entries() {
+                        let Some(key) = entry.name() else {
+                            return Err(format!(
+                                "anchor {name:?}: expected x=/y= properties, not a bare argument"
+                            ));
+                        };
+                        let v = parse_i32_entry(
+                            &format!("anchor {name} {}", key.value()),
+                            entry.value(),
+                        )?;
+                        match key.value() {
+                            "x" => x = Some(v),
+                            "y" => y = Some(v),
+                            other => return Err(format!("anchor {name:?}: unknown key {other:?}")),
+                        }
+                    }
+                    let x = x.ok_or_else(|| format!("anchor {name:?}: missing x"))?;
+                    let y = y.ok_or_else(|| format!("anchor {name:?}: missing y"))?;
+                    anchors.push((name, atlas_layout::Point { x, y }));
+                }
+            }
             other => {
                 return Err(format!("unknown config section {other:?}"));
             }
         }
     }
 
-    Ok((scalars, bind_pairs, submap_pairs, rules))
+    Ok((scalars, bind_pairs, submap_pairs, rules, anchors))
 }
 
 impl Config {
@@ -670,9 +725,10 @@ impl Config {
     /// Parse user KDL as a DELTA over the defaults: scalar sections
     /// override; binds merge by key pattern (same pattern = override).
     pub fn parse(text: &str) -> Result<Config, String> {
-        let (default_scalars, default_binds, default_submap_pairs, default_rules) =
+        let (default_scalars, default_binds, default_submap_pairs, default_rules, default_anchors) =
             collect(DEFAULT_CONFIG)?;
-        let (user_scalars, user_binds, user_submap_pairs, user_rules) = collect(text)?;
+        let (user_scalars, user_binds, user_submap_pairs, user_rules, user_anchors) =
+            collect(text)?;
         let scalars = default_scalars.merged_with(user_scalars);
         let resolved = scalars.resolve();
         let pan_step = resolved.pan_step;
@@ -742,7 +798,9 @@ impl Config {
         }
 
         let rules: Vec<crate::rules::Rule> = default_rules.into_iter().chain(user_rules).collect();
-        Ok(Config { binds, submaps, rules, ..resolved })
+        let anchors: Vec<(String, atlas_layout::Point)> =
+            default_anchors.into_iter().chain(user_anchors).collect();
+        Ok(Config { binds, submaps, rules, anchors, ..resolved })
     }
 }
 
@@ -1414,5 +1472,67 @@ mod tests {
         assert_eq!(c.rules.len(), 2);
         assert_eq!(c.rules[0].actions.plane, Some(2));
         assert_eq!(c.rules[1].actions.tags, vec!["x".to_string()]);
+    }
+
+    #[test]
+    fn anchors_parse_into_config() {
+        let c = Config::parse(
+            r#"
+            anchors {
+                "mail" x=4000 y=0
+                "code" x=0    y=-12
+            }
+            "#,
+        )
+        .unwrap();
+        assert_eq!(
+            c.anchors,
+            vec![
+                ("mail".to_string(), atlas_layout::Point { x: 4000, y: 0 }),
+                ("code".to_string(), atlas_layout::Point { x: 0, y: -12 }),
+            ]
+        );
+    }
+
+    #[test]
+    fn anchor_missing_coord_is_error() {
+        let err = Config::parse(r#"anchors { "mail" x=4000 }"#).unwrap_err();
+        assert!(err.contains("missing y"), "got: {err}");
+    }
+
+    #[test]
+    fn anchor_noninteger_coord_is_error() {
+        assert!(Config::parse(r#"anchors { "mail" x="nope" y=0 }"#).is_err());
+    }
+
+    #[test]
+    fn anchor_duplicate_name_is_error() {
+        let err = Config::parse(
+            r#"
+            anchors {
+                "mail" x=1 y=2
+                "mail" x=3 y=4
+            }
+            "#,
+        )
+        .unwrap_err();
+        assert!(err.contains("duplicate"), "got: {err}");
+    }
+
+    #[test]
+    fn anchor_bare_arg_is_error() {
+        let err = Config::parse(r#"anchors { "mail" 4000 0 }"#).unwrap_err();
+        assert!(err.contains("bare argument"), "got: {err}");
+    }
+
+    #[test]
+    fn anchor_unknown_key_is_error() {
+        let err = Config::parse(r#"anchors { "mail" x=1 y=2 z=3 }"#).unwrap_err();
+        assert!(err.contains("unknown key"), "got: {err}");
+    }
+
+    #[test]
+    fn default_config_has_no_active_anchors() {
+        assert!(Config::default().anchors.is_empty());
     }
 }
