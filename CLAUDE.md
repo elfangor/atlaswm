@@ -216,6 +216,22 @@ qwerty assumptions).
   atlaswm doesn't, so kitty plays its own bell sound (audible difference,
   diagnosed 2026-06-11). Smithay 0.7 has no helper — manual protocol impl;
   decide policy then (silent, sound, or urgent-mark the window)
+- **Resize "content lag" (M3e acceptance, 2026-06-13)**: user reported
+  mouse-resized windows' *content* fills in only after release. Traced:
+  the compositor updates geometry every frame (continuous winit redraw,
+  full repaint) — window OUTLINES move smoothly mid-drag (user
+  confirmed), so it's client content catch-up, not a render bug. Prime
+  suspect is kitty's `resize_debounce_time` (default 0.1s): kitty holds
+  redraw until configures stop, and atlaswm sends a configure every
+  frame so the debounce timer keeps resetting → content snaps on
+  release. Pending user test of `resize_debounce_time 0` in kitty.conf.
+  Amplified because every Mod+RightClick corner-drag also grabs the
+  whole-ROW height seam (single row → resizes every window at once).
+  **Config throttling** (don't send a new configure until the client
+  acks the last) is good compositor hygiene and on the table regardless,
+  but it does NOT fix the kitty-debounce cause (debounce resets per
+  configure, not per rate) — only the kitty setting does. Decide after
+  the user's test.
 
 User context: runs NixOS + Hyprland + NVIDIA RTX 3080, so test nested
 (winit backend) first; NVIDIA quirks matter for the DRM backend later.
