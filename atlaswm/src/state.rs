@@ -264,7 +264,6 @@ impl AtlasState {
             .layout
     }
 
-    #[allow(dead_code)] // used by the plane verbs in Task 4
     fn plane_index(&self, id: PlaneId) -> usize {
         self.planes
             .iter()
@@ -273,7 +272,6 @@ impl AtlasState {
     }
 
     /// Append a fresh empty plane (disjoint id-base) and return its id.
-    #[allow(dead_code)] // used by the plane verbs in Task 4
     pub fn create_plane(&mut self) -> PlaneId {
         let ordinal = self.next_plane_ordinal;
         self.next_plane_ordinal += 1;
@@ -290,13 +288,85 @@ impl AtlasState {
     /// Switch the active plane (no-op if already active). Re-syncs so the
     /// viewport shows the new plane; keyboard focus follows because
     /// sync_layout's update_focus sets it from the active layout's focus.
-    #[allow(dead_code)] // used by the plane verbs in Task 4
     pub fn switch_plane(&mut self, id: PlaneId) {
         if self.active == id || !self.planes.iter().any(|p| p.id == id) {
             return;
         }
         self.active = id;
         self.sync_layout();
+    }
+
+    /// Switch to the plane one step from the active one in pool order
+    /// (wraps). `forward` = next, otherwise prev. No-op on a one-plane
+    /// pool (the only neighbor is the active plane itself).
+    pub fn step_plane(&mut self, forward: bool) {
+        let idx = self.plane_index(self.active);
+        let n = self.planes.len();
+        let next = if forward { (idx + 1) % n } else { (idx + n - 1) % n };
+        let target = self.planes[next].id;
+        self.switch_plane(target);
+    }
+
+    /// Switch to the n-th plane (1-based), creating planes until it
+    /// exists.
+    pub fn switch_plane_n(&mut self, n: usize) {
+        while self.planes.len() < n {
+            self.create_plane();
+        }
+        let target = self.planes[n - 1].id;
+        self.switch_plane(target);
+    }
+
+    /// Move the focused window to the adjacent plane and follow it. With
+    /// only one plane, a neighbor is created first so there is somewhere
+    /// to move to. No-op when nothing is focused.
+    pub fn move_focused_to_plane(&mut self, forward: bool) {
+        let Some(id) = self.active_layout().focused() else {
+            return;
+        };
+        // Create a neighbor if there is only one plane, so there's
+        // somewhere to move to (this mutates `planes`, so re-read idx/n
+        // afterwards).
+        if self.planes.len() == 1 {
+            self.create_plane();
+        }
+        let n = self.planes.len();
+        let idx = self.plane_index(self.active);
+        let target_idx = if forward { (idx + 1) % n } else { (idx + n - 1) % n };
+        let target = self.planes[target_idx].id;
+        // Pull from source, adopt on target (id unchanged — disjoint
+        // bases keep it globally unique, so self.windows/window_plane stay
+        // valid), re-home, then follow.
+        self.active_layout_mut().remove_window(id);
+        if let Some(p) = self.planes.iter_mut().find(|p| p.id == target) {
+            p.layout.adopt_window(id);
+        }
+        self.window_plane.insert(id, target);
+        self.switch_plane(target);
+    }
+
+    /// Destroy the active plane if empty; switch to a neighbor first.
+    /// No-op with a single plane or a non-empty active plane (never
+    /// silently orphans windows).
+    pub fn close_active_plane(&mut self) {
+        if self.planes.len() < 2 {
+            return;
+        }
+        if !self.active_layout().placements().is_empty() {
+            return; // never silently orphan windows
+        }
+        let dead = self.active;
+        self.step_plane(true); // move active to a neighbor (syncs)
+        self.planes.retain(|p| p.id != dead);
+    }
+
+    /// Trace a plane verb with the resulting active-plane position.
+    pub fn trace_plane(&mut self, verb: &str) {
+        if self.trace.is_enabled() {
+            let idx = self.plane_index(self.active) + 1;
+            let n = self.planes.len();
+            self.trace.log(&format!("plane {verb} -> active {idx}/{n}"));
+        }
     }
 
     /// Push the active plane's output size onto every plane, so a winit

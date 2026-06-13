@@ -67,6 +67,18 @@ pub enum KeyAction {
     ZoomFit,
     /// Jump straight back to 100%.
     ZoomReset,
+    /// Switch the active plane forward/back through the pool order.
+    PlaneNext,
+    PlanePrev,
+    /// Append a fresh plane and switch to it.
+    PlaneCreate,
+    /// Destroy the active plane if it is empty (no-op otherwise).
+    PlaneClose,
+    /// Move the focused window to the next/previous plane and follow it.
+    WindowToPlaneNext,
+    WindowToPlanePrev,
+    /// Switch to the n-th plane (1-based), creating planes up to n.
+    PlaneSwitch(usize),
 }
 
 /// Who asked for an action — keybind or IPC client. Only the action
@@ -591,6 +603,35 @@ impl AtlasState {
                     self.trace.log("  -> zoom 1.00");
                 }
                 self.sync_layout();
+            }
+            KeyAction::PlaneNext => {
+                self.step_plane(true);
+                self.trace_plane("next");
+            }
+            KeyAction::PlanePrev => {
+                self.step_plane(false);
+                self.trace_plane("prev");
+            }
+            KeyAction::PlaneCreate => {
+                let id = self.create_plane();
+                self.switch_plane(id);
+                self.trace_plane("create");
+            }
+            KeyAction::PlaneClose => {
+                self.close_active_plane();
+                self.trace_plane("close");
+            }
+            KeyAction::WindowToPlaneNext => {
+                self.move_focused_to_plane(true);
+                self.trace_plane("move-next");
+            }
+            KeyAction::WindowToPlanePrev => {
+                self.move_focused_to_plane(false);
+                self.trace_plane("move-prev");
+            }
+            KeyAction::PlaneSwitch(n) => {
+                self.switch_plane_n(n);
+                self.trace_plane("switch-n");
             }
         }
     }

@@ -111,6 +111,9 @@ binds {
     "Mod+Shift+e" "quit"
     "Mod+w" "submap:pan"
     "Mod+r" "submap:resize"
+    "Mod+period" "plane-next"
+    "Mod+comma" "plane-prev"
+    "Mod+o" "submap:planes"
 }
 
 // Modal keybind tables. Enter with the "submap:<name>" action; Escape
@@ -133,6 +136,15 @@ submaps {
         "Shift+j" "shrink-row"
         "Shift+k" "grow-row"
         "s" "cycle-width"
+        "Escape" "submap-exit"
+        "Return" "submap-exit"
+    }
+    planes {
+        "l" "plane-next"
+        "h" "plane-prev"
+        "n" "plane-create"
+        "Shift+l" "window-to-plane-next"
+        "Shift+h" "window-to-plane-prev"
         "Escape" "submap-exit"
         "Return" "submap-exit"
     }
@@ -778,6 +790,21 @@ pub(crate) fn parse_action(s: &str, pan_step: i32) -> Result<KeyAction, String> 
         "close" => KeyAction::Close,
         "quit" => KeyAction::Quit,
         "submap-exit" => KeyAction::SubmapExit,
+        "plane-next" => KeyAction::PlaneNext,
+        "plane-prev" => KeyAction::PlanePrev,
+        "plane-create" => KeyAction::PlaneCreate,
+        "plane-close" => KeyAction::PlaneClose,
+        "window-to-plane-next" => KeyAction::WindowToPlaneNext,
+        "window-to-plane-prev" => KeyAction::WindowToPlanePrev,
+        other if other.starts_with("plane-switch:") => {
+            let n: usize = other["plane-switch:".len()..]
+                .parse()
+                .map_err(|_| format!("plane-switch: expected a number, got {other:?}"))?;
+            if n == 0 {
+                return Err("plane-switch: planes are 1-based (use plane-switch:1 …)".into());
+            }
+            KeyAction::PlaneSwitch(n)
+        }
         other if other.starts_with("submap:") => {
             let name = &other["submap:".len()..];
             if name.is_empty() {
@@ -833,7 +860,7 @@ mod tests {
         assert_eq!(c.mod_key, ModKey::Auto);
         assert_eq!(c.repeat_delay, 200);
         assert_eq!(c.pan_step, 200);
-        assert_eq!(c.binds.len(), 33);
+        assert_eq!(c.binds.len(), 36);
         assert!(c.xkb_layout.is_empty());
     }
 
@@ -854,7 +881,7 @@ mod tests {
         assert_eq!(c.mod_key, ModKey::Super);
         assert_eq!(c.xkb_layout, "fr");
         assert_eq!(c.pan_step, 400);
-        assert_eq!(c.binds.len(), 34); // 33 defaults, Mod+q overridden, Mod+d added
+        assert_eq!(c.binds.len(), 37); // 36 defaults, Mod+q overridden, Mod+d added
         let q = c
             .binds
             .iter()
@@ -1027,6 +1054,32 @@ mod tests {
         let c = Config::default();
         assert!(c.binds.iter().any(|b| b.action == KeyAction::ZoomLadder(true) && b.pattern.use_mod && !b.pattern.shift));
         assert!(c.binds.iter().any(|b| b.action == KeyAction::ZoomLadder(false) && b.pattern.use_mod && b.pattern.shift));
+    }
+
+    #[test]
+    fn plane_actions_parse() {
+        assert_eq!(parse_action("plane-next", 200).unwrap(), KeyAction::PlaneNext);
+        assert_eq!(parse_action("plane-prev", 200).unwrap(), KeyAction::PlanePrev);
+        assert_eq!(parse_action("plane-create", 200).unwrap(), KeyAction::PlaneCreate);
+        assert_eq!(parse_action("plane-close", 200).unwrap(), KeyAction::PlaneClose);
+        assert_eq!(parse_action("window-to-plane-next", 200).unwrap(), KeyAction::WindowToPlaneNext);
+        assert_eq!(parse_action("window-to-plane-prev", 200).unwrap(), KeyAction::WindowToPlanePrev);
+        assert_eq!(parse_action("plane-switch:2", 200).unwrap(), KeyAction::PlaneSwitch(2));
+    }
+
+    #[test]
+    fn plane_switch_rejects_bad_index() {
+        assert!(parse_action("plane-switch:0", 200).is_err()); // 1-based
+        assert!(parse_action("plane-switch:x", 200).is_err());
+    }
+
+    #[test]
+    fn default_has_planes_submap_and_quick_binds() {
+        let c = Config::default();
+        assert!(c.binds.iter().any(|b| b.action == KeyAction::Submap("planes".into())));
+        assert!(c.binds.iter().any(|b| b.action == KeyAction::PlaneNext));
+        let binds = c.submap("planes").expect("planes submap exists");
+        assert!(binds.iter().any(|b| b.action == KeyAction::PlaneCreate));
     }
 
     #[test]
