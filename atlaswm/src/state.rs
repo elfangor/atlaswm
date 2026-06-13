@@ -109,6 +109,13 @@ pub struct AtlasState {
     /// plane as a scaled mini-canvas and input is navigation-only. A pure
     /// view — the layout/planes are untouched.
     pub overview: bool,
+    /// Last RAW pointer position in OUTPUT/SCREEN coords (px, before the
+    /// per-plane unzoom/viewport transform). `PointerMotionAbsolute`
+    /// stores `event.position_transformed(output)` here; the overview
+    /// click-to-jump hit-tests against the grid (also in screen coords),
+    /// because `pointer.current_location()` is active-plane PLANE coords
+    /// (viewport + raw/zoom) and would be wrong for the overview grid.
+    pub last_pointer_screen: Point<f64, Logical>,
     pub windows: Vec<(WindowId, Window)>,
     pub output: Option<Output>,
     pub backend: Option<WinitGraphicsBackend<GlesRenderer>>,
@@ -223,6 +230,7 @@ impl AtlasState {
             gather: None,
             summon: None,
             overview: false,
+            last_pointer_screen: Point::from((0.0, 0.0)),
             windows: Vec::new(),
             output: None,
             backend: None,
@@ -643,6 +651,36 @@ impl AtlasState {
 
     pub fn overview_toggle(&mut self) {
         self.overview_set(!self.overview);
+    }
+
+    /// Click-to-jump from overview: switch to `plane`, focus the window
+    /// at `plane_coord` if any, leave overview. `plane_coord` is in the
+    /// TARGET plane's own coordinates (the overview hit-test already
+    /// inverted the grid scale), so it is matched against that plane's
+    /// placements directly.
+    pub fn overview_jump(&mut self, plane: PlaneId, plane_coord: atlas_layout::Point) {
+        // The window under the point on that plane, if any.
+        let target = self.planes.iter().find(|p| p.id == plane).and_then(|p| {
+            p.layout
+                .placements()
+                .into_iter()
+                .find(|(_, r)| {
+                    plane_coord.x >= r.x
+                        && plane_coord.x < r.x + r.w
+                        && plane_coord.y >= r.y
+                        && plane_coord.y < r.y + r.h
+                })
+                .map(|(id, _)| id)
+        });
+        // switch_plane no-ops if `plane` is already active; either way we
+        // still want to focus the hit window and leave overview below.
+        self.switch_plane(plane);
+        if let Some(id) = target {
+            self.active_plane_layout_mut().set_focus(id);
+        }
+        // Leaves overview, syncs, and (via update_focus in sync_layout)
+        // picks up the set_focus above.
+        self.overview_set(false);
     }
 
     /// Push the active plane's output size onto every plane, so a winit

@@ -256,6 +256,11 @@ impl AtlasState {
                 // Screen -> plane: unzoom first, then translate by the viewport.
                 let zoom = self.active_layout().zoom() as f64;
                 let raw = event.position_transformed(output_geo.size);
+                // Stash the RAW screen position (px, pre-unzoom/viewport) so
+                // overview click-to-jump can hit-test the grid, which is in
+                // screen coords; `pointer.current_location()` (set below) is
+                // active-plane PLANE coords and would be wrong there.
+                self.last_pointer_screen = raw;
                 let pos = smithay::utils::Point::from((raw.x / zoom, raw.y / zoom))
                     + output_geo.loc.to_f64();
 
@@ -285,6 +290,37 @@ impl AtlasState {
                 let button = event.button_code();
 
                 let button_state = event.state();
+
+                // Overview: a press is a click-to-jump, not a focus click.
+                // Hit-test the grid in SCREEN coords (last_pointer_screen is
+                // the raw output position; pointer.current_location() would
+                // be active-plane PLANE coords — wrong for the grid). On a
+                // hit, jump (switch plane + focus window + leave overview);
+                // a press outside every cell is a no-op (stay in overview).
+                // Either way we RETURN, never falling through to the normal
+                // click-to-focus path.
+                if ButtonState::Pressed == button_state && self.overview {
+                    // Output size == every plane's viewport size (kept in
+                    // sync with backend.window_size() by set_viewport_size_all
+                    // on resize), which is exactly what the overview render
+                    // feeds overview_grid.
+                    let out = self.active_plane_layout().viewport_size();
+                    let planes: Vec<_> = self
+                        .planes
+                        .iter()
+                        .map(|p| (p.id, p.layout.placements()))
+                        .collect();
+                    let grid = crate::overview::overview_grid(&planes, out);
+                    let screen = self.last_pointer_screen;
+                    if let Some((plane, coord)) = crate::overview::overview_hit(
+                        &grid,
+                        atlas_layout::Point { x: screen.x as i32, y: screen.y as i32 },
+                    ) {
+                        self.overview_jump(plane, coord);
+                    }
+                    pointer.frame(self);
+                    return;
+                }
 
                 if ButtonState::Pressed == button_state && !pointer.is_grabbed() {
                     if let Some(window) = self

@@ -81,7 +81,6 @@ pub fn overview_grid(planes: &[(PlaneId, Vec<(WindowId, Rect)>)], output: Size) 
 
 /// Invert a screen point to its (plane, plane-coordinate). None if the
 /// point is outside every cell.
-#[allow(dead_code)] // called by input click-to-jump (Task 5)
 pub fn overview_hit(grid: &[OverviewCell], screen: Point) -> Option<(PlaneId, Point)> {
     grid.iter().find_map(|c| {
         let in_cell = screen.x >= c.cell.x
