@@ -160,6 +160,29 @@ submaps {
         "Return" "submap-exit"
     }
 }
+
+// Window rules: match a window by app-id and/or title (regex) and
+// override where/how it opens. Every matching rule cascades in order
+// (later wins on conflicts; tags from all matches union). Rules apply to
+// windows opened AFTER a (re)load. Uncomment and edit:
+//
+// rules {
+//     rule {
+//         match app-id="^(firefox|chromium)$"
+//         plane 2
+//         tag "web"
+//     }
+//     rule {
+//         match title=".*Picture-in-Picture.*"
+//         float #true
+//         size 480 270
+//     }
+//     rule {
+//         match app-id="Slack"
+//         open-as-tab #true
+//         tag "comms"
+//     }
+// }
 "##;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -179,6 +202,7 @@ pub struct Config {
     pub tab_inactive: [f32; 4],
     pub binds: Vec<Bind>,
     pub submaps: Vec<(String, Vec<Bind>)>,
+    pub rules: Vec<crate::rules::Rule>,
 }
 
 impl Default for Config {
@@ -260,6 +284,7 @@ impl ScalarOverrides {
             tab_inactive: self.tab_inactive.unwrap_or([0.33, 0.35, 0.46, 1.0]),
             binds: Vec::new(),
             submaps: Vec::new(),
+            rules: Vec::new(),
         }
     }
 }
@@ -285,8 +310,8 @@ fn parse_non_negative(node_name: &str, val: &kdl::KdlValue) -> Result<i32, Strin
 
 /// Raw (pattern, action) string pairs collected from one KDL document.
 type RawPairs = Vec<(String, String)>;
-/// Collected output from one KDL document: scalars, root bind pairs, submap pairs.
-type CollectResult = (ScalarOverrides, RawPairs, Vec<(String, RawPairs)>);
+/// Collected output from one KDL document: scalars, root bind pairs, submap pairs, rules.
+type CollectResult = (ScalarOverrides, RawPairs, Vec<(String, RawPairs)>, Vec<crate::rules::Rule>);
 
 /// Phase 1: walk the KDL document and collect scalars + raw bind string pairs.
 /// Unknown top-level node names are errors (typo safety).
@@ -298,6 +323,7 @@ fn collect(text: &str) -> Result<CollectResult, String> {
     let mut scalars = ScalarOverrides::empty();
     let mut bind_pairs: RawPairs = Vec::new();
     let mut submap_pairs: Vec<(String, RawPairs)> = Vec::new();
+    let mut rules: Vec<crate::rules::Rule> = Vec::new();
 
     for node in doc.nodes() {
         let name = node.name().value();
@@ -545,13 +571,25 @@ fn collect(text: &str) -> Result<CollectResult, String> {
                     submap_pairs.push((submap_name, pairs));
                 }
             }
+            "rules" => {
+                let children = node.children().ok_or("rules: expected a children block")?;
+                for rule_node in children.nodes() {
+                    if rule_node.name().value() != "rule" {
+                        return Err(format!(
+                            "rules: expected `rule` nodes, found {:?}",
+                            rule_node.name().value()
+                        ));
+                    }
+                    rules.push(parse_rule(rule_node)?);
+                }
+            }
             other => {
                 return Err(format!("unknown config section {other:?}"));
             }
         }
     }
 
-    Ok((scalars, bind_pairs, submap_pairs))
+    Ok((scalars, bind_pairs, submap_pairs, rules))
 }
 
 impl Config {
@@ -632,8 +670,9 @@ impl Config {
     /// Parse user KDL as a DELTA over the defaults: scalar sections
     /// override; binds merge by key pattern (same pattern = override).
     pub fn parse(text: &str) -> Result<Config, String> {
-        let (default_scalars, default_binds, default_submap_pairs) = collect(DEFAULT_CONFIG)?;
-        let (user_scalars, user_binds, user_submap_pairs) = collect(text)?;
+        let (default_scalars, default_binds, default_submap_pairs, default_rules) =
+            collect(DEFAULT_CONFIG)?;
+        let (user_scalars, user_binds, user_submap_pairs, user_rules) = collect(text)?;
         let scalars = default_scalars.merged_with(user_scalars);
         let resolved = scalars.resolve();
         let pan_step = resolved.pan_step;
@@ -702,8 +741,105 @@ impl Config {
             }
         }
 
-        Ok(Config { binds, submaps, ..resolved })
+        let rules: Vec<crate::rules::Rule> = default_rules.into_iter().chain(user_rules).collect();
+        Ok(Config { binds, submaps, rules, ..resolved })
     }
+}
+
+/// Parse one `rule { match … ; actions }` node into a compiled `Rule`.
+/// A bad regex / missing match / unknown action is a config error (the
+/// whole parse fails → load_from keeps last-good).
+fn parse_rule(node: &kdl::KdlNode) -> Result<crate::rules::Rule, String> {
+    use crate::rules::{Rule, RuleActions, RuleMatcher};
+    let children = node.children().ok_or("rule: expected a children block")?;
+    let mut matcher: Option<RuleMatcher> = None;
+    let mut actions = RuleActions::default();
+    for child in children.nodes() {
+        match child.name().value() {
+            "match" => {
+                if matcher.is_some() {
+                    return Err("rule: at most one match node".into());
+                }
+                let mut app_id = None;
+                let mut title = None;
+                for entry in child.entries() {
+                    let Some(name) = entry.name() else {
+                        return Err(
+                            "rule match: expected app-id=/title= properties, not a bare argument"
+                                .into(),
+                        );
+                    };
+                    let pat = entry
+                        .value()
+                        .as_string()
+                        .ok_or("rule match: pattern must be a string")?;
+                    let re = regex::Regex::new(pat)
+                        .map_err(|e| format!("rule match {:?}: invalid regex: {e}", name.value()))?;
+                    match name.value() {
+                        "app-id" => app_id = Some(re),
+                        "title" => title = Some(re),
+                        other => return Err(format!("rule match: unknown key {other:?}")),
+                    }
+                }
+                if app_id.is_none() && title.is_none() {
+                    return Err("rule match: needs app-id and/or title".into());
+                }
+                matcher = Some(RuleMatcher { app_id, title });
+            }
+            "plane" => {
+                let val = child.get(0).ok_or("rule plane: expected a number")?;
+                let n = parse_i32_entry("rule plane", val)?;
+                if n < 1 {
+                    return Err(format!("rule plane: must be >= 1, got {n}"));
+                }
+                actions.plane = Some(n);
+            }
+            "tag" => {
+                let s = child
+                    .get(0)
+                    .and_then(|v| v.as_string())
+                    .ok_or("rule tag: expected a string")?
+                    .trim();
+                if s.is_empty() {
+                    return Err("rule tag: must be non-empty".into());
+                }
+                if !actions.tags.iter().any(|t| t == s) {
+                    actions.tags.push(s.to_owned());
+                }
+            }
+            "float" => {
+                let b = child
+                    .get(0)
+                    .and_then(|v| v.as_bool())
+                    .ok_or("rule float: expected a boolean (#true / #false)")?;
+                actions.float = Some(b);
+            }
+            "size" => {
+                let w = parse_i32_entry(
+                    "rule size width",
+                    child.get(0).ok_or("rule size: expected width and height")?,
+                )?;
+                let h = parse_i32_entry(
+                    "rule size height",
+                    child.get(1).ok_or("rule size: expected width and height")?,
+                )?;
+                if w <= 0 || h <= 0 {
+                    return Err(format!("rule size: width/height must be > 0, got {w} {h}"));
+                }
+                actions.size = Some((w, h));
+            }
+            "open-as-tab" => {
+                let b = child
+                    .get(0)
+                    .and_then(|v| v.as_bool())
+                    .ok_or("rule open-as-tab: expected a boolean (#true / #false)")?;
+                actions.open_as_tab = Some(b);
+            }
+            other => return Err(format!("rule: unknown action {other:?}")),
+        }
+    }
+    let matcher = matcher.ok_or("rule: needs a match node")?;
+    Ok(Rule { matcher, actions })
 }
 
 pub(crate) fn parse_color(s: &str) -> Result<[f32; 4], String> {
@@ -1157,6 +1293,69 @@ mod tests {
     }
 
     #[test]
+    fn rules_parse_into_config() {
+        let c = Config::parse(
+            r#"
+            rules {
+                rule {
+                    match app-id="^firefox$" title="Private"
+                    plane 2
+                    tag "web"
+                    tag "work"
+                    float #true
+                    size 480 270
+                    open-as-tab #false
+                }
+            }
+            "#,
+        )
+        .unwrap();
+        assert_eq!(c.rules.len(), 1);
+        let r = &c.rules[0];
+        assert_eq!(r.matcher.app_id.as_ref().map(|re| re.as_str()), Some("^firefox$"));
+        assert_eq!(r.matcher.title.as_ref().map(|re| re.as_str()), Some("Private"));
+        assert_eq!(r.actions.plane, Some(2));
+        assert_eq!(r.actions.tags, vec!["web".to_string(), "work".to_string()]);
+        assert_eq!(r.actions.float, Some(true));
+        assert_eq!(r.actions.size, Some((480, 270)));
+        assert_eq!(r.actions.open_as_tab, Some(false));
+    }
+
+    #[test]
+    fn rule_without_match_is_error() {
+        assert!(Config::parse("rules { rule { plane 2 } }").is_err());
+    }
+
+    #[test]
+    fn rule_match_without_fields_is_error() {
+        assert!(Config::parse("rules { rule { match { } plane 2 } }").is_err());
+    }
+
+    #[test]
+    fn rule_bad_regex_is_error() {
+        assert!(Config::parse(r#"rules { rule { match app-id="(" } }"#).is_err());
+    }
+
+    #[test]
+    fn rule_unknown_action_is_error() {
+        let cfg = r#"
+            rules {
+                rule {
+                    match app-id="x"
+                    wobble 3
+                }
+            }
+        "#;
+        let err = Config::parse(cfg).unwrap_err();
+        assert!(err.contains("unknown action"), "got: {err}");
+    }
+
+    #[test]
+    fn default_config_has_no_active_rules() {
+        assert!(Config::default().rules.is_empty());
+    }
+
+    #[test]
     fn submap_actions_parse_and_bad_ones_error() {
         assert_eq!(
             parse_action("submap:resize", 200).unwrap(),
@@ -1166,5 +1365,54 @@ mod tests {
         assert!(parse_action("submap:", 200).is_err());
         // entering an undefined submap is a config error at parse time
         assert!(Config::parse(r#"binds { "Mod+z" "submap:ghost" }"#).is_err());
+    }
+
+    #[test]
+    fn rule_size_with_one_arg_is_error() {
+        let cfg = r#"
+            rules {
+                rule {
+                    match app-id="x"
+                    size 480
+                }
+            }
+        "#;
+        let err = Config::parse(cfg).unwrap_err();
+        assert!(err.contains("width and height"), "got: {err}");
+    }
+
+    #[test]
+    fn rule_with_two_match_nodes_is_error() {
+        let cfg = r#"
+            rules {
+                rule {
+                    match app-id="firefox"
+                    match title="Private"
+                    plane 2
+                }
+            }
+        "#;
+        let err = Config::parse(cfg).unwrap_err();
+        assert!(err.contains("at most one match"), "got: {err}");
+    }
+
+    #[test]
+    fn multiple_rules_in_one_block_all_parse() {
+        let cfg = r#"
+            rules {
+                rule {
+                    match app-id="a"
+                    plane 2
+                }
+                rule {
+                    match title="b"
+                    tag "x"
+                }
+            }
+        "#;
+        let c = Config::parse(cfg).unwrap();
+        assert_eq!(c.rules.len(), 2);
+        assert_eq!(c.rules[0].actions.plane, Some(2));
+        assert_eq!(c.rules[1].actions.tags, vec!["x".to_string()]);
     }
 }
