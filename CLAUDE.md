@@ -38,6 +38,25 @@ M1 plan: `docs/superpowers/plans/2026-06-11-m1-nested-compositor.md`.
 
 ## Next step
 
+**M4c (gather) shipped (2026-06-13), pending user acceptance**
+(checklist: M4c plan Task 4 Step 4, 9 items): `gather-toggle:<tag>`
+borrows every window carrying a tag — across all planes — into a
+transient tiled view (`AtlasState.gather: Option<Gather { tag, layout
+}>`, a throwaway `Layout` that `adopt_window`s the ids without moving
+them); view-aware `active_layout()/_mut()` route all input/render/sync
+into the gather while `active_plane_layout()/_mut()` keep spawn on the
+real plane. Fully interactive (focus/resize/move/tab/fullscreen);
+`gather-dismiss` (or the same tag again) restores every plane untouched
+— it's a live borrow, nothing moves. Edge cases: spawn-while-gathered
+lands on the real plane (appears on dismiss), close prunes the view AND
+the home plane, any plane verb dismisses first, fullscreen cleared on
+enter/dismiss, empty-tag toggle is a logged no-op. No default bind
+(commented DEFAULT_CONFIG example). IPC: `query gather`, `gather` in the
+subscribe snapshot, `gather` enter/dismiss events. Spec:
+`docs/superpowers/specs/2026-06-13-m4c-gather-design.md`; plan:
+`docs/superpowers/plans/2026-06-13-m4c-gather.md`. **Summon** (the same
+borrow-by-tag as a floating overlay) is the next sub-milestone (M4c-2).
+
 **M4b (tags) shipped (2026-06-13), pending user acceptance**
 (checklist: M4b plan Task 5 Step 4, 7 items): manual free-form labels on
 windows, shell-side only (`AtlasState.window_tags: HashMap<WindowId,
@@ -68,11 +87,14 @@ field on `query windows`, `plane` switch/created/closed events, and
 `active_plane` in the subscribe snapshot. Spec:
 `docs/superpowers/specs/2026-06-13-m4a-planes-design.md`; plan:
 `docs/superpowers/plans/2026-06-13-m4a-planes.md`. **M4 decomposition**
-(like M3, split into shippable sub-milestones), refined during M4b:
-M4a (multiple planes) done; M4b (manual tags) done (above); **M4c
-(gather/summon scratchpad verbs over a tag) is next**; M4d (global
-overview: all planes as live mini-canvases past fit-plane, click-to-jump
-and drag-between-planes, on the M4a pool + M3e zoom path). **Auto-tagging
+(like M3, split into shippable sub-milestones), refined during M4b and
+M4c: M4a (multiple planes) done; M4b (manual tags) done; M4c (gather)
+done (above); **M4c-2 (summon — the floating-overlay scratchpad verb
+over a tag) is next**, then M4d (global overview: all planes as live
+mini-canvases past fit-plane, click-to-jump and drag-between-planes, on
+the M4a pool + M3e zoom path), then M4-rules (window rules). **Decided
+2026-06-13:** finish M4c/M4d on nested first, THEN the DRM backend (M5,
+the real-session end-goal — see bottom). **Auto-tagging
 by app-id/title — originally bundled into M4b — has MOVED to a dedicated
 window-rules milestone** (M4-rules), alongside the rest of core-spec §4's
 rules (per-app target plane / float / size / open-as-tab); the matcher is
@@ -237,6 +259,14 @@ qwerty assumptions).
    `tag-clear`, `subscribe` tag added/removed stream, tag rides a
    plane move and vanishes on close, a config-bound `Mod+F1` toggle +
    trace line). Shipped, gated green (172 tests).
+8. **M4c acceptance run** — checklist in the M4c plan (Task 4 Step 4,
+   9 items: tag windows on two planes then `gather-toggle:work` tiles
+   them all; focus/resize/move work in the gather; dismiss restores
+   every plane untouched; spawn-while-gathered lands on the real plane;
+   close prunes the view AND the home; a plane switch dismisses;
+   empty-tag toggle no-ops with a trace line; `query gather` +
+   `subscribe` gather events + snapshot field; a different tag
+   re-gathers). Shipped, gated green (175 tests).
 
 ## Roadmap (user-requested, 2026-06-11 — beyond the spec's milestones)
 

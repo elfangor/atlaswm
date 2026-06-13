@@ -139,6 +139,8 @@ binds {
     // Tags are free-form labels on windows. Bind whatever you use, e.g.:
     //   "Mod+F1" "tag-toggle:work"
     // (atlasctl action tag-toggle:work works too.)
+    // Gather all windows with a tag into a temporary tiled view, e.g.:
+    //   "Mod+F2" "gather-toggle:work"
 }
 
 submaps {
@@ -373,6 +375,45 @@ script.
 work (per-app target plane / float / size / open-as-tab) in a dedicated
 future milestone. M4b is the manual tagging mechanism it will build on.
 
+### Gather
+
+A tag names a working set; **gather** lets you see that whole set at
+once. `gather-toggle:<tag>` pulls every window carrying `<tag>` —
+wherever it lives, across every plane — into a temporary tiled view, and
+that view is **fully interactive**: focus, resize, move, tab, fullscreen
+all work in it exactly as on a real plane. It's a live borrow, not a
+move: nothing leaves its home. Dismiss the gather — the same tag again,
+or `gather-dismiss` — and every plane is restored untouched, each window
+back where it was, at the size it was. (No window carries the tag? The
+toggle is a no-op, logged in the trace; you never land in an empty view.)
+
+Behaviours worth knowing:
+
+- **Spawning while gathered** lands on the real active plane, not in the
+  borrowed view — so a terminal you open mid-gather won't vanish on
+  dismiss; it's waiting for you on the plane.
+- **Closing a gathered window** closes it everywhere: gone from the view
+  and gone from its home plane.
+- **Any plane switch dismisses the gather** first, then acts — switching
+  planes always returns you to a real plane, never to a view that
+  disagrees with where you are.
+- Toggling a **different** tag while gathered re-gathers the new set;
+  toggling the **same** tag dismisses.
+
+There are **no default gather binds** — tag names are yours — only a
+commented example in the default config (`// "Mod+F2"
+"gather-toggle:work"`); `atlasctl action gather-toggle:work` works too.
+
+Over IPC: `atlasctl query gather` reports the active gather tag (or
+`null`); the `subscribe` snapshot carries a `gather` field so a bar
+starts in the right state; and a `gather` event —
+`{"event":"gather","tag":"work","change":"enter"}` (or `"dismiss"`) —
+fires on every enter and dismiss.
+
+The other scratchpad verb, **summon** (the same borrow-by-tag, shown as a
+floating overlay over your current view rather than replacing it), is the
+next sub-milestone (M4c-2).
+
 ## IPC (`atlasctl`)
 
 The compositor listens on a Unix socket at
@@ -384,7 +425,7 @@ from any terminal inside the session, and from outside it after
 
 ```sh
 atlasctl action submap:resize   # dispatch any bindable action string
-atlasctl query windows | jq     # windows|focused|viewport|submap|mod|planes|tags|version
+atlasctl query windows | jq     # windows|focused|viewport|submap|mod|planes|tags|gather|version
 atlasctl subscribe              # stream events, one JSON object per line
 ```
 
@@ -401,6 +442,7 @@ as they happen:
 | `window` | `{"id":3,"change":…}` — `mapped`, `closed`, `float-on`, `float-off`, `fullscreen-on`, `fullscreen-off` |
 | `plane` | `{"change":…,"id":N}` — `switch`, `created`, `closed` |
 | `tag` | `{"id":N,"tag":"work","change":…}` — `added`, `removed` |
+| `gather` | `{"tag":"work","change":…}` — `enter`, `dismiss` |
 | `config` | `{"change":"reloaded"}` |
 
 (The snapshot's `active_plane` and a per-window `plane` field round out the
