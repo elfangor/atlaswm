@@ -1225,6 +1225,9 @@ impl AtlasState {
                 y: pt.y,
                 change: "cleared".into(),
             });
+        } else if self.trace.is_enabled() {
+            // Absent: logged no-op (no event), mirroring anchor_jump's miss.
+            self.trace.log(&format!("anchor clear {name} -> not found"));
         }
     }
 
