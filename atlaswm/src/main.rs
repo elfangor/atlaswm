@@ -1,5 +1,6 @@
 #![allow(irrefutable_let_patterns)]
 
+mod anchors;
 mod config;
 mod gather;
 mod grabs;
