@@ -47,6 +47,7 @@ pub struct Plane {
     pub id: PlaneId,
     pub layout: Layout,
     pub name: Option<String>,
+    pub anchors: crate::anchors::AnchorMap,
 }
 
 /// A live "gather" view: a transient layout that adopts every window
@@ -218,11 +219,13 @@ impl AtlasState {
         // first window is id 0, exactly as the single-plane world). The
         // real output size lands later via set_viewport_size_all on the
         // first winit Resized; the placeholder matches the old default.
-        let first = Plane {
+        let mut first = Plane {
             id: PlaneId(0),
             layout: Layout::new(LayoutSize { w: 1280, h: 720 }),
             name: None,
+            anchors: crate::anchors::AnchorMap::new(),
         };
+        crate::anchors::seed_config_anchors(&mut first.anchors, &config.anchors);
 
         Self {
             start_time,
@@ -370,6 +373,7 @@ impl AtlasState {
             id,
             layout: Layout::with_id_base(size, ordinal << ID_STRIDE_SHIFT),
             name: None,
+            anchors: crate::anchors::AnchorMap::new(),
         });
         // Emit here (not at the call site) so autocreate paths —
         // switch_plane_n's fill loop, move_focused_to_plane's neighbor —
@@ -1090,6 +1094,13 @@ impl AtlasState {
         let repeat_rate = new.repeat_rate;
         let trace_was = self.config.debug_trace;
         self.config = new;
+        // Re-seed plane 1's config anchors (additive; see anchors.rs).
+        // Clone out first so the &self.config borrow doesn't fight the
+        // &mut self.planes borrow.
+        let cfg_anchors = self.config.anchors.clone();
+        if let Some(p) = self.planes.iter_mut().find(|p| p.id == PlaneId(0)) {
+            crate::anchors::seed_config_anchors(&mut p.anchors, &cfg_anchors);
+        }
         if self.config.debug_trace != trace_was {
             if self.config.debug_trace {
                 self.trace.enable();
@@ -1141,6 +1152,79 @@ impl AtlasState {
                     self.trace.log(&format!("config error, kept last-good: {e}"));
                 }
             },
+        }
+    }
+
+    /// Record the active plane's current viewport center as anchor `name`
+    /// (overwriting any existing). Dismisses scratchpads first so it
+    /// captures the real plane.
+    pub fn anchor_set(&mut self, name: String) {
+        self.dismiss_scratchpads();
+        let point = self.active_plane_layout().viewport_center();
+        let plane = self.active;
+        if let Some(p) = self.planes.iter_mut().find(|p| p.id == plane) {
+            p.anchors.insert(name.clone(), point);
+        }
+        if self.trace.is_enabled() {
+            self.trace
+                .log(&format!("anchor set {name} ({},{}) on plane {}", point.x, point.y, plane.0));
+        }
+        self.ipc.emit(&atlas_ipc::Event::Anchor {
+            plane: plane.0,
+            name,
+            x: point.x,
+            y: point.y,
+            change: "set".into(),
+        });
+    }
+
+    /// Center the active plane's viewport on anchor `name`. No-op (logged)
+    /// if the name is unknown on this plane. Stays on the plane.
+    pub fn anchor_jump(&mut self, name: String) {
+        self.dismiss_scratchpads();
+        let plane = self.active;
+        let point = self
+            .planes
+            .iter()
+            .find(|p| p.id == plane)
+            .and_then(|p| p.anchors.get(&name).copied());
+        match point {
+            Some(pt) => {
+                self.active_plane_layout_mut().center_on(pt);
+                if self.trace.is_enabled() {
+                    self.trace.log(&format!("anchor jump {name} -> ({},{})", pt.x, pt.y));
+                }
+                self.sync_layout();
+            }
+            None => {
+                if self.trace.is_enabled() {
+                    self.trace.log(&format!("anchor jump {name} -> unknown"));
+                }
+            }
+        }
+    }
+
+    /// Drop anchor `name` from the active plane. Emits `cleared` (with the
+    /// point it had) only if it existed.
+    pub fn anchor_clear(&mut self, name: String) {
+        self.dismiss_scratchpads();
+        let plane = self.active;
+        let removed = self
+            .planes
+            .iter_mut()
+            .find(|p| p.id == plane)
+            .and_then(|p| p.anchors.remove(&name));
+        if let Some(pt) = removed {
+            if self.trace.is_enabled() {
+                self.trace.log(&format!("anchor clear {name}"));
+            }
+            self.ipc.emit(&atlas_ipc::Event::Anchor {
+                plane: plane.0,
+                name,
+                x: pt.x,
+                y: pt.y,
+                change: "cleared".into(),
+            });
         }
     }
 
