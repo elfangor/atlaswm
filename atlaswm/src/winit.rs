@@ -263,8 +263,10 @@ pub fn init_winit(
                     // bound, so the highlight buffers below can fold it in.
                     let drag_target: Option<usize> = state.overview_drag.as_ref().and_then(|d| {
                         let s = state.last_pointer_screen;
-                        let moved = (s.x as i32 - d.start_screen.x).abs() > 10
-                            || (s.y as i32 - d.start_screen.y).abs() > 10;
+                        let moved = (s.x as i32 - d.start_screen.x).abs()
+                            > crate::input::OVERVIEW_DRAG_THRESHOLD
+                            || (s.y as i32 - d.start_screen.y).abs()
+                                > crate::input::OVERVIEW_DRAG_THRESHOLD;
                         if !moved {
                             return None;
                         }

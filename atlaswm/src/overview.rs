@@ -98,7 +98,6 @@ pub fn overview_hit(grid: &[OverviewCell], screen: Point) -> Option<(PlaneId, Po
 
 /// What a release in overview should do, given the press hit and the
 /// release point/hit.
-#[allow(dead_code)] // used by overview drag in Task 2
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum DragOutcome {
     /// Move the dragged window to this plane.
@@ -112,7 +111,6 @@ pub enum DragOutcome {
 /// `has_window`: a window was under the press. `from_plane`: where it was.
 /// `start`/`end`: raw screen press/release points. `release_hit`: the
 /// (plane, _) under the release, if any. `threshold`: px to count as moved.
-#[allow(dead_code)] // used by overview drag in Task 2
 pub fn drag_outcome(
     has_window: bool,
     from_plane: PlaneId,

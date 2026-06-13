@@ -21,7 +21,7 @@ const BTN_RIGHT: u32 = 0x111;
 
 /// Screen px the pointer must move between an overview press and release
 /// for it to count as a drag (otherwise it's a click → jump).
-const OVERVIEW_DRAG_THRESHOLD: i32 = 10;
+pub(crate) const OVERVIEW_DRAG_THRESHOLD: i32 = 10;
 
 /// Spawn the user's terminal: $ATLASWM_TERM if set, else the first of a
 /// fallback list found on PATH. Children inherit WAYLAND_DISPLAY (set to
