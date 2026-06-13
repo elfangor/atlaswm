@@ -255,6 +255,29 @@ pub fn init_winit(
                     let active = state.active;
                     let accent = state.config.tab_active;
 
+                    // While a drag is in progress AND the cursor has moved past
+                    // the threshold from the drag start, the cell currently
+                    // under the pointer is the prospective drop target. Capture
+                    // the hovered cell index up front (off `state.overview_drag`
+                    // + `state.last_pointer_screen`), BEFORE the renderer is
+                    // bound, so the highlight buffers below can fold it in.
+                    let drag_target: Option<usize> = state.overview_drag.as_ref().and_then(|d| {
+                        let s = state.last_pointer_screen;
+                        let moved = (s.x as i32 - d.start_screen.x).abs() > 10
+                            || (s.y as i32 - d.start_screen.y).abs() > 10;
+                        if !moved {
+                            return None;
+                        }
+                        grid.iter().position(|c| {
+                            let sx = s.x as i32;
+                            let sy = s.y as i32;
+                            sx >= c.cell.x
+                                && sx < c.cell.x + c.cell.w
+                                && sy >= c.cell.y
+                                && sy < c.cell.y + c.cell.h
+                        })
+                    });
+
                     // Pre-resolve each cell's windows to (loc, Window clone)
                     // BEFORE binding the renderer, so the per-window render
                     // loop never borrows `state.windows` while the renderer
@@ -288,30 +311,36 @@ pub fn init_winit(
                     // Active-plane highlight: four thin accent bars framing
                     // the active cell, built into a LOCAL Vec that outlives
                     // the render_output call (the SolidColorRenderElements
-                    // borrow these buffers). Built BEFORE the bind/render.
+                    // borrow these buffers). Built BEFORE the bind/render. The
+                    // prospective drop-target cell (if a drag is moving) gets
+                    // the SAME 4-bar accent frame, folded into the same Vec; if
+                    // it coincides with the active cell, drawing both is
+                    // harmless (the bars overlap exactly).
                     const HL: i32 = 3;
-                    let highlight_buffers: Vec<(Point<i32, Physical>, SolidColorBuffer)> = grid
-                        .iter()
-                        .find(|c| c.plane == active)
-                        .map(|c| {
-                            let r = c.cell;
-                            // top, bottom, left, right (output coords).
-                            [
-                                (r.x, r.y, r.w, HL),
-                                (r.x, r.y + r.h - HL, r.w, HL),
-                                (r.x, r.y, HL, r.h),
-                                (r.x + r.w - HL, r.y, HL, r.h),
-                            ]
-                            .into_iter()
-                            .map(|(x, y, w, h)| {
-                                (
-                                    Point::<i32, Physical>::from((x, y)),
-                                    SolidColorBuffer::new((w, h), accent),
-                                )
-                            })
-                            .collect()
+                    let frame_bars = |r: atlas_layout::Rect| {
+                        // top, bottom, left, right (output coords).
+                        [
+                            (r.x, r.y, r.w, HL),
+                            (r.x, r.y + r.h - HL, r.w, HL),
+                            (r.x, r.y, HL, r.h),
+                            (r.x + r.w - HL, r.y, HL, r.h),
+                        ]
+                        .into_iter()
+                        .map(|(x, y, w, h)| {
+                            (
+                                Point::<i32, Physical>::from((x, y)),
+                                SolidColorBuffer::new((w, h), accent),
+                            )
                         })
-                        .unwrap_or_default();
+                    };
+                    let mut highlight_buffers: Vec<(Point<i32, Physical>, SolidColorBuffer)> =
+                        Vec::new();
+                    if let Some(c) = grid.iter().find(|c| c.plane == active) {
+                        highlight_buffers.extend(frame_bars(c.cell));
+                    }
+                    if let Some(c) = drag_target.map(|i| &grid[i]) {
+                        highlight_buffers.extend(frame_bars(c.cell));
+                    }
 
                     let identity = Point::<i32, Physical>::from((0, 0));
                     let (renderer, mut framebuffer) = state.backend.as_mut().unwrap().bind().unwrap();
