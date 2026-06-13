@@ -6,17 +6,21 @@ use smithay::{
         renderer::{
             damage::OutputDamageTracker,
             element::{
-                render_elements, solid::SolidColorRenderElement,
-                surface::WaylandSurfaceRenderElement, utils::RescaleRenderElement, Kind,
+                render_elements,
+                solid::{SolidColorBuffer, SolidColorRenderElement},
+                surface::WaylandSurfaceRenderElement,
+                utils::RescaleRenderElement,
+                AsRenderElements, Kind,
             },
             gles::GlesRenderer,
             ImportAll, ImportDma,
         },
         winit::{self, WinitEvent},
     },
+    desktop::Window,
     output::{Mode, Output, PhysicalProperties, Subpixel},
     reexports::calloop::EventLoop,
-    utils::{Logical, Physical, Point, Rectangle, Transform},
+    utils::{Logical, Physical, Point, Rectangle, Scale, Transform},
     wayland::dmabuf::{DmabufFeedbackBuilder, DmabufState},
 };
 
@@ -138,38 +142,39 @@ pub fn init_winit(
             // our xkb state. Release everything on focus-out.
             WinitEvent::Focus(false) => state.release_all_keys(),
             WinitEvent::Redraw => {
-                // Read the active plane's view (viewport + zoom) up front:
-                // active_layout() borrows all of state, so it can't run
-                // while `backend` (also off state) is mutably borrowed.
-                let vp = state.active_layout().viewport();
-                let zoom = state.active_layout().zoom() as f64;
-
-                let backend = state.backend.as_mut().unwrap();
-                let size = backend.window_size();
+                let size = state.backend.as_ref().unwrap().window_size();
                 let damage = Rectangle::from_size(size);
 
-                // Custom elements draw above every space element — a
-                // fullscreen surface must not have tab strips bleeding
-                // over it.
-                let strips: Vec<SolidColorRenderElement> = if state.fullscreen.is_some() {
-                    Vec::new()
-                } else {
-                    state
-                        .tab_strips
-                        .iter()
-                        .map(|(pos, buffer)| {
-                            SolidColorRenderElement::from_buffer(
-                                buffer,
-                                Point::<i32, Physical>::from((pos.x - vp.x, pos.y - vp.y)),
-                                1.0,
-                                1.0,
-                                Kind::Unspecified,
-                            )
-                        })
-                        .collect()
-                };
+                if !state.overview {
+                    // Read the active plane's view (viewport + zoom) up front:
+                    // active_layout() borrows all of state, so it can't run
+                    // while `backend` (also off state) is mutably borrowed.
+                    let vp = state.active_layout().viewport();
+                    let zoom = state.active_layout().zoom() as f64;
 
-                {
+                    let backend = state.backend.as_mut().unwrap();
+
+                    // Custom elements draw above every space element — a
+                    // fullscreen surface must not have tab strips bleeding
+                    // over it.
+                    let strips: Vec<SolidColorRenderElement> = if state.fullscreen.is_some() {
+                        Vec::new()
+                    } else {
+                        state
+                            .tab_strips
+                            .iter()
+                            .map(|(pos, buffer)| {
+                                SolidColorRenderElement::from_buffer(
+                                    buffer,
+                                    Point::<i32, Physical>::from((pos.x - vp.x, pos.y - vp.y)),
+                                    1.0,
+                                    1.0,
+                                    Kind::Unspecified,
+                                )
+                            })
+                            .collect()
+                    };
+
                     let origin = Point::<i32, Physical>::from((0, 0));
                     let (renderer, mut framebuffer) = backend.bind().unwrap();
                     // Collect window elements for the ZOOM-EXPANDED visible
@@ -228,17 +233,171 @@ pub fn init_winit(
                             [0.1, 0.1, 0.1, 1.0],
                         )
                         .unwrap();
-                }
-                backend.submit(Some(&[damage])).unwrap();
+                } else {
+                    // OVERVIEW: render every plane scaled into a grid cell.
+                    // Each plane's windows render via Window::render_elements
+                    // (AsRenderElements — independent of the Space, so
+                    // non-active planes still draw), placed relative to the
+                    // plane's content bbox, then wrapped in a per-cell
+                    // RescaleRenderElement that maps a window at `loc` to
+                    // `content_origin + loc * scale` (origin =
+                    // content_origin / (1 - scale), the rescale fixed point).
+                    let out_size = atlas_layout::Size { w: size.w, h: size.h };
+                    let planes: Vec<(
+                        crate::state::PlaneId,
+                        Vec<(atlas_layout::WindowId, atlas_layout::Rect)>,
+                    )> = state
+                        .planes
+                        .iter()
+                        .map(|p| (p.id, p.layout.placements()))
+                        .collect();
+                    let grid = crate::overview::overview_grid(&planes, out_size);
+                    let active = state.active;
+                    let accent = state.config.tab_active;
 
-                state.space.elements().for_each(|window| {
-                    window.send_frame(
-                        &output,
-                        state.start_time.elapsed(),
-                        Some(Duration::ZERO),
-                        |_, _| Some(output.clone()),
-                    )
-                });
+                    // Pre-resolve each cell's windows to (loc, Window clone)
+                    // BEFORE binding the renderer, so the per-window render
+                    // loop never borrows `state.windows` while the renderer
+                    // (off `state.backend`) is live. Window is Arc-backed —
+                    // clone is cheap. Pairs run parallel to `grid`.
+                    let cell_windows: Vec<Vec<(Point<i32, Physical>, Window)>> = grid
+                        .iter()
+                        .zip(planes.iter())
+                        .map(|(cell, (_pid, placements))| {
+                            placements
+                                .iter()
+                                .filter_map(|(id, prect)| {
+                                    state
+                                        .windows
+                                        .iter()
+                                        .find(|(w, _)| w == id)
+                                        .map(|(_, w)| {
+                                            (
+                                                Point::<i32, Physical>::from((
+                                                    prect.x - cell.bbox.x,
+                                                    prect.y - cell.bbox.y,
+                                                )),
+                                                w.clone(),
+                                            )
+                                        })
+                                })
+                                .collect()
+                        })
+                        .collect();
+
+                    // Active-plane highlight: four thin accent bars framing
+                    // the active cell, built into a LOCAL Vec that outlives
+                    // the render_output call (the SolidColorRenderElements
+                    // borrow these buffers). Built BEFORE the bind/render.
+                    const HL: i32 = 3;
+                    let highlight_buffers: Vec<(Point<i32, Physical>, SolidColorBuffer)> = grid
+                        .iter()
+                        .find(|c| c.plane == active)
+                        .map(|c| {
+                            let r = c.cell;
+                            // top, bottom, left, right (output coords).
+                            [
+                                (r.x, r.y, r.w, HL),
+                                (r.x, r.y + r.h - HL, r.w, HL),
+                                (r.x, r.y, HL, r.h),
+                                (r.x + r.w - HL, r.y, HL, r.h),
+                            ]
+                            .into_iter()
+                            .map(|(x, y, w, h)| {
+                                (
+                                    Point::<i32, Physical>::from((x, y)),
+                                    SolidColorBuffer::new((w, h), accent),
+                                )
+                            })
+                            .collect()
+                        })
+                        .unwrap_or_default();
+
+                    let identity = Point::<i32, Physical>::from((0, 0));
+                    let (renderer, mut framebuffer) = state.backend.as_mut().unwrap().bind().unwrap();
+                    let mut elements: Vec<ZoomedElement> = Vec::new();
+
+                    // Highlight frame first (front = topmost), as identity
+                    // RescaleRenderElements so the element type is uniform.
+                    for (pos, buffer) in &highlight_buffers {
+                        let solid = SolidColorRenderElement::from_buffer(
+                            buffer,
+                            *pos,
+                            1.0,
+                            1.0,
+                            Kind::Unspecified,
+                        );
+                        elements.push(RescaleRenderElement::from_element(
+                            AtlasRenderElement::Solid(solid),
+                            identity,
+                            1.0,
+                        ));
+                    }
+
+                    // Windows, per cell, scaled around the cell fixed point.
+                    for (cell, windows) in grid.iter().zip(cell_windows.iter()) {
+                        // The grid clamps scale to (0, 1]. A degenerate
+                        // scale (<= 0) can't be rendered; at exactly 1.0 the
+                        // fixed-point denominator vanishes, so nudge it just
+                        // below 1 — the rescale is then a harmless near-
+                        // identity and the content still lands at the cell.
+                        let denom = (1.0 - cell.scale as f64).max(f64::EPSILON);
+                        let s = 1.0 - denom;
+                        if s <= 0.0 {
+                            continue;
+                        }
+                        // rescale fixed point so `loc` → content_origin + loc*s
+                        let origin = Point::<i32, Physical>::from((
+                            (cell.content_origin.x as f64 / denom) as i32,
+                            (cell.content_origin.y as f64 / denom) as i32,
+                        ));
+                        for (loc, window) in windows {
+                            let win_elems: Vec<WaylandSurfaceRenderElement<GlesRenderer>> = window
+                                .render_elements(renderer, *loc, Scale::from(1.0), 1.0);
+                            for e in win_elems {
+                                elements.push(RescaleRenderElement::from_element(
+                                    AtlasRenderElement::Window(e),
+                                    origin,
+                                    s,
+                                ));
+                            }
+                        }
+                    }
+
+                    damage_tracker
+                        .render_output(
+                            renderer,
+                            &mut framebuffer,
+                            0,
+                            &elements,
+                            [0.05, 0.05, 0.07, 1.0],
+                        )
+                        .unwrap();
+                }
+
+                state.backend.as_mut().unwrap().submit(Some(&[damage])).unwrap();
+
+                if state.overview {
+                    // Keep every plane's clients drawing so the mini-canvases
+                    // stay live (the Space maps only the active plane).
+                    for (_, window) in &state.windows {
+                        window.send_frame(
+                            &output,
+                            state.start_time.elapsed(),
+                            Some(Duration::ZERO),
+                            |_, _| Some(output.clone()),
+                        );
+                    }
+                } else {
+                    state.space.elements().for_each(|window| {
+                        window.send_frame(
+                            &output,
+                            state.start_time.elapsed(),
+                            Some(Duration::ZERO),
+                            |_, _| Some(output.clone()),
+                        )
+                    });
+                }
 
                 state.space.refresh();
                 state.popups.cleanup();

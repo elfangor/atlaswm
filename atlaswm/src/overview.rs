@@ -13,7 +13,6 @@ const CELL_GAP: i32 = 12;
 const EMPTY_BBOX: Size = Size { w: 1280, h: 800 };
 
 /// One plane's slot in the overview grid.
-#[allow(dead_code)] // read by the overview render (Task 4) + input (Task 5)
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct OverviewCell {
     pub plane: PlaneId,
@@ -29,7 +28,6 @@ pub struct OverviewCell {
 
 /// Bounding box of a plane's placements (+ no margin here; the cell gap
 /// provides spacing). Empty plane → a default box at the origin.
-#[allow(dead_code)] // used via overview_grid by the render (Task 4) + input (Task 5)
 pub fn plane_bbox(placements: &[(WindowId, Rect)]) -> Rect {
     let Some((_, first)) = placements.first() else {
         return Rect::new(0, 0, EMPTY_BBOX.w, EMPTY_BBOX.h);
@@ -48,7 +46,6 @@ pub fn plane_bbox(placements: &[(WindowId, Rect)]) -> Rect {
 }
 
 /// Grid layout for `planes` (in pool order) on an `output`-sized screen.
-#[allow(dead_code)] // called by the render (Task 4) + input click-to-jump (Task 5)
 pub fn overview_grid(planes: &[(PlaneId, Vec<(WindowId, Rect)>)], output: Size) -> Vec<OverviewCell> {
     let n = planes.len();
     if n == 0 {
