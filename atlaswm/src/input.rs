@@ -85,6 +85,11 @@ pub enum KeyAction {
     TagRemove(String),
     /// Remove all tags from the focused window.
     TagClear,
+    /// Gather every window with this tag into a temporary tiled view
+    /// (toggle: same tag dismisses, a different tag re-gathers).
+    GatherToggle(String),
+    /// Dismiss any active gather.
+    GatherDismiss,
 }
 
 /// Who asked for an action — keybind or IPC client. Only the action
@@ -619,6 +624,9 @@ impl AtlasState {
                 self.trace_plane("prev");
             }
             KeyAction::PlaneCreate => {
+                // A plane verb exits any gather view first (keeps
+                // self.active authoritative); no-op when not gathering.
+                self.gather_dismiss();
                 // create_plane now emits the "created" event itself (so
                 // autocreate paths announce planes too); switch_plane
                 // still emits "switch".
@@ -646,6 +654,8 @@ impl AtlasState {
             KeyAction::TagAdd(name) => self.tag_focused(crate::state::TagVerb::Add(name)),
             KeyAction::TagRemove(name) => self.tag_focused(crate::state::TagVerb::Remove(name)),
             KeyAction::TagClear => self.tag_focused(crate::state::TagVerb::Clear),
+            KeyAction::GatherToggle(tag) => self.gather_toggle(tag),
+            KeyAction::GatherDismiss => self.gather_dismiss(),
         }
     }
 }

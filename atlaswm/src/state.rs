@@ -52,7 +52,6 @@ pub struct Plane {
 /// A live "gather" view: a transient layout that adopts every window
 /// carrying `tag` (by id, without moving them from their home planes).
 /// Dropping it restores the underlying plane view untouched.
-#[allow(dead_code)] // consumed by the gather verbs in Task 2
 pub struct Gather {
     pub tag: String,
     pub layout: Layout,
@@ -286,7 +285,6 @@ impl AtlasState {
     /// The active plane's layout, ALWAYS (ignores any gather). Spawn and
     /// the pool ops use this — new windows must never land in the
     /// throwaway gather layout.
-    #[allow(dead_code)] // non-mut variant consumed by gather_toggle in Task 2
     pub fn active_plane_layout(&self) -> &Layout {
         &self
             .planes
@@ -350,6 +348,10 @@ impl AtlasState {
     /// (wraps). `forward` = next, otherwise prev. No-op on a one-plane
     /// pool (the only neighbor is the active plane itself).
     pub fn step_plane(&mut self, forward: bool) {
+        // A plane verb exits any gather view first (no-op when not
+        // gathering); switch_plane itself does NOT dismiss, so the
+        // inner switch this calls never double-dismisses.
+        self.gather_dismiss();
         let idx = self.plane_index(self.active);
         let n = self.planes.len();
         let next = if forward { (idx + 1) % n } else { (idx + n - 1) % n };
@@ -360,6 +362,7 @@ impl AtlasState {
     /// Switch to the n-th plane (1-based), creating planes until it
     /// exists.
     pub fn switch_plane_n(&mut self, n: usize) {
+        self.gather_dismiss();
         while self.planes.len() < n {
             self.create_plane();
         }
@@ -371,6 +374,7 @@ impl AtlasState {
     /// only one plane, a neighbor is created first so there is somewhere
     /// to move to. No-op when nothing is focused.
     pub fn move_focused_to_plane(&mut self, forward: bool) {
+        self.gather_dismiss();
         let Some(id) = self.active_layout().focused() else {
             return;
         };
@@ -399,6 +403,10 @@ impl AtlasState {
     /// No-op with a single plane or a non-empty active plane (never
     /// silently orphans windows).
     pub fn close_active_plane(&mut self) {
+        // Dismiss first so a plane verb always exits the gather view,
+        // even when the close itself is a no-op. The inner step_plane
+        // below will then find no gather to dismiss (no double-dismiss).
+        self.gather_dismiss();
         if self.planes.len() < 2 {
             return;
         }
@@ -469,6 +477,57 @@ impl AtlasState {
             };
             self.ipc.emit(&ev);
         }
+    }
+
+    /// Toggle the gather view for `tag`. Same tag → dismiss; different
+    /// tag → re-gather; no tagged windows → no-op (logged).
+    pub fn gather_toggle(&mut self, tag: String) {
+        if let Some(g) = &self.gather {
+            let same = g.tag == tag;
+            self.gather_dismiss();
+            if same {
+                return;
+            }
+        }
+        let ids = crate::gather::gather_ids(&self.window_tags, &tag);
+        if ids.is_empty() {
+            if self.trace.is_enabled() {
+                self.trace.log(&format!("gather {tag:?} -> no windows"));
+            }
+            return;
+        }
+        // Capture the size BEFORE setting self.gather and build the
+        // transient layout fully (adopt loop) before storing it — the
+        // borrow checker won't let active_plane_layout() coexist with a
+        // half-built self.gather. The base is irrelevant: this layout
+        // only adopts existing ids, never allocates.
+        let size = self.active_plane_layout().viewport_size();
+        let mut layout = Layout::with_id_base(size, 0);
+        for id in &ids {
+            layout.adopt_window(*id);
+        }
+        self.set_fullscreen(None);
+        if self.trace.is_enabled() {
+            self.trace.log(&format!("gather enter {tag:?} ({} windows)", ids.len()));
+        }
+        let ev = atlas_ipc::Event::Gather { tag: tag.clone(), change: "enter".into() };
+        self.ipc.emit(&ev);
+        self.gather = Some(Gather { tag, layout });
+        self.sync_layout();
+    }
+
+    /// Drop any active gather and return to the underlying plane view.
+    pub fn gather_dismiss(&mut self) {
+        let Some(g) = self.gather.take() else {
+            return;
+        };
+        self.set_fullscreen(None);
+        if self.trace.is_enabled() {
+            self.trace.log(&format!("gather dismiss {:?}", g.tag));
+        }
+        let ev = atlas_ipc::Event::Gather { tag: g.tag, change: "dismiss".into() };
+        self.ipc.emit(&ev);
+        self.sync_layout();
     }
 
     /// Push the active plane's output size onto every plane, so a winit

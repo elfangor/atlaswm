@@ -117,6 +117,8 @@ binds {
     // Tags are free-form labels on windows. Bind whatever you use, e.g.:
     //   "Mod+F1" "tag-toggle:work"
     // (atlasctl action tag-toggle:work works too.)
+    // Gather all windows with a tag into a temporary tiled view, e.g.:
+    //   "Mod+F2" "gather-toggle:work"
 }
 
 // Modal keybind tables. Enter with the "submap:<name>" action; Escape
@@ -826,6 +828,10 @@ pub(crate) fn parse_action(s: &str, pan_step: i32) -> Result<KeyAction, String> 
         other if other.starts_with("tag-remove:") => {
             KeyAction::TagRemove(tag_arg(other, "tag-remove:")?)
         }
+        "gather-dismiss" => KeyAction::GatherDismiss,
+        other if other.starts_with("gather-toggle:") => {
+            KeyAction::GatherToggle(tag_arg(other, "gather-toggle:")?)
+        }
         other => return Err(format!("unknown action {other:?}")),
     })
 }
@@ -1118,6 +1124,14 @@ mod tests {
         assert_eq!(parse_action("tag-toggle:  work  ", 200).unwrap(), KeyAction::TagToggle("work".into()));
         assert!(parse_action("tag-toggle:", 200).is_err());
         assert!(parse_action("tag-toggle:   ", 200).is_err());
+    }
+
+    #[test]
+    fn gather_actions_parse() {
+        assert_eq!(parse_action("gather-toggle:work", 200).unwrap(), KeyAction::GatherToggle("work".into()));
+        assert_eq!(parse_action("gather-dismiss", 200).unwrap(), KeyAction::GatherDismiss);
+        assert_eq!(parse_action("gather-toggle:  x ", 200).unwrap(), KeyAction::GatherToggle("x".into()));
+        assert!(parse_action("gather-toggle:", 200).is_err());
     }
 
     #[test]

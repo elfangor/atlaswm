@@ -7,7 +7,6 @@ use atlas_layout::WindowId;
 use crate::tags::TagMap;
 
 /// Every window carrying `tag`, sorted by id (deterministic view order).
-#[allow(dead_code)] // called by gather_toggle in Task 2
 pub fn gather_ids(tags: &TagMap, tag: &str) -> Vec<WindowId> {
     let mut ids: Vec<WindowId> = tags
         .iter()

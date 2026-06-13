@@ -72,6 +72,12 @@ impl XdgShellHandler for AtlasState {
             }
             self.window_plane.remove(&id);
             self.window_tags.remove(&id);
+            // Prune the gather view too: a gathered window closing must
+            // vanish from the view, not just its home plane (else the
+            // transient layout would place a dead window).
+            if let Some(g) = self.gather.as_mut() {
+                g.layout.remove_window(id);
+            }
             self.sync_layout();
         }
     }
