@@ -121,6 +121,9 @@ binds {
     //   "Mod+F2" "gather-toggle:work"
     // Summon a tag's windows as a floating overlay, e.g.:
     //   "Mod+F3" "summon-toggle:comms"
+    // Global overview (all planes as a grid). Also reachable by zooming out
+    // past fit-plane (Mod+z). e.g.:
+    //   "Mod+Tab" "overview-toggle"   // Mod+Tab is tab-next by default
 }
 
 // Modal keybind tables. Enter with the "submap:<name>" action; Escape
@@ -838,6 +841,7 @@ pub(crate) fn parse_action(s: &str, pan_step: i32) -> Result<KeyAction, String> 
         other if other.starts_with("summon-toggle:") => {
             KeyAction::SummonToggle(tag_arg(other, "summon-toggle:")?)
         }
+        "overview-toggle" => KeyAction::OverviewToggle,
         other => return Err(format!("unknown action {other:?}")),
     })
 }
@@ -1145,6 +1149,11 @@ mod tests {
         assert_eq!(parse_action("summon-toggle:comms", 200).unwrap(), KeyAction::SummonToggle("comms".into()));
         assert_eq!(parse_action("summon-dismiss", 200).unwrap(), KeyAction::SummonDismiss);
         assert!(parse_action("summon-toggle:", 200).is_err());
+    }
+
+    #[test]
+    fn overview_action_parses() {
+        assert_eq!(parse_action("overview-toggle", 200).unwrap(), KeyAction::OverviewToggle);
     }
 
     #[test]

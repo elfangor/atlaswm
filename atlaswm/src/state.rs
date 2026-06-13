@@ -615,6 +615,36 @@ impl AtlasState {
         self.summon_dismiss();
     }
 
+    /// Enter/leave the global overview. Entering dismisses any scratchpad
+    /// (overview is a top-level view of the real planes); emits + traces.
+    pub fn overview_set(&mut self, on: bool) {
+        if self.overview == on {
+            return;
+        }
+        if on {
+            self.dismiss_scratchpads();
+            self.set_fullscreen(None);
+        }
+        self.overview = on;
+        if self.trace.is_enabled() {
+            let line = if on {
+                format!("overview enter ({} planes)", self.planes.len())
+            } else {
+                "overview exit".to_string()
+            };
+            self.trace.log(&line);
+        }
+        let ev = atlas_ipc::Event::Overview {
+            change: if on { "enter".into() } else { "exit".into() },
+        };
+        self.ipc.emit(&ev);
+        self.sync_layout();
+    }
+
+    pub fn overview_toggle(&mut self) {
+        self.overview_set(!self.overview);
+    }
+
     /// Push the active plane's output size onto every plane, so a winit
     /// resize updates all planes (not just the one currently shown).
     pub fn set_viewport_size_all(&mut self, size: LayoutSize) {

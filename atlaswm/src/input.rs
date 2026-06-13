@@ -95,6 +95,9 @@ pub enum KeyAction {
     SummonToggle(String),
     /// Hide any active summon overlay.
     SummonDismiss,
+    /// Toggle the global overview: every plane as a scaled mini-canvas in
+    /// a grid. Also reachable by zooming out past fit-plane.
+    OverviewToggle,
 }
 
 /// Who asked for an action — keybind or IPC client. Only the action
@@ -111,6 +114,8 @@ enum SubmapInput {
     Action(KeyAction),
     /// Exit the active submap (anti-lockout Escape hatch or explicit exit).
     Exit,
+    /// Leave the global overview (Escape with no submap active).
+    OverviewExit,
     /// Swallow the key silently (modal — client receives nothing).
     Swallow,
 }
@@ -211,6 +216,11 @@ impl AtlasState {
                                 if !is_modifier_sym(raw) {
                                     return FilterResult::Intercept(SubmapInput::Swallow);
                                 }
+                            } else if state.overview && raw == Keysym::Escape {
+                                // Escape is the universal "get out": with no
+                                // submap active, it leaves the overview
+                                // (mirrors the submap Escape hatch above).
+                                return FilterResult::Intercept(SubmapInput::OverviewExit);
                             } else if let Some(action) =
                                 state.config.lookup_bind(modifiers, raw)
                             {
@@ -232,6 +242,7 @@ impl AtlasState {
                             });
                             self.active_submap = None;
                         }
+                        SubmapInput::OverviewExit => self.overview_set(false),
                         SubmapInput::Swallow => {}
                     }
                 }
@@ -473,6 +484,14 @@ impl AtlasState {
             };
             self.trace.log(&format!("{src} {action:?}{ctx}"));
         }
+        // In overview, only the exit verbs act; everything else is inert
+        // (overview is navigation-only in M4d-1). ZoomLadder(false) is in
+        // the allowlist so the ZoomLadder arm below can use it to exit.
+        if self.overview
+            && !matches!(action, KeyAction::OverviewToggle | KeyAction::ZoomLadder(false) | KeyAction::Quit)
+        {
+            return;
+        }
         match action {
             KeyAction::Spawn { mode } => {
                 self.next_insert = mode;
@@ -596,6 +615,20 @@ impl AtlasState {
                 self.sync_layout();
             }
             KeyAction::ZoomLadder(forward) => {
+                if self.overview {
+                    // zoom-in (forward == false) leaves overview to the
+                    // active plane's fit; zoom-out is a no-op (already the
+                    // outermost rung).
+                    if !forward {
+                        self.overview_set(false);
+                    }
+                    return;
+                }
+                if forward && self.active_layout().at_fit() {
+                    // already at the fit rung → next step out is overview
+                    self.overview_set(true);
+                    return;
+                }
                 // active_layout_mut borrows all of self, so the steps
                 // (also off self) must be cloned out first.
                 let steps = self.config.zoom_steps.clone();
@@ -664,6 +697,7 @@ impl AtlasState {
             KeyAction::GatherDismiss => self.gather_dismiss(),
             KeyAction::SummonToggle(tag) => self.summon_toggle(tag),
             KeyAction::SummonDismiss => self.summon_dismiss(),
+            KeyAction::OverviewToggle => self.overview_toggle(),
         }
     }
 }
