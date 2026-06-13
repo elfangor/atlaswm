@@ -425,6 +425,29 @@ impl AtlasState {
         self.switch_plane(target);
     }
 
+    /// Move window `id` from plane `from` to plane `to` by id (the
+    /// non-following sibling of `move_focused_to_plane`, used by overview
+    /// drag). Keeps the id (disjoint id-bases keep it unique); the window's
+    /// tags ride along. Does NOT change the active plane — you stay in the
+    /// overview, the move shows in the cells.
+    #[allow(dead_code)] // used by overview drag in Task 2
+    pub fn move_window_to_plane(&mut self, id: WindowId, from: PlaneId, to: PlaneId) {
+        if from == to {
+            return;
+        }
+        if let Some(p) = self.planes.iter_mut().find(|p| p.id == from) {
+            p.layout.remove_window(id);
+        }
+        if let Some(p) = self.planes.iter_mut().find(|p| p.id == to) {
+            p.layout.adopt_window(id);
+        }
+        self.window_plane.insert(id, to);
+        if self.trace.is_enabled() {
+            self.trace.log(&format!("overview move {} {}->{}", id.raw(), from.0, to.0));
+        }
+        self.sync_layout();
+    }
+
     /// Destroy the active plane if empty; switch to a neighbor first.
     /// No-op with a single plane or a non-empty active plane (never
     /// silently orphans windows).

@@ -96,6 +96,45 @@ pub fn overview_hit(grid: &[OverviewCell], screen: Point) -> Option<(PlaneId, Po
     })
 }
 
+/// What a release in overview should do, given the press hit and the
+/// release point/hit.
+#[allow(dead_code)] // used by overview drag in Task 2
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum DragOutcome {
+    /// Move the dragged window to this plane.
+    Move(PlaneId),
+    /// Treat as a click: jump to the pressed plane/window.
+    Jump,
+    /// Do nothing (drag within a cell, or off-grid).
+    Cancel,
+}
+
+/// `has_window`: a window was under the press. `from_plane`: where it was.
+/// `start`/`end`: raw screen press/release points. `release_hit`: the
+/// (plane, _) under the release, if any. `threshold`: px to count as moved.
+#[allow(dead_code)] // used by overview drag in Task 2
+pub fn drag_outcome(
+    has_window: bool,
+    from_plane: PlaneId,
+    start: Point,
+    end: Point,
+    release_hit: Option<(PlaneId, Point)>,
+    threshold: i32,
+) -> DragOutcome {
+    let moved = (start.x - end.x).abs() > threshold || (start.y - end.y).abs() > threshold;
+    if !moved {
+        return DragOutcome::Jump;
+    }
+    if has_window {
+        if let Some((to, _)) = release_hit {
+            if to != from_plane {
+                return DragOutcome::Move(to);
+            }
+        }
+    }
+    DragOutcome::Cancel
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -140,6 +179,23 @@ mod tests {
             assert!(c.cell.x >= 0 && c.cell.x + c.cell.w <= output.w + c.cell.w); // within grid
             assert!(c.content_origin.x >= c.cell.x && c.content_origin.y >= c.cell.y);
         }
+    }
+
+    #[test]
+    fn drag_outcome_decides_click_move_cancel() {
+        let from = PlaneId(0);
+        let to = PlaneId(1);
+        let p = |x, y| Point { x, y };
+        // no movement → jump (click)
+        assert_eq!(drag_outcome(true, from, p(100, 100), p(103, 102), Some((to, p(0, 0))), 10), DragOutcome::Jump);
+        // moved to a different plane's cell with a window → move
+        assert_eq!(drag_outcome(true, from, p(100, 100), p(800, 100), Some((to, p(0, 0))), 10), DragOutcome::Move(to));
+        // moved within the same plane → cancel
+        assert_eq!(drag_outcome(true, from, p(100, 100), p(800, 100), Some((from, p(0, 0))), 10), DragOutcome::Cancel);
+        // moved with no window under the press → cancel
+        assert_eq!(drag_outcome(false, from, p(100, 100), p(800, 100), Some((to, p(0, 0))), 10), DragOutcome::Cancel);
+        // moved off all cells → cancel
+        assert_eq!(drag_outcome(true, from, p(100, 100), p(800, 100), None, 10), DragOutcome::Cancel);
     }
 
     #[test]
