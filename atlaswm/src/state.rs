@@ -49,6 +49,15 @@ pub struct Plane {
     pub name: Option<String>,
 }
 
+/// A live "gather" view: a transient layout that adopts every window
+/// carrying `tag` (by id, without moving them from their home planes).
+/// Dropping it restores the underlying plane view untouched.
+#[allow(dead_code)] // consumed by the gather verbs in Task 2
+pub struct Gather {
+    pub tag: String,
+    pub layout: Layout,
+}
+
 pub struct AtlasState {
     pub start_time: std::time::Instant,
     pub socket_name: OsString,
@@ -82,6 +91,9 @@ pub struct AtlasState {
     /// Free-form labels per window (M4b). A window with no tags has no
     /// entry. Independent of planes/geometry — tags ride with the id.
     pub window_tags: crate::tags::TagMap,
+    /// Active gather view (M4c): a transient layout adopting a tag's
+    /// windows across all planes. `None` = viewing the active plane.
+    pub gather: Option<Gather>,
     pub windows: Vec<(WindowId, Window)>,
     pub output: Option<Output>,
     pub backend: Option<WinitGraphicsBackend<GlesRenderer>>,
@@ -193,6 +205,7 @@ impl AtlasState {
             next_plane_ordinal: 1,
             window_plane: std::collections::HashMap::new(),
             window_tags: std::collections::HashMap::new(),
+            gather: None,
             windows: Vec::new(),
             output: None,
             backend: None,
@@ -249,7 +262,32 @@ impl AtlasState {
 
     // ── Plane pool ────────────────────────────────────────────────────
 
+    /// The layout currently VIEWED/interacted-with: the gather layout
+    /// while gathering, else the active plane. Input, render, and
+    /// sync_layout all act on this.
     pub fn active_layout(&self) -> &Layout {
+        if let Some(g) = &self.gather {
+            return &g.layout;
+        }
+        self.active_plane_layout()
+    }
+
+    // clippy's `if let Some` rewrite doesn't pass the borrow checker here
+    // (the borrow would span the `else` fall-through to a second &mut self
+    // method); the is_some/unwrap form is the borrow-checker-friendly one.
+    #[allow(clippy::unnecessary_unwrap)]
+    pub fn active_layout_mut(&mut self) -> &mut Layout {
+        if self.gather.is_some() {
+            return &mut self.gather.as_mut().unwrap().layout;
+        }
+        self.active_plane_layout_mut()
+    }
+
+    /// The active plane's layout, ALWAYS (ignores any gather). Spawn and
+    /// the pool ops use this — new windows must never land in the
+    /// throwaway gather layout.
+    #[allow(dead_code)] // non-mut variant consumed by gather_toggle in Task 2
+    pub fn active_plane_layout(&self) -> &Layout {
         &self
             .planes
             .iter()
@@ -258,7 +296,7 @@ impl AtlasState {
             .layout
     }
 
-    pub fn active_layout_mut(&mut self) -> &mut Layout {
+    pub fn active_plane_layout_mut(&mut self) -> &mut Layout {
         let active = self.active;
         &mut self
             .planes

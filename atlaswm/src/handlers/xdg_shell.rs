@@ -26,10 +26,10 @@ impl XdgShellHandler for AtlasState {
     fn new_toplevel(&mut self, surface: ToplevelSurface) {
         let window = Window::new_wayland_window(surface);
         let id = match std::mem::take(&mut self.next_insert) {
-            InsertMode::Column => self.active_layout_mut().insert_window(),
-            InsertMode::Below => self.active_layout_mut().insert_window_below(),
-            InsertMode::SplitH => self.active_layout_mut().split_spawn(true),
-            InsertMode::SplitV => self.active_layout_mut().split_spawn(false),
+            InsertMode::Column => self.active_plane_layout_mut().insert_window(),
+            InsertMode::Below => self.active_plane_layout_mut().insert_window_below(),
+            InsertMode::SplitH => self.active_plane_layout_mut().split_spawn(true),
+            InsertMode::SplitV => self.active_plane_layout_mut().split_spawn(false),
         };
         if self.trace.is_enabled() {
             self.trace.log(&format!("window {id:?} mapped"));
