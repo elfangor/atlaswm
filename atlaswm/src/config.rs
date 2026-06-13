@@ -143,6 +143,7 @@ submaps {
         "l" "plane-next"
         "h" "plane-prev"
         "n" "plane-create"
+        "q" "plane-close"
         "Shift+l" "window-to-plane-next"
         "Shift+h" "window-to-plane-prev"
         "Escape" "submap-exit"

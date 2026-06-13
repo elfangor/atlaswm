@@ -67,6 +67,25 @@ drag-between-planes, on the M4a pool + M3e zoom path).
    quick-switch) — picked azerty-aware (top-row digits are shifted on
    fr, so `Mod+1..9` was avoided). Both are one-line config changes; the
    full keybind redesign is still its own deferred pass.
+   **Tested 2026-06-13:** `Mod+comma` (prev) fires on azerty (`,` is
+   unshifted) but `Mod+period` (next) does NOT — `.` needs Shift on fr,
+   so the bare keysym never matches. Punctuation keysyms are NOT
+   layout-normalized the way letters are (`raw_latin_sym` rescues
+   letters, not punctuation), so any punctuation default is
+   layout-fragile. User chose to **leave defaults as-is** and rebind
+   personally, deferring the fix to the keybind-redesign pass (options
+   on the table: `Mod+Page_Up/Down`, or drop the quick binds and keep
+   only the submap). Also added `q` → `plane-close` to the `planes`
+   submap (2026-06-13) — there was no keyboard path to plane-close at
+   all (atlasctl-only, and atlasctl from an in-session terminal no-ops
+   because that terminal makes the active plane non-empty). And the
+   user got **stuck in the `planes` submap unaware** (no on-screen
+   indicator a submap is active — trace showed 110s inside it):
+   concrete evidence for the interaction-feedback bar (Escape always
+   exits, but you can't see you're trapped). plane-close is empty-only
+   by design — open question whether to also support destroying a
+   non-empty plane (close/relocate its windows) or auto-destroy empty
+   planes on switch-away (niri/sway feel).
 
 **M3e (zoom ladder + fit-plane) shipped (2026-06-12), pending user
 acceptance** (checklist: M3e plan Task 4 Step 5, 8 items): fixed-step

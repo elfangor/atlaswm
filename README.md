@@ -162,6 +162,7 @@ submaps {
         "l" "plane-next"
         "h" "plane-prev"
         "n" "plane-create"
+        "q" "plane-close"
         "Shift+l" "window-to-plane-next"
         "Shift+h" "window-to-plane-prev"
         "Escape" "submap-exit"
@@ -265,6 +266,7 @@ modal pattern as `pan` and `resize`):
 |---|---|
 | `l` / `h` | switch to the next / previous plane |
 | `n` | create a fresh plane and switch to it |
+| `q` | close the active plane (only if it's empty) |
 | `Shift+l` / `Shift+h` | move the focused window to the next / previous plane (and follow it) |
 | `Escape` / `Return` | leave the submap |
 
@@ -278,10 +280,13 @@ bind):
   If planes up to *n* don't exist yet, they're created on the way (the
   niri/sway dynamic-workspace feel: `plane-switch:3` from a single plane
   lands you on plane 3, having quietly made 2 and 3).
-- `plane-close` — destroy the active plane, but **only if it is empty**;
-  on a non-empty plane it is a no-op (a plane with windows is never
-  silently torn down). With more than one plane it switches to a neighbor
-  first; it never empties the pool.
+- `plane-close` (also `q` in the submap) — destroy the active plane, but
+  **only if it is empty**; on a non-empty plane it is a no-op (a plane
+  with windows is never silently torn down). With more than one plane it
+  switches to a neighbor first; it never empties the pool. Note: invoking
+  it via `atlasctl` from a terminal that lives on the active plane is a
+  no-op (that terminal makes the plane non-empty) — the submap `q` is the
+  reliable path: switch to the empty plane, press `q`.
 
 Moving a window to an adjacent plane when there's only one plane creates
 the neighbor for you, so `Shift+l` always has somewhere to go.
