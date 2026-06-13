@@ -32,37 +32,44 @@ Today (`handlers/xdg_shell.rs`): `new_toplevel` allocates an id via
 `set_app_id`/`set_title`. The first real configure goes out on the first
 commit. So rules (which need app-id/title) cannot run at `new_toplevel`.
 
-**New flow:**
+**New flow** (keeps the current two-commit configure rhythm — lowest
+deviation from the proven path):
 
-- **`new_toplevel`:** create the `Window`, send a **bare initial configure**
-  (size 0×0 — "client, you decide"), and park it in a holding pen
-  `AtlasState.unmapped: Vec<Window>`. Do **not** allocate an id, touch any
-  layout, set `window_plane`, or `sync_layout`. Trace stays `window <id>
-  mapped` but moves to the map step (below) where the id exists.
-- **First commit** (`handle_commit`): when a surface in `self.unmapped`
-  commits a buffer for the first time (`has_buffer` / it is the surface's
-  initial mapping commit), it is **mapped**:
-  1. Read `app_id`/`title` from `XdgToplevelSurfaceData` (the existing
-     `toplevel_meta` helper in `ipc.rs` — promote/reuse it).
-  2. `let resolved = self.config.rules.evaluate(app_id, title)` (§3, pure).
-  3. **Enact** `resolved` (§4): insert into the chosen plane's layout as a
-     column / tab / float, set float size, apply tags. This is where the id
-     is allocated (on the target plane's id-base) and `window_plane[id] =
-     target_plane`.
-  4. Move the `Window` from `unmapped` into `self.windows`, emit `window
-     mapped`, `sync_layout()` (sends the real configure as a follow-up).
+- **`new_toplevel`:** create the `Window`, **snapshot the spawn `InsertMode`**
+  (`std::mem::take(&mut self.next_insert)`), and park both in a holding pen
+  `AtlasState.unmapped: Vec<(Window, InsertMode)>`. Do **not** allocate an id,
+  touch any layout, set `window_plane`, send a configure, or `sync_layout`.
+  (Snapshotting the mode at creation keeps a per-spawn chord bound to *its*
+  window even if a second spawn races in before this one maps.)
+- **`handle_commit` — new parked block, runs first.** Find the parked entry
+  whose toplevel surface == the committing surface:
+  - **`!initial_configure_sent`** (the client's initial no-buffer commit):
+    `toplevel.send_configure()` — the bare initial configure, exactly as the
+    existing block does today for mapped windows. Stay parked.
+  - **else** (the first post-configure commit — the client is attaching its
+    buffer, so `app_id`/`title` are set): **map it**:
+    1. Read `(title, app_id)` via the existing `toplevel_meta` helper in
+       `ipc.rs` (promote it to `pub(crate)` and reuse).
+    2. `let resolved = rules::evaluate(&self.config.rules, app_id, title)`
+       (§3, pure).
+    3. **Enact** `resolved` + the snapshot mode (§4): allocate the id on the
+       target plane's layout, place as column / tab / float, set float size,
+       set `window_plane[id] = target_plane`, apply tags.
+    4. Move the `Window` into `self.windows`, emit `window mapped`, trace,
+       `sync_layout()` (the real size goes out as the follow-up configure
+       since the initial one is already sent — a normal double-configure).
+    5. Drop the entry from `unmapped`.
 
-- **Initial-configure timing:** today the *first* configure is sent lazily in
-  `handle_commit` (`if !initial_configure_sent { send_configure() }`). Under
-  A, `new_toplevel` sends the bare initial configure eagerly, so that block's
-  job shifts: the map step's `sync_layout` → `configure_if_mapped` sends the
-  real size as the *second* configure (a normal double-configure, as anvil/
-  niri do). The lazy block stays as a backstop for any toplevel that commits
-  without going through the map path (defensive; should not fire).
+- **Why no configure at `new_toplevel`:** the bare initial configure still
+  comes from `handle_commit` on the client's first (no-buffer) commit, exactly
+  as today; only the *placement* moves later. This preserves the rhythm the
+  current code relies on and means mapping triggers on the **second** commit
+  (the first with `initial_configure_sent == true`), which by protocol is the
+  buffer commit — no buffer-presence probe needed.
 
 - **The tab-hidden first-commit case** (the historical bug the current
-  comment guards): a window whose first commit arrives while it would be
-  hidden behind a tab still maps correctly because the map step runs off
+  comment guards): a window whose buffer commit arrives while it would be
+  hidden behind a tab still maps correctly because the parked block keys off
   `self.unmapped` membership, not Space visibility — same robustness the
   current code has, preserved.
 
