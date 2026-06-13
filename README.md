@@ -136,6 +136,9 @@ binds {
     "Mod+w" "submap:pan"
     "Mod+r" "submap:resize"
     "Mod+o" "submap:planes"
+    // Tags are free-form labels on windows. Bind whatever you use, e.g.:
+    //   "Mod+F1" "tag-toggle:work"
+    // (atlasctl action tag-toggle:work works too.)
 }
 
 submaps {
@@ -313,6 +316,63 @@ the neighbor for you, so `Shift+l` always has somewhere to go.
 > top-row digits are shifted on azerty/fr, so `Mod+1..9` was avoided. Both
 > are one-line config changes.
 
+## Tags
+
+A **tag** is a free-form label you stick on a window — `work`, `chat`,
+`mail`, whatever names a working set for you. Tags are **independent of
+planes** and of layout geometry: tagging a window never moves it, never
+changes where it sits, and the same name can ride on windows scattered
+across different planes. A window can carry any number of tags (sorted,
+deduped); a window with none simply has no tags. Tags ride with the
+window by id, so moving it to another plane, floating it, or
+fullscreening it leaves its tags untouched; closing the window drops
+them.
+
+Four verbs act on the **focused** window, all bindable and all
+invocable through `atlasctl action`:
+
+- `tag-toggle:<name>` — add `<name>` if absent, remove it if present.
+- `tag-add:<name>` / `tag-remove:<name>` — explicit set / unset (each a
+  clean no-op if already in that state).
+- `tag-clear` — remove every tag from the window at once.
+
+Tag names are everything after the first `:`, trimmed of surrounding
+whitespace; an empty name is rejected.
+
+There are **no default tag binds** — tag names are yours, so the default
+config can't guess them. Bind your own, or drive them over `atlasctl`.
+The default config ships only a commented example:
+
+```kdl
+// Tags are free-form labels on windows. Bind whatever you use, e.g.:
+//   "Mod+F1" "tag-toggle:work"
+// (atlasctl action tag-toggle:work works too.)
+```
+
+So `"Mod+F1" "tag-toggle:work"` in your `binds` toggles `work` from the
+keyboard, and `atlasctl action tag-toggle:work` does the same from a
+script.
+
+### Tags over IPC
+
+- `atlasctl query tags` lists every tag currently in use, each entry a
+  `{name, windows}` with the count of windows carrying it, sorted by
+  name. A tag has no existence of its own — it appears while some window
+  wears it and vanishes when the last one drops it.
+- `atlasctl query windows` reports a `tags` array per window (sorted;
+  `[]` for untagged), alongside the existing `plane` field.
+- The event stream gains a `tag` event —
+  `{"event":"tag","id":N,"tag":"work","change":"added"}` (or
+  `"removed"`) on every mutation; `tag-clear` emits one `removed` per
+  tag it dropped. (Closing a window emits no per-tag events — the
+  `window` `closed` event already says the window and its tags are
+  gone.)
+
+**Auto-tagging** by app-id or title (a browser always opening tagged
+`web`, say) is *not* here — that rides with the rest of the window-rules
+work (per-app target plane / float / size / open-as-tab) in a dedicated
+future milestone. M4b is the manual tagging mechanism it will build on.
+
 ## IPC (`atlasctl`)
 
 The compositor listens on a Unix socket at
@@ -324,7 +384,7 @@ from any terminal inside the session, and from outside it after
 
 ```sh
 atlasctl action submap:resize   # dispatch any bindable action string
-atlasctl query windows | jq     # windows|focused|viewport|submap|mod|planes|version
+atlasctl query windows | jq     # windows|focused|viewport|submap|mod|planes|tags|version
 atlasctl subscribe              # stream events, one JSON object per line
 ```
 
@@ -340,6 +400,7 @@ as they happen:
 | `focus` | `{"id":3}` / `{"id":null}` |
 | `window` | `{"id":3,"change":…}` — `mapped`, `closed`, `float-on`, `float-off`, `fullscreen-on`, `fullscreen-off` |
 | `plane` | `{"change":…,"id":N}` — `switch`, `created`, `closed` |
+| `tag` | `{"id":N,"tag":"work","change":…}` — `added`, `removed` |
 | `config` | `{"change":"reloaded"}` |
 
 (The snapshot's `active_plane` and a per-window `plane` field round out the

@@ -38,6 +38,22 @@ M1 plan: `docs/superpowers/plans/2026-06-11-m1-nested-compositor.md`.
 
 ## Next step
 
+**M4b (tags) shipped (2026-06-13), pending user acceptance**
+(checklist: M4b plan Task 5 Step 4, 7 items): manual free-form labels on
+windows, shell-side only (`AtlasState.window_tags: HashMap<WindowId,
+BTreeSet<String>>`; the pure `atlas-layout` crate stays geometric).
+Verbs `tag-toggle:<name>` / `tag-add:<name>` / `tag-remove:<name>` /
+`tag-clear` on the focused window (bindable + `atlasctl action`), parsed
+like `plane-switch:` (trimmed, non-empty); **no default tag binds**
+(commented example only — tag names are user-specific). IPC: `query
+tags` (`[{name, windows}]`, live aggregation), a `tags` array on `query
+windows`, and `tag` added/removed events (one per tag; `tag-clear` emits
+one `removed` per dropped tag). Tags ride with the window by id (plane
+move / float / fullscreen are no-ops on them); dropped on close (no
+per-tag close events — the `window closed` event suffices). Spec:
+`docs/superpowers/specs/2026-06-13-m4b-tags-design.md`; plan:
+`docs/superpowers/plans/2026-06-13-m4b-tags.md`.
+
 **M4a (multiple planes) shipped (2026-06-13), pending user acceptance**
 (checklist: M4a plan Task 6 Step 4, 10 items): a pool of planes, one
 active per viewport, each keeping its own windows + pan/zoom — switching
@@ -52,11 +68,16 @@ field on `query windows`, `plane` switch/created/closed events, and
 `active_plane` in the subscribe snapshot. Spec:
 `docs/superpowers/specs/2026-06-13-m4a-planes-design.md`; plan:
 `docs/superpowers/plans/2026-06-13-m4a-planes.md`. **M4 decomposition**
-(like M3, split into shippable sub-milestones): M4a done; next per the
-spec — M4b (tags: free-form labels, window-rule auto-tagging, IPC), M4c
-(gather/summon scratchpad verbs over a tag), M4d (global overview: all
-planes as live mini-canvases past fit-plane, click-to-jump and
-drag-between-planes, on the M4a pool + M3e zoom path).
+(like M3, split into shippable sub-milestones), refined during M4b:
+M4a (multiple planes) done; M4b (manual tags) done (above); **M4c
+(gather/summon scratchpad verbs over a tag) is next**; M4d (global
+overview: all planes as live mini-canvases past fit-plane, click-to-jump
+and drag-between-planes, on the M4a pool + M3e zoom path). **Auto-tagging
+by app-id/title — originally bundled into M4b — has MOVED to a dedicated
+window-rules milestone** (M4-rules), alongside the rest of core-spec §4's
+rules (per-app target plane / float / size / open-as-tab); the matcher is
+shared with the plane-anchors work. Building a partial rules engine just
+for tags now would be thrown away when the full engine lands.
 
 **Two OPEN design choices flagged for the user (M4a):**
 1. **Per-plane viewport ownership** — M4a stores pan+zoom per plane and
@@ -210,6 +231,12 @@ qwerty assumptions).
    multi-stage review, gated green (164 tests). Two OPEN design choices
    to confirm (per-plane viewport ownership, the azerty-aware bind keys
    — see Next step).
+7. **M4b acceptance run** — checklist in the M4b plan (Task 5 Step 4,
+   7 items: `tag-toggle:work` then `query windows | jq '.[].tags'`,
+   idempotent `tag-add`, `query tags` aggregation, `tag-remove` +
+   `tag-clear`, `subscribe` tag added/removed stream, tag rides a
+   plane move and vanishes on close, a config-bound `Mod+F1` toggle +
+   trace line). Shipped, gated green (172 tests).
 
 ## Roadmap (user-requested, 2026-06-11 — beyond the spec's milestones)
 
