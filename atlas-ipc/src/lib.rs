@@ -40,6 +40,7 @@ pub enum Event {
         active_plane: u64,
         gather: Option<String>,
         summon: Option<String>,
+        overview: bool,
     },
     /// state: "enter" (with name) or "exit" (name omitted).
     Submap {
@@ -65,6 +66,8 @@ pub enum Event {
     /// The summon overlay changed. change: "enter" | "dismiss" — on
     /// dismiss the `tag` is the one being left.
     Summon { tag: String, change: String },
+    /// The global overview changed. change: "enter" | "exit".
+    Overview { change: String },
 }
 
 /// `query windows` row. Hidden tabs have no on-screen rect → None.
@@ -193,8 +196,8 @@ mod tests {
     #[test]
     fn event_wire_format() {
         rt(
-            &Event::Snapshot { submap: None, r#mod: "alt".into(), focused: Some(3), active_plane: 0, gather: None, summon: None },
-            r#"{"event":"snapshot","submap":null,"mod":"alt","focused":3,"active_plane":0,"gather":null,"summon":null}"#,
+            &Event::Snapshot { submap: None, r#mod: "alt".into(), focused: Some(3), active_plane: 0, gather: None, summon: None, overview: false },
+            r#"{"event":"snapshot","submap":null,"mod":"alt","focused":3,"active_plane":0,"gather":null,"summon":null,"overview":false}"#,
         );
         rt(
             &Event::Submap { state: "enter".into(), name: Some("resize".into()) },
@@ -255,8 +258,8 @@ mod tests {
             r#"{"event":"gather","tag":"work","change":"enter"}"#,
         );
         rt(
-            &Event::Snapshot { submap: None, r#mod: "alt".into(), focused: Some(3), active_plane: 1, gather: Some("work".into()), summon: None },
-            r#"{"event":"snapshot","submap":null,"mod":"alt","focused":3,"active_plane":1,"gather":"work","summon":null}"#,
+            &Event::Snapshot { submap: None, r#mod: "alt".into(), focused: Some(3), active_plane: 1, gather: Some("work".into()), summon: None, overview: false },
+            r#"{"event":"snapshot","submap":null,"mod":"alt","focused":3,"active_plane":1,"gather":"work","summon":null,"overview":false}"#,
         );
     }
 
@@ -267,8 +270,17 @@ mod tests {
             r#"{"event":"summon","tag":"comms","change":"enter"}"#,
         );
         rt(
-            &Event::Snapshot { submap: None, r#mod: "alt".into(), focused: Some(3), active_plane: 1, gather: None, summon: Some("comms".into()) },
-            r#"{"event":"snapshot","submap":null,"mod":"alt","focused":3,"active_plane":1,"gather":null,"summon":"comms"}"#,
+            &Event::Snapshot { submap: None, r#mod: "alt".into(), focused: Some(3), active_plane: 1, gather: None, summon: Some("comms".into()), overview: false },
+            r#"{"event":"snapshot","submap":null,"mod":"alt","focused":3,"active_plane":1,"gather":null,"summon":"comms","overview":false}"#,
+        );
+    }
+
+    #[test]
+    fn overview_event_and_snapshot_field() {
+        rt(&Event::Overview { change: "enter".into() }, r#"{"event":"overview","change":"enter"}"#);
+        rt(
+            &Event::Snapshot { submap: None, r#mod: "alt".into(), focused: Some(3), active_plane: 1, gather: None, summon: None, overview: true },
+            r#"{"event":"snapshot","submap":null,"mod":"alt","focused":3,"active_plane":1,"gather":null,"summon":null,"overview":true}"#,
         );
     }
 

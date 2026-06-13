@@ -105,6 +105,10 @@ pub struct AtlasState {
     /// floated over the active plane. `None` = nothing summoned. Mutually
     /// exclusive with `gather`.
     pub summon: Option<Summon>,
+    /// Global overview (M4d-1): when true, the render path draws every
+    /// plane as a scaled mini-canvas and input is navigation-only. A pure
+    /// view — the layout/planes are untouched.
+    pub overview: bool,
     pub windows: Vec<(WindowId, Window)>,
     pub output: Option<Output>,
     pub backend: Option<WinitGraphicsBackend<GlesRenderer>>,
@@ -218,6 +222,7 @@ impl AtlasState {
             window_tags: std::collections::HashMap::new(),
             gather: None,
             summon: None,
+            overview: false,
             windows: Vec::new(),
             output: None,
             backend: None,

@@ -395,6 +395,7 @@ pub fn snapshot(state: &AtlasState) -> Event {
         active_plane: state.active.0,
         gather: state.gather.as_ref().map(|g| g.tag.clone()),
         summon: state.summon.as_ref().map(|s| s.tag.clone()),
+        overview: state.overview,
     }
 }
 
@@ -445,6 +446,7 @@ fn run_query(state: &mut AtlasState, query: &str) -> Response {
         }
         "gather" => serde_json::json!(state.gather.as_ref().map(|g| g.tag.clone())),
         "summon" => serde_json::json!(state.summon.as_ref().map(|s| s.tag.clone())),
+        "overview" => serde_json::json!(state.overview),
         "version" => serde_json::json!(env!("CARGO_PKG_VERSION")),
         "default-config" => serde_json::json!(crate::config::DEFAULT_CONFIG),
         other => return Response::Err { error: format!("unknown query {other:?}") },
