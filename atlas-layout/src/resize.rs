@@ -211,7 +211,6 @@ impl Layout {
             if *horizontal == want_horizontal {
                 debug_assert!(children.len() >= 2, "splits hold >= 2 children (collapse invariant)");
                 grow_share(children, path[depth], share);
-                self.scroll_to_focus();
                 return Some(ResizeTarget::SplitShare {
                     horizontal: want_horizontal,
                     child: path[depth],
@@ -235,7 +234,6 @@ impl Layout {
                 }
             }
         };
-        self.scroll_to_focus();
         Some(target)
     }
 
@@ -251,7 +249,6 @@ impl Layout {
         let row = &mut self.rows[r];
         row.height = (row.height + px).max(MIN_ROW_PX);
         let height = row.height;
-        self.scroll_to_focus();
         Some(ResizeTarget::RowHeight { r, px: height })
     }
 
@@ -380,9 +377,8 @@ impl Layout {
 
     /// Apply an absolute drag delta (px since button-down) to a seam.
     /// Indices AND identity anchors are re-validated; a stale target is
-    /// a no-op. Deliberately never calls `scroll_to_focus`: the pointer
-    /// anchors the user's attention, and the viewport must not fight
-    /// the drag.
+    /// a no-op. Does not scroll the viewport: the pointer anchors the
+    /// user's attention, and the viewport must not fight the drag.
     pub fn drag_seam(&mut self, target: &SeamTarget, delta_px: i32) {
         match target {
             SeamTarget::ColumnWidth { r, c, start_px, sign, anchor } => {

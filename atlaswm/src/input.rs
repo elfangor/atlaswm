@@ -313,11 +313,11 @@ impl AtlasState {
                 // records nothing. Either way we RETURN, never falling
                 // through to the normal click-to-focus path.
                 if ButtonState::Pressed == button_state && self.overview {
-                    // Output size == every plane's viewport size (kept in
+                    // Output size == every plane's reference size (kept in
                     // sync with backend.window_size() by set_viewport_size_all
                     // on resize), which is exactly what the overview render
                     // feeds overview_grid.
-                    let out = self.active_plane_layout().viewport_size();
+                    let out = self.active_plane_layout().reference_size();
                     let planes: Vec<_> =
                         self.planes.iter().map(|p| (p.id, p.layout.placements())).collect();
                     let grid = crate::overview::overview_grid(&planes, out);
@@ -347,7 +347,7 @@ impl AtlasState {
                 // (in-cell drag or off-grid). RETURNS, never falling through.
                 if ButtonState::Released == button_state && self.overview {
                     if let Some(d) = self.overview_drag.take() {
-                        let out = self.active_plane_layout().viewport_size();
+                        let out = self.active_plane_layout().reference_size();
                         let planes: Vec<_> =
                             self.planes.iter().map(|p| (p.id, p.layout.placements())).collect();
                         let grid = crate::overview::overview_grid(&planes, out);

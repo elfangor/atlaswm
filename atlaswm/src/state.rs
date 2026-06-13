@@ -391,7 +391,7 @@ impl AtlasState {
         let ordinal = self.next_plane_ordinal;
         self.next_plane_ordinal += 1;
         let id = PlaneId(ordinal);
-        let size = self.active_layout().viewport_size();
+        let size = self.active_layout().reference_size();
         self.planes.push(Plane {
             id,
             layout: Layout::with_id_base(size, ordinal << ID_STRIDE_SHIFT),
@@ -728,7 +728,7 @@ impl AtlasState {
         // borrow checker won't let active_plane_layout() coexist with a
         // half-built self.gather. The base is irrelevant: this layout
         // only adopts existing ids, never allocates.
-        let size = self.active_plane_layout().viewport_size();
+        let size = self.active_plane_layout().reference_size();
         let mut layout = Layout::with_id_base(size, 0);
         for id in &ids {
             layout.adopt_window(*id);
@@ -891,7 +891,7 @@ impl AtlasState {
     /// resize updates all planes (not just the one currently shown).
     pub fn set_viewport_size_all(&mut self, size: LayoutSize) {
         for p in &mut self.planes {
-            p.layout.set_viewport_size(size);
+            p.layout.set_reference_size(size);
         }
     }
 

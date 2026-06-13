@@ -4,7 +4,6 @@ pub mod geometry;
 pub mod layout;
 mod node;
 mod resize;
-mod zoom;
 pub mod viewport;
 
 pub use geometry::{Point, Rect, Size};

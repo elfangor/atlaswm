@@ -1,4 +1,4 @@
-use crate::geometry::{Point, Rect, Size};
+use crate::geometry::{Rect, Size};
 use crate::node::{mean_w, share_px, Node, Weighted};
 use crate::resize::MIN_COLUMN_PX;
 
@@ -28,7 +28,7 @@ pub enum Dir {
     Down,
 }
 
-/// Column width presets as fractions of the viewport width, cycled by the
+/// Column width presets as fractions of the reference width, cycled by the
 /// resize keybind (niri-style width switcher).
 const WIDTH_PRESETS: [f32; 3] = [1.0 / 3.0, 0.5, 2.0 / 3.0];
 
@@ -51,21 +51,16 @@ pub(crate) struct Row {
     pub(crate) columns: Vec<Column>,
 }
 
-/// One infinite plane's tiled sheet plus focus and viewport.
+/// One infinite plane's tiled sheet plus focus.
 /// All coordinates are logical pixels in plane space; the sheet starts at
-/// (0, 0) and grows right/down. The viewport is the top-left plane
-/// coordinate the output currently looks at.
+/// (0, 0) and grows right/down. The viewport (pan/zoom/at_fit) lives on the
+/// shell's `Viewport` type — `Layout` is pure content + focus.
 pub struct Layout {
     pub(crate) rows: Vec<Row>,
     pub(crate) focus: Option<WindowId>,
-    pub(crate) viewport: Point,
-    pub(crate) viewport_size: Size,
-    /// Viewport zoom factor, 1.0 = 100%. A pure viewport transform:
-    /// plane geometry and client sizes are untouched (M3e spec §1).
-    pub(crate) zoom: f32,
-    /// True while sitting on the ladder's fit-plane rung (set by
-    /// `zoom_fit`, cleared by `zoom_set`).
-    pub(crate) at_fit: bool,
+    /// Reference size (output size) used only for content defaults: default
+    /// column width, new-row height, and column width presets. NOT a viewport.
+    pub(crate) reference_size: Size,
     next_id: u64,
     /// Floating windows above the sheet: plane-coordinate rects. They pan
     /// with the plane and never participate in the tree.
@@ -73,21 +68,18 @@ pub struct Layout {
 }
 
 impl Layout {
-    pub fn new(viewport_size: Size) -> Self {
-        Self::with_id_base(viewport_size, 0)
+    pub fn new(reference_size: Size) -> Self {
+        Self::with_id_base(reference_size, 0)
     }
 
     /// Like `new`, but window ids start at `base`. The shell gives each
     /// plane a disjoint base so `WindowId`s stay globally unique across
     /// planes (base 0 reproduces the historical 0,1,2,… sequence).
-    pub fn with_id_base(viewport_size: Size, base: u64) -> Self {
+    pub fn with_id_base(reference_size: Size, base: u64) -> Self {
         Layout {
             rows: Vec::new(),
             focus: None,
-            viewport: Point { x: 0, y: 0 },
-            viewport_size,
-            zoom: 1.0,
-            at_fit: false,
+            reference_size,
             next_id: base,
             floating: Vec::new(),
         }
@@ -100,7 +92,7 @@ impl Layout {
     }
 
     fn default_column_width(&self) -> i32 {
-        (self.viewport_size.w / 2).max(1)
+        (self.reference_size.w / 2).max(1)
     }
 
     pub fn is_floating(&self, id: WindowId) -> bool {
@@ -121,7 +113,7 @@ impl Layout {
             let cy = rect.y + rect.h / 2;
             if self.rows.is_empty() {
                 self.rows.push(Row {
-                    height: self.viewport_size.h,
+                    height: self.reference_size.h,
                     columns: Vec::new(),
                 });
             }
@@ -154,7 +146,6 @@ impl Layout {
                 },
             );
             self.focus = Some(id);
-            self.scroll_to_focus();
         } else if let Some(rect) = self.rect_of(f) {
             // lift in place: prune from the tree, keep the exact rect
             self.remove_window(f); // moves focus to a neighbor...
@@ -221,7 +212,7 @@ impl Layout {
             None => {
                 if self.rows.is_empty() {
                     self.rows.push(Row {
-                        height: self.viewport_size.h,
+                        height: self.reference_size.h,
                         columns: Vec::new(),
                     });
                 }
@@ -229,7 +220,6 @@ impl Layout {
             }
         }
         self.focus = Some(id);
-        self.scroll_to_focus();
         id
     }
 
@@ -247,7 +237,7 @@ impl Layout {
             None => {
                 if self.rows.is_empty() {
                     self.rows.push(Row {
-                        height: self.viewport_size.h,
+                        height: self.reference_size.h,
                         columns: Vec::new(),
                     });
                 }
@@ -255,7 +245,6 @@ impl Layout {
             }
         }
         self.focus = Some(id);
-        self.scroll_to_focus();
     }
 
     /// Insert an already-allocated window id as a FLOAT at `rect` and
@@ -299,7 +288,6 @@ impl Layout {
                 .insert(i + 1, Weighted { w, node: Node::Window(id) });
         }
         self.focus = Some(id);
-        self.scroll_to_focus();
         id
     }
 
@@ -354,7 +342,6 @@ impl Layout {
             }
         }
         self.focus = Some(id);
-        self.scroll_to_focus();
         id
     }
 
@@ -503,7 +490,6 @@ impl Layout {
         if let Some(path) = root.path_to(self.focus.unwrap()) {
             if let Some(target) = crate::node::tree_neighbor(root, &path, horizontal_axis, forward) {
                 self.set_focus(target); // activates tab chains
-                self.scroll_to_focus();
                 return;
             }
         }
@@ -548,53 +534,7 @@ impl Layout {
         };
         if let Some(t) = target {
             self.focus = Some(t);
-            self.scroll_to_focus();
         }
-    }
-
-    pub fn viewport(&self) -> Point {
-        self.viewport
-    }
-
-    /// The current zoom factor (1.0 = 100%).
-    pub fn zoom(&self) -> f32 {
-        self.zoom
-    }
-
-    /// The plane rect visible on screen is `viewport_size / zoom` at the
-    /// viewport top-left; this is its size.
-    pub fn visible_size(&self) -> Size {
-        Size {
-            w: (self.viewport_size.w as f32 / self.zoom) as i32,
-            h: (self.viewport_size.h as f32 / self.zoom) as i32,
-        }
-    }
-
-    /// Free panning (keyboard step or, later, gestures). No clamping to
-    /// content — the plane is unbounded; arithmetic saturates at i32 bounds.
-    pub fn pan(&mut self, dx: i32, dy: i32) {
-        // pan steps are screen px; zoomed out they cover more plane
-        let dx = (dx as f32 / self.zoom) as i32;
-        let dy = (dy as f32 / self.zoom) as i32;
-        self.viewport.x = self.viewport.x.saturating_add(dx);
-        self.viewport.y = self.viewport.y.saturating_add(dy);
-    }
-
-    /// The plane point currently at the CENTER of the visible region —
-    /// what `anchor-set` records. Zoom-aware via `visible_size`.
-    pub fn viewport_center(&self) -> Point {
-        let v = self.visible_size();
-        Point { x: self.viewport.x + v.w / 2, y: self.viewport.y + v.h / 2 }
-    }
-
-    /// Pan so `point` sits at the center of the visible region — what
-    /// `anchor-jump` does. Unbounded plane: no clamping; saturates.
-    pub fn center_on(&mut self, point: Point) {
-        let v = self.visible_size();
-        self.viewport = Point {
-            x: point.x.saturating_sub(v.w / 2),
-            y: point.y.saturating_sub(v.h / 2),
-        };
     }
 
     /// Cycle the focused window's column through the width presets
@@ -606,7 +546,7 @@ impl Layout {
         };
         let presets: Vec<i32> = WIDTH_PRESETS
             .iter()
-            .map(|f| ((self.viewport_size.w as f32 * f) as i32).max(1))
+            .map(|f| ((self.reference_size.w as f32 * f) as i32).max(1))
             .collect();
         let col = &mut self.rows[r].columns[c];
         let mut nearest = 0;
@@ -621,7 +561,6 @@ impl Layout {
             (nearest + presets.len() - 1) % presets.len()
         };
         col.width = presets[next];
-        self.scroll_to_focus();
     }
 
     /// Move the focused window one step through the sheet, reflowing it.
@@ -675,18 +614,15 @@ impl Layout {
                 };
                 if forward && idx + 1 < len {
                     children.swap(idx, idx + 1);
-                    self.scroll_to_focus();
                     return;
                 }
                 if !forward && idx > 0 {
                     children.swap(idx, idx - 1);
-                    self.scroll_to_focus();
                     return;
                 }
             }
             // no sibling anywhere on this axis: eject one level
             self.eject_one_level(r, c, i, &path, forward);
-            self.scroll_to_focus();
             return;
         }
 
@@ -695,7 +631,6 @@ impl Layout {
             Dir::Left | Dir::Right => self.move_horizontal(r, c, i, dir),
             Dir::Up | Dir::Down => self.move_vertical(r, c, i, dir),
         }
-        self.scroll_to_focus();
     }
 
     fn move_within_tabs(&mut self, r: usize, c: usize, i: usize, path: &[usize], dir: Dir) {
@@ -750,7 +685,6 @@ impl Layout {
                     let wt = mean_w(children);
                     children.insert(at, Weighted { w: wt, node: Node::Window(w) });
                 }
-                self.scroll_to_focus();
             }
         }
     }
@@ -873,22 +807,18 @@ impl Layout {
                         .insert(at, Weighted { w: wt, node: Node::Window(w) });
                 }
             }
-            self.scroll_to_focus();
         } else if holder_is_tabs {
             // nested group: pop the active tab into the parent split
             let forward = matches!(dir, Dir::Right | Dir::Down);
             self.move_within_tabs_extract_to_parent(r, c, i, &path, forward);
-            self.scroll_to_focus();
         } else if !path.is_empty() {
             // split leaf: pop one level
             let forward = matches!(dir, Dir::Right | Dir::Down);
             self.eject_one_level(r, c, i, &path, forward);
-            self.scroll_to_focus();
         } else {
             // bare cell-root window: join an adjacent group or plain move
             if let Some((tc, ti, as_first)) = self.adjacent_group(r, c, i, dir) {
                 self.force_join(r, c, i, tc, ti, as_first);
-                self.scroll_to_focus();
             } else {
                 self.move_window_dir(dir);
             }
@@ -1032,7 +962,7 @@ impl Layout {
                     self.rows.insert(
                         0,
                         Row {
-                            height: self.viewport_size.h,
+                            height: self.reference_size.h,
                             columns: Vec::new(),
                         },
                     );
@@ -1044,7 +974,7 @@ impl Layout {
             Dir::Down => {
                 if at_bottom {
                     self.rows.push(Row {
-                        height: self.viewport_size.h,
+                        height: self.reference_size.h,
                         columns: Vec::new(),
                     });
                     self.rows.len() - 1
@@ -1088,16 +1018,17 @@ impl Layout {
         row.columns.len()
     }
 
-    /// The viewport's (output's) current size.
-    pub fn viewport_size(&self) -> Size {
-        self.viewport_size
+    /// The reference size (output size) used for content defaults: default
+    /// column widths, new-row heights, and width presets. NOT a viewport.
+    pub fn reference_size(&self) -> Size {
+        self.reference_size
     }
 
-    /// The output told us its size changed (winit window resize).
-    /// Affects default sizes of future columns/rows and visibility math;
-    /// existing geometry is not rewritten.
-    pub fn set_viewport_size(&mut self, size: Size) {
-        self.viewport_size = size;
+    /// Update the reference size when the output size changes. Affects
+    /// default sizes of future columns/rows and width presets; existing
+    /// geometry is not rewritten.
+    pub fn set_reference_size(&mut self, size: Size) {
+        self.reference_size = size;
     }
 
     /// Collapse the focused column's cells into one tabbed group (the
@@ -1120,7 +1051,6 @@ impl Layout {
                 i..=i,
                 windows.into_iter().map(|win| Weighted { w, node: Node::Window(win) }),
             );
-            self.scroll_to_focus();
             return;
         }
         let windows: Vec<WindowId> = col
@@ -1133,7 +1063,6 @@ impl Layout {
         }
         let active = windows.iter().position(|w| *w == f).unwrap();
         col.cells = vec![Weighted::new(Node::Tabs { windows, active })];
-        self.scroll_to_focus();
     }
 
     /// True when the focused window's cell is a tab group (`Node::Tabs`).
@@ -1169,28 +1098,6 @@ impl Layout {
         }
     }
 
-    /// Slide the viewport the minimal distance that makes the focused
-    /// window fully visible. Oversized windows align their top-left edge.
-    pub(crate) fn scroll_to_focus(&mut self) {
-        let Some(rect) = self.focus.and_then(|f| self.rect_of(f)) else {
-            return;
-        };
-        let visible = self.visible_size();
-        let vp = Rect::new(self.viewport.x, self.viewport.y, visible.w, visible.h);
-        if vp.contains_rect(&rect) {
-            return;
-        }
-        if rect.x < vp.x || rect.w >= vp.w {
-            self.viewport.x = rect.x;
-        } else if rect.right() > vp.right() {
-            self.viewport.x = rect.right() - vp.w;
-        }
-        if rect.y < vp.y || rect.h >= vp.h {
-            self.viewport.y = rect.y;
-        } else if rect.bottom() > vp.bottom() {
-            self.viewport.y = rect.bottom() - vp.h;
-        }
-    }
 }
 
 #[cfg(test)]
@@ -1380,43 +1287,9 @@ mod tests {
     }
 
     #[test]
-    fn pan_moves_viewport_freely() {
+    fn reference_size_updates_future_layout_math() {
         let mut l = layout();
-        l.pan(100, -50);
-        assert_eq!(l.viewport(), Point { x: 100, y: -50 });
-        l.pan(-100, 50);
-        assert_eq!(l.viewport(), Point { x: 0, y: 0 });
-    }
-
-    #[test]
-    fn inserting_off_screen_scrolls_viewport_to_reveal() {
-        let mut l = layout();
-        let _a = l.insert_window(); // x 0..640    visible
-        let _b = l.insert_window(); // x 640..1280 visible
-        let _c = l.insert_window(); // x 1280..1920 off-screen right
-        // focused rect must be fully visible: viewport.x = 1920 - 1280
-        assert_eq!(l.viewport(), Point { x: 640, y: 0 });
-    }
-
-    #[test]
-    fn focusing_back_left_scrolls_viewport_back() {
-        let mut l = layout();
-        let a = l.insert_window();
-        let _b = l.insert_window();
-        let _c = l.insert_window(); // viewport now at x = 640
-        l.set_focus(a);
-        // set_focus never scrolls, even though a (0..640) is off-screen
-        assert_eq!(l.viewport(), Point { x: 640, y: 0 });
-        l.focus_dir(Dir::Right); // no scroll needed: b is visible at 640..1280
-        assert_eq!(l.viewport(), Point { x: 640, y: 0 });
-        l.focus_dir(Dir::Left); // a (0..640) is off-screen left -> scroll
-        assert_eq!(l.viewport(), Point { x: 0, y: 0 });
-    }
-
-    #[test]
-    fn viewport_resize_updates_future_layout_math() {
-        let mut l = layout();
-        l.set_viewport_size(Size { w: 2000, h: 1000 });
+        l.set_reference_size(Size { w: 2000, h: 1000 });
         let a = l.insert_window();
         assert_eq!(l.rect_of(a), Some(Rect::new(0, 0, 1000, 1000)));
     }
@@ -1507,8 +1380,6 @@ mod tests {
         l.move_window_dir(Dir::Down);
         assert_eq!(l.rect_of(a), Some(Rect::new(0, 0, 640, 720))); // reclaims the column
         assert_eq!(l.rect_of(b), Some(Rect::new(0, 720, 640, 720))); // new row below
-        // the viewport followed the moved window into the new row
-        assert_eq!(l.viewport().y, 720);
     }
 
     #[test]
@@ -2217,26 +2088,4 @@ mod tests {
         assert!(!l.focused_is_tabbed());
     }
 
-    #[test]
-    fn viewport_center_is_viewport_plus_half_visible() {
-        let l = layout(); // 1280x720, zoom 1, viewport (0,0)
-        assert_eq!(l.viewport_center(), Point { x: 640, y: 360 });
-    }
-
-    #[test]
-    fn center_on_round_trips_the_center() {
-        let mut l = layout();
-        l.center_on(Point { x: 5000, y: -300 });
-        assert_eq!(l.viewport(), Point { x: 5000 - 640, y: -300 - 360 });
-        assert_eq!(l.viewport_center(), Point { x: 5000, y: -300 });
-    }
-
-    #[test]
-    fn center_on_accounts_for_zoom() {
-        let mut l = layout(); // 1280x720
-        l.zoom_set(0.5); // visible region doubles to 2560x1440
-        l.center_on(Point { x: 0, y: 0 });
-        assert_eq!(l.viewport(), Point { x: -1280, y: -720 });
-        assert_eq!(l.viewport_center(), Point { x: 0, y: 0 });
-    }
 }
