@@ -83,9 +83,14 @@ drag-between-planes, on the M4a pool + M3e zoom path).
    indicator a submap is active — trace showed 110s inside it):
    concrete evidence for the interaction-feedback bar (Escape always
    exits, but you can't see you're trapped). plane-close is empty-only
-   by design — open question whether to also support destroying a
-   non-empty plane (close/relocate its windows) or auto-destroy empty
-   planes on switch-away (niri/sway feel).
+   by design. **Decided 2026-06-13:** closing the last window on the
+   active plane **stays** on the now-empty plane (focus null) — user
+   chose this over auto-switch/auto-destroy when they hit it; matches
+   niri/sway (keep you on the focused workspace when it empties) and
+   preserves close-all-then-respawn-here. Still open: whether to support
+   destroying a *non-empty* plane (close/relocate its windows); and once
+   named/declared planes exist, they should persist (be exempt from any
+   future empty-plane cleanup).
 
 **M3e (zoom ladder + fit-plane) shipped (2026-06-12), pending user
 acceptance** (checklist: M3e plan Task 4 Step 5, 8 items): fixed-step
