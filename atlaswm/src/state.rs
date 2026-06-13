@@ -65,6 +65,19 @@ pub struct Summon {
     pub ids: Vec<WindowId>,
 }
 
+/// An in-progress overview drag: the hit captured at press, used to
+/// decide click-vs-move at release.
+#[derive(Debug, Clone, Copy)]
+pub struct OverviewDrag {
+    /// The window under the press point (None = pressed empty cell area).
+    pub window: Option<WindowId>,
+    pub from_plane: PlaneId,
+    /// Plane coordinate of the press (for the click-jump focus).
+    pub coord: atlas_layout::Point,
+    /// Raw screen press position (for the move threshold).
+    pub start_screen: atlas_layout::Point,
+}
+
 pub struct AtlasState {
     pub start_time: std::time::Instant,
     pub socket_name: OsString,
@@ -116,6 +129,9 @@ pub struct AtlasState {
     /// because `pointer.current_location()` is active-plane PLANE coords
     /// (viewport + raw/zoom) and would be wrong for the overview grid.
     pub last_pointer_screen: Point<f64, Logical>,
+    /// In-progress overview drag (M4d-2): the hit captured at press, used
+    /// to decide click-vs-move at release. `None` = no drag in flight.
+    pub overview_drag: Option<OverviewDrag>,
     pub windows: Vec<(WindowId, Window)>,
     pub output: Option<Output>,
     pub backend: Option<WinitGraphicsBackend<GlesRenderer>>,
@@ -231,6 +247,7 @@ impl AtlasState {
             summon: None,
             overview: false,
             last_pointer_screen: Point::from((0.0, 0.0)),
+            overview_drag: None,
             windows: Vec::new(),
             output: None,
             backend: None,
@@ -430,7 +447,6 @@ impl AtlasState {
     /// drag). Keeps the id (disjoint id-bases keep it unique); the window's
     /// tags ride along. Does NOT change the active plane — you stay in the
     /// overview, the move shows in the cells.
-    #[allow(dead_code)] // used by overview drag in Task 2
     pub fn move_window_to_plane(&mut self, id: WindowId, from: PlaneId, to: PlaneId) {
         if from == to {
             return;

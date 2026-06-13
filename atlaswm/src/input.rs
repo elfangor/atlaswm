@@ -19,6 +19,10 @@ use crate::state::AtlasState;
 const BTN_LEFT: u32 = 0x110;
 const BTN_RIGHT: u32 = 0x111;
 
+/// Screen px the pointer must move between an overview press and release
+/// for it to count as a drag (otherwise it's a click → jump).
+const OVERVIEW_DRAG_THRESHOLD: i32 = 10;
+
 /// Spawn the user's terminal: $ATLASWM_TERM if set, else the first of a
 /// fallback list found on PATH. Children inherit WAYLAND_DISPLAY (set to
 /// our socket in winit.rs) and so connect to atlaswm. Returns the child
@@ -268,7 +272,9 @@ impl AtlasState {
 
                 let pointer = self.seat.get_pointer().unwrap();
 
-                let under = self.surface_under(pos);
+                // No client gets pointer focus while the overview is up —
+                // overview is a compositor view, not a surface.
+                let under = if self.overview { None } else { self.surface_under(pos) };
 
                 pointer.motion(
                     self,
@@ -291,32 +297,76 @@ impl AtlasState {
 
                 let button_state = event.state();
 
-                // Overview: a press is a click-to-jump, not a focus click.
-                // Hit-test the grid in SCREEN coords (last_pointer_screen is
-                // the raw output position; pointer.current_location() would
-                // be active-plane PLANE coords — wrong for the grid). On a
-                // hit, jump (switch plane + focus window + leave overview);
-                // a press outside every cell is a no-op (stay in overview).
-                // Either way we RETURN, never falling through to the normal
-                // click-to-focus path.
+                // Overview drag (M4d-2): a press RECORDS the hit (window +
+                // plane + coord + screen pos), it does NOT act. The decision
+                // — click-to-jump vs cross-plane move vs cancel — happens at
+                // release (below). Hit-test the grid in SCREEN coords
+                // (last_pointer_screen is the raw output position;
+                // pointer.current_location() would be active-plane PLANE
+                // coords — wrong for the grid). A press outside every cell
+                // records nothing. Either way we RETURN, never falling
+                // through to the normal click-to-focus path.
                 if ButtonState::Pressed == button_state && self.overview {
                     // Output size == every plane's viewport size (kept in
                     // sync with backend.window_size() by set_viewport_size_all
                     // on resize), which is exactly what the overview render
                     // feeds overview_grid.
                     let out = self.active_plane_layout().viewport_size();
-                    let planes: Vec<_> = self
-                        .planes
-                        .iter()
-                        .map(|p| (p.id, p.layout.placements()))
-                        .collect();
+                    let planes: Vec<_> =
+                        self.planes.iter().map(|p| (p.id, p.layout.placements())).collect();
                     let grid = crate::overview::overview_grid(&planes, out);
                     let screen = self.last_pointer_screen;
-                    if let Some((plane, coord)) = crate::overview::overview_hit(
-                        &grid,
-                        atlas_layout::Point { x: screen.x as i32, y: screen.y as i32 },
-                    ) {
-                        self.overview_jump(plane, coord);
+                    let spt = atlas_layout::Point { x: screen.x as i32, y: screen.y as i32 };
+                    self.overview_drag = crate::overview::overview_hit(&grid, spt).map(|(plane, coord)| {
+                        // the window under the press point on that plane, if any
+                        let window = self
+                            .planes
+                            .iter()
+                            .find(|p| p.id == plane)
+                            .and_then(|p| {
+                                p.layout.placements().into_iter().find(|(_, r)| {
+                                    coord.x >= r.x && coord.x < r.x + r.w && coord.y >= r.y && coord.y < r.y + r.h
+                                })
+                            })
+                            .map(|(id, _)| id);
+                        crate::state::OverviewDrag { window, from_plane: plane, coord, start_screen: spt }
+                    });
+                    pointer.frame(self);
+                    return;
+                }
+
+                // Overview drag release: take the recorded press and decide.
+                // drag_outcome (pure) returns Move (cross-plane drag with a
+                // window) / Jump (no movement → click feel, M4d-1) / Cancel
+                // (in-cell drag or off-grid). RETURNS, never falling through.
+                if ButtonState::Released == button_state && self.overview {
+                    if let Some(d) = self.overview_drag.take() {
+                        let out = self.active_plane_layout().viewport_size();
+                        let planes: Vec<_> =
+                            self.planes.iter().map(|p| (p.id, p.layout.placements())).collect();
+                        let grid = crate::overview::overview_grid(&planes, out);
+                        let screen = self.last_pointer_screen;
+                        let ept = atlas_layout::Point { x: screen.x as i32, y: screen.y as i32 };
+                        let hit = crate::overview::overview_hit(&grid, ept);
+                        match crate::overview::drag_outcome(
+                            d.window.is_some(),
+                            d.from_plane,
+                            d.start_screen,
+                            ept,
+                            hit,
+                            OVERVIEW_DRAG_THRESHOLD,
+                        ) {
+                            crate::overview::DragOutcome::Move(to) => {
+                                // guard a stale id (window closed mid-drag)
+                                if let Some(id) = d.window.filter(|id| self.windows.iter().any(|(w, _)| w == id)) {
+                                    self.move_window_to_plane(id, d.from_plane, to);
+                                }
+                            }
+                            crate::overview::DragOutcome::Jump => {
+                                self.overview_jump(d.from_plane, d.coord);
+                            }
+                            crate::overview::DragOutcome::Cancel => {}
+                        }
                     }
                     pointer.frame(self);
                     return;
