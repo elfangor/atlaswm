@@ -38,6 +38,37 @@ M1 plan: `docs/superpowers/plans/2026-06-11-m1-nested-compositor.md`.
 
 ## Next step
 
+**plane-anchors (named viewport positions) shipped (2026-06-13), pending
+user acceptance** (checklist: plane-anchors plan Task 7 Step 4, 8 items):
+per-plane named plane points (viewport bookmarks). `anchor-set:<name>`
+records the active plane's current viewport center; `anchor-jump:<name>`
+**centers** the viewport on it (zoom-independent — the stored value is a
+plane coordinate); `anchor-clear:<name>` drops it. Verbs are bindable +
+`atlasctl action`, parsed like tags (trimmed, non-empty, via the
+generalized `verb_arg`); **no default binds** (commented `marks`/`anchors`
+DEFAULT_CONFIG example). Config `anchors { "mail" x=4000 y=0 }` section
+**seeds plane 1** at startup and re-seeds (additively — removed entries
+linger) on live reload. **Navigation-only** — spawn-at-anchor deferred
+(the packed grid makes a tiled column at a free coordinate ill-defined;
+revisit from real use). Pure `Layout::center_on`/`viewport_center`
+(atlas-layout) + `atlaswm/src/anchors.rs` (`AnchorMap`,
+`seed_config_anchors`, `anchors_vec`), unit-tested; the **matcher-free
+viewport math is the piece a future spawn-at-anchor reuses**. Per-plane
+storage on `Plane.anchors` (a `BTreeMap`); verbs operate on the active
+plane (dismissing scratchpads first) and do NOT switch planes. Inert
+while in overview (the existing `handle_action` guard). IPC: `query
+anchors` (`[{plane,name,x,y}]` across planes) + `anchor` set/cleared
+events; no snapshot field (anchors are config-ish, like tags). Trace:
+`anchor set/jump/clear …` (plane numbers raw 0-based, consistent with the
+rest). Gated green (224 tests, clippy clean) through the full multi-stage
+review. **The one piece only the manual nested run validates is the
+viewport jump/center feel + per-plane scoping.** Spec:
+`docs/superpowers/specs/2026-06-13-plane-anchors-design.md`; plan:
+`docs/superpowers/plans/2026-06-13-plane-anchors.md`. **Next: the DRM
+backend (M5)** — atlaswm as the user's real login-screen session on the
+RTX 3080 — starting with a minimal NVIDIA feasibility spike (boot one
+monitor with the existing tiling) before the full backend.
+
 **M4-rules (window rules + auto-tagging) shipped (2026-06-13), pending
 user acceptance** (checklist: M4-rules plan Task 7 Step 4, 8 items): match
 windows by app-id/title (**regex**) at map time and override **target
@@ -429,6 +460,21 @@ qwerty assumptions).
    commit for real clients (kitty: yes) and no one-frame 0×0→real-size
    resize flash. Shipped through a multi-stage review (incl. an opus
    correctness pass on the map-on-commit timing), gated green (209 tests).
+13. **plane-anchors acceptance run** — checklist in the plane-anchors plan
+   (Task 7 Step 4, 8 items): (1) `anchor-set:a` after panning, pan away,
+   `anchor-jump:a` → viewport re-centers on the saved spot; (2) `query
+   anchors | jq` shows `{plane:0,name:"a",x,y}`, `subscribe` shows `anchor
+   set` then `anchor cleared` on `anchor-clear:a`; (3) re-set same name at a
+   new spot → it moves (overwrite, one `set` event); (4) `anchor-jump:nope`
+   (unknown) → no-op, trace `anchor jump nope -> unknown`; (5) set at 100%
+   and 50% zoom, jump from a different zoom → lands on the same plane spot
+   (zoom-independent); (6) config `anchors { "mail" x=4000 y=0 }` → startup
+   jump centers there, live-edit the coord + save → jump uses the new coord
+   (additive reload); (7) set an anchor on plane 2, switch to plane 1, jump
+   same name → no-op (per-plane), switch back → works; (8) anchor verb inert
+   while in overview, works again after exit. Navigation-only
+   (spawn-at-anchor deferred). Shipped through the full multi-stage review,
+   gated green (224 tests).
 
 ## Roadmap (user-requested, 2026-06-11 — beyond the spec's milestones)
 
