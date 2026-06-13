@@ -71,6 +71,7 @@ impl XdgShellHandler for AtlasState {
                 }
             }
             self.window_plane.remove(&id);
+            self.window_tags.remove(&id);
             self.sync_layout();
         }
     }

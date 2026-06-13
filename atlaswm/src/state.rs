@@ -79,6 +79,9 @@ pub struct AtlasState {
     next_plane_ordinal: u64,
     /// Routes a window to its home plane (close/move/query).
     pub window_plane: std::collections::HashMap<WindowId, PlaneId>,
+    /// Free-form labels per window (M4b). A window with no tags has no
+    /// entry. Independent of planes/geometry — tags ride with the id.
+    pub window_tags: crate::tags::TagMap,
     pub windows: Vec<(WindowId, Window)>,
     pub output: Option<Output>,
     pub backend: Option<WinitGraphicsBackend<GlesRenderer>>,
@@ -189,6 +192,7 @@ impl AtlasState {
             active: PlaneId(0),
             next_plane_ordinal: 1,
             window_plane: std::collections::HashMap::new(),
+            window_tags: std::collections::HashMap::new(),
             windows: Vec::new(),
             output: None,
             backend: None,
