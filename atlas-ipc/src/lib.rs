@@ -31,8 +31,15 @@ pub enum Response {
 #[serde(tag = "event", rename_all = "kebab-case")]
 pub enum Event {
     /// First line every subscriber receives: current state, so bars
-    /// need no query-then-subscribe dance.
-    Snapshot { submap: Option<String>, r#mod: String, focused: Option<u64>, active_plane: u64 },
+    /// need no query-then-subscribe dance. `gather` is the active gather
+    /// tag (null when not gathering).
+    Snapshot {
+        submap: Option<String>,
+        r#mod: String,
+        focused: Option<u64>,
+        active_plane: u64,
+        gather: Option<String>,
+    },
     /// state: "enter" (with name) or "exit" (name omitted).
     Submap {
         state: String,
@@ -51,6 +58,9 @@ pub enum Event {
     /// "removed" — one event per tag changed (`tag-clear` emits one
     /// `removed` per tag it dropped).
     Tag { id: u64, tag: String, change: String },
+    /// The gather view changed. change: "enter" | "dismiss" — on dismiss
+    /// the `tag` is the one being left.
+    Gather { tag: String, change: String },
 }
 
 /// `query windows` row. Hidden tabs have no on-screen rect → None.
@@ -179,8 +189,8 @@ mod tests {
     #[test]
     fn event_wire_format() {
         rt(
-            &Event::Snapshot { submap: None, r#mod: "alt".into(), focused: Some(3), active_plane: 0 },
-            r#"{"event":"snapshot","submap":null,"mod":"alt","focused":3,"active_plane":0}"#,
+            &Event::Snapshot { submap: None, r#mod: "alt".into(), focused: Some(3), active_plane: 0, gather: None },
+            r#"{"event":"snapshot","submap":null,"mod":"alt","focused":3,"active_plane":0,"gather":null}"#,
         );
         rt(
             &Event::Submap { state: "enter".into(), name: Some("resize".into()) },
@@ -231,6 +241,18 @@ mod tests {
                 plane: 0, tags: vec!["a".into(), "b".into()],
             },
             r#"{"id":3,"x":0,"y":0,"w":640,"h":800,"floating":false,"fullscreen":false,"focused":false,"title":null,"app_id":null,"plane":0,"tags":["a","b"]}"#,
+        );
+    }
+
+    #[test]
+    fn gather_event_and_snapshot_field() {
+        rt(
+            &Event::Gather { tag: "work".into(), change: "enter".into() },
+            r#"{"event":"gather","tag":"work","change":"enter"}"#,
+        );
+        rt(
+            &Event::Snapshot { submap: None, r#mod: "alt".into(), focused: Some(3), active_plane: 1, gather: Some("work".into()) },
+            r#"{"event":"snapshot","submap":null,"mod":"alt","focused":3,"active_plane":1,"gather":"work"}"#,
         );
     }
 
