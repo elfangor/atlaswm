@@ -566,6 +566,23 @@ impl Layout {
         self.viewport.y = self.viewport.y.saturating_add(dy);
     }
 
+    /// The plane point currently at the CENTER of the visible region —
+    /// what `anchor-set` records. Zoom-aware via `visible_size`.
+    pub fn viewport_center(&self) -> Point {
+        let v = self.visible_size();
+        Point { x: self.viewport.x + v.w / 2, y: self.viewport.y + v.h / 2 }
+    }
+
+    /// Pan so `point` sits at the center of the visible region — what
+    /// `anchor-jump` does. Unbounded plane: no clamping; saturates.
+    pub fn center_on(&mut self, point: Point) {
+        let v = self.visible_size();
+        self.viewport = Point {
+            x: point.x.saturating_sub(v.w / 2),
+            y: point.y.saturating_sub(v.h / 2),
+        };
+    }
+
     /// Cycle the focused window's column through the width presets
     /// (forward or backward from the preset nearest the current width).
     /// Later columns in the row slide over — the plane absorbs growth.
@@ -2175,5 +2192,28 @@ mod tests {
         // a focused FLOAT is not in the tiled tree → not tabbed
         let _float = l.insert_float(Rect::new(10, 10, 100, 100));
         assert!(!l.focused_is_tabbed());
+    }
+
+    #[test]
+    fn viewport_center_is_viewport_plus_half_visible() {
+        let l = layout(); // 1280x720, zoom 1, viewport (0,0)
+        assert_eq!(l.viewport_center(), Point { x: 640, y: 360 });
+    }
+
+    #[test]
+    fn center_on_round_trips_the_center() {
+        let mut l = layout();
+        l.center_on(Point { x: 5000, y: -300 });
+        assert_eq!(l.viewport(), Point { x: 5000 - 640, y: -300 - 360 });
+        assert_eq!(l.viewport_center(), Point { x: 5000, y: -300 });
+    }
+
+    #[test]
+    fn center_on_accounts_for_zoom() {
+        let mut l = layout(); // 1280x720
+        l.zoom_set(0.5); // visible region doubles to 2560x1440
+        l.center_on(Point { x: 0, y: 0 });
+        assert_eq!(l.viewport(), Point { x: -1280, y: -720 });
+        assert_eq!(l.viewport_center(), Point { x: 0, y: 0 });
     }
 }
