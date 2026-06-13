@@ -6,6 +6,7 @@ mod grabs;
 mod handlers;
 mod input;
 mod ipc;
+mod overview;
 mod state;
 mod summon;
 mod tags;
