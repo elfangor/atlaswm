@@ -47,6 +47,10 @@ pub enum Event {
     Plane { change: String, id: u64 },
     /// change: "reloaded"
     Config { change: String },
+    /// A tag was added to or removed from a window. change: "added" |
+    /// "removed" — one event per tag changed (`tag-clear` emits one
+    /// `removed` per tag it dropped).
+    Tag { id: u64, tag: String, change: String },
 }
 
 /// `query windows` row. Hidden tabs have no on-screen rect → None.
@@ -68,6 +72,17 @@ pub struct WindowInfo {
     /// The PlaneId (raw) of the window's home plane — lets a bar group
     /// windows by plane.
     pub plane: u64,
+    /// The window's tags, sorted (empty for untagged). Free-form labels
+    /// independent of plane/geometry.
+    pub tags: Vec<String>,
+}
+
+/// `query tags` row: a tag in use and how many windows carry it. The
+/// list is a live aggregation over the tagged windows, sorted by name.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct TagInfo {
+    pub name: String,
+    pub windows: u32,
 }
 
 /// `query planes` row, in pool order. `active` marks the plane the
@@ -193,9 +208,9 @@ mod tests {
                 id: 1, x: Some(0), y: Some(0), w: Some(640), h: Some(800),
                 floating: false, fullscreen: false, focused: true,
                 title: Some("vim".into()), app_id: Some("kitty".into()),
-                plane: 0,
+                plane: 0, tags: vec![],
             },
-            r#"{"id":1,"x":0,"y":0,"w":640,"h":800,"floating":false,"fullscreen":false,"focused":true,"title":"vim","app_id":"kitty","plane":0}"#,
+            r#"{"id":1,"x":0,"y":0,"w":640,"h":800,"floating":false,"fullscreen":false,"focused":true,"title":"vim","app_id":"kitty","plane":0,"tags":[]}"#,
         );
         // Never-set title/app_id serialize as nulls, not skipped.
         rt(
@@ -203,9 +218,31 @@ mod tests {
                 id: 2, x: None, y: None, w: None, h: None,
                 floating: false, fullscreen: false, focused: false,
                 title: None, app_id: None,
-                plane: 0,
+                plane: 0, tags: vec![],
             },
-            r#"{"id":2,"x":null,"y":null,"w":null,"h":null,"floating":false,"fullscreen":false,"focused":false,"title":null,"app_id":null,"plane":0}"#,
+            r#"{"id":2,"x":null,"y":null,"w":null,"h":null,"floating":false,"fullscreen":false,"focused":false,"title":null,"app_id":null,"plane":0,"tags":[]}"#,
+        );
+        // Populated tags serialize as a JSON array, sorted by the producer.
+        rt(
+            &WindowInfo {
+                id: 3, x: Some(0), y: Some(0), w: Some(640), h: Some(800),
+                floating: false, fullscreen: false, focused: false,
+                title: None, app_id: None,
+                plane: 0, tags: vec!["a".into(), "b".into()],
+            },
+            r#"{"id":3,"x":0,"y":0,"w":640,"h":800,"floating":false,"fullscreen":false,"focused":false,"title":null,"app_id":null,"plane":0,"tags":["a","b"]}"#,
+        );
+    }
+
+    #[test]
+    fn tag_info_and_event_wire_format() {
+        rt(
+            &TagInfo { name: "work".into(), windows: 2 },
+            r#"{"name":"work","windows":2}"#,
+        );
+        rt(
+            &Event::Tag { id: 3, tag: "work".into(), change: "added".into() },
+            r#"{"event":"tag","id":3,"tag":"work","change":"added"}"#,
         );
     }
 

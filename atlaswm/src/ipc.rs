@@ -7,7 +7,7 @@ use std::collections::VecDeque;
 use std::io::{Read, Write};
 use std::os::unix::net::{UnixListener, UnixStream};
 
-use atlas_ipc::{Event, PlaneInfo, Request, Response, WindowInfo};
+use atlas_ipc::{Event, PlaneInfo, Request, Response, TagInfo, WindowInfo};
 use atlas_layout::{Layout, WindowId};
 use smithay::reexports::calloop::{generic::Generic, Interest, LoopHandle, Mode, PostAction};
 
@@ -102,18 +102,22 @@ impl Subscriber {
     }
 }
 
-/// Entries are (id, title, app_id, plane) — the metadata comes from the
-/// xdg toplevel role data and `window_plane`, read by the caller so this
-/// stays pure on Layout.
+/// One `query windows` row's pre-rendered metadata: (id, title, app_id,
+/// plane, tags). Read by the caller from the xdg toplevel role data,
+/// `window_plane`, and `window_tags` so `windows_json` stays pure on Layout.
+pub type WindowEntry = (WindowId, Option<String>, Option<String>, u64, Vec<String>);
+
+/// Build the `query windows` JSON from pre-read [`WindowEntry`] metadata
+/// plus the live `Layout` (rects/flags/focus).
 pub fn windows_json(
-    entries: &[(WindowId, Option<String>, Option<String>, u64)],
+    entries: &[WindowEntry],
     layout: &Layout,
     fullscreen: Option<WindowId>,
 ) -> serde_json::Value {
     let focused = layout.focused();
     let rows: Vec<WindowInfo> = entries
         .iter()
-        .map(|(id, title, app_id, plane)| {
+        .map(|(id, title, app_id, plane, tags)| {
             let id = *id;
             let rect = layout.rect_of(id);
             WindowInfo {
@@ -128,6 +132,7 @@ pub fn windows_json(
                 title: title.clone(),
                 app_id: app_id.clone(),
                 plane: *plane,
+                tags: tags.clone(),
             }
         })
         .collect();
@@ -399,13 +404,14 @@ pub fn mod_name(config: &crate::config::Config) -> String {
 }
 
 fn run_query(state: &mut AtlasState, query: &str) -> Response {
-    let entries: Vec<(WindowId, Option<String>, Option<String>, u64)> = state
+    let entries: Vec<WindowEntry> = state
         .windows
         .iter()
         .map(|(id, win)| {
             let (title, app_id) = toplevel_meta(win);
             let plane = state.window_plane.get(id).map(|p| p.0).unwrap_or(0);
-            (*id, title, app_id, plane)
+            let tags = crate::tags::window_tags_vec(&state.window_tags, *id);
+            (*id, title, app_id, plane, tags)
         })
         .collect();
     let ok = match query {
@@ -427,6 +433,13 @@ fn run_query(state: &mut AtlasState, query: &str) -> Response {
                 })
                 .collect();
             serde_json::to_value(rows).expect("PlaneInfo serializes")
+        }
+        "tags" => {
+            let rows: Vec<TagInfo> = crate::tags::aggregate(&state.window_tags)
+                .into_iter()
+                .map(|(name, windows)| TagInfo { name, windows: windows as u32 })
+                .collect();
+            serde_json::to_value(rows).expect("TagInfo serializes")
         }
         "version" => serde_json::json!(env!("CARGO_PKG_VERSION")),
         "default-config" => serde_json::json!(crate::config::DEFAULT_CONFIG),
@@ -450,7 +463,15 @@ mod tests {
     #[test]
     fn windows_query_reports_rects_flags_and_focus() {
         let (l, ids) = layout();
-        let entries: Vec<_> = ids.iter().map(|&id| (id, None, None, 0u64)).collect();
+        // First window carries a tag; second is untagged.
+        let entries: Vec<_> = ids
+            .iter()
+            .enumerate()
+            .map(|(i, &id)| {
+                let tags = if i == 0 { vec!["x".to_string()] } else { vec![] };
+                (id, None, None, 0u64, tags)
+            })
+            .collect();
         let v = windows_json(&entries, &l, None);
         let rows: Vec<atlas_ipc::WindowInfo> = serde_json::from_value(v).unwrap();
         assert_eq!(rows.len(), 2);
@@ -459,6 +480,8 @@ mod tests {
         assert!(!rows[0].floating && !rows[0].fullscreen && !rows[0].focused);
         assert!(rows[1].focused, "second insert holds focus");
         assert_eq!((rows[0].title.as_deref(), rows[0].app_id.as_deref()), (None, None));
+        assert_eq!(rows[0].tags, vec!["x".to_string()], "tags ride through to the row");
+        assert!(rows[1].tags.is_empty(), "untagged window has an empty tags vec");
     }
 
     #[test]
@@ -469,7 +492,10 @@ mod tests {
         let b = l.insert_window_below();
         l.toggle_tabbed();
         let v = windows_json(
-            &[(a, Some("kitty".into()), Some("kitty".into()), 0), (b, None, None, 0)],
+            &[
+                (a, Some("kitty".into()), Some("kitty".into()), 0, vec![]),
+                (b, None, None, 0, vec![]),
+            ],
             &l,
             Some(a),
         );
