@@ -68,6 +68,10 @@ pub enum Event {
     Summon { tag: String, change: String },
     /// The global overview changed. change: "enter" | "exit".
     Overview { change: String },
+    /// A plane anchor changed. change: "set" | "cleared" — `cleared`
+    /// carries the point the anchor had. `plane` is the raw PlaneId
+    /// ordinal.
+    Anchor { plane: u64, name: String, x: i32, y: i32, change: String },
 }
 
 /// `query windows` row. Hidden tabs have no on-screen rect → None.
@@ -112,6 +116,16 @@ pub struct PlaneInfo {
     pub active: bool,
     pub windows: u32,
     pub focused: Option<u64>,
+}
+
+/// `query anchors` row: a named viewport position on a plane. `plane` is
+/// the raw PlaneId ordinal.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct AnchorInfo {
+    pub plane: u64,
+    pub name: String,
+    pub x: i32,
+    pub y: i32,
 }
 
 /// The socket path for a session, under the runtime dir.
@@ -305,6 +319,22 @@ mod tests {
         rt(
             &Event::Plane { change: "switch".into(), id: 1 },
             r#"{"event":"plane","change":"switch","id":1}"#,
+        );
+    }
+
+    #[test]
+    fn anchor_event_round_trips() {
+        rt(
+            &Event::Anchor { plane: 0, name: "mail".into(), x: 4000, y: 0, change: "set".into() },
+            r#"{"event":"anchor","plane":0,"name":"mail","x":4000,"y":0,"change":"set"}"#,
+        );
+    }
+
+    #[test]
+    fn anchor_info_round_trips() {
+        rt(
+            &AnchorInfo { plane: 1, name: "code".into(), x: 0, y: 0 },
+            r#"{"plane":1,"name":"code","x":0,"y":0}"#,
         );
     }
 
