@@ -7,6 +7,7 @@ mod handlers;
 mod input;
 mod ipc;
 mod overview;
+mod rules;
 mod state;
 mod summon;
 mod tags;
