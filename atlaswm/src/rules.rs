@@ -7,6 +7,8 @@
 //! scalar actions are last-writer-wins, tags union (de-duplicated).
 
 use regex::Regex;
+use crate::state::InsertMode;
+use atlas_layout::{Point, Rect, Size};
 
 /// A compiled matcher. A `None` field is a wildcard; a `Some` field must
 /// match. Both present ⇒ AND.
@@ -95,9 +97,60 @@ pub fn evaluate(rules: &[Rule], app_id: Option<&str>, title: Option<&str>) -> Re
     out
 }
 
+/// How a freshly-mapped window should be inserted into its target plane.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Placement {
+    /// Floating at this size (None = a default centered box).
+    Float(Option<(i32, i32)>),
+    /// As a tab in the plane's focused container.
+    Tab,
+    /// Stacked below the focused cell.
+    Below,
+    /// Split the focused leaf horizontally.
+    SplitH,
+    /// Split the focused leaf vertically.
+    SplitV,
+    /// A new column beside the focus (the default).
+    Column,
+}
+
+/// Decide placement from the resolved rule and the per-spawn insert mode.
+/// Precedence: `float #true` wins outright; else an explicit per-spawn
+/// chord (mode ≠ Column) wins over the rule's tab/column choice; else
+/// `open-as-tab`; else a plain column.
+pub fn placement_for(resolved: &ResolvedRule, mode: InsertMode) -> Placement {
+    if resolved.float == Some(true) {
+        return Placement::Float(resolved.size);
+    }
+    match mode {
+        InsertMode::Below => Placement::Below,
+        InsertMode::SplitH => Placement::SplitH,
+        InsertMode::SplitV => Placement::SplitV,
+        InsertMode::Column => {
+            if resolved.open_as_tab == Some(true) {
+                Placement::Tab
+            } else {
+                Placement::Column
+            }
+        }
+    }
+}
+
+/// A float rect of `size` (or a default half-view box) centered in the
+/// plane's current view (`viewport` = view top-left, `visible` = its
+/// extent), in plane coordinates.
+pub fn centered_float_rect(size: Option<(i32, i32)>, viewport: Point, visible: Size) -> Rect {
+    let (w, h) = size.unwrap_or(((visible.w / 2).max(1), (visible.h / 2).max(1)));
+    let x = viewport.x + (visible.w - w).max(0) / 2;
+    let y = viewport.y + (visible.h - h).max(0) / 2;
+    Rect::new(x, y, w, h)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::state::InsertMode;
+    use atlas_layout::{Point, Rect, Size};
 
     fn re(s: &str) -> Regex {
         Regex::new(s).unwrap()
@@ -160,5 +213,55 @@ mod tests {
             RuleActions { plane: Some(9), ..Default::default() },
         )];
         assert_eq!(evaluate(&rules, Some("firefox"), None), ResolvedRule::default());
+    }
+
+    fn resolved(float: Option<bool>, tab: Option<bool>) -> ResolvedRule {
+        ResolvedRule { float, open_as_tab: tab, ..Default::default() }
+    }
+
+    #[test]
+    fn placement_float_wins_over_everything() {
+        let r = ResolvedRule { float: Some(true), open_as_tab: Some(true), size: Some((640, 480)), ..Default::default() };
+        // even an explicit split chord cannot beat float
+        assert_eq!(placement_for(&r, InsertMode::SplitH), Placement::Float(Some((640, 480))));
+    }
+
+    #[test]
+    fn placement_explicit_chord_beats_open_as_tab() {
+        let r = resolved(None, Some(true));
+        assert_eq!(placement_for(&r, InsertMode::SplitV), Placement::SplitV);
+        assert_eq!(placement_for(&r, InsertMode::Below), Placement::Below);
+        assert_eq!(placement_for(&r, InsertMode::SplitH), Placement::SplitH);
+    }
+
+    #[test]
+    fn placement_open_as_tab_when_no_chord() {
+        assert_eq!(placement_for(&resolved(None, Some(true)), InsertMode::Column), Placement::Tab);
+    }
+
+    #[test]
+    fn placement_defaults_to_column() {
+        assert_eq!(placement_for(&ResolvedRule::default(), InsertMode::Column), Placement::Column);
+        // float #false is not float
+        assert_eq!(placement_for(&resolved(Some(false), None), InsertMode::Column), Placement::Column);
+    }
+
+    #[test]
+    fn centered_float_rect_centers_given_size() {
+        let r = centered_float_rect(Some((400, 200)), Point { x: 1000, y: 500 }, Size { w: 1280, h: 720 });
+        assert_eq!(r, Rect::new(1000 + (1280 - 400) / 2, 500 + (720 - 200) / 2, 400, 200));
+    }
+
+    #[test]
+    fn centered_float_rect_defaults_to_half_view() {
+        let r = centered_float_rect(None, Point { x: 0, y: 0 }, Size { w: 1280, h: 720 });
+        assert_eq!(r, Rect::new(1280 / 4, 720 / 4, 640, 360));
+    }
+
+    #[test]
+    fn centered_float_rect_clamps_oversized_to_origin() {
+        // a float bigger than the view must not produce a negative offset
+        let r = centered_float_rect(Some((2000, 1000)), Point { x: 300, y: 100 }, Size { w: 1280, h: 720 });
+        assert_eq!(r, Rect::new(300, 100, 2000, 1000));
     }
 }
