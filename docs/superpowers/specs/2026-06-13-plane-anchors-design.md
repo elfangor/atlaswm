@@ -142,9 +142,10 @@ anchors {
   (via `anchors::anchors_vec`), `plane` the raw 0-based ordinal.
 - **Event** `anchor`: `{"event":"anchor","change":"set"|"cleared","plane":N,
   "name":"mail","x":..,"y":..}` (one per set/clear; `cleared` carries the
-  point it had). New `atlas_ipc::Event::Anchor { plane: u32, name: String,
-  x: i32, y: i32, change: String }` + an `AnchorInfo { plane, name, x, y }`
-  for the query.
+  point it had). New `atlas_ipc::Event::Anchor { plane: u64, name: String,
+  x: i32, y: i32, change: String }` + an `AnchorInfo { plane: u64, name:
+  String, x: i32, y: i32 }` for the query (`plane` is the raw `PlaneId`
+  ordinal, `u64` to match `Event::Plane`/`active_plane`).
 - **No snapshot field** — anchors are config-ish per-plane state, not a
   transient mode (tags aren't in the snapshot either; gather/summon/overview
   are, because they're modes). `query anchors` + the event stream suffice.
