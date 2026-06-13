@@ -83,6 +83,12 @@ pub fn init_winit(
         w: mode.size.w,
         h: mode.size.h,
     });
+    // Seed the output viewport extent too, so the first frame is correct
+    // even if no Resized event fires before the initial redraw.
+    state.viewport.set_size(atlas_layout::Size {
+        w: mode.size.w,
+        h: mode.size.h,
+    });
 
     // dmabuf global: v4 with default feedback when we can identify the
     // render node (required for Mesa clients to go hardware-accelerated),
@@ -134,6 +140,11 @@ pub fn init_winit(
                     w: size.w,
                     h: size.h,
                 });
+                // The output viewport tracks the output extent too.
+                state.viewport.set_size(atlas_layout::Size {
+                    w: size.w,
+                    h: size.h,
+                });
                 state.sync_layout();
             }
             WinitEvent::Input(event) => state.process_input_event(event),
@@ -146,11 +157,12 @@ pub fn init_winit(
                 let damage = Rectangle::from_size(size);
 
                 if !state.overview {
-                    // Read the active plane's view (viewport + zoom) up front:
-                    // active_layout() borrows all of state, so it can't run
-                    // while `backend` (also off state) is mutably borrowed.
-                    let vp = state.active_layout().viewport();
-                    let zoom = state.active_layout().zoom() as f64;
+                    // Read the output's view (viewport + zoom) up front:
+                    // `state.viewport` is a field, but reading it here keeps
+                    // the access pattern identical and out of the way of the
+                    // later `backend` mutable borrow off state.
+                    let vp = state.viewport.pan_point();
+                    let zoom = state.viewport.zoom() as f64;
 
                     let backend = state.backend.as_mut().unwrap();
 

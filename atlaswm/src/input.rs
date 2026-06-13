@@ -264,7 +264,7 @@ impl AtlasState {
                 let output_geo = self.space.output_geometry(output).unwrap();
 
                 // Screen -> plane: unzoom first, then translate by the viewport.
-                let zoom = self.active_layout().zoom() as f64;
+                let zoom = self.viewport.zoom() as f64;
                 let raw = event.position_transformed(output_geo.size);
                 // Stash the RAW screen position (px, pre-unzoom/viewport) so
                 // overview click-to-jump can hit-test the grid, which is in
@@ -592,18 +592,21 @@ impl AtlasState {
             }
             KeyAction::Focus(dir) => {
                 self.active_layout_mut().focus_dir(dir);
+                self.scroll_to_focus();
                 self.sync_layout();
             }
             KeyAction::Move(dir) => {
                 self.active_layout_mut().move_window_dir(dir);
+                self.scroll_to_focus();
                 self.sync_layout();
             }
             KeyAction::CycleWidth(forward) => {
                 self.active_layout_mut().cycle_column_width(forward);
+                self.scroll_to_focus();
                 self.sync_layout();
             }
             KeyAction::Pan(dx, dy) => {
-                self.active_layout_mut().pan(dx, dy);
+                self.viewport.pan(dx, dy);
                 self.sync_layout();
             }
             KeyAction::Close => {
@@ -618,14 +621,18 @@ impl AtlasState {
             }
             KeyAction::ToggleTabs => {
                 self.active_layout_mut().toggle_tabbed();
+                self.scroll_to_focus();
                 self.sync_layout();
             }
             KeyAction::TabCycle(forward) => {
+                // tab_cycle does NOT auto-scroll in the layout (cycling tabs
+                // keeps the cell in place), so the shell doesn't either.
                 self.active_layout_mut().tab_cycle(forward);
                 self.sync_layout();
             }
             KeyAction::Eject(dir) => {
                 self.active_layout_mut().eject_dir(dir);
+                self.scroll_to_focus();
                 self.sync_layout();
             }
             KeyAction::ToggleFloat => {
@@ -648,6 +655,7 @@ impl AtlasState {
                         change: change.into(),
                     });
                 }
+                self.scroll_to_focus();
                 self.sync_layout();
             }
             KeyAction::ToggleFullscreen => {
@@ -686,6 +694,7 @@ impl AtlasState {
                 if self.trace.is_enabled() {
                     self.trace.log(&format!("  -> {target:?}"));
                 }
+                self.scroll_to_focus();
                 self.sync_layout();
             }
             KeyAction::ResizeY(grow) => {
@@ -696,6 +705,7 @@ impl AtlasState {
                 if self.trace.is_enabled() {
                     self.trace.log(&format!("  -> {target:?}"));
                 }
+                self.scroll_to_focus();
                 self.sync_layout();
             }
             KeyAction::ResizeRow(grow) => {
@@ -704,6 +714,7 @@ impl AtlasState {
                 if self.trace.is_enabled() {
                     self.trace.log(&format!("  -> {target:?}"));
                 }
+                self.scroll_to_focus();
                 self.sync_layout();
             }
             KeyAction::ZoomLadder(forward) => {
@@ -716,30 +727,38 @@ impl AtlasState {
                     }
                     return;
                 }
-                if forward && self.active_layout().at_fit() {
+                if forward && self.viewport.at_fit() {
                     // already at the fit rung → next step out is overview
                     self.overview_set(true);
                     return;
                 }
-                // active_layout_mut borrows all of self, so the steps
-                // (also off self) must be cloned out first.
+                // The fit rung needs the active view's content bbox.
                 let steps = self.config.zoom_steps.clone();
-                let f = self.active_layout_mut().zoom_ladder(forward, &steps);
+                let bbox = self.active_layout().content_bbox();
+                let f = self.viewport.zoom_ladder(forward, &steps, bbox);
+                // Old behavior: zoom_set (the step rungs) scrolled to focus,
+                // zoom_fit did not. Scroll only when it landed on a step.
+                if !self.viewport.at_fit() {
+                    self.scroll_to_focus();
+                }
                 if self.trace.is_enabled() {
-                    let fit = if self.active_layout().at_fit() { " (fit)" } else { "" };
+                    let fit = if self.viewport.at_fit() { " (fit)" } else { "" };
                     self.trace.log(&format!("  -> zoom {f:.2}{fit}"));
                 }
                 self.sync_layout();
             }
             KeyAction::ZoomFit => {
-                let f = self.active_layout_mut().zoom_fit();
+                // fit centers on the content bbox — no scroll-to-focus.
+                let bbox = self.active_layout().content_bbox();
+                let f = self.viewport.zoom_fit(bbox);
                 if self.trace.is_enabled() {
                     self.trace.log(&format!("  -> zoom fit {f:.2}"));
                 }
                 self.sync_layout();
             }
             KeyAction::ZoomReset => {
-                self.active_layout_mut().zoom_reset();
+                self.viewport.zoom_reset();
+                self.scroll_to_focus();
                 if self.trace.is_enabled() {
                     self.trace.log("  -> zoom 1.00");
                 }

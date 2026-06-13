@@ -157,10 +157,10 @@ pub(crate) fn toplevel_meta(window: &smithay::desktop::Window) -> (Option<String
     })
 }
 
-pub fn viewport_json(layout: &Layout) -> serde_json::Value {
-    let vp = layout.viewport();
-    let size = layout.viewport_size();
-    serde_json::json!({"x": vp.x, "y": vp.y, "w": size.w, "h": size.h, "zoom": layout.zoom()})
+pub fn viewport_json(viewport: &atlas_layout::Viewport) -> serde_json::Value {
+    let vp = viewport.pan_point();
+    let size = viewport.size();
+    serde_json::json!({"x": vp.x, "y": vp.y, "w": size.w, "h": size.h, "zoom": viewport.zoom()})
 }
 
 /// Bind the socket and register the accept source. Failures warn and
@@ -420,7 +420,7 @@ fn run_query(state: &mut AtlasState, query: &str) -> Response {
     let ok = match query {
         "windows" => windows_json(&entries, state.active_layout(), state.fullscreen),
         "focused" => serde_json::json!(state.active_layout().focused().map(|w| w.raw())),
-        "viewport" => viewport_json(state.active_layout()),
+        "viewport" => viewport_json(&state.viewport),
         "submap" => serde_json::json!(state.active_submap),
         "mod" => serde_json::json!(mod_name(&state.config)),
         "planes" => {
@@ -527,9 +527,9 @@ mod tests {
 
     #[test]
     fn viewport_query_shape() {
-        let (l, _) = layout();
+        let v = atlas_layout::Viewport::new(Size { w: 1280, h: 800 });
         assert_eq!(
-            viewport_json(&l),
+            viewport_json(&v),
             serde_json::json!({"x": 0, "y": 0, "w": 1280, "h": 800, "zoom": 1.0})
         );
     }

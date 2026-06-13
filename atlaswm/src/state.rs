@@ -100,6 +100,13 @@ pub struct AtlasState {
 
     pub seat: Seat<Self>,
 
+    /// The (single, for now) output's view into the active plane: pan,
+    /// zoom, at-fit, output size. Output-owned, not per-plane — the shell
+    /// drives the view from here and scrolls focus into view explicitly
+    /// (see `scroll_to_focus`). The per-plane `Layout` still carries a
+    /// viewport for now (Task 4 removes it).
+    pub viewport: atlas_layout::Viewport,
+
     // Plane pool: an ordered Vec (pool order drives next/prev and
     // numbering); the active plane is the one the viewport shows.
     pub planes: Vec<Plane>,
@@ -246,6 +253,10 @@ impl AtlasState {
             popups,
             seat,
 
+            // Same placeholder size the first Layout::new uses; the real
+            // output size lands via the winit Resized handler.
+            viewport: atlas_layout::Viewport::new(LayoutSize { w: 1280, h: 720 }),
+
             planes: vec![first],
             active: PlaneId(0),
             next_plane_ordinal: 1,
@@ -356,6 +367,18 @@ impl AtlasState {
             .layout
     }
 
+    /// Scroll the (single, for now) output viewport so the active view's
+    /// focused window is in view. Call after a focus- or geometry-changing
+    /// op on the active output. No-op when nothing is focused.
+    pub fn scroll_to_focus(&mut self) {
+        let layout = self.active_layout();
+        if let Some(id) = layout.focused() {
+            if let Some(rect) = layout.rect_of(id) {
+                self.viewport.scroll_to(rect);
+            }
+        }
+    }
+
     fn plane_index(&self, id: PlaneId) -> usize {
         self.planes
             .iter()
@@ -392,6 +415,12 @@ impl AtlasState {
             return;
         }
         self.active = id;
+        // The single, output-owned viewport carries across the switch; bring
+        // the new plane's focused window into view (the old per-plane viewport
+        // auto-scrolled on every insert/focus, so a switch landed on a view
+        // already showing its focus). Choke point for every plane switch
+        // (step/switch_n/move/close/create all route here).
+        self.scroll_to_focus();
         self.sync_layout();
         let ev = atlas_ipc::Event::Plane { change: "switch".into(), id: self.active.0 };
         self.ipc.emit(&ev);
@@ -505,7 +534,11 @@ impl AtlasState {
         };
 
         // Place into the target plane's layout, minting the id there.
+        // A rule-floated window centers in the output's visible region;
+        // read the (output-owned) viewport before the &mut layout borrow.
         let placement = placement_for(&resolved, mode);
+        let float_vp = self.viewport.pan_point();
+        let float_visible = self.viewport.visible_size();
         let layout = &mut self
             .planes
             .iter_mut()
@@ -514,7 +547,7 @@ impl AtlasState {
             .layout;
         let id = match placement {
             Placement::Float(size) => {
-                let rect = centered_float_rect(size, layout.viewport(), layout.visible_size());
+                let rect = centered_float_rect(size, float_vp, float_visible);
                 layout.insert_float(rect)
             }
             Placement::Tab => {
@@ -581,6 +614,14 @@ impl AtlasState {
                 .emit(&atlas_ipc::Event::Tag { id: id.raw(), tag, change: "added".into() });
         }
         self.sync_layout();
+        // The new window scrolled into view via the layout's internal
+        // insert-scroll before; now the shell scrolls the output viewport.
+        // Only when it landed on the active plane — a rule's non-active
+        // target plane must not yank the active view. sync_layout runs
+        // first so the placement is computed.
+        if target == self.active {
+            self.scroll_to_focus();
+        }
     }
 
     /// Destroy the active plane if empty; switch to a neighbor first.
@@ -703,6 +744,11 @@ impl AtlasState {
         let ev = atlas_ipc::Event::Gather { tag: tag.clone(), change: "enter".into() };
         self.ipc.emit(&ev);
         self.gather = Some(Gather { tag, layout });
+        // The gather view is now the active layout; bring its focused window
+        // (ids[0]) into the output viewport. The old throwaway gather layout
+        // auto-scrolled its own viewport via adopt_window; the shell does it
+        // on the output viewport now.
+        self.scroll_to_focus();
         self.sync_layout();
     }
 
@@ -742,8 +788,8 @@ impl AtlasState {
             }
             return;
         }
-        let viewport = self.active_plane_layout().viewport();
-        let visible = self.active_plane_layout().visible_size();
+        let viewport = self.viewport.pan_point();
+        let visible = self.viewport.visible_size();
         let rects = crate::summon::summon_rects(viewport, visible, ids.len());
         self.set_fullscreen(None);
         for (id, rect) in ids.iter().zip(rects) {
@@ -1002,7 +1048,7 @@ impl AtlasState {
         }
 
         if let Some(output) = self.output.clone() {
-            let vp = self.active_layout().viewport();
+            let vp = self.viewport.pan_point();
             self.space.map_output(&output, (vp.x, vp.y));
         }
 
@@ -1045,7 +1091,7 @@ impl AtlasState {
                     if changed {
                         Self::configure_if_mapped(&toplevel);
                     }
-                    let vp = self.active_layout().viewport();
+                    let vp = self.viewport.pan_point();
                     self.space.map_element(window.clone(), (vp.x, vp.y), false);
                     self.space.raise_element(&window, false);
                 }
@@ -1160,7 +1206,7 @@ impl AtlasState {
     /// captures the real plane.
     pub fn anchor_set(&mut self, name: String) {
         self.dismiss_scratchpads();
-        let point = self.active_plane_layout().viewport_center();
+        let point = self.viewport.viewport_center();
         let plane = self.active;
         if let Some(p) = self.planes.iter_mut().find(|p| p.id == plane) {
             p.anchors.insert(name.clone(), point);
@@ -1190,7 +1236,7 @@ impl AtlasState {
             .and_then(|p| p.anchors.get(&name).copied());
         match point {
             Some(pt) => {
-                self.active_plane_layout_mut().center_on(pt);
+                self.viewport.center_on(pt);
                 if self.trace.is_enabled() {
                     self.trace.log(&format!("anchor jump {name} -> ({},{})", pt.x, pt.y));
                 }
