@@ -79,6 +79,12 @@ pub enum KeyAction {
     WindowToPlanePrev,
     /// Switch to the n-th plane (1-based), creating planes up to n.
     PlaneSwitch(usize),
+    /// Toggle / set / unset a free-form tag on the focused window.
+    TagToggle(String),
+    TagAdd(String),
+    TagRemove(String),
+    /// Remove all tags from the focused window.
+    TagClear,
 }
 
 /// Who asked for an action — keybind or IPC client. Only the action
@@ -636,6 +642,10 @@ impl AtlasState {
                 self.switch_plane_n(n);
                 self.trace_plane("switch-n");
             }
+            KeyAction::TagToggle(name) => self.tag_focused(crate::state::TagVerb::Toggle(name)),
+            KeyAction::TagAdd(name) => self.tag_focused(crate::state::TagVerb::Add(name)),
+            KeyAction::TagRemove(name) => self.tag_focused(crate::state::TagVerb::Remove(name)),
+            KeyAction::TagClear => self.tag_focused(crate::state::TagVerb::Clear),
         }
     }
 }

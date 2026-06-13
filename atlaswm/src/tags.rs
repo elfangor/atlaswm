@@ -4,11 +4,6 @@
 //! of layout geometry — so they live here in the shell, not in the
 //! pure layout crate. A window with no tags has no map entry.
 
-// These pure helpers are the foundation for the tag verbs, state field,
-// and IPC wired up in the rest of M4b (state.rs / input.rs / ipc.rs); they
-// have no consumer yet on their own, so silence dead_code until then.
-#![allow(dead_code)]
-
 use std::collections::{BTreeSet, HashMap};
 
 use atlas_layout::WindowId;

@@ -114,6 +114,9 @@ binds {
     "Mod+period" "plane-next"
     "Mod+comma" "plane-prev"
     "Mod+o" "submap:planes"
+    // Tags are free-form labels on windows. Bind whatever you use, e.g.:
+    //   "Mod+F1" "tag-toggle:work"
+    // (atlasctl action tag-toggle:work works too.)
 }
 
 // Modal keybind tables. Enter with the "submap:<name>" action; Escape
@@ -813,8 +816,27 @@ pub(crate) fn parse_action(s: &str, pan_step: i32) -> Result<KeyAction, String> 
             }
             KeyAction::Submap(name.to_owned())
         }
+        "tag-clear" => KeyAction::TagClear,
+        other if other.starts_with("tag-toggle:") => {
+            KeyAction::TagToggle(tag_arg(other, "tag-toggle:")?)
+        }
+        other if other.starts_with("tag-add:") => {
+            KeyAction::TagAdd(tag_arg(other, "tag-add:")?)
+        }
+        other if other.starts_with("tag-remove:") => {
+            KeyAction::TagRemove(tag_arg(other, "tag-remove:")?)
+        }
         other => return Err(format!("unknown action {other:?}")),
     })
+}
+
+/// The trimmed, non-empty tag name from a `tag-*:<name>` action string.
+fn tag_arg(action: &str, prefix: &str) -> Result<String, String> {
+    let name = action[prefix.len()..].trim();
+    if name.is_empty() {
+        return Err(format!("{prefix}<name>: tag name must not be empty"));
+    }
+    Ok(name.to_string())
 }
 
 #[cfg(test)]
@@ -1081,6 +1103,21 @@ mod tests {
         assert!(c.binds.iter().any(|b| b.action == KeyAction::PlaneNext));
         let binds = c.submap("planes").expect("planes submap exists");
         assert!(binds.iter().any(|b| b.action == KeyAction::PlaneCreate));
+    }
+
+    #[test]
+    fn tag_actions_parse() {
+        assert_eq!(parse_action("tag-toggle:work", 200).unwrap(), KeyAction::TagToggle("work".into()));
+        assert_eq!(parse_action("tag-add:chat", 200).unwrap(), KeyAction::TagAdd("chat".into()));
+        assert_eq!(parse_action("tag-remove:chat", 200).unwrap(), KeyAction::TagRemove("chat".into()));
+        assert_eq!(parse_action("tag-clear", 200).unwrap(), KeyAction::TagClear);
+    }
+
+    #[test]
+    fn tag_name_is_trimmed_and_nonempty() {
+        assert_eq!(parse_action("tag-toggle:  work  ", 200).unwrap(), KeyAction::TagToggle("work".into()));
+        assert!(parse_action("tag-toggle:", 200).is_err());
+        assert!(parse_action("tag-toggle:   ", 200).is_err());
     }
 
     #[test]

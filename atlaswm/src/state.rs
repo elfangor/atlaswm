@@ -383,6 +383,56 @@ impl AtlasState {
         }
     }
 
+    /// Apply a tag verb to the globally focused window (the active plane's
+    /// focused window): mutate `window_tags`, then trace + emit one IPC
+    /// `tag` event per tag actually changed. No-op when nothing is focused;
+    /// no-op verbs (add already-present, remove absent) emit nothing;
+    /// `clear` emits one `removed` per tag it dropped.
+    pub fn tag_focused(&mut self, verb: TagVerb) {
+        let Some(id) = self.active_layout().focused() else {
+            return;
+        };
+        let changes: Vec<(String, &'static str)> = match verb {
+            TagVerb::Toggle(name) => {
+                let change = crate::tags::toggle(&mut self.window_tags, id, &name);
+                let label = match change {
+                    crate::tags::TagChange::Added => "added",
+                    crate::tags::TagChange::Removed => "removed",
+                };
+                vec![(name, label)]
+            }
+            TagVerb::Add(name) => {
+                if crate::tags::add(&mut self.window_tags, id, &name) {
+                    vec![(name, "added")]
+                } else {
+                    vec![]
+                }
+            }
+            TagVerb::Remove(name) => {
+                if crate::tags::remove(&mut self.window_tags, id, &name) {
+                    vec![(name, "removed")]
+                } else {
+                    vec![]
+                }
+            }
+            TagVerb::Clear => crate::tags::clear(&mut self.window_tags, id)
+                .into_iter()
+                .map(|t| (t, "removed"))
+                .collect(),
+        };
+        for (tag, change) in changes {
+            if self.trace.is_enabled() {
+                self.trace.log(&format!("tag {change} {tag:?} on {}", id.raw()));
+            }
+            let ev = atlas_ipc::Event::Tag {
+                id: id.raw(),
+                tag,
+                change: change.to_string(),
+            };
+            self.ipc.emit(&ev);
+        }
+    }
+
     /// Push the active plane's output size onto every plane, so a winit
     /// resize updates all planes (not just the one currently shown).
     pub fn set_viewport_size_all(&mut self, size: LayoutSize) {
@@ -753,6 +803,16 @@ pub struct ClientState {
 impl ClientData for ClientState {
     fn initialized(&self, _client_id: ClientId) {}
     fn disconnected(&self, _client_id: ClientId, _reason: DisconnectReason) {}
+}
+
+/// A tag mutation the input layer hands to [`AtlasState::tag_focused`].
+/// `Toggle`/`Add`/`Remove` carry the (trimmed, non-empty) tag name;
+/// `Clear` drops every tag on the focused window.
+pub enum TagVerb {
+    Toggle(String),
+    Add(String),
+    Remove(String),
+    Clear,
 }
 
 /// Where the next new toplevel goes; set by the spawn keybinds and
