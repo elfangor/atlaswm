@@ -9,8 +9,8 @@ scrollable strip, but in two dimensions.
 
 ## Status
 
-Runs **nested** in a window under your existing compositor: tiling on one
-infinite plane (columns, rows, tabs, recursive splits), floating,
+Runs **nested** in a window under your existing compositor: tiling on a
+pool of infinite planes (columns, rows, tabs, recursive splits), floating,
 fullscreen, panning in X/Y, resizing by keyboard and mouse, and a zoom
 ladder ending in a fit-plane overview — all configurable. Default keybinds (`Mod` is Alt while nested; every bind
 below is rebindable in the config):
@@ -32,7 +32,9 @@ below is rebindable in the config):
 | `Alt+Ctrl+Shift+h/j/k/l` | force: eject a tab out of its group, or push a window into an adjacent group |
 | `Alt+space` | float / re-tile the focused window |
 | `Alt+f` | fullscreen toggle |
+| `Alt+period` / `Alt+comma` | switch to the next / previous plane |
 | `Alt+r` | enter the resize submap (see below) |
+| `Alt+o` | enter the planes submap (see below) |
 | `Alt+LeftClick drag` | move a floating window (left button only) |
 | `Alt+RightClick drag` | resize: drag tiled seams, or a float's corner |
 | `Alt+q` | close window |
@@ -129,8 +131,11 @@ binds {
     "Mod+f" "fullscreen"
     "Mod+q" "close"
     "Mod+Shift+e" "quit"
+    "Mod+period" "plane-next"
+    "Mod+comma" "plane-prev"
     "Mod+w" "submap:pan"
     "Mod+r" "submap:resize"
+    "Mod+o" "submap:planes"
 }
 
 submaps {
@@ -150,6 +155,15 @@ submaps {
         "Shift+j" "shrink-row"
         "Shift+k" "grow-row"
         "s" "cycle-width"
+        "Escape" "submap-exit"
+        "Return" "submap-exit"
+    }
+    planes {
+        "l" "plane-next"
+        "h" "plane-prev"
+        "n" "plane-create"
+        "Shift+l" "window-to-plane-next"
+        "Shift+h" "window-to-plane-prev"
         "Escape" "submap-exit"
         "Return" "submap-exit"
     }
@@ -228,6 +242,72 @@ and `atlasctl action`: `zoom-fit` (jump straight to fit-plane) and
 `zoom-reset` (jump to 100%). `atlasctl query viewport` reports the
 current factor in its `zoom` field.
 
+## Planes
+
+One infinite plane is rarely enough. A **plane** is a whole independent
+canvas — its own windows, its own pan position, its own zoom. The
+compositor holds a **pool** of them and shows exactly one at a time: the
+**active** plane fills the viewport, the rest sit idle in the background.
+Switching planes is instant and lossless — each plane remembers where you
+left it, so you return to the same windows at the same pan and zoom. Think
+i3/sway workspaces or niri's named workspaces, except each one is a full 2D
+atlas rather than a screenful. The pool always holds at least one plane;
+closing the last window on a plane leaves it empty, not gone.
+
+Spawns land on the active plane. Window ids stay globally unique across
+planes (so the IPC and trace never confuse two windows), and moving a
+window between planes keeps its id — same client, same content, new home.
+
+The everyday entry point is the **`planes` submap** (`Mod+o`, the same
+modal pattern as `pan` and `resize`):
+
+| Key (in the submap) | Action |
+|---|---|
+| `l` / `h` | switch to the next / previous plane |
+| `n` | create a fresh plane and switch to it |
+| `Shift+l` / `Shift+h` | move the focused window to the next / previous plane (and follow it) |
+| `Escape` / `Return` | leave the submap |
+
+Plus two quick binds outside the submap, for muscle memory:
+`Mod+period` / `Mod+comma` switch next / previous directly.
+
+Beyond the binds, two actions are available to `atlasctl action` (and any
+bind):
+
+- `plane-switch:<n>` — jump to the n-th plane in pool order (**1-based**).
+  If planes up to *n* don't exist yet, they're created on the way (the
+  niri/sway dynamic-workspace feel: `plane-switch:3` from a single plane
+  lands you on plane 3, having quietly made 2 and 3).
+- `plane-close` — destroy the active plane, but **only if it is empty**;
+  on a non-empty plane it is a no-op (a plane with windows is never
+  silently torn down). With more than one plane it switches to a neighbor
+  first; it never empties the pool.
+
+Moving a window to an adjacent plane when there's only one plane creates
+the neighbor for you, so `Shift+l` always has somewhere to go.
+
+### Planes over IPC
+
+- `atlasctl query planes` lists the pool in order — each entry carries its
+  `id`, optional `name`, whether it's `active`, its `windows` count, and
+  its `focused` window id (or null).
+- `atlasctl query windows` now reports a `plane` field per window (its
+  home plane's id), so a bar or script can group windows by plane.
+- The event stream gains a `plane` event —
+  `{"event":"plane","change":"switch","id":N}` on every active-plane
+  change, plus `"created"` and `"closed"` with the relevant id — and the
+  `subscribe` snapshot carries `active_plane` so a bar starts on the right
+  plane.
+
+> **Provisional (two design choices pending the user's confirmation):**
+> *(1)* viewport ownership — each plane currently remembers its own pan and
+> zoom and switching restores them (the WM-intuitive "return where you left
+> off"); the core spec frames the viewport as owned by the output, which
+> will matter once multiple outputs land. *(2)* the default bind keys
+> (`Mod+o`, `Mod+period`, `Mod+comma`) were picked azerty-aware — the
+> top-row digits are shifted on azerty/fr, so `Mod+1..9` was avoided. Both
+> are one-line config changes.
+
 ## IPC (`atlasctl`)
 
 The compositor listens on a Unix socket at
@@ -239,13 +319,13 @@ from any terminal inside the session, and from outside it after
 
 ```sh
 atlasctl action submap:resize   # dispatch any bindable action string
-atlasctl query windows | jq     # windows|focused|viewport|submap|mod|version
+atlasctl query windows | jq     # windows|focused|viewport|submap|mod|planes|version
 atlasctl subscribe              # stream events, one JSON object per line
 ```
 
 `action` takes the same vocabulary as config binds — anything bindable
 is invocable. `subscribe`'s first line is always a **snapshot** of the
-current state (`{"event":"snapshot","submap":null,"mod":"alt","focused":3}`),
+current state (`{"event":"snapshot","submap":null,"mod":"alt","focused":3,"active_plane":0}`),
 so a bar needs no query-then-subscribe dance; after that, events stream
 as they happen:
 
@@ -254,7 +334,11 @@ as they happen:
 | `submap` | `{"state":"enter","name":"resize"}` / `{"state":"exit"}` |
 | `focus` | `{"id":3}` / `{"id":null}` |
 | `window` | `{"id":3,"change":…}` — `mapped`, `closed`, `float-on`, `float-off`, `fullscreen-on`, `fullscreen-off` |
+| `plane` | `{"change":…,"id":N}` — `switch`, `created`, `closed` |
 | `config` | `{"change":"reloaded"}` |
+
+(The snapshot's `active_plane` and a per-window `plane` field round out the
+plane data — see [Planes](#planes).)
 
 Exit codes: 0 ok, 1 error response from the compositor, 2 usage or
 connection error. `atlasctl default-config` prints the annotated

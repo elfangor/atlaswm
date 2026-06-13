@@ -38,6 +38,36 @@ M1 plan: `docs/superpowers/plans/2026-06-11-m1-nested-compositor.md`.
 
 ## Next step
 
+**M4a (multiple planes) shipped (2026-06-13), pending user acceptance**
+(checklist: M4a plan Task 6 Step 4, 10 items): a pool of planes, one
+active per viewport, each keeping its own windows + pan/zoom — switching
+restores where you left it. Verbs `plane-next`/`plane-prev`/
+`plane-create`/`plane-close` (empty only), `window-to-plane-next`/`-prev`
+(re-home + follow), `plane-switch:<n>` (1-based, autocreates the gap);
+default `planes` submap on `Mod+o` plus quick `Mod+period`/`Mod+comma`.
+Globally-unique ids via disjoint per-plane id-bases (base 0 = today's
+sequence, zero layout-crate churn); explicit `window_plane` routing map;
+`sync_layout` maps the active plane only. IPC: `query planes`, a `plane`
+field on `query windows`, `plane` switch/created/closed events, and
+`active_plane` in the subscribe snapshot. Spec:
+`docs/superpowers/specs/2026-06-13-m4a-planes-design.md`; plan:
+`docs/superpowers/plans/2026-06-13-m4a-planes.md`. **M4 decomposition**
+(like M3, split into shippable sub-milestones): M4a done; next per the
+spec — M4b (tags: free-form labels, window-rule auto-tagging, IPC), M4c
+(gather/summon scratchpad verbs over a tag), M4d (global overview: all
+planes as live mini-canvases past fit-plane, click-to-jump and
+drag-between-planes, on the M4a pool + M3e zoom path).
+
+**Two OPEN design choices flagged for the user (M4a):**
+1. **Per-plane viewport ownership** — M4a stores pan+zoom per plane and
+   restores it on switch (the WM-intuitive "return where you left off");
+   the core spec frames the viewport as output-owned, which matters once
+   multi-output (M5) lands. Reinterprets §3 of the spec slightly.
+2. **Default bind keys** (`Mod+o` submap, `Mod+period`/`Mod+comma`
+   quick-switch) — picked azerty-aware (top-row digits are shifted on
+   fr, so `Mod+1..9` was avoided). Both are one-line config changes; the
+   full keybind redesign is still its own deferred pass.
+
 **M3e (zoom ladder + fit-plane) shipped (2026-06-12), pending user
 acceptance** (checklist: M3e plan Task 4 Step 5, 8 items): fixed-step
 zoom ladder (`zoom-steps` config, default 1.0 0.5) ending in fit-plane
@@ -48,8 +78,8 @@ everything in `RescaleRenderElement` (identity at 100%); `query
 viewport` reports `zoom`. Spec:
 `docs/superpowers/specs/2026-06-12-m3e-zoom-design.md`; plan:
 `docs/superpowers/plans/2026-06-12-m3e-zoom.md`. **M3 is now COMPLETE
-pending acceptances** — next milestone per the core spec: M4 (tags:
-gather/summon, scratchpads, global overview).
+pending acceptances**; M4 began with M4a (multiple planes, above) and
+continues with M4b/M4c/M4d per the decomposition.
 
 **M3d (IPC + atlasctl) shipped (2026-06-12), pending user acceptance**
 (checklist: M3d plan Task 5 Step 4, 9 items): JSON-over-Unix-socket IPC
@@ -148,6 +178,14 @@ qwerty assumptions).
    frames lost every window outside it — fixed by rendering the
    zoom-expanded visible region directly, commit 815e3e4), gated green
    (156 tests).
+6. **M4a acceptance run** — checklist in the M4a plan (Task 6 Step 4,
+   10 items: spawn-on-active, switch restores per-plane view/zoom,
+   move-window-and-follow, `plane-switch:3` autocreate, `query planes |
+   jq`, `subscribe` plane events + `active_plane`, close-empty-plane,
+   no cross-plane bleed, unique ids, trace lines). Shipped through a
+   multi-stage review, gated green (164 tests). Two OPEN design choices
+   to confirm (per-plane viewport ownership, the azerty-aware bind keys
+   — see Next step).
 
 ## Roadmap (user-requested, 2026-06-11 — beyond the spec's milestones)
 
