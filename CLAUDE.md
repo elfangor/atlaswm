@@ -38,6 +38,29 @@ M1 plan: `docs/superpowers/plans/2026-06-11-m1-nested-compositor.md`.
 
 ## Next step
 
+**M4c-2 (summon) shipped (2026-06-13), pending user acceptance**
+(checklist: M4c-2 plan Task 5 Step 4, 8 items): `summon-toggle:<tag>`
+floats every off-active-plane window carrying a tag as interactive
+floats over the current plane (toggle off to hide) — the second
+scratchpad verb, an overlay where gather is a replacement. Reuses the
+float machinery: a new `Layout::add_float(id, rect)` (foreign id as a
+focused float, mirror of `adopt_window`; `remove_window` drops it),
+`visible_size()` made pub, and pure `summon::summon_rects` cascade
+geometry; state `AtlasState.summon: Option<Summon { tag, ids }>` with
+`summon_toggle`/`summon_dismiss`. **Exclusion rule:** only windows whose
+home is NOT the active plane are floated (a tagged window already on the
+active plane stays tiled — summon complements it). **Mutually exclusive
+with gather** (`dismiss_scratchpads` = both; each toggle dismisses the
+other). Edge cases mirror gather: close prunes the overlay AND the home
+plane with auto-dismiss when the last float closes, any plane verb
+dismisses both first, fullscreen cleared on enter/dismiss, empty-set
+toggle is a logged no-op, spawn-while-summoned lands tiled as normal. No
+default bind (commented DEFAULT_CONFIG example). IPC: `query summon`,
+`summon` in the subscribe snapshot, `summon` enter/dismiss events. Spec:
+`docs/superpowers/specs/2026-06-13-m4c2-summon-design.md`; plan:
+`docs/superpowers/plans/2026-06-13-m4c2-summon.md`. The gather/summon
+scratchpad pair is now complete; **M4d (global overview) is next.**
+
 **M4c (gather) shipped (2026-06-13), pending user acceptance**
 (checklist: M4c plan Task 4 Step 4, 9 items): `gather-toggle:<tag>`
 borrows every window carrying a tag — across all planes — into a
@@ -55,7 +78,7 @@ enter/dismiss, empty-tag toggle is a logged no-op. No default bind
 subscribe snapshot, `gather` enter/dismiss events. Spec:
 `docs/superpowers/specs/2026-06-13-m4c-gather-design.md`; plan:
 `docs/superpowers/plans/2026-06-13-m4c-gather.md`. **Summon** (the same
-borrow-by-tag as a floating overlay) is the next sub-milestone (M4c-2).
+borrow-by-tag as a floating overlay) shipped as M4c-2 (above).
 
 **M4b (tags) shipped (2026-06-13), pending user acceptance**
 (checklist: M4b plan Task 5 Step 4, 7 items): manual free-form labels on
@@ -89,12 +112,12 @@ field on `query windows`, `plane` switch/created/closed events, and
 `docs/superpowers/plans/2026-06-13-m4a-planes.md`. **M4 decomposition**
 (like M3, split into shippable sub-milestones), refined during M4b and
 M4c: M4a (multiple planes) done; M4b (manual tags) done; M4c (gather)
-done (above); **M4c-2 (summon — the floating-overlay scratchpad verb
-over a tag) is next**, then M4d (global overview: all planes as live
+done; M4c-2 (summon) done (above) — **the gather/summon scratchpad pair
+is now complete**; **M4d (global overview: all planes as live
 mini-canvases past fit-plane, click-to-jump and drag-between-planes, on
-the M4a pool + M3e zoom path), then M4-rules (window rules). **Decided
-2026-06-13:** finish M4c/M4d on nested first, THEN the DRM backend (M5,
-the real-session end-goal — see bottom). **Auto-tagging
+the M4a pool + M3e zoom path) is next**, then M4-rules (window rules).
+**Decided 2026-06-13:** finish M4c/M4d on nested first, THEN the DRM
+backend (M5, the real-session end-goal — see bottom). **Auto-tagging
 by app-id/title — originally bundled into M4b — has MOVED to a dedicated
 window-rules milestone** (M4-rules), alongside the rest of core-spec §4's
 rules (per-app target plane / float / size / open-as-tab); the matcher is
@@ -267,6 +290,16 @@ qwerty assumptions).
    empty-tag toggle no-ops with a trace line; `query gather` +
    `subscribe` gather events + snapshot field; a different tag
    re-gathers). Shipped, gated green (175 tests).
+9. **M4c-2 acceptance run** — checklist in the M4c-2 plan (Task 5 Step 4,
+   8 items: tag windows on another plane then `summon-toggle:comms`
+   floats them over the current plane, cascaded; the floats are
+   interactive (move/resize); same tag / `summon-dismiss` hides them and
+   the plane is untouched; a tagged window ON the current plane stays
+   tiled (NOT re-floated); summon then `gather-toggle` the same tag —
+   gather takes over (mutually exclusive); close a summoned float (gone
+   everywhere, auto-dismiss when last); a plane switch dismisses;
+   `query summon` + `subscribe` summon events + snapshot field). Shipped,
+   gated green (180 tests).
 
 ## Roadmap (user-requested, 2026-06-11 — beyond the spec's milestones)
 

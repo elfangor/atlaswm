@@ -141,6 +141,8 @@ binds {
     // (atlasctl action tag-toggle:work works too.)
     // Gather all windows with a tag into a temporary tiled view, e.g.:
     //   "Mod+F2" "gather-toggle:work"
+    // Summon a tag's windows as a floating overlay, e.g.:
+    //   "Mod+F3" "summon-toggle:comms"
 }
 
 submaps {
@@ -410,9 +412,47 @@ starts in the right state; and a `gather` event —
 `{"event":"gather","tag":"work","change":"enter"}` (or `"dismiss"`) —
 fires on every enter and dismiss.
 
-The other scratchpad verb, **summon** (the same borrow-by-tag, shown as a
-floating overlay over your current view rather than replacing it), is the
-next sub-milestone (M4c-2).
+### Summon
+
+Where gather *replaces* your view with the whole tag tiled, **summon**
+*overlays* it. `summon-toggle:<tag>` floats every window carrying `<tag>`
+that lives **on another plane** over your current plane — a peek at the
+working set without leaving where you are. Toggle the same tag again (or
+`summon-dismiss`) to hide them; your plane is exactly as it was. It's the
+same live borrow as gather: nothing leaves its home plane.
+
+A tagged window that's **already on the current plane** stays put — tiled,
+where it lives. Summon doesn't re-float it; it *complements* it, floating
+in only the remote ones, so together the overlay plus your tiled windows
+show you the whole tag at once.
+
+The summoned windows are ordinary, fully interactive floats: focus them,
+`Mod+LeftClick`-drag to move, `Mod+RightClick`-drag to resize — just like
+any float on the plane. They cascade in from the centre of the visible
+region so a stack of them stays reachable.
+
+Behaviours worth knowing:
+
+- **Mutually exclusive with gather** — only one scratchpad view at a time:
+  summoning dismisses any active gather, and gathering dismisses any active
+  summon.
+- **Closing a summoned window** closes it everywhere (the float and its
+  home plane); when the last one closes, the summon auto-dismisses (no
+  empty overlay).
+- **Any plane switch dismisses the summon** first — the floats live on the
+  plane you summoned them onto, so switching away never strands them.
+- No window carries the tag off the current plane? The toggle is a no-op,
+  logged in the trace.
+
+There are **no default summon binds** — tag names are yours — only a
+commented example in the default config (`// "Mod+F3"
+"summon-toggle:comms"`); `atlasctl action summon-toggle:comms` works too.
+
+Over IPC: `atlasctl query summon` reports the active summon tag (or
+`null`); the `subscribe` snapshot carries a `summon` field so a bar starts
+in the right state; and a `summon` event —
+`{"event":"summon","tag":"comms","change":"enter"}` (or `"dismiss"`) —
+fires on every enter and dismiss.
 
 ## IPC (`atlasctl`)
 
@@ -425,7 +465,7 @@ from any terminal inside the session, and from outside it after
 
 ```sh
 atlasctl action submap:resize   # dispatch any bindable action string
-atlasctl query windows | jq     # windows|focused|viewport|submap|mod|planes|tags|gather|version
+atlasctl query windows | jq     # windows|focused|viewport|submap|mod|planes|tags|gather|summon|version
 atlasctl subscribe              # stream events, one JSON object per line
 ```
 
@@ -443,6 +483,7 @@ as they happen:
 | `plane` | `{"change":…,"id":N}` — `switch`, `created`, `closed` |
 | `tag` | `{"id":N,"tag":"work","change":…}` — `added`, `removed` |
 | `gather` | `{"tag":"work","change":…}` — `enter`, `dismiss` |
+| `summon` | `{"tag":"comms","change":…}` — `enter`, `dismiss` |
 | `config` | `{"change":"reloaded"}` |
 
 (The snapshot's `active_plane` and a per-window `plane` field round out the
