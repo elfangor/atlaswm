@@ -36,6 +36,10 @@ impl XdgShellHandler for AtlasState {
         }
         self.ipc.emit(&atlas_ipc::Event::Window { id: id.raw(), change: "mapped".into() });
         self.windows.push((id, window));
+        // Record the window's home plane (the active one at spawn) so
+        // close/move/query route to the right Layout, not whatever plane
+        // happens to be active later.
+        self.window_plane.insert(id, self.active);
         // sync_layout maps the window into the Space at its slot and stages
         // its size; the initial configure goes out on the first commit.
         self.sync_layout();
@@ -58,7 +62,15 @@ impl XdgShellHandler for AtlasState {
                 let (_, window) = self.windows.remove(pos);
                 self.space.unmap_elem(&window);
             }
-            self.active_layout_mut().remove_window(id);
+            // Route the layout removal to the window's HOME plane — a
+            // window can close while a different plane is active. Copy the
+            // PlaneId out before borrowing self.planes mutably.
+            if let Some(&plane) = self.window_plane.get(&id) {
+                if let Some(p) = self.planes.iter_mut().find(|p| p.id == plane) {
+                    p.layout.remove_window(id);
+                }
+            }
+            self.window_plane.remove(&id);
             self.sync_layout();
         }
     }
