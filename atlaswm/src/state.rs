@@ -282,6 +282,12 @@ impl AtlasState {
             layout: Layout::with_id_base(size, ordinal << ID_STRIDE_SHIFT),
             name: None,
         });
+        // Emit here (not at the call site) so autocreate paths —
+        // switch_plane_n's fill loop, move_focused_to_plane's neighbor —
+        // announce new planes too. Build the event locally first to keep
+        // the borrow of self.ipc short.
+        let ev = atlas_ipc::Event::Plane { change: "created".into(), id: id.0 };
+        self.ipc.emit(&ev);
         id
     }
 
@@ -552,7 +558,16 @@ impl AtlasState {
 
         // Fullscreen override: cover the viewport with the output's size,
         // above everything. The layout slot underneath is untouched.
-        if let Some(fs) = self.fullscreen {
+        // Only applies when the fullscreen window lives on the active
+        // plane — otherwise it would bleed across planes (a window
+        // fullscreened on plane 1 must not cover plane 2). On a
+        // non-active plane it falls through to the normal unmap above;
+        // switching back re-applies fullscreen (the field still points
+        // at it).
+        if let Some(fs) = self
+            .fullscreen
+            .filter(|fs| self.window_plane.get(fs) == Some(&self.active))
+        {
             if let (Some(window), Some(output)) =
                 (self.window_for(fs).cloned(), self.output.clone())
             {
@@ -579,7 +594,12 @@ impl AtlasState {
 
         // Fullscreen stays on top even when keyboard focus moves to a
         // window underneath it (update_focus raises the focused window).
-        if let Some(fs) = self.fullscreen {
+        // Same home-plane guard as the override above: don't raise a
+        // window that belongs to another plane.
+        if let Some(fs) = self
+            .fullscreen
+            .filter(|fs| self.window_plane.get(fs) == Some(&self.active))
+        {
             if let Some(window) = self.window_for(fs).cloned() {
                 self.space.raise_element(&window, false);
             }

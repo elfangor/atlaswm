@@ -613,8 +613,10 @@ impl AtlasState {
                 self.trace_plane("prev");
             }
             KeyAction::PlaneCreate => {
+                // create_plane now emits the "created" event itself (so
+                // autocreate paths announce planes too); switch_plane
+                // still emits "switch".
                 let id = self.create_plane();
-                self.ipc.emit(&atlas_ipc::Event::Plane { change: "created".into(), id: id.0 });
                 self.switch_plane(id);
                 self.trace_plane("create");
             }
