@@ -29,7 +29,8 @@
             libinput
             udev
             seatd
-            mesa # GBM
+            mesa # GBM (drivers)
+            libgbm # GBM dev headers + pkg-config
             libglvnd # EGL/GL
             wayland # winit/wayland backend for nested testing
             pixman
@@ -41,6 +42,7 @@
             libglvnd
             wayland
             libxkbcommon
+            libgbm
           ]);
 
           RUST_BACKTRACE = "1";

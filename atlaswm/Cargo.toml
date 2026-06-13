@@ -17,4 +17,15 @@ tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 [dependencies.smithay]
 version = "0.7.0"
 default-features = false
-features = ["backend_drm", "backend_winit", "wayland_frontend", "desktop"]
+features = [
+    "backend_drm",
+    "backend_winit",
+    "wayland_frontend",
+    "desktop",
+    "backend_session_libseat",
+    "backend_udev",
+    "backend_libinput",
+    "backend_gbm",
+    "backend_egl",
+    "renderer_gl",
+]

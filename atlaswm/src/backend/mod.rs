@@ -1,6 +1,8 @@
 //! Backend abstraction: winit (nested dev) and DRM (real session) share
 //! the compositor state; only graphics/presentation differs. The DRM
 //! variant lands in a later M5 task.
+
+pub mod drm;
 use smithay::backend::{renderer::gles::GlesRenderer, winit::WinitGraphicsBackend};
 
 pub enum Backend {

@@ -54,7 +54,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let handle = event_loop.handle();
     ipc::init(&mut data.state, &handle);
 
-    crate::winit::init_winit(&mut event_loop, &mut data)?;
+    // DRM (real session) when launched from a TTY (no nesting host) or
+    // forced with `--session`; winit (nested dev) otherwise.
+    let force_session = std::env::args().any(|a| a == "--session");
+    let nested = std::env::var_os("WAYLAND_DISPLAY").is_some()
+        || std::env::var_os("DISPLAY").is_some();
+    if force_session || !nested {
+        crate::backend::drm::init_drm(&mut event_loop, &mut data)?;
+    } else {
+        crate::winit::init_winit(&mut event_loop, &mut data)?;
+    }
 
     data.state.config_mtime = std::fs::metadata(config::Config::path())
         .and_then(|m| m.modified())
