@@ -551,7 +551,7 @@ impl AtlasState {
                     id.raw(),
                     app_id.unwrap_or("-"),
                     title.unwrap_or("-"),
-                    target.0,
+                    self.plane_index(target) + 1,
                     resolved.tags,
                     resolved.float,
                     resolved.open_as_tab,
