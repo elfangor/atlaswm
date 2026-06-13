@@ -41,8 +41,9 @@ const ID_STRIDE_SHIFT: u64 = 40;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct PlaneId(pub u64);
 
-/// One plane in the pool: its own layout (sheet/floats/focus/viewport/
-/// zoom), id, and optional name.
+/// One plane in the pool: its own layout (sheet/floats/focus — the
+/// viewport is output-owned now, see `AtlasState.viewport`), id, anchors,
+/// and optional name.
 pub struct Plane {
     pub id: PlaneId,
     pub layout: Layout,
@@ -103,8 +104,9 @@ pub struct AtlasState {
     /// The (single, for now) output's view into the active plane: pan,
     /// zoom, at-fit, output size. Output-owned, not per-plane — the shell
     /// drives the view from here and scrolls focus into view explicitly
-    /// (see `scroll_to_focus`). The per-plane `Layout` still carries a
-    /// viewport for now (Task 4 removes it).
+    /// (see `scroll_to_focus`). The per-plane `Layout` no longer carries a
+    /// viewport — only a `reference_size` for content defaults. M5 Phase 1
+    /// moves this into per-output `OutputState`.
     pub viewport: atlas_layout::Viewport,
 
     // Plane pool: an ordered Vec (pool order drives next/prev and
@@ -224,7 +226,7 @@ impl AtlasState {
 
         // First plane: ordinal 0 → PlaneId(0), id-base 0 (so the very
         // first window is id 0, exactly as the single-plane world). The
-        // real output size lands later via set_viewport_size_all on the
+        // real output size lands later via set_reference_size_all on the
         // first winit Resized; the placeholder matches the old default.
         let mut first = Plane {
             id: PlaneId(0),
@@ -887,9 +889,12 @@ impl AtlasState {
         self.overview_set(false);
     }
 
-    /// Push the active plane's output size onto every plane, so a winit
-    /// resize updates all planes (not just the one currently shown).
-    pub fn set_viewport_size_all(&mut self, size: LayoutSize) {
+    /// Push the output size onto every plane as its content `reference_size`
+    /// (default column widths / row heights), so a winit resize updates all
+    /// planes (not just the one currently shown). This is the CONTENT
+    /// reference — the output's VIEW extent is `state.viewport.set_size`,
+    /// updated separately at the same call sites.
+    pub fn set_reference_size_all(&mut self, size: LayoutSize) {
         for p in &mut self.planes {
             p.layout.set_reference_size(size);
         }

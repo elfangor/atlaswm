@@ -79,7 +79,7 @@ pub fn init_winit(
 
     state.space.map_output(&output, (0, 0));
     state.output = Some(output.clone());
-    state.set_viewport_size_all(atlas_layout::Size {
+    state.set_reference_size_all(atlas_layout::Size {
         w: mode.size.w,
         h: mode.size.h,
     });
@@ -136,7 +136,7 @@ pub fn init_winit(
                     None,
                     None,
                 );
-                state.set_viewport_size_all(atlas_layout::Size {
+                state.set_reference_size_all(atlas_layout::Size {
                     w: size.w,
                     h: size.h,
                 });

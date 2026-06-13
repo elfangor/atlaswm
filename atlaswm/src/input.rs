@@ -314,7 +314,7 @@ impl AtlasState {
                 // through to the normal click-to-focus path.
                 if ButtonState::Pressed == button_state && self.overview {
                     // Output size == every plane's reference size (kept in
-                    // sync with backend.window_size() by set_viewport_size_all
+                    // sync with backend.window_size() by set_reference_size_all
                     // on resize), which is exactly what the overview render
                     // feeds overview_grid.
                     let out = self.active_plane_layout().reference_size();
