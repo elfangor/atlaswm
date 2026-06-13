@@ -423,6 +423,20 @@ impl Layout {
         self.layout_geometry().0
     }
 
+    /// The bounding box (plane coords) of every placed window — what
+    /// `Viewport::zoom_fit` needs. `None` for an empty plane.
+    pub fn content_bbox(&self) -> Option<Rect> {
+        let placements = self.placements();
+        let first = placements.first().map(|(_, r)| *r)?;
+        Some(placements.iter().fold(first, |acc, (_, r)| {
+            let x = acc.x.min(r.x);
+            let y = acc.y.min(r.y);
+            let right = (acc.x + acc.w).max(r.x + r.w);
+            let bottom = (acc.y + acc.h).max(r.y + r.h);
+            Rect { x, y, w: right - x, h: bottom - y }
+        }))
+    }
+
     pub fn rect_of(&self, id: WindowId) -> Option<Rect> {
         self.placements()
             .into_iter()
@@ -1185,6 +1199,15 @@ mod tests {
 
     fn layout() -> Layout {
         Layout::new(Size { w: 1280, h: 720 })
+    }
+
+    #[test]
+    fn content_bbox_unions_placements() {
+        let mut l = layout(); // 1280x720
+        assert_eq!(l.content_bbox(), None); // empty
+        let _a = l.insert_window(); // col 0: 0..640 x 0..720
+        let _b = l.insert_window(); // col 1: 640..1280 x 0..720
+        assert_eq!(l.content_bbox(), Some(Rect::new(0, 0, 1280, 720)));
     }
 
     #[test]
