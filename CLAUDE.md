@@ -38,6 +38,26 @@ M1 plan: `docs/superpowers/plans/2026-06-11-m1-nested-compositor.md`.
 
 ## Next step
 
+**M5 Phase 1+2 Part A (backend abstraction) shipped (2026-06-13),
+verified nested** — the structural groundwork for the DRM backend, built
+subagent-driven (2 tasks, each reviewed, behavior-neutral nested, gated
+green at 218 tests): per-output `OutputState { output, viewport }` held in
+`AtlasState.outputs: Vec<OutputState>` + `active_output: usize` (winit =
+1 output, `active_output` always 0) replacing the flat `viewport`/`output`
+fields, with `viewport()`/`viewport_mut()`/`active_output_state()`
+accessors; and a `Backend` enum (`atlaswm/src/backend/mod.rs`, currently
+just `Winit(WinitGraphicsBackend)`, `winit()`/`winit_mut()` accessors)
+replacing the concrete `backend` field so the DRM variant can coexist.
+**Part B (Tasks 3–7: the DRM backend itself — libseat/udev/libinput/
+GBM/EGL/DrmCompositor, vblank, VT) is NOT started** — its gates require
+the user's real hardware (boot a TTY, see a monitor light up), so it's a
+hands-on collaborative phase, not sandbox-verifiable. Plan:
+`docs/superpowers/plans/2026-06-13-m5-phase12-drm-bringup.md` (Part A =
+Tasks 1–2 done; Part B = Tasks 3–7 pending hardware; the DRM tasks are
+specified as architecture + the anvil v0.7.0 reference + incremental
+hardware gates). **Next: Part B** (drive the DRM bring-up at the machine),
+then Phase 3 (multi-output plane attachment) + Phase 4 (`.desktop`).
+
 **M5 Phase 0 (viewport extraction) shipped (2026-06-13), pending user
 acceptance** (checklist: M5-phase0 plan Task 5 Step 4, 8 items): the
 viewport (pan/zoom/at_fit + scroll-to-focus) moved OFF the per-plane
