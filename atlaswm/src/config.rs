@@ -1019,32 +1019,41 @@ pub(crate) fn parse_action(s: &str, pan_step: i32) -> Result<KeyAction, String> 
         }
         "tag-clear" => KeyAction::TagClear,
         other if other.starts_with("tag-toggle:") => {
-            KeyAction::TagToggle(tag_arg(other, "tag-toggle:")?)
+            KeyAction::TagToggle(verb_arg(other, "tag-toggle:")?)
         }
         other if other.starts_with("tag-add:") => {
-            KeyAction::TagAdd(tag_arg(other, "tag-add:")?)
+            KeyAction::TagAdd(verb_arg(other, "tag-add:")?)
         }
         other if other.starts_with("tag-remove:") => {
-            KeyAction::TagRemove(tag_arg(other, "tag-remove:")?)
+            KeyAction::TagRemove(verb_arg(other, "tag-remove:")?)
+        }
+        other if other.starts_with("anchor-set:") => {
+            KeyAction::AnchorSet(verb_arg(other, "anchor-set:")?)
+        }
+        other if other.starts_with("anchor-jump:") => {
+            KeyAction::AnchorJump(verb_arg(other, "anchor-jump:")?)
+        }
+        other if other.starts_with("anchor-clear:") => {
+            KeyAction::AnchorClear(verb_arg(other, "anchor-clear:")?)
         }
         "gather-dismiss" => KeyAction::GatherDismiss,
         other if other.starts_with("gather-toggle:") => {
-            KeyAction::GatherToggle(tag_arg(other, "gather-toggle:")?)
+            KeyAction::GatherToggle(verb_arg(other, "gather-toggle:")?)
         }
         "summon-dismiss" => KeyAction::SummonDismiss,
         other if other.starts_with("summon-toggle:") => {
-            KeyAction::SummonToggle(tag_arg(other, "summon-toggle:")?)
+            KeyAction::SummonToggle(verb_arg(other, "summon-toggle:")?)
         }
         "overview-toggle" => KeyAction::OverviewToggle,
         other => return Err(format!("unknown action {other:?}")),
     })
 }
 
-/// The trimmed, non-empty tag name from a `tag-*:<name>` action string.
-fn tag_arg(action: &str, prefix: &str) -> Result<String, String> {
+/// The trimmed, non-empty argument from a `<verb>:<name>` action string.
+fn verb_arg(action: &str, prefix: &str) -> Result<String, String> {
     let name = action[prefix.len()..].trim();
     if name.is_empty() {
-        return Err(format!("{prefix}<name>: tag name must not be empty"));
+        return Err(format!("{prefix}<name>: name must not be empty"));
     }
     Ok(name.to_string())
 }
@@ -1348,6 +1357,15 @@ mod tests {
     #[test]
     fn overview_action_parses() {
         assert_eq!(parse_action("overview-toggle", 200).unwrap(), KeyAction::OverviewToggle);
+    }
+
+    #[test]
+    fn parse_action_anchor_verbs() {
+        assert_eq!(parse_action("anchor-set:mail", 200).unwrap(), KeyAction::AnchorSet("mail".into()));
+        assert_eq!(parse_action("anchor-jump:  mail ", 200).unwrap(), KeyAction::AnchorJump("mail".into()));
+        assert_eq!(parse_action("anchor-clear:mail", 200).unwrap(), KeyAction::AnchorClear("mail".into()));
+        assert!(parse_action("anchor-set:", 200).is_err());
+        assert!(parse_action("anchor-jump:   ", 200).is_err());
     }
 
     #[test]

@@ -7,7 +7,7 @@ use std::collections::VecDeque;
 use std::io::{Read, Write};
 use std::os::unix::net::{UnixListener, UnixStream};
 
-use atlas_ipc::{Event, PlaneInfo, Request, Response, TagInfo, WindowInfo};
+use atlas_ipc::{AnchorInfo, Event, PlaneInfo, Request, Response, TagInfo, WindowInfo};
 use atlas_layout::{Layout, WindowId};
 use smithay::reexports::calloop::{generic::Generic, Interest, LoopHandle, Mode, PostAction};
 
@@ -443,6 +443,14 @@ fn run_query(state: &mut AtlasState, query: &str) -> Response {
                 .map(|(name, windows)| TagInfo { name, windows: windows as u32 })
                 .collect();
             serde_json::to_value(rows).expect("TagInfo serializes")
+        }
+        "anchors" => {
+            let rows = crate::anchors::anchors_vec(state.planes.iter().map(|p| (p.id.0, &p.anchors)));
+            let infos: Vec<AnchorInfo> = rows
+                .into_iter()
+                .map(|r| AnchorInfo { plane: r.plane, name: r.name, x: r.x, y: r.y })
+                .collect();
+            serde_json::to_value(infos).expect("AnchorInfo serializes")
         }
         "gather" => serde_json::json!(state.gather.as_ref().map(|g| g.tag.clone())),
         "summon" => serde_json::json!(state.summon.as_ref().map(|s| s.tag.clone())),

@@ -89,6 +89,12 @@ pub enum KeyAction {
     TagRemove(String),
     /// Remove all tags from the focused window.
     TagClear,
+    /// Set a named anchor at the current viewport position on the active plane.
+    AnchorSet(String),
+    /// Pan the viewport to the named anchor on the active plane.
+    AnchorJump(String),
+    /// Remove the named anchor from the active plane.
+    AnchorClear(String),
     /// Gather every window with this tag into a temporary tiled view
     /// (toggle: same tag dismisses, a different tag re-gathers).
     GatherToggle(String),
@@ -779,6 +785,9 @@ impl AtlasState {
             KeyAction::TagAdd(name) => self.tag_focused(crate::state::TagVerb::Add(name)),
             KeyAction::TagRemove(name) => self.tag_focused(crate::state::TagVerb::Remove(name)),
             KeyAction::TagClear => self.tag_focused(crate::state::TagVerb::Clear),
+            KeyAction::AnchorSet(name) => self.anchor_set(name),
+            KeyAction::AnchorJump(name) => self.anchor_jump(name),
+            KeyAction::AnchorClear(name) => self.anchor_clear(name),
             KeyAction::GatherToggle(tag) => self.gather_toggle(tag),
             KeyAction::GatherDismiss => self.gather_dismiss(),
             KeyAction::SummonToggle(tag) => self.summon_toggle(tag),
