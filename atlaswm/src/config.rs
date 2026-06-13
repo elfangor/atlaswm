@@ -119,6 +119,8 @@ binds {
     // (atlasctl action tag-toggle:work works too.)
     // Gather all windows with a tag into a temporary tiled view, e.g.:
     //   "Mod+F2" "gather-toggle:work"
+    // Summon a tag's windows as a floating overlay, e.g.:
+    //   "Mod+F3" "summon-toggle:comms"
 }
 
 // Modal keybind tables. Enter with the "submap:<name>" action; Escape
@@ -832,6 +834,10 @@ pub(crate) fn parse_action(s: &str, pan_step: i32) -> Result<KeyAction, String> 
         other if other.starts_with("gather-toggle:") => {
             KeyAction::GatherToggle(tag_arg(other, "gather-toggle:")?)
         }
+        "summon-dismiss" => KeyAction::SummonDismiss,
+        other if other.starts_with("summon-toggle:") => {
+            KeyAction::SummonToggle(tag_arg(other, "summon-toggle:")?)
+        }
         other => return Err(format!("unknown action {other:?}")),
     })
 }
@@ -1132,6 +1138,13 @@ mod tests {
         assert_eq!(parse_action("gather-dismiss", 200).unwrap(), KeyAction::GatherDismiss);
         assert_eq!(parse_action("gather-toggle:  x ", 200).unwrap(), KeyAction::GatherToggle("x".into()));
         assert!(parse_action("gather-toggle:", 200).is_err());
+    }
+
+    #[test]
+    fn summon_actions_parse() {
+        assert_eq!(parse_action("summon-toggle:comms", 200).unwrap(), KeyAction::SummonToggle("comms".into()));
+        assert_eq!(parse_action("summon-dismiss", 200).unwrap(), KeyAction::SummonDismiss);
+        assert!(parse_action("summon-toggle:", 200).is_err());
     }
 
     #[test]

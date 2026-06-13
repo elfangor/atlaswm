@@ -361,10 +361,10 @@ impl AtlasState {
     /// (wraps). `forward` = next, otherwise prev. No-op on a one-plane
     /// pool (the only neighbor is the active plane itself).
     pub fn step_plane(&mut self, forward: bool) {
-        // A plane verb exits any gather view first (no-op when not
-        // gathering); switch_plane itself does NOT dismiss, so the
-        // inner switch this calls never double-dismisses.
-        self.gather_dismiss();
+        // A plane verb exits any scratchpad view first (gather or summon —
+        // no-op when none is active); switch_plane itself does NOT dismiss,
+        // so the inner switch this calls never double-dismisses.
+        self.dismiss_scratchpads();
         let idx = self.plane_index(self.active);
         let n = self.planes.len();
         let next = if forward { (idx + 1) % n } else { (idx + n - 1) % n };
@@ -375,7 +375,7 @@ impl AtlasState {
     /// Switch to the n-th plane (1-based), creating planes until it
     /// exists.
     pub fn switch_plane_n(&mut self, n: usize) {
-        self.gather_dismiss();
+        self.dismiss_scratchpads();
         while self.planes.len() < n {
             self.create_plane();
         }
@@ -387,7 +387,7 @@ impl AtlasState {
     /// only one plane, a neighbor is created first so there is somewhere
     /// to move to. No-op when nothing is focused.
     pub fn move_focused_to_plane(&mut self, forward: bool) {
-        self.gather_dismiss();
+        self.dismiss_scratchpads();
         let Some(id) = self.active_layout().focused() else {
             return;
         };
@@ -416,10 +416,11 @@ impl AtlasState {
     /// No-op with a single plane or a non-empty active plane (never
     /// silently orphans windows).
     pub fn close_active_plane(&mut self) {
-        // Dismiss first so a plane verb always exits the gather view,
-        // even when the close itself is a no-op. The inner step_plane
-        // below will then find no gather to dismiss (no double-dismiss).
-        self.gather_dismiss();
+        // Dismiss first so a plane verb always exits the scratchpad view
+        // (gather or summon), even when the close itself is a no-op. The
+        // inner step_plane below then finds nothing to dismiss (no
+        // double-dismiss).
+        self.dismiss_scratchpads();
         if self.planes.len() < 2 {
             return;
         }
@@ -502,6 +503,7 @@ impl AtlasState {
                 return;
             }
         }
+        self.summon_dismiss(); // scratchpads are mutually exclusive
         let ids = crate::gather::gather_ids(&self.window_tags, &tag);
         if ids.is_empty() {
             if self.trace.is_enabled() {
@@ -545,6 +547,67 @@ impl AtlasState {
         let ev = atlas_ipc::Event::Gather { tag: g.tag, change: "dismiss".into() };
         self.ipc.emit(&ev);
         self.sync_layout();
+    }
+
+    /// Toggle the summon overlay for `tag`. Same tag → dismiss; else →
+    /// dismiss any other scratchpad, float the tag's off-active-plane
+    /// windows over the active plane. No-op (logged) if none qualify.
+    pub fn summon_toggle(&mut self, tag: String) {
+        if let Some(s) = &self.summon {
+            let same = s.tag == tag;
+            self.summon_dismiss();
+            if same {
+                return;
+            }
+        }
+        self.gather_dismiss(); // scratchpads are mutually exclusive
+        let ids: Vec<WindowId> = crate::gather::gather_ids(&self.window_tags, &tag)
+            .into_iter()
+            .filter(|id| self.window_plane.get(id) != Some(&self.active))
+            .collect();
+        if ids.is_empty() {
+            if self.trace.is_enabled() {
+                self.trace.log(&format!("summon {tag:?} -> no off-plane windows"));
+            }
+            return;
+        }
+        let viewport = self.active_plane_layout().viewport();
+        let visible = self.active_plane_layout().visible_size();
+        let rects = crate::summon::summon_rects(viewport, visible, ids.len());
+        self.set_fullscreen(None);
+        for (id, rect) in ids.iter().zip(rects) {
+            self.active_plane_layout_mut().add_float(*id, rect);
+        }
+        if self.trace.is_enabled() {
+            self.trace.log(&format!("summon enter {tag:?} ({} floats)", ids.len()));
+        }
+        let ev = atlas_ipc::Event::Summon { tag: tag.clone(), change: "enter".into() };
+        self.ipc.emit(&ev);
+        self.summon = Some(Summon { tag, ids });
+        self.sync_layout();
+    }
+
+    /// Remove the summon overlay (the floated windows return to home only).
+    pub fn summon_dismiss(&mut self) {
+        let Some(s) = self.summon.take() else {
+            return;
+        };
+        for id in &s.ids {
+            self.active_plane_layout_mut().remove_window(*id);
+        }
+        self.set_fullscreen(None);
+        if self.trace.is_enabled() {
+            self.trace.log(&format!("summon dismiss {:?}", s.tag));
+        }
+        let ev = atlas_ipc::Event::Summon { tag: s.tag, change: "dismiss".into() };
+        self.ipc.emit(&ev);
+        self.sync_layout();
+    }
+
+    /// Dismiss whichever scratchpad view (gather or summon) is active.
+    pub fn dismiss_scratchpads(&mut self) {
+        self.gather_dismiss();
+        self.summon_dismiss();
     }
 
     /// Push the active plane's output size onto every plane, so a winit

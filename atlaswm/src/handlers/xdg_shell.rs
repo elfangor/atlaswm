@@ -85,6 +85,20 @@ impl XdgShellHandler for AtlasState {
             if self.gather.as_ref().is_some_and(|g| g.layout.placements().is_empty()) {
                 self.gather_dismiss();
             }
+            // Prune the summon overlay too: a summoned float closing must be
+            // removed from the active plane (it was added there) and dropped
+            // from summon.ids. The membership check runs BEFORE the mutable
+            // active-plane borrow (disjoint). Closing the LAST summoned float
+            // empties the overlay → auto-dismiss, mirroring gather.
+            if self.summon.as_ref().is_some_and(|s| s.ids.contains(&id)) {
+                self.active_plane_layout_mut().remove_window(id);
+                if let Some(s) = self.summon.as_mut() {
+                    s.ids.retain(|&i| i != id);
+                }
+                if self.summon.as_ref().is_some_and(|s| s.ids.is_empty()) {
+                    self.summon_dismiss();
+                }
+            }
             self.sync_layout();
         }
     }

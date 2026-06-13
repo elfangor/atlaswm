@@ -3,10 +3,6 @@
 //! the pure overlay geometry; the state lives in state.rs and reuses
 //! `gather::gather_ids` for collection.
 
-// summon_rects + its consts are consumed by the summon verbs in Task 4
-// (summon_toggle); inert until then. Remove when Task 4 lands.
-#![allow(dead_code)]
-
 use atlas_layout::{Point, Rect, Size};
 
 /// Diagonal cascade step between successive summoned floats (plane px).

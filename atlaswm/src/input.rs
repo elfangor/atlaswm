@@ -90,6 +90,11 @@ pub enum KeyAction {
     GatherToggle(String),
     /// Dismiss any active gather.
     GatherDismiss,
+    /// Summon a tag's off-plane windows as a floating overlay on the
+    /// active plane (toggle: same tag hides).
+    SummonToggle(String),
+    /// Hide any active summon overlay.
+    SummonDismiss,
 }
 
 /// Who asked for an action — keybind or IPC client. Only the action
@@ -624,9 +629,10 @@ impl AtlasState {
                 self.trace_plane("prev");
             }
             KeyAction::PlaneCreate => {
-                // A plane verb exits any gather view first (keeps
-                // self.active authoritative); no-op when not gathering.
-                self.gather_dismiss();
+                // A plane verb exits any scratchpad view first (gather or
+                // summon — keeps self.active authoritative); no-op when none
+                // is active.
+                self.dismiss_scratchpads();
                 // create_plane now emits the "created" event itself (so
                 // autocreate paths announce planes too); switch_plane
                 // still emits "switch".
@@ -656,6 +662,8 @@ impl AtlasState {
             KeyAction::TagClear => self.tag_focused(crate::state::TagVerb::Clear),
             KeyAction::GatherToggle(tag) => self.gather_toggle(tag),
             KeyAction::GatherDismiss => self.gather_dismiss(),
+            KeyAction::SummonToggle(tag) => self.summon_toggle(tag),
+            KeyAction::SummonDismiss => self.summon_dismiss(),
         }
     }
 }
