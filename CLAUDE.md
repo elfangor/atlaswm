@@ -562,8 +562,22 @@ qwerty assumptions).
   the user's test.
 
 User context: runs NixOS + Hyprland + NVIDIA RTX 3080, so test nested
-(winit backend) first; NVIDIA quirks matter for the DRM backend later.
-Keyboard layout azerty (fr); terminal is kitty.
+(winit backend) first. Keyboard layout azerty (fr); terminal is kitty.
+
+**NVIDIA driver CONFIRMED (2026-06-13, via `lspci -k` + `modinfo nvidia`
++ `/proc/driver/nvidia/version`):** GeForce RTX 3080 (GA102, Ampere) on
+the **`nvidia-open` open kernel modules** (license Dual MIT/GPL; "NVIDIA
+UNIX Open Kernel Module"), **driver 595.71.05**, driving **2 monitors**
+under Hyprland today. This **substantially de-risks M5 (DRM backend)**:
+the historically-painful path (KMS atomic modeset → GBM → EGL/GLES →
+**explicit-sync** via `linux-drm-syncobj-v1`) is PROVEN on this exact card
+by the working Hyprland session, and 595 + open modules is the
+well-supported Wayland config for Ampere. The "RTX 3080 bring-up
+wildcard" framing below is **superseded** — M5 is now a normal backend
+port whose real design work is **multi-output** (2 monitors forces the
+per-plane-viewport vs output-owned-viewport decision flagged in M4a), NOT
+NVIDIA bring-up. The feasibility spike should light up BOTH monitors
+(not "boot one monitor").
 
 **End goal (clarified 2026-06-13):** the user wants atlaswm as their
 real **login-screen Wayland session** (picked from the greeter), not
