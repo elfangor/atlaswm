@@ -551,7 +551,14 @@ impl AtlasState {
                     id.raw(),
                     app_id.unwrap_or("-"),
                     title.unwrap_or("-"),
-                    self.plane_index(target) + 1,
+                    // The raw PlaneId ordinal (0-based), matching every
+                    // other plane number the user reads — `query
+                    // windows`/`query planes`/`plane` events and the
+                    // `overview move` trace all emit `.0`. (Config `plane
+                    // N` is 1-based, so PlaneId(N-1); cross-referencing the
+                    // trace against `query windows` must agree, and it does
+                    // via `.0`.)
+                    target.0,
                     resolved.tags,
                     resolved.float,
                     resolved.open_as_tab,

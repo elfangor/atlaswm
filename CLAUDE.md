@@ -414,11 +414,15 @@ qwerty assumptions).
    spawn/split/close behave exactly as before (gates the map-on-commit
    refactor); (2) `rule { match app-id="kitty"  tag "term" }` → spawn
    kitty → `query windows | jq '.[]|{app_id,tags}'` shows `term` + a
-   `subscribe` `tag added`; (3) `plane 3` rule → window opens on plane 3,
-   you STAY put; (4) `float #true  size 480 270` → floats centered at that
-   size; (5) `open-as-tab #true` → joins focused container as a tab, empty
-   plane → new column; (6) two matching rules cascade (plane + both tags),
-   trace `rule matched …`; (7) a bad regex keeps last-good config alive,
+   `subscribe` `tag added`; (3) `plane 3` rule → window opens on the 3rd
+   plane in the background, you STAY put (NOTE the **1-based-config /
+   0-based-IPC** quirk: config `plane 3` = `PlaneId(2)`, so `query windows`
+   reports `plane: 2` and the trace shows `plane=2` — they AGREE, both use
+   the raw ordinal like every other plane number); (4) `float #true  size
+   480 270` → floats centered at that size; (5) `open-as-tab #true` → joins
+   focused container as a tab, empty plane → new column; (6) two matching
+   rules cascade (plane + both tags union), trace `rule matched … ->
+   plane=<0-based> tags=[..] …`; (7) a bad regex keeps last-good config alive,
    logged, fixable via live reload; (8) explicit split chord overrides an
    open-as-tab rule (chord wins, rule tags/plane still apply). Plus the
    opus-review manual notes: confirm app-id is populated by the buffer
