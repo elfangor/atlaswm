@@ -326,6 +326,21 @@ User context: runs NixOS + Hyprland + NVIDIA RTX 3080, so test nested
 (winit backend) first; NVIDIA quirks matter for the DRM backend later.
 Keyboard layout azerty (fr); terminal is kitty.
 
+**End goal (clarified 2026-06-13):** the user wants atlaswm as their
+real **login-screen Wayland session** (picked from the greeter), not
+nested and not a TTY one-off. That is exactly the **DRM backend** (M5):
+a standalone compositor driving the GPU directly — login-manager launch
+vs TTY launch is the same backend, differing only by a ~5-line
+`wayland-sessions/atlaswm.desktop` file. There is no lighter
+"through-Wayland" path that skips DRM (nested needs a host compositor,
+so it can't be a primary session). The **RTX 3080 is the bring-up
+wildcard** (doable on recent NVIDIA drivers + nvidia-drm.modeset=1 +
+GBM + explicit-sync, but unpredictable). **Decision (2026-06-13):**
+finish M4c/M4d on nested first, THEN the DRM backend — and when we start
+DRM, do a minimal NVIDIA **feasibility spike** (boot one monitor with
+the existing tiling) before the full backend, to surface NVIDIA issues
+cheaply.
+
 ## Documentation milestone (end phase, user request 2026-06-11)
 
 Before any public release, a dedicated docs pass — two audiences:
