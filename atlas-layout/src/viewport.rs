@@ -1,0 +1,246 @@
+//! An output-owned view into a plane: where you're looking (`pan`), how
+//! zoomed (`zoom` + `at_fit`), and the output's pixel size. Pure — no
+//! plane geometry. The M3e zoom ladder + scroll-to-focus live here now;
+//! a plane no longer stores a viewport (so one plane can be shown by
+//! several outputs at different pan/zoom). Spec:
+//! docs/superpowers/specs/2026-06-13-m5-drm-backend-design.md §2.
+
+use crate::geometry::{Point, Rect, Size};
+
+/// Margin around the fit-plane bounding box, plane px each side.
+const FIT_MARGIN: i32 = 32;
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Viewport {
+    pan: Point,
+    zoom: f32,
+    at_fit: bool,
+    /// The output's pixel size — the visible extent at zoom 1.
+    size: Size,
+}
+
+impl Viewport {
+    pub fn new(size: Size) -> Self {
+        Viewport { pan: Point { x: 0, y: 0 }, zoom: 1.0, at_fit: false, size }
+    }
+
+    pub fn pan_point(&self) -> Point {
+        self.pan
+    }
+    pub fn zoom(&self) -> f32 {
+        self.zoom
+    }
+    pub fn at_fit(&self) -> bool {
+        self.at_fit
+    }
+    pub fn size(&self) -> Size {
+        self.size
+    }
+    pub fn set_size(&mut self, size: Size) {
+        self.size = size;
+    }
+
+    /// The plane rect visible on screen is `size / zoom` at the pan origin.
+    pub fn visible_size(&self) -> Size {
+        Size {
+            w: (self.size.w as f32 / self.zoom) as i32,
+            h: (self.size.h as f32 / self.zoom) as i32,
+        }
+    }
+
+    /// The plane point at the center of the visible region (anchor-set).
+    pub fn viewport_center(&self) -> Point {
+        let v = self.visible_size();
+        Point { x: self.pan.x + v.w / 2, y: self.pan.y + v.h / 2 }
+    }
+
+    /// Free panning (screen px; zoomed out covers more plane). Unbounded.
+    pub fn pan(&mut self, dx: i32, dy: i32) {
+        let dx = (dx as f32 / self.zoom) as i32;
+        let dy = (dy as f32 / self.zoom) as i32;
+        self.pan.x = self.pan.x.saturating_add(dx);
+        self.pan.y = self.pan.y.saturating_add(dy);
+    }
+
+    /// Pan so `p` sits at the center of the visible region (anchor-jump).
+    pub fn center_on(&mut self, p: Point) {
+        let v = self.visible_size();
+        self.pan = Point { x: p.x.saturating_sub(v.w / 2), y: p.y.saturating_sub(v.h / 2) };
+    }
+
+    /// Set an absolute zoom factor, keeping the visible center fixed. The
+    /// shell calls `scroll_to(focus_rect)` afterward to keep focus in view
+    /// (focus lives on the plane now).
+    pub fn zoom_set(&mut self, f: f32) {
+        let f = f.clamp(0.01, 1.0);
+        let old = self.visible_size();
+        let cx = self.pan.x + old.w / 2;
+        let cy = self.pan.y + old.h / 2;
+        self.zoom = f;
+        self.at_fit = false;
+        let new = self.visible_size();
+        self.pan = Point { x: cx - new.w / 2, y: cy - new.h / 2 };
+    }
+
+    /// Jump back to 100%.
+    pub fn zoom_reset(&mut self) {
+        self.zoom_set(1.0);
+    }
+
+    /// Zoom to a content bbox (+margin), clamped to <= 1.0, centered on it.
+    /// `None` (empty plane) is a no-op. Returns the resulting factor.
+    pub fn zoom_fit(&mut self, bbox: Option<Rect>) -> f32 {
+        let Some(bbox) = bbox else {
+            return self.zoom;
+        };
+        let w = bbox.w + 2 * FIT_MARGIN;
+        let h = bbox.h + 2 * FIT_MARGIN;
+        let f = (self.size.w as f32 / w as f32)
+            .min(self.size.h as f32 / h as f32)
+            .clamp(0.01, 1.0);
+        self.zoom = f;
+        self.at_fit = true;
+        let visible = self.visible_size();
+        self.pan = Point {
+            x: bbox.x - FIT_MARGIN + (w - visible.w) / 2,
+            y: bbox.y - FIT_MARGIN + (h - visible.h) / 2,
+        };
+        f
+    }
+
+    /// Step the ladder: steps[0] → … → steps[last] → fit → steps[0].
+    /// `bbox` feeds the fit rung. Returns the resulting factor.
+    pub fn zoom_ladder(&mut self, forward: bool, steps: &[f32], bbox: Option<Rect>) -> f32 {
+        if steps.is_empty() {
+            return self.zoom;
+        }
+        let n = steps.len(); // 0..n are steps, n is fit
+        let pos = if self.at_fit {
+            n
+        } else {
+            let mut nearest = 0;
+            for (i, s) in steps.iter().enumerate() {
+                if (self.zoom - s).abs() < (self.zoom - steps[nearest]).abs() {
+                    nearest = i;
+                }
+            }
+            nearest
+        };
+        let next = if forward { (pos + 1) % (n + 1) } else { (pos + n) % (n + 1) };
+        if next == n {
+            self.zoom_fit(bbox)
+        } else {
+            self.zoom_set(steps[next]);
+            self.zoom
+        }
+    }
+
+    /// Slide the view the minimal distance that makes `target` (a
+    /// plane-coord rect, e.g. the focused window) fully visible. Oversized
+    /// targets align their top-left. The old `Layout::scroll_to_focus`,
+    /// now pure on (viewport, target).
+    pub fn scroll_to(&mut self, target: Rect) {
+        let visible = self.visible_size();
+        let vp = Rect::new(self.pan.x, self.pan.y, visible.w, visible.h);
+        if vp.contains_rect(&target) {
+            return;
+        }
+        if target.x < vp.x || target.w >= vp.w {
+            self.pan.x = target.x;
+        } else if target.right() > vp.right() {
+            self.pan.x = target.right() - vp.w;
+        }
+        if target.y < vp.y || target.h >= vp.h {
+            self.pan.y = target.y;
+        } else if target.bottom() > vp.bottom() {
+            self.pan.y = target.bottom() - vp.h;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn vp() -> Viewport {
+        Viewport::new(Size { w: 1280, h: 800 })
+    }
+
+    #[test]
+    fn visible_size_and_pan_scale_with_zoom() {
+        let mut v = vp();
+        assert_eq!(v.visible_size(), Size { w: 1280, h: 800 });
+        v.zoom_set(0.5);
+        assert_eq!(v.visible_size(), Size { w: 2560, h: 1600 });
+        let x0 = v.pan_point().x;
+        v.pan(100, 0); // 100 screen px = 200 plane px at 0.5
+        assert_eq!(v.pan_point().x - x0, 200);
+    }
+
+    #[test]
+    fn zoom_keeps_the_visible_center_fixed() {
+        let mut v = vp();
+        v.pan(-320, 0); // pan (-320, 0)
+        v.zoom_set(0.5);
+        assert_eq!(v.pan_point(), Point { x: -960, y: -400 }, "center preserved");
+        v.zoom_set(1.0);
+        assert_eq!(v.pan_point(), Point { x: -320, y: 0 });
+    }
+
+    #[test]
+    fn center_on_and_viewport_center_round_trip_with_zoom() {
+        let mut v = vp();
+        v.zoom_set(0.5); // visible 2560x1600
+        v.center_on(Point { x: 0, y: 0 });
+        assert_eq!(v.pan_point(), Point { x: -1280, y: -800 });
+        assert_eq!(v.viewport_center(), Point { x: 0, y: 0 });
+    }
+
+    #[test]
+    fn fit_covers_bbox_with_margin_and_clamps() {
+        let mut v = vp();
+        let f = v.zoom_fit(Some(Rect::new(0, 0, 3280, 800)));
+        let expected = (1280.0_f32 / 3344.0).min(800.0 / 864.0).min(1.0);
+        assert!((f - expected).abs() < 1e-3, "got {f}, want {expected}");
+        assert!(v.at_fit());
+        let visible_w = (1280.0 / f) as i32;
+        let bbox_center_x = (-32 + (3280 + 32)) / 2;
+        assert_eq!(v.pan_point().x, bbox_center_x - visible_w / 2);
+    }
+
+    #[test]
+    fn fit_none_bbox_is_a_noop() {
+        let mut v = vp();
+        let before = v.zoom();
+        assert_eq!(v.zoom_fit(None), before);
+        assert!(!v.at_fit());
+    }
+
+    #[test]
+    fn ladder_cycles_steps_then_fit_then_wraps() {
+        const STEPS: [f32; 2] = [1.0, 0.5];
+        let bbox = Some(Rect::new(0, 0, 640, 800));
+        let mut v = vp();
+        assert_eq!(v.zoom(), 1.0);
+        v.zoom_ladder(true, &STEPS, bbox); // 1.0 -> 0.5
+        assert_eq!(v.zoom(), 0.5);
+        v.zoom_ladder(true, &STEPS, bbox); // 0.5 -> fit
+        assert!(v.at_fit());
+        v.zoom_ladder(true, &STEPS, bbox); // fit -> 1.0
+        assert_eq!(v.zoom(), 1.0);
+        assert!(!v.at_fit());
+        v.zoom_ladder(false, &STEPS, bbox); // back: 1.0 -> fit
+        assert!(v.at_fit());
+        v.zoom_ladder(false, &STEPS, bbox); // fit -> 0.5
+        assert_eq!(v.zoom(), 0.5);
+    }
+
+    #[test]
+    fn scroll_to_brings_an_offscreen_rect_into_view() {
+        let mut v = vp(); // pan (0,0), visible 1280x800
+        v.scroll_to(Rect::new(2000, 0, 640, 800)); // off to the right
+        assert_eq!(v.pan_point().x, 2640 - 1280);
+        v.scroll_to(Rect::new(2100, 0, 100, 100)); // already inside: no move
+        assert_eq!(v.pan_point().x, 2640 - 1280);
+    }
+}
