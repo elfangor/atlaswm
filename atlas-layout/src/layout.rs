@@ -258,6 +258,15 @@ impl Layout {
         self.scroll_to_focus();
     }
 
+    /// Insert an already-allocated window id as a FLOAT at `rect` and
+    /// focus it — a moved-in summon window (mirror of `adopt_window`,
+    /// floating). Never allocates; the id keeps its origin value.
+    /// `remove_window` drops it again.
+    pub fn add_float(&mut self, id: WindowId, rect: Rect) {
+        self.floating.push((id, rect));
+        self.focus = Some(id);
+    }
+
     /// Stack a new window into the focused column, just below the focused
     /// cell. Cells share the column's height equally in M1. Falls back to
     /// [`Layout::insert_window`] when nothing is focused. When the focused
@@ -529,7 +538,7 @@ impl Layout {
 
     /// The plane rect visible on screen is `viewport_size / zoom` at the
     /// viewport top-left; this is its size.
-    pub(crate) fn visible_size(&self) -> Size {
+    pub fn visible_size(&self) -> Size {
         Size {
             w: (self.viewport_size.w as f32 / self.zoom) as i32,
             h: (self.viewport_size.h as f32 / self.zoom) as i32,
@@ -2097,5 +2106,21 @@ mod tests {
         // adopting does not perturb the local id counter
         let next = target.insert_window();
         assert_eq!(next.raw(), (1 << 40) + 1);
+    }
+
+    #[test]
+    fn add_float_inserts_a_foreign_id_as_a_focused_float() {
+        let mut l = Layout::with_id_base(Size { w: 1280, h: 800 }, 1 << 40);
+        let _local = l.insert_window(); // id 1<<40, tiled
+        let foreign = WindowId::test(7); // from another plane
+        l.add_float(foreign, Rect::new(100, 100, 640, 400));
+        assert!(l.is_floating(foreign));
+        assert_eq!(l.rect_of(foreign), Some(Rect::new(100, 100, 640, 400)));
+        assert_eq!(l.focused(), Some(foreign));
+        // does not perturb the local id counter
+        assert_eq!(l.insert_window().raw(), (1 << 40) + 1);
+        // remove_window drops the float again
+        l.remove_window(foreign);
+        assert!(!l.is_floating(foreign));
     }
 }
