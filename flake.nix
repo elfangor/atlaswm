@@ -77,6 +77,11 @@
               --replace "Exec=start-atlaswm" "Exec=$out/bin/start-atlaswm"
           '';
 
+          # NixOS `services.displayManager.sessionPackages` requires each
+          # package to declare its sessions; the name matches the installed
+          # share/wayland-sessions/<name>.desktop (atlaswm.desktop).
+          passthru.providedSessions = [ "atlaswm" ];
+
           meta = with pkgs.lib; {
             description = "A Wayland compositor with an infinite 2D plane";
             license = licenses.mit;
