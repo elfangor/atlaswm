@@ -642,15 +642,18 @@ impl AtlasState {
             self.ipc
                 .emit(&atlas_ipc::Event::Tag { id: id.raw(), tag, change: "added".into() });
         }
-        self.sync_layout();
-        // The new window scrolled into view via the layout's internal
-        // insert-scroll before; now the shell scrolls the output viewport.
-        // Only when it landed on the active plane — a rule's non-active
-        // target plane must not yank the active view. sync_layout runs
-        // first so the placement is computed.
+        // Scroll the new window into view BEFORE sync_layout, so the Space
+        // output mapping (which pointer hit-testing reads via
+        // `space.output_geometry`) is synced at the FINAL pan, not the
+        // pre-scroll pan (issue #7: render reads the viewport, input read
+        // the stale Space → mis-targeted clicks until the next sync). Only
+        // when it landed on the active plane — a rule's non-active target
+        // must not yank the active view. `rect_of` is pure layout geometry,
+        // so the scroll doesn't need sync to have run.
         if target == self.active {
             self.scroll_to_focus();
         }
+        self.sync_layout();
     }
 
     /// Destroy the active plane if empty; switch to a neighbor first.
