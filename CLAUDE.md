@@ -97,8 +97,26 @@ Tasks 1–2 done; Part B = Tasks 3–6 done, 7 pending; the DRM tasks are
 specified as architecture + the anvil v0.7.0 reference + incremental
 hardware gates). **Next: the user's TTY hardware gate** (keyboard +
 mouse/cursor + VT switch via `scripts/test-drm.sh`), then Phase 3
-(multi-output plane attachment + per-output pointer) + Phase 4
-(`.desktop` greeter session). A DRM quit bind is a small loose end.
+(multi-output plane attachment + per-output pointer). The DRM in-session
+quit already works (`Mod+Shift+e` → `loop_signal.stop()`, backend-agnostic
+— NOT a loose end after all).
+
+**M5 Phase 4 (greeter session) shipped CODE-COMPLETE (2026-06-14, 7e10ff5),
+nix build NOT yet run:** `wayland-sessions/atlaswm.desktop` (Exec=`atlaswm
+--session`) + a flake `packages.default` (`buildRustPackage` via
+`cargoLock.lockFile` — no cargoHash to maintain; wraps the EGL/GBM/wayland/
+xkbcommon libs Smithay dlopens) + a README "Run as a session" section
+(TTY test + NixOS `sessionPackages` install). The flake **evaluates** clean
+(`nix eval`) but the full `nix build .#atlaswm` is unverified here — the
+user's gate is `nix build` on the machine, then pick atlaswm at the greeter.
+
+**Headless polish session (2026-06-14)** — done while the GPU was
+unavailable, all unit-gated (workspace 223 tests, clippy clean): (1) M5
+Phase 4 above; (2) **config hardening** (`single_arg` guard, f471104 — see
+Roadmap, now DONE); (3) **geometric cross-cell focus** (atlas-layout,
+6c5d133 — see Tree backlog, now DONE); (4) **docs pass START**
+(`docs/architecture.md`, `docs/mental-model.md`, `CONTRIBUTING.md`,
+fd-linked from README — see Documentation milestone).
 
 **M5 Phase 0 (viewport extraction) shipped (2026-06-13), pending user
 acceptance** (checklist: M5-phase0 plan Task 5 Step 4, 8 items): the
@@ -436,13 +454,17 @@ close all walk the tree. Whole-milestone review passed (71 tests, zero
 critical findings); minor notes in the tree backlog below.
 
 Tree backlog (from the M2d review, all minor):
-- direction-blind cross-cell focus entry (enters at first leaf, not
-  nearest edge) — revisit with geometric focus (M3c shipped weights
-  without touching focus entry)
+- ~~direction-blind cross-cell focus entry~~ **DONE (2026-06-14, 6c5d133):**
+  `focus_dir` now enters a neighbouring cell's tree geometrically via
+  `Layout::entry_leaf_for` + `node::visible_leaves` — lands on the visible
+  leaf touching the entry edge nearest the departing window's cross-axis
+  center (Right from a low window into a top/bottom split → bottom pane).
+  Pure atlas-layout, 2 new tests. (Within-cell `tree_neighbor` entry still
+  uses first/last — a possible follow-up for full consistency.)
 - cross-axis eject placement is coarse (Up out of a nested h-split lands
-  beside, not above) — UX observation
+  beside, not above) — UX observation (still open)
 - toggle_tabbed flattens split subtrees irreversibly — revisit when tabs
-  can hold subtrees
+  can hold subtrees (still open)
 
 M2c (tabs) shipped and user-accepted (2026-06-11): a column's stack collapses into a tabbed cell (Alt+t),
 Alt+Tab cycles, hidden tabs are unmapped, and the compositor draws its
@@ -648,11 +670,13 @@ qwerty assumptions).
   layer. Full keybinding redesign happens HERE, once the verb set is
   complete (post M2d/M2e) — the M2 chords (Alt+Ctrl+Shift+… "force" etc.)
   are placeholders accumulated empirically, not the final UX
-- **Config hardening (review note, 2026-06-12)**: KDL 2.0 treats same-line
-  tokens as extra node arguments and every scalar section silently ignores
-  them ("pan-step 300 999" parses as 300; a one-line
-  "step-px 80 step-share 0.1" silently drops the share) — add an
-  expect-single-argument check crate-wide in some M3 polish pass.
+- ~~**Config hardening (review note, 2026-06-12)**~~ **DONE (2026-06-14,
+  f471104):** a `single_arg` helper now rejects any extra argument/property
+  on a scalar node (mod / xkb-* / repeat-delay / repeat-rate / pan-step /
+  resize step-px / step-share / debug trace / appearance tab-* / binds +
+  submap actions), so "pan-step 300 999" and a fat-fingered
+  "step-px 80 step-share 0.1" error (last-good config kept + logged) instead
+  of silently half-applying. zoom-steps keeps its own multi-value loop.
 - **xdg-system-bell protocol**: Hyprland advertises it and swallows bells;
   atlaswm doesn't, so kitty plays its own bell sound (audible difference,
   diagnosed 2026-06-11). Smithay 0.7 has no helper — manual protocol impl;
