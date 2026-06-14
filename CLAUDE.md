@@ -51,21 +51,28 @@ the lib-wrapped `atlaswm --session`; **no nixGL** — libglvnd reaches the
 system NVIDIA driver) + `passthru.providedSessions=["atlaswm"]` (required by
 sessionPackages) + an absolute-path Exec in the .desktop.
 
-**Real-hardware findings (2026-06-14, in-session):**
-- **Multi-output gap → Phase 3a shipped (239bf1c):** both monitors mirrored
-  the same plane with a ghost cursor on both, and only output 0 responded to
-  pan/focus. Phase 3a adds a **combined screen space** (`OutputState.global_pos`,
-  laid left-to-right), a pointer that **roams the union** and makes the output
-  it lands on **active** (pan/zoom/focus follow the mouse's monitor), and a
-  cursor drawn **only on the output it's over**. winit behavior-neutral.
-  **Feel-test pending on the dual-monitor box.** Remaining: 3b per-output
-  keyboard focus, 3c arrangement+hotplug, 3d per-output plane attach. Spec:
-  `docs/superpowers/specs/2026-06-14-m5-phase3-multi-output.md`.
-- **Wallpaper NOT working:** hyprpaper + the Hyprland `set-wallpaper.sh` use
-  `hyprctl monitors` (Hyprland IPC, absent here); an atlaswm-specific
-  `~/.config/atlaswm/set-wallpaper.sh` (empty-monitor IPC form) was added but
-  is unconfirmed. **Clean fix pending: install `swaybg`** (not on the system)
-  then `spawn-at-startup "swaybg" "-i" <wall> "-m" "fill"`.
+**FULL DUAL-MONITOR SESSION HARDWARE-CONFIRMED (2026-06-14):** the user
+daily-drives atlaswm as their greeter session — cursor on one screen,
+pan/zoom/focus follow the mouse's monitor, swapped monitor order, waybar +
+submap indicator, swaybg wallpaper, dunst, live bar updates — all working on
+the real dual-monitor RTX 3080 box. The findings that got there:
+- **Multi-output gap → Phase 3a shipped (239bf1c), HARDWARE-CONFIRMED:** both
+  monitors had mirrored the same plane with a ghost cursor on both, and only
+  output 0 responded to pan/focus. Phase 3a adds a **combined screen space**
+  (`OutputState.global_pos`, laid left-to-right), a pointer that **roams the
+  union** and makes the output it lands on **active** (pan/zoom/focus follow
+  the mouse's monitor), and a cursor drawn **only on the output it's over**.
+  winit behavior-neutral. **3c (d4ec2cb) shipped + confirmed:** `outputs {
+  "<name>" x=.. y=.. }` config positions monitors by name (the user swapped
+  DP-1↔HDMI-A-1). Zoom verbs follow the mouse (inherent to shared-plane) →
+  added a `zoom-reset` bind as the escape hatch. Remaining: 3b per-output
+  keyboard focus (N/A in shared-plane — pointer is the only unambiguous
+  signal), 3d per-output plane attach (the big model extension; needs a
+  design pass). Spec: `docs/superpowers/specs/2026-06-14-m5-phase3-multi-output.md`.
+- **Wallpaper → swaybg (CONFIRMED):** hyprpaper + the Hyprland
+  `set-wallpaper.sh` need `hyprctl monitors` (Hyprland IPC, absent here);
+  swaybg (`spawn-at-startup "swaybg" "-i" <wall> "-m" "fill"`) is the clean
+  compositor-agnostic fix — user installed it, works.
 - **waybar sound icon:** the module IS live (waybar is a pipewire client; sink
   fine/unmuted). Missing icon was a **glyph** thing — the FontAwesome speaker
   glyphs weren't rendering while the Material-Design network glyph did; fixed
