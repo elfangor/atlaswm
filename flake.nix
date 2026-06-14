@@ -12,6 +12,64 @@
         (system: f nixpkgs.legacyPackages.${system});
     in
     {
+      # Buildable package: the compositor + atlasctl, plus the greeter
+      # session entry installed to share/wayland-sessions. The binary is
+      # wrapped with the runtime libraries Smithay needs (EGL/GBM/wayland/
+      # xkbcommon) so it works when launched by a display manager. NVIDIA's
+      # EGL comes from the system driver (/run/opengl-driver) at run time.
+      #
+      # Build:   nix build .#atlaswm
+      # Install: add `inputs.atlaswm.packages.${system}.default` to your
+      #          NixOS `services.displayManager.sessionPackages` (or to
+      #          environment.systemPackages + a greetd sessions dir), then
+      #          pick "atlaswm" at the greeter. See README "Run as a session".
+      packages = forAllSystems (pkgs: {
+        default = self.packages.${pkgs.system}.atlaswm;
+        atlaswm = pkgs.rustPlatform.buildRustPackage {
+          pname = "atlaswm";
+          version = "0.1.0";
+          src = ./.;
+          # Vendor from the committed lockfile — no cargoHash to maintain.
+          cargoLock.lockFile = ./Cargo.lock;
+
+          nativeBuildInputs = with pkgs; [ pkg-config makeWrapper ];
+
+          buildInputs = with pkgs; [
+            libxkbcommon
+            libinput
+            udev
+            seatd
+            mesa
+            libgbm
+            libglvnd
+            wayland
+            pixman
+            libdisplay-info
+          ];
+
+          # Smithay loads EGL/GBM/wayland/xkbcommon via dlopen, so they must
+          # be on the runtime library path of the installed binary.
+          postInstall = ''
+            install -Dm644 ${./wayland-sessions/atlaswm.desktop} \
+              "$out/share/wayland-sessions/atlaswm.desktop"
+            wrapProgram "$out/bin/atlaswm" \
+              --prefix LD_LIBRARY_PATH : "${pkgs.lib.makeLibraryPath (with pkgs; [
+                libglvnd
+                wayland
+                libxkbcommon
+                libgbm
+              ])}"
+          '';
+
+          meta = with pkgs.lib; {
+            description = "A Wayland compositor with an infinite 2D plane";
+            license = licenses.mit;
+            mainProgram = "atlaswm";
+            platforms = platforms.linux;
+          };
+        };
+      });
+
       devShells = forAllSystems (pkgs: {
         default = pkgs.mkShell {
           nativeBuildInputs = with pkgs; [

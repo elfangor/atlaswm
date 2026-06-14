@@ -9,7 +9,10 @@ scrollable strip, but in two dimensions.
 
 ## Status
 
-Runs **nested** in a window under your existing compositor: tiling on a
+Runs **nested** in a window under your existing compositor (the everyday
+dev path), and as a **standalone DRM/KMS session** straight on the GPU
+(launch from a TTY or pick it at your greeter — see
+[Run as a session](#run-as-a-session)). Either way: tiling on a
 pool of infinite planes (columns, rows, tabs, recursive splits), floating,
 fullscreen, panning in X/Y, resizing by keyboard and mouse, and a zoom
 ladder ending in a fit-plane overview — all configurable. Default keybinds (`Mod` is Alt while nested; every bind
@@ -540,6 +543,44 @@ default config (the KDL above) — pipe it into
 No client can hurt the session: a subscriber that stops reading is
 disconnected, a garbage line gets an `{"error":…}` reply on a
 still-open connection, and the compositor never blocks on IPC.
+
+## Run as a session
+
+atlaswm can drive the GPU directly as a standalone Wayland session (its own
+DRM/KMS backend — keyboard, mouse + cursor, and VT switching all work).
+Run it with `--session` from a bare TTY, or install it so a display manager
+can launch it.
+
+**Quick TTY test** (stops your display-manager, runs atlaswm, restores it):
+
+```sh
+scripts/test-drm.sh          # 120s; pass a number for longer, e.g. 300
+```
+
+Run it from a separate VT (`Ctrl+Alt+F3`), not from inside your desktop.
+Exit with `Mod+Shift+e` (quit), `Ctrl+C`, or a VT switch; it also auto-exits
+after the timeout so you can't get stuck.
+
+**Install as a greeter session (NixOS flake).** The flake exposes a package
+that installs the binary plus a `share/wayland-sessions/atlaswm.desktop`
+entry, with the runtime libraries wrapped in:
+
+```nix
+# flake inputs:
+inputs.atlaswm.url = "github:elfangor/atlaswm";
+
+# in your NixOS configuration:
+services.displayManager.sessionPackages = [
+  inputs.atlaswm.packages.${pkgs.system}.default
+];
+```
+
+Rebuild, then pick **atlaswm** at the greeter. The session entry runs
+`atlaswm --session`. (NVIDIA's EGL is provided by the system driver via
+`/run/opengl-driver`; `nvidia-drm.modeset=1` should already be set if you
+run any Wayland compositor.)
+
+To just build it: `nix build .#atlaswm` → `./result/bin/atlaswm`.
 
 ## Stack
 
