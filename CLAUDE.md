@@ -78,8 +78,23 @@ the real dual-monitor RTX 3080 box. The findings that got there:
   all windows. **Common case (both on one plane / winit) behaviour-neutral**
   — the divergent path only fires on a real plane mismatch. Specs:
   `docs/superpowers/specs/2026-06-14-m5-phase3-multi-output.md` +
-  `…-m5-phase3d-per-output-planes.md`. Remaining 3d-3: per-output IPC (so each
-  bar's atlas-plane shows its own monitor's plane), spawn/anchors polish.
+  `…-m5-phase3d-per-output-planes.md`.
+  **3d-3 per-output plane over IPC SHIPPED (e99d850 + 90ea1dd),
+  FEEL-TEST-PENDING:** the `Snapshot` now carries `planes: Vec<u64>` (the whole
+  pool, raw ids in order) + `outputs: Vec<OutputPlaneInfo>` (each monitor's
+  connector name + attached plane + active flag), and a new `OutputPlane {
+  output, plane }` event fires from `switch_plane` for the active output (the
+  only runtime mutator of `OutputState.attached`). The `contrib/waybar/
+  atlas-plane` script was rewritten on the user's request — it renders the
+  **whole pool** (e.g. `0 1 2 3`) and **highlights the plane its monitor shows**
+  in colour (idle planes dim), kept fresh by `plane` created/closed/switch +
+  `output-plane`; it takes an optional connector-name arg to track a specific
+  monitor (falls back to the active monitor with none). **A correct per-monitor
+  indicator needs one waybar bar per output** (`"output"` key + the script's
+  arg) — the user's `~/.config/waybar/config.jsonc` was restructured into a
+  two-bar array (DP-1 → `atlas-plane DP-1`, HDMI-A-1 → `atlas-plane HDMI-A-1`;
+  original saved `config.jsonc.bak`). Needs rebuild + relogin (new compositor)
+  to light up. Remaining 3d polish: spawn-at-anchor, hotplug.
 - **Wallpaper → swaybg (CONFIRMED):** hyprpaper + the Hyprland
   `set-wallpaper.sh` need `hyprctl monitors` (Hyprland IPC, absent here);
   swaybg (`spawn-at-startup "swaybg" "-i" <wall> "-m" "fill"`) is the clean
