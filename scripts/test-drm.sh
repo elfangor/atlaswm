@@ -73,7 +73,9 @@ sleep 1
 #    -k 5 SIGKILLs 5s later if it ignores SIGTERM. Output → screen + log.
 echo "▶ Launching atlaswm --session for ${TIMEOUT}s  (Ctrl+C to stop sooner)"
 echo "  Expect: both monitors → dark slate, then a kitty terminal tiled in."
-echo "  (No input yet — Task 6 — so you can watch but not type.)"
+echo "  Keyboard works (Task 6): Mod+Return spawns, Mod+hjkl focus,"
+echo "  Mod+Ctrl+hjkl pan, Mod+z zoom, typing goes to the focused kitty."
+echo "  (Mouse not wired yet — Task 6b — so pointer does nothing.)"
 export RUST_LOG="${RUST_LOG:-atlaswm=debug,smithay=warn}"
 nix develop -c bash -c "timeout -k 5 ${TIMEOUT}s '$BIN' --session" 2>&1 | tee "$LOG"
 
