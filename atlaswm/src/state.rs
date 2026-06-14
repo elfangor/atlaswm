@@ -21,6 +21,7 @@ use smithay::{
         output::OutputManagerState,
         selection::data_device::DataDeviceState,
         selection::primary_selection::PrimarySelectionState,
+        selection::wlr_data_control::DataControlState,
         shell::wlr_layer::WlrLayerShellState,
         shell::xdg::{decoration::XdgDecorationState, ToplevelSurface, XdgShellState},
         shm::ShmState,
@@ -131,6 +132,7 @@ pub struct AtlasState {
     pub seat_state: SeatState<AtlasState>,
     pub data_device_state: DataDeviceState,
     pub primary_selection_state: PrimarySelectionState,
+    pub data_control_state: DataControlState,
     /// wlr-layer-shell: the protocol global state. Layer surfaces (bars /
     /// panels / launchers) live in per-output `LayerMap`s (Smithay's
     /// `layer_map_for_output`), not on the infinite plane — they belong to
@@ -241,6 +243,10 @@ impl AtlasState {
         let mut seat_state = SeatState::new();
         let data_device_state = DataDeviceState::new::<Self>(&dh);
         let primary_selection_state = PrimarySelectionState::new::<Self>(&dh);
+        // Clipboard-manager access (cliphist/clipman, wl-clip-persist). Mirrors
+        // wlroots: every client may read/write the selection (no filter).
+        let data_control_state =
+            DataControlState::new::<Self, _>(&dh, Some(&primary_selection_state), |_| true);
         let layer_shell_state = WlrLayerShellState::new::<Self>(&dh);
         let popups = PopupManager::default();
 
@@ -304,6 +310,7 @@ impl AtlasState {
             seat_state,
             data_device_state,
             primary_selection_state,
+            data_control_state,
             layer_shell_state,
             popups,
             seat,

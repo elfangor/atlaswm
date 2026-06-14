@@ -21,9 +21,11 @@ use smithay::wayland::selection::data_device::{
 use smithay::wayland::selection::primary_selection::{
     set_primary_focus, PrimarySelectionHandler, PrimarySelectionState,
 };
+use smithay::wayland::selection::wlr_data_control::{DataControlHandler, DataControlState};
 use smithay::wayland::selection::SelectionHandler;
 use smithay::{
-    delegate_data_device, delegate_output, delegate_primary_selection, delegate_seat,
+    delegate_data_control, delegate_data_device, delegate_output, delegate_primary_selection,
+    delegate_seat,
 };
 
 impl SeatHandler for AtlasState {
@@ -85,6 +87,18 @@ impl PrimarySelectionHandler for AtlasState {
 }
 
 delegate_primary_selection!(AtlasState);
+
+//
+// wlr-data-control (clipboard managers / wl-clip-persist)
+//
+
+impl DataControlHandler for AtlasState {
+    fn data_control_state(&self) -> &DataControlState {
+        &self.data_control_state
+    }
+}
+
+delegate_data_control!(AtlasState);
 
 //
 // Wl Output & Xdg Output
