@@ -48,7 +48,7 @@ fields, with `viewport()`/`viewport_mut()`/`active_output_state()`
 accessors; and a `Backend` enum (`atlaswm/src/backend/mod.rs`, currently
 just `Winit(WinitGraphicsBackend)`, `winit()`/`winit_mut()` accessors)
 replacing the concrete `backend` field so the DRM variant can coexist.
-**Part B Tasks 3–5 DONE + HARDWARE-VERIFIED (2026-06-14):** DRM session
+**Part B Tasks 3–6 DONE; 3–5 HARDWARE-VERIFIED (2026-06-14):** DRM session
 opens (libseat/udev/primary-GPU/GBM/EGL/GlesRenderer — Task 4), and
 **modeset + per-crtc DrmCompositor render WORKS on the real RTX 3080 /
 nvidia-open** (Task 5): both monitors (HDMI-A-1 + DP-1, 1080p60) light up
@@ -57,20 +57,30 @@ EMPIRICALLY DEAD — the KMS→GBM→EGL→GLES→present path runs on this card
 The `Unable to become drm master` warning is BENIGN under logind (only
 gates VT-switch master drop/acquire, confirmed from Smithay source; modern
 kernel grants modeset). Render-loop liveness needed a fix (empty-frame
-timer re-arm) — done. **Tasks 6 (libinput), 7 (VT switch) NOT started.**
+timer re-arm) — done. **Task 6 (libinput keyboard) shipped + pushed
+(2026-06-14, commit 98b8085), reviewed (API verified vs smithay 0.7.0,
+220 tests green) but NOT yet hardware-gated** — the user runs the TTY
+keyboard gate via `scripts/test-drm.sh` (Mod+Return spawn, Mod+hjkl focus,
+Mod+Ctrl+hjkl pan, Mod+z zoom, typing → focused kitty). Wiring: a
+udev-seat `Libinput` context + `LibinputInputBackend` inserted into
+calloop, dispatching to the already-generic
+`AtlasState::process_input_event<I: InputBackend>` (winit untouched); the
+context is kept on `DrmBackend.libinput` so Task 7 can suspend/resume it
+on VT switch. **Task 6b (pointer motion + cursor sprite) and Task 7 (VT
+switch: SessionEvent Pause/Activate) NOT started.**
 **Hardware finding:** a GL client (kitty) RENDERS fine under the DRM
 backend even though it does NOT advertise a linux-dmabuf global yet — the
 `libEGL … fd -1`/`MESA-LOADER` warnings are Mesa's loader probing+failing,
 but NVIDIA's EGL (via GLVND) succeeds, so kitty drew its prompt on both
 monitors. So #8 (explicit dmabuf global + format feedback) stays
 worthwhile for broad client compat (pure-Mesa apps) + perf, but is NOT
-blocking. The real gap to a usable session is INPUT (Task 6). `scripts/test-drm.sh` automates the TTY bring-up (stop DM →
+blocking. `scripts/test-drm.sh` automates the TTY bring-up (stop DM →
 run → restore). Remaining Part B is still hands-on hardware-gated. Plan:
 `docs/superpowers/plans/2026-06-13-m5-phase12-drm-bringup.md` (Part A =
-Tasks 1–2 done; Part B = Tasks 3–7 pending hardware; the DRM tasks are
+Tasks 1–2 done; Part B = Tasks 3–6 done, 7 pending; the DRM tasks are
 specified as architecture + the anvil v0.7.0 reference + incremental
-hardware gates). **Next: Part B** (drive the DRM bring-up at the machine),
-then Phase 3 (multi-output plane attachment) + Phase 4 (`.desktop`).
+hardware gates). **Next: Task 6b (pointer) + Task 7 (VT switch)**, then
+Phase 3 (multi-output plane attachment) + Phase 4 (`.desktop`).
 
 **M5 Phase 0 (viewport extraction) shipped (2026-06-13), pending user
 acceptance** (checklist: M5-phase0 plan Task 5 Step 4, 8 items): the
