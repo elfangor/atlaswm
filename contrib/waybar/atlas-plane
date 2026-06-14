@@ -1,12 +1,27 @@
 #!/usr/bin/env bash
-# atlas-plane — a waybar custom module showing atlaswm's active plane.
+# atlas-plane — a waybar custom module showing atlaswm's planes, with the
+# plane the monitor is CURRENTLY showing highlighted.
 #
-# Shows the plane the active monitor (the one your mouse/focus is on) is
-# displaying. Event-driven via `atlasctl subscribe` (snapshot first, then live
-# `plane` switch events) — no polling; reconnects if atlaswm restarts.
+# Renders the whole plane pool (e.g. "0 1 2 3") and highlights the active
+# one in a colour, so you can see at a glance which planes exist and where
+# you are. Event-driven via `atlasctl subscribe` (snapshot first, then live
+# `plane` created/closed/switch + `output-plane` events) — no polling;
+# reconnects if atlaswm restarts.
 #
-# The number is the raw plane id (matches `atlasctl query planes` and the
-# trace), 0-based.
+# Numbers are raw plane ids (match `atlasctl query planes` and the trace),
+# 0-based.
+#
+# PER-MONITOR (Phase 3d): pass the connector name as the first argument and
+# the module tracks THAT monitor's plane (via `output-plane` events):
+#
+#     atlas-plane DP-1
+#
+# With no argument it follows the ACTIVE monitor (the one the mouse is on),
+# which is the right choice for a single shared bar.
+#
+# To get a correct per-monitor indicator you need one waybar bar per output
+# (waybar's `"output"` key), each running the script with its own connector
+# name — see contrib/waybar/README.md.
 #
 # Requirements:
 #   - `atlasctl` on PATH (add the atlaswm package to environment.systemPackages)
@@ -14,33 +29,82 @@
 #
 # waybar config — a CONTINUOUS custom module (no "interval"):
 #   "custom/atlas-plane": {
-#       "exec": "/home/you/.config/waybar/atlas-plane",
-#       "return-type": "json",
-#       "format": "<span foreground='#a6e3a1'>󰍹 </span>{}"
+#       "exec": "/home/you/.config/waybar/atlas-plane DP-1",
+#       "return-type": "json"
 #   }
-# Add "custom/atlas-plane" to a modules-* list. The format glyph above is the
-# Material-Design monitor icon (nf-md-monitor); change/drop it to taste.
-#
-# NOTE: with per-output planes (Phase 3d) every monitor's waybar shows the
-# SAME number here (the active monitor's plane) until per-output plane state
-# is exposed over IPC — a later refinement.
+# The text uses pango markup (waybar renders it by default). Colours are
+# overridable via env:
+#   ATLAS_PLANE_ACTIVE_COLOR (default #a6e3a1)  — the monitor's current plane
+#   ATLAS_PLANE_IDLE_COLOR   (default #6c7086)  — the other planes
 
 set -u
 
-emit() { # $1 = plane id
-    printf '{"text":"%s","tooltip":"plane %s","class":"plane"}\n' "${1:-0}" "${1:-0}"
+OUTPUT="${1:-}"                                   # connector name; "" = active monitor
+ACTIVE_COLOR="${ATLAS_PLANE_ACTIVE_COLOR:-#a6e3a1}"
+IDLE_COLOR="${ATLAS_PLANE_IDLE_COLOR:-#6c7086}"
+
+# State carried across event lines (the `subscribe | while` subshell keeps it;
+# a reconnect re-establishes it from the next snapshot).
+PLANES=""   # space-separated, sorted plane ids — the pool
+ACTIVE=""   # the plane this bar highlights
+
+render() {
+    local text="" p
+    for p in $PLANES; do
+        if [ "$p" = "${ACTIVE:-}" ]; then
+            text+="<span foreground='$ACTIVE_COLOR' weight='bold'>$p</span> "
+        else
+            text+="<span foreground='$IDLE_COLOR'>$p</span> "
+        fi
+    done
+    text="${text% }"
+    [ -z "$text" ] && text="—"
+    local where="${OUTPUT:-active monitor}"
+    printf '{"text":"%s","tooltip":"plane %s on %s","class":"plane"}\n' \
+        "$text" "${ACTIVE:-?}" "$where"
+}
+
+# Keep $PLANES sorted-unique after a created/closed mutation.
+normalize_planes() {
+    PLANES=$(printf '%s\n' $PLANES | grep -v '^$' | sort -n | uniq | tr '\n' ' ')
+    PLANES="${PLANES% }"
 }
 
 while true; do
+    PLANES=""
+    ACTIVE=""
     atlasctl subscribe 2>/dev/null | while IFS= read -r line; do
         event=$(printf '%s' "$line" | jq -r '.event // empty' 2>/dev/null) || continue
         case "$event" in
             snapshot)
-                emit "$(printf '%s' "$line" | jq -r '.active_plane // 0')"
+                PLANES=$(printf '%s' "$line" | jq -r '.planes | join(" ")')
+                if [ -n "$OUTPUT" ]; then
+                    ACTIVE=$(printf '%s' "$line" \
+                        | jq -r --arg o "$OUTPUT" '.outputs[]? | select(.name==$o) | .plane' | head -n1)
+                    # Output not up yet (e.g. waybar started before modeset):
+                    # fall back to the global active plane until it appears.
+                    [ -z "$ACTIVE" ] && ACTIVE=$(printf '%s' "$line" | jq -r '.active_plane')
+                else
+                    ACTIVE=$(printf '%s' "$line" | jq -r '.active_plane')
+                fi
+                render
                 ;;
             plane)
-                if [ "$(printf '%s' "$line" | jq -r '.change // empty')" = "switch" ]; then
-                    emit "$(printf '%s' "$line" | jq -r '.id // 0')"
+                change=$(printf '%s' "$line" | jq -r '.change // empty')
+                id=$(printf '%s' "$line" | jq -r '.id')
+                case "$change" in
+                    created) PLANES="$PLANES $id"; normalize_planes ;;
+                    closed)  PLANES=$(printf '%s\n' $PLANES | grep -vx "$id" | tr '\n' ' '); PLANES="${PLANES% }" ;;
+                    switch)  [ -z "$OUTPUT" ] && ACTIVE="$id" ;;
+                esac
+                render
+                ;;
+            output-plane)
+                # A specific monitor's plane changed; only react if it's ours.
+                if [ -n "$OUTPUT" ] \
+                    && [ "$(printf '%s' "$line" | jq -r '.output')" = "$OUTPUT" ]; then
+                    ACTIVE=$(printf '%s' "$line" | jq -r '.plane')
+                    render
                 fi
                 ;;
         esac

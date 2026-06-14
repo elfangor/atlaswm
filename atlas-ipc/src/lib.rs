@@ -41,6 +41,17 @@ pub enum Event {
         gather: Option<String>,
         summon: Option<String>,
         overview: bool,
+        /// The whole plane pool, raw PlaneId ordinals in pool order. Lets a
+        /// bar render every available plane (highlighting the active one),
+        /// kept fresh by the `plane` created/closed events. Empty only before
+        /// any plane exists.
+        #[serde(default)]
+        planes: Vec<u64>,
+        /// Per-output attached plane (M5 Phase 3d), so a per-monitor bar can
+        /// show its own output's plane. Empty until a backend brings outputs
+        /// up.
+        #[serde(default)]
+        outputs: Vec<OutputPlaneInfo>,
     },
     /// state: "enter" (with name) or "exit" (name omitted).
     Submap {
@@ -54,6 +65,10 @@ pub enum Event {
     Window { id: u64, change: String },
     /// change: "switch" | "created" | "closed" — active-plane changes.
     Plane { change: String, id: u64 },
+    /// An output's attached plane changed (M5 Phase 3d): `output` is the
+    /// connector name, `plane` the raw PlaneId it now shows. Lets a
+    /// per-monitor bar track its own output's plane.
+    OutputPlane { output: String, plane: u64 },
     /// change: "reloaded"
     Config { change: String },
     /// A tag was added to or removed from a window. change: "added" |
@@ -96,6 +111,16 @@ pub struct WindowInfo {
     /// The window's tags, sorted (empty for untagged). Free-form labels
     /// independent of plane/geometry.
     pub tags: Vec<String>,
+}
+
+/// Per-output plane state in the `Snapshot` (M5 Phase 3d): which plane each
+/// monitor shows. `name` is the connector (e.g. "DP-1"), `plane` the raw
+/// PlaneId, `active` marks the output the pointer/keyboard is on.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct OutputPlaneInfo {
+    pub name: String,
+    pub plane: u64,
+    pub active: bool,
 }
 
 /// `query tags` row: a tag in use and how many windows carry it. The
@@ -210,8 +235,8 @@ mod tests {
     #[test]
     fn event_wire_format() {
         rt(
-            &Event::Snapshot { submap: None, r#mod: "alt".into(), focused: Some(3), active_plane: 0, gather: None, summon: None, overview: false },
-            r#"{"event":"snapshot","submap":null,"mod":"alt","focused":3,"active_plane":0,"gather":null,"summon":null,"overview":false}"#,
+            &Event::Snapshot { submap: None, r#mod: "alt".into(), focused: Some(3), active_plane: 0, gather: None, summon: None, overview: false, planes: vec![0, 1], outputs: vec![OutputPlaneInfo { name: "DP-1".into(), plane: 0, active: true }] },
+            r#"{"event":"snapshot","submap":null,"mod":"alt","focused":3,"active_plane":0,"gather":null,"summon":null,"overview":false,"planes":[0,1],"outputs":[{"name":"DP-1","plane":0,"active":true}]}"#,
         );
         rt(
             &Event::Submap { state: "enter".into(), name: Some("resize".into()) },
@@ -229,6 +254,10 @@ mod tests {
         rt(
             &Event::Config { change: "reloaded".into() },
             r#"{"event":"config","change":"reloaded"}"#,
+        );
+        rt(
+            &Event::OutputPlane { output: "HDMI-A-1".into(), plane: 2 },
+            r#"{"event":"output-plane","output":"HDMI-A-1","plane":2}"#,
         );
     }
 
@@ -272,8 +301,8 @@ mod tests {
             r#"{"event":"gather","tag":"work","change":"enter"}"#,
         );
         rt(
-            &Event::Snapshot { submap: None, r#mod: "alt".into(), focused: Some(3), active_plane: 1, gather: Some("work".into()), summon: None, overview: false },
-            r#"{"event":"snapshot","submap":null,"mod":"alt","focused":3,"active_plane":1,"gather":"work","summon":null,"overview":false}"#,
+            &Event::Snapshot { submap: None, r#mod: "alt".into(), focused: Some(3), active_plane: 1, gather: Some("work".into()), summon: None, overview: false, planes: vec![], outputs: vec![] },
+            r#"{"event":"snapshot","submap":null,"mod":"alt","focused":3,"active_plane":1,"gather":"work","summon":null,"overview":false,"planes":[],"outputs":[]}"#,
         );
     }
 
@@ -284,8 +313,8 @@ mod tests {
             r#"{"event":"summon","tag":"comms","change":"enter"}"#,
         );
         rt(
-            &Event::Snapshot { submap: None, r#mod: "alt".into(), focused: Some(3), active_plane: 1, gather: None, summon: Some("comms".into()), overview: false },
-            r#"{"event":"snapshot","submap":null,"mod":"alt","focused":3,"active_plane":1,"gather":null,"summon":"comms","overview":false}"#,
+            &Event::Snapshot { submap: None, r#mod: "alt".into(), focused: Some(3), active_plane: 1, gather: None, summon: Some("comms".into()), overview: false, planes: vec![], outputs: vec![] },
+            r#"{"event":"snapshot","submap":null,"mod":"alt","focused":3,"active_plane":1,"gather":null,"summon":"comms","overview":false,"planes":[],"outputs":[]}"#,
         );
     }
 
@@ -293,8 +322,8 @@ mod tests {
     fn overview_event_and_snapshot_field() {
         rt(&Event::Overview { change: "enter".into() }, r#"{"event":"overview","change":"enter"}"#);
         rt(
-            &Event::Snapshot { submap: None, r#mod: "alt".into(), focused: Some(3), active_plane: 1, gather: None, summon: None, overview: true },
-            r#"{"event":"snapshot","submap":null,"mod":"alt","focused":3,"active_plane":1,"gather":null,"summon":null,"overview":true}"#,
+            &Event::Snapshot { submap: None, r#mod: "alt".into(), focused: Some(3), active_plane: 1, gather: None, summon: None, overview: true, planes: vec![], outputs: vec![] },
+            r#"{"event":"snapshot","submap":null,"mod":"alt","focused":3,"active_plane":1,"gather":null,"summon":null,"overview":true,"planes":[],"outputs":[]}"#,
         );
     }
 

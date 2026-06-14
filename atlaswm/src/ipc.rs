@@ -396,7 +396,25 @@ pub fn snapshot(state: &AtlasState) -> Event {
         gather: state.gather.as_ref().map(|g| g.tag.clone()),
         summon: state.summon.as_ref().map(|s| s.tag.clone()),
         overview: state.overview,
+        planes: state.planes.iter().map(|p| p.id.0).collect(),
+        outputs: output_plane_infos(state),
     }
+}
+
+/// Per-output attached-plane rows for the snapshot (M5 Phase 3d): each
+/// monitor's connector name + the plane it shows, with the active output
+/// flagged. A per-monitor bar reads its own row by connector name.
+fn output_plane_infos(state: &AtlasState) -> Vec<atlas_ipc::OutputPlaneInfo> {
+    state
+        .outputs
+        .iter()
+        .enumerate()
+        .map(|(i, o)| atlas_ipc::OutputPlaneInfo {
+            name: o.output.name(),
+            plane: o.attached.0,
+            active: i == state.active_output,
+        })
+        .collect()
 }
 
 pub fn mod_name(config: &crate::config::Config) -> String {

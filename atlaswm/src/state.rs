@@ -567,9 +567,13 @@ impl AtlasState {
         // Phase 3d: the plane switch targets the ACTIVE output — that monitor
         // now shows this plane (its `attached`), keeping the invariant
         // `outputs[active_output].attached == active`. Other outputs keep
-        // their own attached plane.
+        // their own attached plane. Emit a per-output event so a per-monitor
+        // bar can track just its own output's plane (it ignores the global
+        // `plane switch` below, which only follows the active output).
         if let Some(o) = self.outputs.get_mut(self.active_output) {
             o.attached = id;
+            let name = o.output.name();
+            self.ipc.emit(&atlas_ipc::Event::OutputPlane { output: name, plane: id.0 });
         }
         // The single, output-owned viewport carries across the switch; bring
         // the new plane's focused window into view (the old per-plane viewport
