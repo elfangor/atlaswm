@@ -101,14 +101,15 @@ mouse/cursor + VT switch via `scripts/test-drm.sh`), then Phase 3
 quit already works (`Mod+Shift+e` → `loop_signal.stop()`, backend-agnostic
 — NOT a loose end after all).
 
-**M5 Phase 4 (greeter session) shipped CODE-COMPLETE (2026-06-14, 7e10ff5),
-nix build NOT yet run:** `wayland-sessions/atlaswm.desktop` (Exec=`atlaswm
---session`) + a flake `packages.default` (`buildRustPackage` via
-`cargoLock.lockFile` — no cargoHash to maintain; wraps the EGL/GBM/wayland/
-xkbcommon libs Smithay dlopens) + a README "Run as a session" section
-(TTY test + NixOS `sessionPackages` install). The flake **evaluates** clean
-(`nix eval`) but the full `nix build .#atlaswm` is unverified here — the
-user's gate is `nix build` on the machine, then pick atlaswm at the greeter.
+**M5 Phase 4 (greeter session) shipped + nix-build VERIFIED (2026-06-14,
+7e10ff5):** `wayland-sessions/atlaswm.desktop` (Exec=`atlaswm --session`) +
+a flake `packages.default` (`buildRustPackage` via `cargoLock.lockFile` — no
+cargoHash to maintain; wraps the EGL/GBM/wayland/xkbcommon libs Smithay
+dlopens) + a README "Run as a session" section (TTY test + NixOS
+`sessionPackages` install). **`nix build .#atlaswm` succeeds** here (full
+dep tree compiled): `$out/bin/{atlaswm,atlasctl}` (atlaswm is the wrapper
+with LD_LIBRARY_PATH) + `$out/share/wayland-sessions/atlaswm.desktop`
+installed. Only the actual greeter pick is left for the user's machine.
 
 **Headless polish session (2026-06-14)** — done while the GPU was
 unavailable, all unit-gated (workspace 223 tests, clippy clean): (1) M5
