@@ -8,6 +8,7 @@ use smithay::{
     utils::Serial,
     wayland::{
         compositor::with_states,
+        seat::WaylandFocus,
         shell::xdg::{
             PopupSurface, PositionerState, ToplevelSurface, XdgShellHandler, XdgShellState,
             XdgToplevelSurfaceData,
@@ -48,59 +49,10 @@ impl XdgShellHandler for AtlasState {
             return;
         }
         if let Some(id) = self.id_for_surface(surface.wl_surface()) {
-            if self.trace.is_enabled() {
-                self.trace.log(&format!("window {id:?} closed"));
-            }
-            if self.fullscreen == Some(id) {
-                // fullscreen-off before closed: a bar's boolean clears
-                // before the window vanishes.
-                self.ipc
-                    .emit(&atlas_ipc::Event::Window { id: id.raw(), change: "fullscreen-off".into() });
-                self.fullscreen = None;
-            }
-            self.ipc.emit(&atlas_ipc::Event::Window { id: id.raw(), change: "closed".into() });
-            if let Some(pos) = self.windows.iter().position(|(w, _)| *w == id) {
-                let (_, window) = self.windows.remove(pos);
-                self.space.unmap_elem(&window);
-            }
-            // Route the layout removal to the window's HOME plane — a
-            // window can close while a different plane is active. Copy the
-            // PlaneId out before borrowing self.planes mutably.
-            if let Some(&plane) = self.window_plane.get(&id) {
-                if let Some(p) = self.planes.iter_mut().find(|p| p.id == plane) {
-                    p.layout.remove_window(id);
-                }
-            }
-            self.window_plane.remove(&id);
-            self.window_tags.remove(&id);
-            // Prune the gather view too: a gathered window closing must
-            // vanish from the view, not just its home plane (else the
-            // transient layout would place a dead window).
-            if let Some(g) = self.gather.as_mut() {
-                g.layout.remove_window(id);
-            }
-            // Closing the LAST gathered window empties the view: auto-dismiss
-            // rather than stranding the user on a blank gather with no exit.
-            // The "closed" IPC event above is emitted first (close then
-            // dismiss); the trailing sync_layout below is then idempotent.
-            if self.gather.as_ref().is_some_and(|g| g.layout.placements().is_empty()) {
-                self.gather_dismiss();
-            }
-            // Prune the summon overlay too: a summoned float closing must be
-            // removed from the active plane (it was added there) and dropped
-            // from summon.ids. The membership check runs BEFORE the mutable
-            // active-plane borrow (disjoint). Closing the LAST summoned float
-            // empties the overlay → auto-dismiss, mirroring gather.
-            if self.summon.as_ref().is_some_and(|s| s.ids.contains(&id)) {
-                self.active_plane_layout_mut().remove_window(id);
-                if let Some(s) = self.summon.as_mut() {
-                    s.ids.retain(|&i| i != id);
-                }
-                if self.summon.as_ref().is_some_and(|s| s.ids.is_empty()) {
-                    self.summon_dismiss();
-                }
-            }
-            self.sync_layout();
+            // All the close cleanup (IPC, unmap, layout/plane/tag removal,
+            // gather/summon pruning, sync) is shared with the X11 destroy
+            // path — see AtlasState::remove_managed_window.
+            self.remove_managed_window(id);
         }
     }
 
@@ -386,10 +338,13 @@ impl AtlasState {
         let Ok(root) = find_popup_root_surface(&PopupKind::Xdg(popup.clone())) else {
             return;
         };
+        // xdg popups parent to an xdg toplevel; match by the window's
+        // wl_surface so an X11 window in the Space (whose toplevel() is None)
+        // doesn't panic the lookup — it simply won't match.
         let Some(window) = self
             .space
             .elements()
-            .find(|w| w.toplevel().unwrap().wl_surface() == &root)
+            .find(|w| w.wl_surface().as_deref() == Some(&root))
         else {
             return;
         };

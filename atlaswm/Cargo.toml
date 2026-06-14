@@ -30,4 +30,5 @@ features = [
     "backend_gbm",
     "backend_egl",
     "renderer_gl",
+    "xwayland",
 ]

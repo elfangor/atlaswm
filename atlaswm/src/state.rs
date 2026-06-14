@@ -31,7 +31,9 @@ use smithay::{
         socket::ListeningSocketSource,
         viewporter::ViewporterState,
         xdg_activation::XdgActivationState,
+        xwayland_shell::XWaylandShellState,
     },
+    xwayland::X11Wm,
 };
 
 use crate::CalloopData;
@@ -152,6 +154,27 @@ pub struct AtlasState {
     /// the screen. See handlers/layer_shell.rs.
     pub layer_shell_state: WlrLayerShellState,
     pub popups: PopupManager,
+
+    /// xwayland-shell-v1 protocol state (modern XWayland associates an X11
+    /// window with its wl_surface through it). The global lives on the
+    /// Display, so both `AtlasState` and `CalloopData` impl
+    /// `XWaylandShellHandler` returning THIS state (CalloopData via
+    /// `self.state`). See handlers/xwayland.rs.
+    pub xwayland_shell_state: XWaylandShellState,
+    /// The X11 window manager, present once the XWayland server reports
+    /// `Ready` and `X11Wm::start_wm` succeeds. `None` until then (or if
+    /// XWayland fails to start — native Wayland is unaffected).
+    pub xwm: Option<X11Wm>,
+    /// The XWayland `Client`, captured at spawn. `X11Wm::start_wm` needs it on
+    /// the `Ready` event (which only carries the socket), so we stash it here.
+    /// The `XWayland` server handle itself is owned by the calloop loop (the
+    /// inserted event source), which keeps it alive for the session.
+    pub xwayland_client: Option<smithay::reexports::wayland_server::Client>,
+    /// Override-redirect X11 windows (menus, tooltips, popups). NOT tiled and
+    /// never toplevel-focusable; mapped into the `Space` at their requested
+    /// geometry so the existing render draws them. Kept apart from `windows`
+    /// (the managed/tiled list) so the layout never sees them.
+    pub x11_unmanaged: Vec<Window>,
 
     pub seat: Seat<Self>,
 
@@ -348,6 +371,10 @@ impl AtlasState {
         let data_control_state =
             DataControlState::new::<Self, _>(&dh, Some(&primary_selection_state), |_| true);
         let layer_shell_state = WlrLayerShellState::new::<Self>(&dh);
+        // xwayland-shell-v1: advertise the global so XWayland can associate
+        // X11 windows with their wl_surfaces. The X11Wm itself is started
+        // later, when the XWayland server reports Ready (see main / spawn).
+        let xwayland_shell_state = XWaylandShellState::new::<Self>(&dh);
         // wp_viewporter: clients crop/scale their surfaces (mpv, video, some
         // GTK/SDL apps). Handler-free — Smithay's surface render applies the
         // viewport automatically once the global is advertised.
@@ -430,6 +457,10 @@ impl AtlasState {
             lock_surfaces: Vec::new(),
             layer_shell_state,
             popups,
+            xwayland_shell_state,
+            xwm: None,
+            xwayland_client: None,
+            x11_unmanaged: Vec::new(),
             seat,
 
             // outputs is empty until the backend pushes an OutputState
@@ -940,6 +971,69 @@ impl AtlasState {
         self.sync_layout();
     }
 
+    /// Tear a managed window (Wayland or X11) out of the shell by id: emit the
+    /// IPC close (+ fullscreen-off), unmap it from the Space, remove it from
+    /// its home plane's layout, drop its plane/tag entries, and prune the
+    /// gather/summon views. Ends with `sync_layout`. The single cleanup choke
+    /// point shared by `toplevel_destroyed` (Wayland) and `unmapped_window`/
+    /// `destroyed_window` (X11), so both kinds undo identically. No-op if `id`
+    /// is unknown.
+    pub fn remove_managed_window(&mut self, id: WindowId) {
+        if !self.windows.iter().any(|(w, _)| *w == id) {
+            return;
+        }
+        if self.trace.is_enabled() {
+            self.trace.log(&format!("window {id:?} closed"));
+        }
+        if self.fullscreen == Some(id) {
+            // fullscreen-off before closed: a bar's boolean clears
+            // before the window vanishes.
+            self.ipc
+                .emit(&atlas_ipc::Event::Window { id: id.raw(), change: "fullscreen-off".into() });
+            self.fullscreen = None;
+        }
+        self.ipc.emit(&atlas_ipc::Event::Window { id: id.raw(), change: "closed".into() });
+        if let Some(pos) = self.windows.iter().position(|(w, _)| *w == id) {
+            let (_, window) = self.windows.remove(pos);
+            self.space.unmap_elem(&window);
+        }
+        // Route the layout removal to the window's HOME plane — a window can
+        // close while a different plane is active. Copy the PlaneId out before
+        // borrowing self.planes mutably.
+        if let Some(&plane) = self.window_plane.get(&id) {
+            if let Some(p) = self.planes.iter_mut().find(|p| p.id == plane) {
+                p.layout.remove_window(id);
+            }
+        }
+        self.window_plane.remove(&id);
+        self.window_tags.remove(&id);
+        // Prune the gather view too: a gathered window closing must vanish from
+        // the view, not just its home plane (else the transient layout would
+        // place a dead window).
+        if let Some(g) = self.gather.as_mut() {
+            g.layout.remove_window(id);
+        }
+        // Closing the LAST gathered window empties the view: auto-dismiss
+        // rather than stranding the user on a blank gather with no exit.
+        if self.gather.as_ref().is_some_and(|g| g.layout.placements().is_empty()) {
+            self.gather_dismiss();
+        }
+        // Prune the summon overlay too: a summoned float closing must be
+        // removed from the active plane (it was added there) and dropped from
+        // summon.ids. Closing the LAST summoned float empties the overlay →
+        // auto-dismiss, mirroring gather.
+        if self.summon.as_ref().is_some_and(|s| s.ids.contains(&id)) {
+            self.active_plane_layout_mut().remove_window(id);
+            if let Some(s) = self.summon.as_mut() {
+                s.ids.retain(|&i| i != id);
+            }
+            if self.summon.as_ref().is_some_and(|s| s.ids.is_empty()) {
+                self.summon_dismiss();
+            }
+        }
+        self.sync_layout();
+    }
+
     /// Destroy the active plane if empty; switch to a neighbor first.
     /// No-op with a single plane or a non-empty active plane (never
     /// silently orphans windows).
@@ -1247,6 +1341,35 @@ impl AtlasState {
         }
     }
 
+    /// Push a slot size onto a window, surface-kind-aware. Xdg toplevels get a
+    /// pending `size` + a configure (only when it actually changed — diffing
+    /// avoids redundant configures); X11 windows are configured to the full
+    /// plane-space rect `(x, y, w, h)` (they don't self-size and live at plane
+    /// coordinates, the same coords the Space maps the `Window` to — the
+    /// renderer offsets by the viewport). The Wayland arm is byte-identical to
+    /// the inline code it replaces.
+    pub(crate) fn configure_window(window: &Window, x: i32, y: i32, w: i32, h: i32) {
+        match window.underlying_surface() {
+            smithay::desktop::WindowSurface::Wayland(toplevel) => {
+                let new_size = Some((w, h).into());
+                let changed = toplevel.with_pending_state(|s| {
+                    let changed = s.size != new_size;
+                    s.size = new_size;
+                    changed
+                });
+                if changed {
+                    Self::configure_if_mapped(toplevel);
+                }
+            }
+            smithay::desktop::WindowSurface::X11(x11) => {
+                let rect = Rectangle::new((x, y).into(), (w, h).into());
+                if let Err(e) = x11.configure(Some(rect)) {
+                    tracing::warn!("X11 configure failed: {e}");
+                }
+            }
+        }
+    }
+
     /// Enter/exit fullscreen. The window keeps its layout slot; the
     /// mapping override happens in sync_layout every frame-sync.
     pub fn set_fullscreen(&mut self, target: Option<WindowId>) {
@@ -1407,16 +1530,7 @@ impl AtlasState {
             let Some(window) = self.window_for(*id).cloned() else {
                 continue;
             };
-            let toplevel = window.toplevel().unwrap().clone();
-            let new_size = Some((rect.w, rect.h).into());
-            let changed = toplevel.with_pending_state(|s| {
-                let changed = s.size != new_size;
-                s.size = new_size;
-                changed
-            });
-            if changed {
-                Self::configure_if_mapped(&toplevel);
-            }
+            Self::configure_window(&window, rect.x, rect.y, rect.w, rect.h);
             self.space.map_element(window, (rect.x, rect.y), false);
         }
 
@@ -1473,18 +1587,13 @@ impl AtlasState {
                     .or_else(|| self.outputs.get(self.active_output))
                     .and_then(|o| o.output.current_mode())
                     .map(|m| (m.size.w, m.size.h));
-                if let (Some((w, h)), Some(toplevel)) =
-                    (home_size, window.toplevel().cloned())
-                {
-                    let size: smithay::utils::Size<i32, Logical> = (w, h).into();
-                    let changed = toplevel.with_pending_state(|s| {
-                        let changed = s.size != Some(size);
-                        s.size = Some(size);
-                        changed
-                    });
-                    if changed {
-                        Self::configure_if_mapped(&toplevel);
-                    }
+                if let Some((w, h)) = home_size {
+                    // X11 needs a position to configure to (it lives at plane
+                    // coords); use the viewport origin of whichever output
+                    // shows this plane — its top-left. Identical full-output
+                    // size for both kinds; the Wayland arm only uses the size.
+                    let vp = self.viewport().pan_point();
+                    Self::configure_window(&window, vp.x, vp.y, w, h);
                 }
                 // On the active plane, map it at the viewport origin at full
                 // size so POINTER hit-testing (surface_under, via the Space)
@@ -1698,8 +1807,11 @@ impl AtlasState {
     /// errors against the dead socket.
     pub fn shutdown(&mut self) {
         for (_, window) in &self.windows {
-            if let Some(toplevel) = window.toplevel() {
-                toplevel.send_close();
+            match window.underlying_surface() {
+                smithay::desktop::WindowSurface::Wayland(toplevel) => toplevel.send_close(),
+                smithay::desktop::WindowSurface::X11(x11) => {
+                    let _ = x11.close();
+                }
             }
         }
         let _ = self.display_handle.flush_clients();
@@ -1719,8 +1831,15 @@ impl AtlasState {
         let windows: Vec<Window> = self.space.elements().cloned().collect();
         for window in &windows {
             let active = focused.as_ref() == Some(window);
+            // `set_activated` is surface-kind-aware: the xdg arm only stages a
+            // pending state (needs the configure below), the X11 arm already
+            // committed the activation to the X server. So only the Wayland
+            // kind needs the follow-up configure — an X11 window's `toplevel()`
+            // is None.
             if window.set_activated(active) {
-                Self::configure_if_mapped(window.toplevel().unwrap());
+                if let Some(toplevel) = window.toplevel() {
+                    Self::configure_if_mapped(toplevel);
+                }
             }
         }
         if let Some(window) = &focused {

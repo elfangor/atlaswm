@@ -12,6 +12,7 @@ use smithay::{
             get_parent, is_sync_subsurface, CompositorClientState, CompositorHandler,
             CompositorState,
         },
+        seat::WaylandFocus,
         shm::{ShmHandler, ShmState},
     },
 };
@@ -36,11 +37,15 @@ impl CompositorHandler for AtlasState {
             }
             // Look in the authoritative window list, not the Space —
             // windows hidden behind tabs are unmapped but still commit.
-            if let Some((_, window)) = self.windows.iter().find(|(_, w)| {
-                w.toplevel()
-                    .map(|t| t.wl_surface() == &root)
-                    .unwrap_or(false)
-            }) {
+            // Match by the window's wl_surface (covers Wayland AND X11), and
+            // also the override-redirect list (X11 menus/tooltips commit too).
+            let on_commit_window = self
+                .windows
+                .iter()
+                .map(|(_, w)| w)
+                .chain(self.x11_unmanaged.iter())
+                .find(|w| w.wl_surface().as_deref() == Some(&root));
+            if let Some(window) = on_commit_window {
                 window.on_commit();
             }
         };

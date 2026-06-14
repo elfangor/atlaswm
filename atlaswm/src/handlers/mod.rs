@@ -4,6 +4,7 @@ mod dmabuf;
 mod layer_shell;
 mod session_lock;
 mod xdg_shell;
+pub mod xwayland;
 
 use crate::AtlasState;
 

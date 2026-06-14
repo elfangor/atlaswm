@@ -1,0 +1,460 @@
+//! XWayland: embed an XWayland server so X11 apps (Discord, Steam, games,
+//! Electron, legacy tools) map, tile, and take input like native windows.
+//!
+//! Phase 1: bring-up + basic window management. X11 windows become
+//! `desktop::Window::new_x11_window(..)` and flow through the existing window
+//! list / Space / render / layout — so render and `atlas-layout` need no
+//! XWayland awareness (they're surface-kind-agnostic). An `X11Wm` + the
+//! `XwmHandler` trait drive the X11 side; the few shell paths that assumed an
+//! xdg toplevel were made surface-kind-aware (see `state::configure_window`,
+//! `update_focus`, the close paths).
+//!
+//! ## Trait placement (the non-obvious part)
+//! `X11Wm::start_wm::<D>` inserts the X11 event source into a
+//! `LoopHandle<'static, D>` and drives `XwmHandler`/`XWaylandShellHandler` on
+//! `D` — and our loop is over `CalloopData`, so **`CalloopData` must impl
+//! both** (its methods forward to `self.state`). Separately, the
+//! xwayland-shell-v1 Wayland global is dispatched through the `Display`
+//! (`AtlasState`), and `delegate_xwayland_shell!`'s `Dispatch` bounds require
+//! `AtlasState: XwmHandler + XWaylandShellHandler` too. So BOTH types impl
+//! BOTH traits: the real logic lives on `AtlasState`, and `CalloopData`
+//! forwards. `xwm_state` returns the same `X11Wm` (`AtlasState.xwm`).
+//!
+//! Stubbed in Phase 1 (rely on trait defaults or trivial bodies):
+//! maximize/unmaximize, fullscreen/unfullscreen, minimize/unminimize,
+//! resize_request, move_request, property_notify, and ALL selection methods
+//! (clipboard/primary bridging is Phase 3). Override-redirect is best-effort
+//! (see `mapped_override_redirect_window`).
+
+use std::os::unix::io::OwnedFd;
+
+use smithay::{
+    delegate_xwayland_shell,
+    desktop::Window,
+    utils::{Logical, Rectangle},
+    wayland::{
+        selection::SelectionTarget,
+        xwayland_shell::{XWaylandShellHandler, XWaylandShellState},
+    },
+    xwayland::{
+        xwm::{Reorder, ResizeEdge, XwmId},
+        X11Surface, X11Wm, XWayland, XWaylandEvent,
+    },
+};
+
+use crate::{state::InsertMode, AtlasState, CalloopData};
+
+/// Spawn the XWayland server and insert its calloop source. On
+/// `XWaylandEvent::Ready` it starts the `X11Wm` (stored on `AtlasState.xwm`)
+/// and exports `DISPLAY=:N` into atlaswm's env — so any child launched later
+/// from a bind / startup / the auto-terminal (via `input::spawn_command`,
+/// which inherits the parent env) finds the X server. On `Error` it logs and
+/// leaves native Wayland untouched. Backend-agnostic: works nested (winit) and
+/// in a real DRM session.
+pub fn start_xwayland(
+    loop_handle: &smithay::reexports::calloop::LoopHandle<'static, CalloopData>,
+    state: &mut AtlasState,
+) {
+    let dh = state.display_handle.clone();
+    let (xwayland, client) = match XWayland::spawn(
+        &dh,
+        None,
+        std::iter::empty::<(std::ffi::OsString, std::ffi::OsString)>(),
+        true,
+        std::process::Stdio::null(),
+        std::process::Stdio::null(),
+        |_| {},
+    ) {
+        Ok(pair) => pair,
+        Err(e) => {
+            tracing::warn!("failed to spawn XWayland (X11 apps disabled): {e}");
+            return;
+        }
+    };
+    // Stash the client now — start_wm needs it on the Ready event, which only
+    // carries the socket.
+    state.xwayland_client = Some(client);
+
+    // Clone the loop handle so the Ready callback can start the X11Wm on it
+    // (start_wm needs a LoopHandle<'static, CalloopData>). One clone moves into
+    // the closure, one drives insert_source.
+    let wm_handle = loop_handle.clone();
+    let res = loop_handle.clone().insert_source(xwayland, move |event, _, data| match event {
+        XWaylandEvent::Ready { x11_socket, display_number } => {
+            tracing::info!("XWayland ready on :{display_number}");
+            match X11Wm::start_wm(wm_handle.clone(), x11_socket, data.client_for_xwayland()) {
+                Ok(wm) => {
+                    data.state.xwm = Some(wm);
+                    // Export DISPLAY so spawned children (binds / startup /
+                    // terminal) reach the X server. SAFETY: set once on the
+                    // compositor's main thread before any child is spawned that
+                    // would read it concurrently.
+                    unsafe {
+                        std::env::set_var("DISPLAY", format!(":{display_number}"));
+                    }
+                }
+                Err(e) => tracing::warn!("failed to start the X11 WM: {e}"),
+            }
+        }
+        XWaylandEvent::Error => {
+            tracing::warn!("XWayland exited unexpectedly during startup (X11 apps disabled)");
+        }
+    });
+    match res {
+        Ok(_) => {}
+        Err(e) => tracing::warn!("failed to insert the XWayland event source: {e}"),
+    }
+}
+
+// ── XWaylandShellHandler ───────────────────────────────────────────────────
+// The real state lives on AtlasState; CalloopData forwards. Both impls return
+// the SAME XWaylandShellState (CalloopData via self.state) — required because
+// the global dispatches through the Display (AtlasState) while the X11Wm source
+// dispatches through CalloopData.
+
+impl XWaylandShellHandler for AtlasState {
+    fn xwayland_shell_state(&mut self) -> &mut XWaylandShellState {
+        &mut self.xwayland_shell_state
+    }
+}
+
+impl XWaylandShellHandler for CalloopData {
+    fn xwayland_shell_state(&mut self) -> &mut XWaylandShellState {
+        &mut self.state.xwayland_shell_state
+    }
+}
+
+delegate_xwayland_shell!(AtlasState);
+
+// ── XwmHandler ─────────────────────────────────────────────────────────────
+// Real logic on AtlasState (so it can reuse map_window / sync_layout / the
+// state helpers directly); CalloopData forwards every method to self.state.
+// The X11Wm event source drives the CalloopData impl; the AtlasState impl
+// exists to satisfy delegate_xwayland_shell!'s Dispatch bounds.
+
+impl XwmHandlerImpl for AtlasState {
+    fn xwm(&mut self) -> &mut X11Wm {
+        self.xwm.as_mut().expect("xwm present once XWayland is Ready")
+    }
+
+    fn new_window(&mut self, _window: X11Surface) {
+        // X11 windows are created here but not mapped yet — placement waits for
+        // map_window_request (the X11 analogue of the xdg buffer commit).
+    }
+
+    fn new_override_redirect_window(&mut self, _window: X11Surface) {
+        // Tracked on map (mapped_override_redirect_window); nothing to do yet.
+    }
+
+    fn map_window_request(&mut self, surface: X11Surface) {
+        // Grant the map, then route through the existing managed-window path so
+        // the window tiles exactly like a Wayland toplevel: WindowId minted,
+        // window rules applied, pushed to `windows`, sync_layout. class/title
+        // feed the rule matcher (app-id/title).
+        if let Err(e) = surface.set_mapped(true) {
+            tracing::warn!("X11 set_mapped(true) failed: {e}");
+            return;
+        }
+        let class = surface.class();
+        let title = surface.title();
+        let window = Window::new_x11_window(surface);
+        // map_window ends with sync_layout, which configures the window to its
+        // slot geometry via state::configure_window (the X11 arm).
+        self.map_window(
+            window,
+            InsertMode::Column,
+            self.active,
+            Some(&class),
+            Some(&title),
+        );
+    }
+
+    fn mapped_override_redirect_window(&mut self, surface: X11Surface) {
+        // Menus / tooltips / popups: never tiled, never toplevel-focusable.
+        // Map into the Space at the geometry X set so the existing render draws
+        // it. NOTE (Phase 1 compromise): the Space content is panned by the
+        // viewport, but X11 OR geometry is absolute screen coords — so an OR
+        // window is offset by the current pan and unzoomed-positioned. Good
+        // enough to not crash and usually right at pan (0,0)/zoom 1.0; a
+        // screen-space OR pass is left for a later phase.
+        let geo = surface.geometry();
+        let window = Window::new_x11_window(surface);
+        // Avoid duplicates if X re-maps the same OR window.
+        if !self.x11_unmanaged.contains(&window) {
+            self.x11_unmanaged.push(window.clone());
+        }
+        self.space.map_element(window, geo.loc, true);
+    }
+
+    fn unmapped_window(&mut self, surface: X11Surface) {
+        // An OR window (or a managed one being hidden): unmap from wherever it
+        // lives. Managed windows route through the shared remove path.
+        if let Some(pos) = self
+            .x11_unmanaged
+            .iter()
+            .position(|w| w.x11_surface() == Some(&surface))
+        {
+            let window = self.x11_unmanaged.remove(pos);
+            self.space.unmap_elem(&window);
+            return;
+        }
+        if let Some(wl) = surface.wl_surface() {
+            if let Some(id) = self.id_for_surface(&wl) {
+                self.remove_managed_window(id);
+                return;
+            }
+        }
+        // Fall back to matching by the X11Surface itself (an unmapped window
+        // may have already dropped its wl_surface).
+        if let Some(id) = self
+            .windows
+            .iter()
+            .find(|(_, w)| w.x11_surface() == Some(&surface))
+            .map(|(id, _)| *id)
+        {
+            self.remove_managed_window(id);
+        }
+    }
+
+    fn destroyed_window(&mut self, surface: X11Surface) {
+        // Same teardown as unmap: drop from OR list or the managed shell.
+        if let Some(pos) = self
+            .x11_unmanaged
+            .iter()
+            .position(|w| w.x11_surface() == Some(&surface))
+        {
+            let window = self.x11_unmanaged.remove(pos);
+            self.space.unmap_elem(&window);
+            return;
+        }
+        if let Some(id) = self
+            .windows
+            .iter()
+            .find(|(_, w)| w.x11_surface() == Some(&surface))
+            .map(|(id, _)| *id)
+        {
+            self.remove_managed_window(id);
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn configure_request(
+        &mut self,
+        surface: X11Surface,
+        _x: Option<i32>,
+        _y: Option<i32>,
+        w: Option<u32>,
+        h: Option<u32>,
+        _reorder: Option<Reorder>,
+    ) {
+        // A tiled X11 window doesn't get to size itself — reply with its slot
+        // geometry (the layout's truth) so it stops asking. A float (or any
+        // window not in a known slot) gets its requested size honoured.
+        let id = surface
+            .wl_surface()
+            .and_then(|wl| self.id_for_surface(&wl))
+            .or_else(|| {
+                self.windows
+                    .iter()
+                    .find(|(_, win)| win.x11_surface() == Some(&surface))
+                    .map(|(id, _)| *id)
+            });
+        if let Some(id) = id {
+            if let Some((_, rect)) =
+                self.active_layout().placements().into_iter().find(|(p, _)| *p == id)
+            {
+                let r = Rectangle::new((rect.x, rect.y).into(), (rect.w, rect.h).into());
+                if let Err(e) = surface.configure(Some(r)) {
+                    tracing::warn!("X11 configure (slot) failed: {e}");
+                }
+                return;
+            }
+        }
+        // Not in the active layout (float / OR / unmapped): honour the request,
+        // keeping the current geometry for any unspecified field.
+        let mut geo = surface.geometry();
+        if let Some(w) = w {
+            geo.size.w = w as i32;
+        }
+        if let Some(h) = h {
+            geo.size.h = h as i32;
+        }
+        // OR windows can't be configured with an explicit rect (the X server
+        // owns their geometry) — only managed windows get a configure.
+        if !surface.is_override_redirect() {
+            if let Err(e) = surface.configure(Some(geo)) {
+                tracing::warn!("X11 configure (honour) failed: {e}");
+            }
+        }
+    }
+
+    fn configure_notify(
+        &mut self,
+        surface: X11Surface,
+        geometry: Rectangle<i32, Logical>,
+        _above: Option<u32>,
+    ) {
+        // Keep the Space element position in sync for an override-redirect
+        // window that moved/resized itself (managed windows are positioned by
+        // sync_layout, not here).
+        if let Some(window) = self
+            .x11_unmanaged
+            .iter()
+            .find(|w| w.x11_surface() == Some(&surface))
+            .cloned()
+        {
+            self.space.map_element(window, geometry.loc, true);
+        }
+    }
+
+    // ── Stubs (Phase 1): minimal / no-op. ─────────────────────────────────
+    fn resize_request(&mut self, _surface: X11Surface, _button: u32, _edges: ResizeEdge) {
+        // Pointer resize grabs for X11 are Phase 2.
+    }
+
+    fn move_request(&mut self, _surface: X11Surface, _button: u32) {
+        // Pointer move grabs for X11 are Phase 2.
+    }
+}
+
+/// A trimmed mirror of smithay's `XwmHandler` whose methods drop the `XwmId`
+/// (we run a single XWayland instance) — implemented on `AtlasState` for the
+/// real logic. The blanket `XwmHandler for CalloopData` below forwards to it
+/// via `self.state`, and the `XwmHandler for AtlasState` impl (needed by the
+/// delegate macro's bounds) forwards to it on `self` directly. This keeps the
+/// window-management code in ONE place while satisfying the two trait
+/// placements smithay forces (see the module doc).
+pub trait XwmHandlerImpl {
+    fn xwm(&mut self) -> &mut X11Wm;
+    fn new_window(&mut self, window: X11Surface);
+    fn new_override_redirect_window(&mut self, window: X11Surface);
+    fn map_window_request(&mut self, window: X11Surface);
+    fn mapped_override_redirect_window(&mut self, window: X11Surface);
+    fn unmapped_window(&mut self, window: X11Surface);
+    fn destroyed_window(&mut self, window: X11Surface);
+    #[allow(clippy::too_many_arguments)]
+    fn configure_request(
+        &mut self,
+        window: X11Surface,
+        x: Option<i32>,
+        y: Option<i32>,
+        w: Option<u32>,
+        h: Option<u32>,
+        reorder: Option<Reorder>,
+    );
+    fn configure_notify(
+        &mut self,
+        window: X11Surface,
+        geometry: Rectangle<i32, Logical>,
+        above: Option<u32>,
+    );
+    fn resize_request(&mut self, window: X11Surface, button: u32, edges: ResizeEdge);
+    fn move_request(&mut self, window: X11Surface, button: u32);
+}
+
+use smithay::xwayland::XwmHandler;
+
+/// The smithay-facing `XwmHandler`, implemented on BOTH types. AtlasState's
+/// forwards to its own `XwmHandlerImpl` logic; CalloopData's forwards to
+/// `self.state`'s. `configure_notify`'s `above: Option<X11Window>` is reduced
+/// to `Option<u32>` (the protocol id) before forwarding — we don't act on
+/// stacking yet (Phase 2).
+macro_rules! impl_xwm_handler {
+    ($ty:ty, $get:ident) => {
+        impl XwmHandler for $ty {
+            fn xwm_state(&mut self, _xwm: XwmId) -> &mut X11Wm {
+                XwmHandlerImpl::xwm($get!(self))
+            }
+            fn new_window(&mut self, _xwm: XwmId, window: X11Surface) {
+                XwmHandlerImpl::new_window($get!(self), window)
+            }
+            fn new_override_redirect_window(&mut self, _xwm: XwmId, window: X11Surface) {
+                XwmHandlerImpl::new_override_redirect_window($get!(self), window)
+            }
+            fn map_window_request(&mut self, _xwm: XwmId, window: X11Surface) {
+                XwmHandlerImpl::map_window_request($get!(self), window)
+            }
+            fn mapped_override_redirect_window(&mut self, _xwm: XwmId, window: X11Surface) {
+                XwmHandlerImpl::mapped_override_redirect_window($get!(self), window)
+            }
+            fn unmapped_window(&mut self, _xwm: XwmId, window: X11Surface) {
+                XwmHandlerImpl::unmapped_window($get!(self), window)
+            }
+            fn destroyed_window(&mut self, _xwm: XwmId, window: X11Surface) {
+                XwmHandlerImpl::destroyed_window($get!(self), window)
+            }
+            #[allow(clippy::too_many_arguments)]
+            fn configure_request(
+                &mut self,
+                _xwm: XwmId,
+                window: X11Surface,
+                x: Option<i32>,
+                y: Option<i32>,
+                w: Option<u32>,
+                h: Option<u32>,
+                reorder: Option<Reorder>,
+            ) {
+                XwmHandlerImpl::configure_request($get!(self), window, x, y, w, h, reorder)
+            }
+            fn configure_notify(
+                &mut self,
+                _xwm: XwmId,
+                window: X11Surface,
+                geometry: Rectangle<i32, Logical>,
+                above: Option<smithay::xwayland::xwm::X11Window>,
+            ) {
+                XwmHandlerImpl::configure_notify($get!(self), window, geometry, above)
+            }
+            fn resize_request(
+                &mut self,
+                _xwm: XwmId,
+                window: X11Surface,
+                button: u32,
+                edges: ResizeEdge,
+            ) {
+                XwmHandlerImpl::resize_request($get!(self), window, button, edges)
+            }
+            fn move_request(&mut self, _xwm: XwmId, window: X11Surface, button: u32) {
+                XwmHandlerImpl::move_request($get!(self), window, button)
+            }
+            // Selection bridging is Phase 3 — defaults swallow it (no access
+            // granted, no transfer attempted).
+            fn allow_selection_access(&mut self, _xwm: XwmId, _selection: SelectionTarget) -> bool {
+                false
+            }
+            fn send_selection(
+                &mut self,
+                _xwm: XwmId,
+                _selection: SelectionTarget,
+                _mime_type: String,
+                _fd: OwnedFd,
+            ) {
+            }
+        }
+    };
+}
+
+macro_rules! self_ {
+    ($s:ident) => {
+        $s
+    };
+}
+macro_rules! self_state {
+    ($s:ident) => {
+        &mut $s.state
+    };
+}
+
+impl_xwm_handler!(AtlasState, self_);
+impl_xwm_handler!(CalloopData, self_state);
+
+impl CalloopData {
+    /// The XWayland `Client` (captured at spawn), needed by
+    /// `X11Wm::start_wm` on the `Ready` event.
+    fn client_for_xwayland(&self) -> smithay::reexports::wayland_server::Client {
+        self.state
+            .xwayland_client
+            .clone()
+            .expect("XWayland client present once spawned")
+    }
+}

@@ -102,6 +102,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         crate::winit::init_winit(&mut event_loop, &mut data)?;
     }
 
+    // Embed an XWayland server so X11 apps (Discord, Steam, games, …) run.
+    // After backend init so it can't flip the nested/session choice above
+    // (it sets DISPLAY=:N once ready, for spawned children). Backend-agnostic
+    // — works nested (winit) and in a real DRM session. Never the session's
+    // problem: a failure just disables X11.
+    crate::handlers::xwayland::start_xwayland(&event_loop.handle(), &mut data.state);
+
     data.state.config_mtime = std::fs::metadata(config::Config::path())
         .and_then(|m| m.modified())
         .ok();

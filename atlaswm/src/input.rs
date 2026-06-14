@@ -9,6 +9,7 @@ use smithay::{
     },
     reexports::wayland_server::protocol::wl_surface::WlSurface,
     utils::SERIAL_COUNTER,
+    wayland::seat::WaylandFocus,
 };
 
 use atlas_layout::Dir;
@@ -531,8 +532,14 @@ impl AtlasState {
                         .element_under(pointer.current_location())
                         .map(|(w, _)| w.clone())
                     {
-                        if let Some(id) =
-                            self.id_for_surface(window.toplevel().unwrap().wl_surface())
+                        // Match by the window's wl_surface (works for both
+                        // Wayland and X11 kinds). `None` for an X11
+                        // override-redirect window (a menu) under the pointer —
+                        // it isn't a managed toplevel, so it can't take the
+                        // tiling focus; the press still forwards to it below.
+                        if let Some(id) = window
+                            .wl_surface()
+                            .and_then(|s| self.id_for_surface(&s))
                         {
                             self.active_layout_mut().set_focus(id);
                             self.sync_layout();
@@ -630,16 +637,25 @@ impl AtlasState {
                             }
                         } else {
                             self.space.raise_element(&window, true);
+                            // `wl_surface()` covers both Wayland and X11; an X11
+                            // override-redirect surface CAN take keyboard focus
+                            // here (e.g. a menu wanting key events).
                             keyboard.set_focus(
                                 self,
-                                Some(window.toplevel().unwrap().wl_surface().clone()),
+                                window.wl_surface().map(|s| s.into_owned()),
                                 serial,
                             );
                         }
                     } else {
                         self.space.elements().for_each(|window| {
-                            window.set_activated(false);
-                            AtlasState::configure_if_mapped(window.toplevel().unwrap());
+                            // set_activated is surface-kind-aware; only the
+                            // Wayland kind needs the follow-up configure (X11
+                            // committed it already, and its toplevel() is None).
+                            if window.set_activated(false) {
+                                if let Some(toplevel) = window.toplevel() {
+                                    AtlasState::configure_if_mapped(toplevel);
+                                }
+                            }
                         });
                         keyboard.set_focus(self, Option::<WlSurface>::None, serial);
                     }
@@ -773,7 +789,15 @@ impl AtlasState {
                 if let Some(window) =
                     self.active_layout().focused().and_then(|id| self.window_for(id))
                 {
-                    window.toplevel().unwrap().send_close();
+                    // Surface-kind-aware: xdg send_close vs X11 close.
+                    match window.underlying_surface() {
+                        smithay::desktop::WindowSurface::Wayland(toplevel) => {
+                            toplevel.send_close()
+                        }
+                        smithay::desktop::WindowSurface::X11(x11) => {
+                            let _ = x11.close();
+                        }
+                    }
                 }
             }
             KeyAction::Quit => {
