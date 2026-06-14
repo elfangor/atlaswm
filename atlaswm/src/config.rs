@@ -76,6 +76,12 @@ debug {
 appearance {
     tab-active "#7aa1f7"
     tab-inactive "#545c75"
+    // Window borders. border-width 0 turns borders off. The focused window
+    // gets border-focus; an unfocused floating window gets border-float
+    // (unfocused tiled windows get no border).
+    border-width 2
+    border-focus "#7aa1f7"
+    border-float "#545c75"
 }
 
 binds {
@@ -233,6 +239,12 @@ pub struct Config {
     pub debug_trace: bool,
     pub tab_active: [f32; 4],
     pub tab_inactive: [f32; 4],
+    /// Window borders (focus indicator). `border_width` 0 = no borders; the
+    /// focused window gets `border_focus`, an unfocused floating window gets
+    /// `border_float` (unfocused tiled windows get none).
+    pub border_width: i32,
+    pub border_focus: [f32; 4],
+    pub border_float: [f32; 4],
     pub binds: Vec<Bind>,
     pub submaps: Vec<(String, Vec<Bind>)>,
     pub rules: Vec<crate::rules::Rule>,
@@ -281,6 +293,9 @@ struct ScalarOverrides {
     debug_trace: Option<bool>,
     tab_active: Option<[f32; 4]>,
     tab_inactive: Option<[f32; 4]>,
+    border_width: Option<i32>,
+    border_focus: Option<[f32; 4]>,
+    border_float: Option<[f32; 4]>,
     startup: Option<Vec<Vec<String>>>,
     outputs: Option<Vec<OutputCfg>>,
 }
@@ -301,6 +316,9 @@ impl ScalarOverrides {
             debug_trace: None,
             tab_active: None,
             tab_inactive: None,
+            border_width: None,
+            border_focus: None,
+            border_float: None,
             startup: None,
             outputs: None,
         }
@@ -322,6 +340,9 @@ impl ScalarOverrides {
             debug_trace: other.debug_trace.or(self.debug_trace),
             tab_active: other.tab_active.or(self.tab_active),
             tab_inactive: other.tab_inactive.or(self.tab_inactive),
+            border_width: other.border_width.or(self.border_width),
+            border_focus: other.border_focus.or(self.border_focus),
+            border_float: other.border_float.or(self.border_float),
             startup: other.startup.or(self.startup),
             outputs: other.outputs.or(self.outputs),
         }
@@ -343,6 +364,9 @@ impl ScalarOverrides {
             debug_trace: self.debug_trace.unwrap_or(false),
             tab_active: self.tab_active.unwrap_or([0.48, 0.63, 0.97, 1.0]),
             tab_inactive: self.tab_inactive.unwrap_or([0.33, 0.35, 0.46, 1.0]),
+            border_width: self.border_width.unwrap_or(2),
+            border_focus: self.border_focus.unwrap_or([0.48, 0.63, 0.97, 1.0]),
+            border_float: self.border_float.unwrap_or([0.33, 0.35, 0.46, 1.0]),
             binds: Vec::new(),
             submaps: Vec::new(),
             rules: Vec::new(),
@@ -635,6 +659,24 @@ fn collect(text: &str) -> Result<CollectResult, String> {
                                 .as_string()
                                 .ok_or("tab-inactive: expected a color string")?;
                             scalars.tab_inactive = Some(parse_color(s)?);
+                        }
+                        "border-width" => {
+                            scalars.border_width = Some(parse_non_negative(
+                                "border-width",
+                                single_arg(child, "border-width")?,
+                            )?);
+                        }
+                        "border-focus" => {
+                            let s = single_arg(child, "border-focus")?
+                                .as_string()
+                                .ok_or("border-focus: expected a color string")?;
+                            scalars.border_focus = Some(parse_color(s)?);
+                        }
+                        "border-float" => {
+                            let s = single_arg(child, "border-float")?
+                                .as_string()
+                                .ok_or("border-float: expected a color string")?;
+                            scalars.border_float = Some(parse_color(s)?);
                         }
                         other => {
                             return Err(format!("appearance: unknown key {other:?}"));

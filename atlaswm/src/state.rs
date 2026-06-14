@@ -1321,27 +1321,39 @@ impl AtlasState {
             })
             .collect();
 
-        // Floating windows get a visible border (they'd otherwise be
-        // indistinguishable from tiled neighbors the moment they lift in
-        // place). Four thin rects per float, reusing the strip pipeline.
-        const FLOAT_BORDER: i32 = 3;
-        for (id, rect) in &placements {
-            if !self.active_layout().is_floating(*id) {
-                continue;
-            }
-            let color = self.config.tab_active; // border = accent color
-            let b = FLOAT_BORDER;
-            let edges = [
-                (rect.x - b, rect.y - b, rect.w + 2 * b, b), // top
-                (rect.x - b, rect.y + rect.h, rect.w + 2 * b, b), // bottom
-                (rect.x - b, rect.y, b, rect.h),             // left
-                (rect.x + rect.w, rect.y, b, rect.h),        // right
-            ];
-            for (x, y, w, h) in edges {
-                self.tab_strips.push((
-                    atlas_layout::Point { x, y },
-                    SolidColorBuffer::new((w, h), color),
-                ));
+        // Window borders (focus indicator): the focused window gets the focus
+        // colour; an unfocused FLOATING window gets the float colour (so floats
+        // stay distinguishable from the sheet); unfocused tiled windows get
+        // none. Four thin rects per border, reusing the strip pipeline (drawn
+        // above windows). `border-width 0` disables borders entirely.
+        let b = self.config.border_width;
+        if b > 0 {
+            let focused = self.active_layout().focused();
+            for (id, rect) in &placements {
+                // The fullscreen window is drawn full-output by its own path,
+                // not at this slot — no tiled border for it.
+                if self.fullscreen == Some(*id) {
+                    continue;
+                }
+                let color = if focused == Some(*id) {
+                    self.config.border_focus
+                } else if self.active_layout().is_floating(*id) {
+                    self.config.border_float
+                } else {
+                    continue;
+                };
+                let edges = [
+                    (rect.x - b, rect.y - b, rect.w + 2 * b, b), // top
+                    (rect.x - b, rect.y + rect.h, rect.w + 2 * b, b), // bottom
+                    (rect.x - b, rect.y, b, rect.h),             // left
+                    (rect.x + rect.w, rect.y, b, rect.h),        // right
+                ];
+                for (x, y, w, h) in edges {
+                    self.tab_strips.push((
+                        atlas_layout::Point { x, y },
+                        SolidColorBuffer::new((w, h), color),
+                    ));
+                }
             }
         }
 
