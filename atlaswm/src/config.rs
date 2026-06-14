@@ -1169,6 +1169,28 @@ mod tests {
     }
 
     #[test]
+    fn config_reference_doc_matches_default_config() {
+        // docs/config-reference.md embeds DEFAULT_CONFIG verbatim in its first
+        // ```kdl block. This guard keeps the published reference from drifting
+        // away from the source constant: edit DEFAULT_CONFIG and this fails
+        // until the doc's block is updated to match.
+        let doc = include_str!("../../docs/config-reference.md");
+        let block = doc
+            .split("```kdl")
+            .nth(1)
+            .expect("config-reference.md must have a ```kdl block")
+            .split("```")
+            .next()
+            .expect("the ```kdl block must be closed");
+        assert_eq!(
+            block.trim_matches('\n'),
+            DEFAULT_CONFIG.trim_matches('\n'),
+            "docs/config-reference.md is out of date — regenerate its ```kdl \
+             block from DEFAULT_CONFIG (it must be byte-identical)"
+        );
+    }
+
+    #[test]
     fn bad_configs_are_errors_not_panics() {
         assert!(Config::parse("mod \"hyper\"").is_err());
         assert!(Config::parse("binds { \"Mod+x\" \"frobnicate\" }").is_err());

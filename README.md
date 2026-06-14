@@ -589,6 +589,8 @@ To just build it: `nix build .#atlaswm` → `./result/bin/atlaswm`.
 - [Architecture](docs/architecture.md) — the crate boundary, `sync_layout` as
   the single choke point, the Action/Event flow, the backends, and how to add
   a verb (for contributors).
+- [Configuration reference](docs/config-reference.md) — every key with its
+  default, reproduced from `DEFAULT_CONFIG` (a test keeps it from drifting).
 - [Contributing](CONTRIBUTING.md) — dev environment, the test gate, and the
   testing strategy (TDD in the pure crates, manual acceptance for the shell).
 - Design specs and implementation plans: [`docs/superpowers/`](docs/superpowers/).

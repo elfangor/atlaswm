@@ -1,0 +1,179 @@
+# Configuration reference
+
+atlaswm reads `$XDG_CONFIG_HOME/atlaswm/config.kdl` (i.e.
+`~/.config/atlaswm/config.kdl`). The file is [KDL](https://kdl.dev); it is
+**live-reloaded** within a second of saving, and a parse error never takes
+the session down — the last good config keeps running and the error is
+logged. Your file only needs the keys you want to change; everything else
+falls back to the compiled-in defaults.
+
+The block below **is** the compiled-in default (`DEFAULT_CONFIG`), reproduced
+verbatim. A unit test (`config_reference_doc_matches_default_config`) asserts
+this block stays byte-identical to the source constant, so this reference
+cannot silently drift from the code. To start from a documented baseline:
+
+```sh
+atlasctl default-config > ~/.config/atlaswm/config.kdl
+```
+
+## Defaults
+
+```kdl
+// atlaswm configuration. Every value here is the compiled-in default —
+// your file only needs the lines you want to change.
+
+// The modifier all binds reference. "auto" = Alt while running nested
+// (the host owns Super), Super on a real session (DRM backend, later).
+mod "auto"
+
+input {
+    // Empty = fall back to the XKB_DEFAULT_* environment variables.
+    xkb-layout ""
+    xkb-variant ""
+    xkb-options ""
+    repeat-delay 200
+    repeat-rate 25
+}
+
+pan-step 200
+
+// Zoom ladder factors: descending, each in (0, 1]. Mod+z / zoom-out
+// steps down the list; fit-plane is always the last rung after these.
+zoom-steps 1.0 0.5
+
+// Keyboard resize steps: px for absolute targets (column width, row
+// height, floats), share fraction for weighted ones (splits, cells).
+// step-px must be > 0; step-share strictly between 0 and 0.5.
+resize {
+    step-px 50
+    step-share 0.05
+}
+
+// Diagnostics: when on, every action and its resolved target is
+// appended to $XDG_STATE_HOME/atlaswm/trace.log (fresh per session).
+debug {
+    trace #false
+}
+
+appearance {
+    tab-active "#7aa1f7"
+    tab-inactive "#545c75"
+}
+
+binds {
+    "Mod+Return" "spawn-column"
+    "Mod+Shift+Return" "spawn-below"
+    "Mod+Ctrl+Return" "spawn-split-h"
+    "Mod+Ctrl+Shift+Return" "spawn-split-v"
+    "Mod+h" "focus-left"
+    "Mod+j" "focus-down"
+    "Mod+k" "focus-up"
+    "Mod+l" "focus-right"
+    "Mod+Shift+h" "move-left"
+    "Mod+Shift+j" "move-down"
+    "Mod+Shift+k" "move-up"
+    "Mod+Shift+l" "move-right"
+    "Mod+Ctrl+h" "pan-left"
+    "Mod+Ctrl+j" "pan-down"
+    "Mod+Ctrl+k" "pan-up"
+    "Mod+Ctrl+l" "pan-right"
+    "Mod+Ctrl+Shift+h" "eject-left"
+    "Mod+Ctrl+Shift+j" "eject-down"
+    "Mod+Ctrl+Shift+k" "eject-up"
+    "Mod+Ctrl+Shift+l" "eject-right"
+    "Mod+s" "cycle-width"
+    "Mod+Shift+s" "cycle-width-back"
+    "Mod+t" "toggle-tabs"
+    "Mod+Tab" "tab-next"
+    "Mod+Shift+Tab" "tab-prev"
+    "Mod+z" "zoom-out"
+    "Mod+Shift+z" "zoom-in"
+    "Mod+space" "toggle-float"
+    "Mod+f" "fullscreen"
+    "Mod+q" "close"
+    "Mod+Shift+e" "quit"
+    "Mod+w" "submap:pan"
+    "Mod+r" "submap:resize"
+    "Mod+period" "plane-next"
+    "Mod+comma" "plane-prev"
+    "Mod+o" "submap:planes"
+    // Tags are free-form labels on windows. Bind whatever you use, e.g.:
+    //   "Mod+F1" "tag-toggle:work"
+    // (atlasctl action tag-toggle:work works too.)
+    // Gather all windows with a tag into a temporary tiled view, e.g.:
+    //   "Mod+F2" "gather-toggle:work"
+    // Summon a tag's windows as a floating overlay, e.g.:
+    //   "Mod+F3" "summon-toggle:comms"
+    // Global overview (all planes as a grid). Also reachable by zooming out
+    // past fit-plane (Mod+z). e.g.:
+    //   "Mod+Tab" "overview-toggle"   // Mod+Tab is tab-next by default
+}
+
+// Modal keybind tables. Enter with the "submap:<name>" action; Escape
+// always exits, even when unbound. While a submap is active, its binds
+// replace the normal ones and unbound keys are swallowed.
+submaps {
+    pan {
+        "h" "pan-left"
+        "j" "pan-down"
+        "k" "pan-up"
+        "l" "pan-right"
+        "Escape" "submap-exit"
+        "Return" "submap-exit"
+    }
+    resize {
+        "h" "shrink-x"
+        "l" "grow-x"
+        "j" "shrink-y"
+        "k" "grow-y"
+        "Shift+j" "shrink-row"
+        "Shift+k" "grow-row"
+        "s" "cycle-width"
+        "Escape" "submap-exit"
+        "Return" "submap-exit"
+    }
+    planes {
+        "l" "plane-next"
+        "h" "plane-prev"
+        "n" "plane-create"
+        "q" "plane-close"
+        "Shift+l" "window-to-plane-next"
+        "Shift+h" "window-to-plane-prev"
+        "Escape" "submap-exit"
+        "Return" "submap-exit"
+    }
+}
+
+// Window rules: match a window by app-id and/or title (regex) and
+// override where/how it opens. Every matching rule cascades in order
+// (later wins on conflicts; tags from all matches union). Rules apply to
+// windows opened AFTER a (re)load. Uncomment and edit:
+//
+// rules {
+//     rule {
+//         match app-id="^(firefox|chromium)$"
+//         plane 2
+//         tag "web"
+//     }
+//     rule {
+//         match title=".*Picture-in-Picture.*"
+//         float #true
+//         size 480 270
+//     }
+//     rule {
+//         match app-id="Slack"
+//         open-as-tab #true
+//         tag "comms"
+//     }
+// }
+
+// Plane anchors: named viewport positions, per plane. anchor-set:<name>
+// records the current view center; anchor-jump:<name> re-centers on it;
+// anchor-clear:<name> drops it (bindable + `atlasctl action`, like tags;
+// no default binds). The anchors below seed plane 1. Uncomment and edit:
+//
+// anchors {
+//     "mail" x=4000 y=0
+//     "code" x=0    y=0
+// }
+```
