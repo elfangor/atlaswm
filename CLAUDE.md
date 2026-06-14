@@ -65,10 +65,21 @@ the real dual-monitor RTX 3080 box. The findings that got there:
   winit behavior-neutral. **3c (d4ec2cb) shipped + confirmed:** `outputs {
   "<name>" x=.. y=.. }` config positions monitors by name (the user swapped
   DP-1↔HDMI-A-1). Zoom verbs follow the mouse (inherent to shared-plane) →
-  added a `zoom-reset` bind as the escape hatch. Remaining: 3b per-output
-  keyboard focus (N/A in shared-plane — pointer is the only unambiguous
-  signal), 3d per-output plane attach (the big model extension; needs a
-  design pass). Spec: `docs/superpowers/specs/2026-06-14-m5-phase3-multi-output.md`.
+  added a `zoom-reset` bind as the escape hatch. 3b per-output keyboard focus
+  is N/A in shared-plane (pointer is the only unambiguous signal). **3d
+  per-output plane attachment SHIPPED (2a9c58f groundwork + 52400b6 render),
+  FEEL-TEST-PENDING:** each monitor can show its own plane (or share one).
+  `OutputState.attached`; config `outputs { "<name>" … plane=N }` (1-based)
+  sets the startup plane per monitor; `plane-switch`/next/etc. act on the
+  active (mouse) output via `switch_plane`; a pointer cross to a monitor on a
+  different plane makes that plane active + re-maps. Render: active output via
+  the Space (unchanged); a divergent output renders its plane DIRECTLY
+  (`winit::output_elements_for_plane`, overview-style) + frame callbacks to
+  all windows. **Common case (both on one plane / winit) behaviour-neutral**
+  — the divergent path only fires on a real plane mismatch. Specs:
+  `docs/superpowers/specs/2026-06-14-m5-phase3-multi-output.md` +
+  `…-m5-phase3d-per-output-planes.md`. Remaining 3d-3: per-output IPC (so each
+  bar's atlas-plane shows its own monitor's plane), spawn/anchors polish.
 - **Wallpaper → swaybg (CONFIRMED):** hyprpaper + the Hyprland
   `set-wallpaper.sh` need `hyprctl monitors` (Hyprland IPC, absent here);
   swaybg (`spawn-at-startup "swaybg" "-i" <wall> "-m" "fill"`) is the clean
