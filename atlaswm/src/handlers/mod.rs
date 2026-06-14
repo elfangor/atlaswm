@@ -1,6 +1,7 @@
 mod activation;
 mod compositor;
 mod dmabuf;
+mod layer_shell;
 mod xdg_shell;
 
 use crate::AtlasState;

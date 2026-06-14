@@ -45,6 +45,13 @@ impl CompositorHandler for AtlasState {
             }
         };
 
+        // Layer surfaces (bars/panels) are handled separately — they live
+        // in per-output layer maps, not the plane. A commit re-arranges and
+        // sends the initial configure.
+        if super::layer_shell::is_layer_surface(surface) {
+            super::layer_shell::handle_layer_commit(self, surface);
+        }
+
         xdg_shell::handle_commit(self, surface);
     }
 }

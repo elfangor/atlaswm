@@ -20,6 +20,7 @@ use smithay::{
         dmabuf::{DmabufGlobal, DmabufState},
         output::OutputManagerState,
         selection::data_device::DataDeviceState,
+        shell::wlr_layer::WlrLayerShellState,
         shell::xdg::{decoration::XdgDecorationState, ToplevelSurface, XdgShellState},
         shm::ShmState,
         socket::ListeningSocketSource,
@@ -111,6 +112,11 @@ pub struct AtlasState {
     pub output_manager_state: OutputManagerState,
     pub seat_state: SeatState<AtlasState>,
     pub data_device_state: DataDeviceState,
+    /// wlr-layer-shell: the protocol global state. Layer surfaces (bars /
+    /// panels / launchers) live in per-output `LayerMap`s (Smithay's
+    /// `layer_map_for_output`), not on the infinite plane — they belong to
+    /// the screen. See handlers/layer_shell.rs.
+    pub layer_shell_state: WlrLayerShellState,
     pub popups: PopupManager,
 
     pub seat: Seat<Self>,
@@ -215,6 +221,7 @@ impl AtlasState {
         let output_manager_state = OutputManagerState::new_with_xdg_output::<Self>(&dh);
         let mut seat_state = SeatState::new();
         let data_device_state = DataDeviceState::new::<Self>(&dh);
+        let layer_shell_state = WlrLayerShellState::new::<Self>(&dh);
         let popups = PopupManager::default();
 
         // xdg-system-bell-v1: advertise it so clients defer their bell to us
@@ -276,6 +283,7 @@ impl AtlasState {
             output_manager_state,
             seat_state,
             data_device_state,
+            layer_shell_state,
             popups,
             seat,
 
@@ -952,6 +960,12 @@ impl AtlasState {
         // picks up the set_focus above.
         self.overview_set(false);
     }
+
+    /// Recompute one output's usable (non-exclusive) tiling area from its
+    /// layer map's exclusive zones. Stage 1: a placeholder (the per-output
+    /// `usable` field + the reference_size/content_offset wiring land in
+    /// Stage 3); the caller has already `arrange()`d the map.
+    pub fn recompute_usable_area_for(&mut self, _output: &Output) {}
 
     /// Push the output size onto every plane as its content `reference_size`
     /// (default column widths / row heights), so a winit resize updates all
