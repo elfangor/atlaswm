@@ -1,6 +1,6 @@
 [Desktop Entry]
 Name=atlaswm
 Comment=A Wayland compositor with an infinite 2D plane
-Exec=atlaswm --session
+Exec=start-atlaswm
 Type=Application
 DesktopNames=atlaswm

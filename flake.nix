@@ -59,6 +59,17 @@
                 libxkbcommon
                 libgbm
               ])}"
+            # `start-atlaswm`: the session entry point a display manager runs
+            # (the .desktop Execs it). It sets the Wayland session identity and
+            # execs the lib-wrapped compositor in --session (DRM) mode. Unlike
+            # Hyprland's start-hyprland it needs no nixGL — libglvnd (wrapped
+            # above) dispatches to the system NVIDIA driver at
+            # /run/opengl-driver, the same path the dev-shell hardware test used.
+            makeWrapper "$out/bin/atlaswm" "$out/bin/start-atlaswm" \
+              --add-flags "--session" \
+              --set XDG_CURRENT_DESKTOP atlaswm \
+              --set XDG_SESSION_TYPE wayland \
+              --set XDG_SESSION_DESKTOP atlaswm
           '';
 
           meta = with pkgs.lib; {
