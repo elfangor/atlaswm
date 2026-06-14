@@ -179,12 +179,52 @@ pub fn init_drm(
     let handle = event_loop.handle();
 
     handle
-        .insert_source(notifier, |event, _, _data: &mut CalloopData| match event {
+        .insert_source(notifier, |event, _, data: &mut CalloopData| match event {
             SessionEvent::PauseSession => {
-                tracing::info!("DRM session: paused (VT switch away) — handling is Task 7");
+                // VT switch AWAY: stop touching the GPU + input devices.
+                // logind revokes the device fds for the inactive session, so
+                // suspend libinput and mark each DRM device inactive (master
+                // is also dropped when the session is privileged).
+                tracing::info!("DRM session: paused (VT switch away)");
+                if let Some(crate::backend::Backend::Drm(backend)) = data.state.backend.as_mut() {
+                    backend.libinput.suspend();
+                    for device in backend.devices.values_mut() {
+                        device.drm.pause();
+                    }
+                }
             }
             SessionEvent::ActivateSession => {
-                tracing::info!("DRM session: activated (VT switch back) — handling is Task 7");
+                // VT switch BACK: resume input, reactivate each DRM device
+                // (re-acquire master + mark active), reset every compositor's
+                // crtc state (recommended after a VT switch — forces the next
+                // render_frame to actually draw), then kick a redraw of every
+                // surface to restart the vblank loop.
+                tracing::info!("DRM session: activated (VT switch back)");
+                let mut to_render: Vec<(DrmNode, crtc::Handle)> = Vec::new();
+                if let Some(crate::backend::Backend::Drm(backend)) = data.state.backend.as_mut() {
+                    if backend.libinput.resume().is_err() {
+                        tracing::error!("failed to resume libinput after VT switch");
+                    }
+                    for (node, device) in backend.devices.iter_mut() {
+                        if let Err(err) = device.drm.activate(false) {
+                            tracing::warn!(?node, "drm activate failed after VT switch: {err}");
+                        }
+                        for (crtc, surface) in device.surfaces.iter_mut() {
+                            if let Err(err) = surface.compositor.reset_state() {
+                                tracing::warn!(
+                                    ?node,
+                                    ?crtc,
+                                    "compositor reset_state failed after VT switch: {err}"
+                                );
+                            }
+                            to_render.push((*node, *crtc));
+                        }
+                    }
+                }
+                // The `&mut backend` borrow above has ended; redraw each surface.
+                for (node, crtc) in to_render {
+                    render_surface(&mut data.state, node, crtc);
+                }
             }
         })
         .map_err(|e| format!("failed to insert the session notifier source: {e}"))?;
