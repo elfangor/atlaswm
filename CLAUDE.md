@@ -133,7 +133,16 @@ the real dual-monitor RTX 3080 box. The findings that got there:
   dmabuf import / EGL stall on a buffer Discord submits. **Next: user rebuilds,
   reproduces, sends `session.log`.** Likely points to XWayland (the durable fix
   for Discord/Steam) and/or a render-path guard against a blocking GL call.
-- **XWayland Phase 0+1 SHIPPED (2ad481b + 2cd1e31), DISPLAY-GATED.** The
+- **XWayland Phase 0+1 SHIPPED + NESTED-CONFIRMED (2ad481b + 2cd1e31 +
+  14e4839, 2026-06-14):** `echo $DISPLAY` → `:0` and **xterm tiles + takes
+  input** nested under Hyprland — the full pipeline works (spawn → X11Wm →
+  map_window_request → tile). A startup panic was fixed first (14e4839): the
+  XWayland client carries `XWaylandClientData`, so `client_compositor_state`'s
+  `get_data::<ClientState>().unwrap()` hit None when XWayland bound wl_output —
+  now checks XWaylandClientData first (the new session.log capture surfaced it
+  instantly). NOTE: xterm renders with a broken font ("cannot load font
+  -misc-fixed-…") — that's missing X bitmap fonts, NOT atlaswm; real apps
+  (Discord/Steam/Electron) bring their own rendering. The
   durable fix for Discord/Steam (X11 apps). Done the DRM way: spec
   `docs/superpowers/specs/2026-06-14-xwayland-design.md` + phased plan
   `…/plans/2026-06-14-xwayland.md`. **Phase 0** (behaviour-neutral): window
