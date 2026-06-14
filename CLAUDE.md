@@ -76,6 +76,19 @@ multi-output Phase 3 interaction (one output today, the per-output map
 already generalizes); the atlaswm feedback bar client itself. Spec:
 `docs/superpowers/specs/2026-06-14-layer-shell-design.md`.
 
+**spawn-at-startup shipped (2026-06-14)** — autostart for a bar/wallpaper/etc.
+(the natural companion to layer-shell). A repeatable `spawn-at-startup "cmd"
+"arg"...` config node (niri-style; first token = program), collected in
+document order into `Config.startup: Vec<Vec<String>>` (via `ScalarOverrides`,
+so `..resolved` carries it; user list replaces the empty default).
+`main()` spawns each once after backend init through a new
+`input::spawn_command`, tracked via `adopt_child` for reap-on-quit; **NOT
+re-run on live reload** (the 1 Hz reload only refreshes config values).
+Children inherit `WAYLAND_DISPLAY`/`ATLASWM_SOCKET`. Commented example in
+DEFAULT_CONFIG + config-reference (drift test stays green); README note.
+3 tests; atlaswm 86 tests. The default auto-terminal at startup is
+unchanged (still always spawned) — disabling it is a separate future knob.
+
 **M5 Phase 1+2 Part A (backend abstraction) shipped (2026-06-13),
 verified nested** — the structural groundwork for the DRM backend, built
 subagent-driven (2 tasks, each reviewed, behavior-neutral nested, gated
