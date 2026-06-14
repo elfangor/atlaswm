@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+# atlas-submap — a waybar custom module showing atlaswm's active submap.
+#
+# Shows the name of the active modal submap (resize / planes / pan / …) so you
+# always know when one is active — and that Escape exits it. Blank when no
+# submap is active. This fills the gap left by the disabled `hyprland/submap`
+# module under atlaswm.
+#
+# It is EVENT-DRIVEN: it follows `atlasctl subscribe` (which sends a snapshot
+# first, then live `submap` enter/exit events) — no polling, no lag. If
+# atlaswm restarts it reconnects automatically.
+#
+# Requirements:
+#   - `atlasctl` on PATH (add the atlaswm package to environment.systemPackages)
+#   - `jq`
+#   atlasctl finds the compositor via $ATLASWM_SOCKET, which atlaswm exports to
+#   everything it spawns (so a waybar started by spawn-at-startup inherits it).
+#
+# waybar config — a CONTINUOUS custom module (note: NO "interval"):
+#   "custom/atlas-submap": {
+#       "exec": "/home/you/.config/waybar/atlas-submap",
+#       "return-type": "json"
+#   }
+# Add "custom/atlas-submap" to a modules- list (e.g. modules-left, where the
+# blank hyprland/submap used to be). Optional style.css:
+#   #custom-atlas-submap.active { color: @peach; font-weight: bold; }
+
+set -u
+
+emit() { # $1 = submap name ("" = none)
+    if [ -z "${1:-}" ]; then
+        printf '{"text":"","tooltip":"","class":"none"}\n'
+    else
+        printf '{"text":"%s","tooltip":"submap: %s — Escape to exit","class":"active"}\n' "$1" "$1"
+    fi
+}
+
+# Reconnect if the subscribe stream ends (e.g. atlaswm restarted).
+while true; do
+    emit "" # clear on (re)connect until the snapshot arrives
+    atlasctl subscribe 2>/dev/null | while IFS= read -r line; do
+        event=$(printf '%s' "$line" | jq -r '.event // empty' 2>/dev/null) || continue
+        case "$event" in
+            snapshot)
+                emit "$(printf '%s' "$line" | jq -r '.submap // empty')"
+                ;;
+            submap)
+                if [ "$(printf '%s' "$line" | jq -r '.state // empty')" = "enter" ]; then
+                    emit "$(printf '%s' "$line" | jq -r '.name // empty')"
+                else
+                    emit ""
+                fi
+                ;;
+        esac
+    done
+    sleep 2
+done

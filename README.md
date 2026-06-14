@@ -21,7 +21,9 @@ ladder ending in a fit-plane overview — all configurable.
 (`zwlr_layer_shell_v1`), so bars, panels and launchers (waybar, eww,
 fuzzel, …) anchor to a monitor edge, reserve space (exclusive zones shrink
 the tiling area), draw in the right z-order, and take pointer/keyboard
-input.
+input. [`contrib/waybar/`](contrib/waybar/) has an `atlas-submap` module
+(active-submap indicator via `atlasctl`) that replaces the Hyprland-only
+`hyprland/submap`.
 
 Default keybinds (`Mod` is Alt while nested; every bind
 below is rebindable in the config):
