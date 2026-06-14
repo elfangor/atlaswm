@@ -38,7 +38,7 @@ use smithay::backend::{
         element::{
             memory::MemoryRenderBufferRenderElement,
             surface::{render_elements_from_surface_tree, WaylandSurfaceRenderElement},
-            utils::RescaleRenderElement,
+            utils::{Relocate, RelocateRenderElement, RescaleRenderElement},
             Kind,
         },
         gles::GlesRenderer,
@@ -61,7 +61,7 @@ use smithay::reexports::{
 };
 use smithay::utils::DeviceFd;
 
-use crate::winit::{output_elements, AtlasRenderElement, ZoomedElement};
+use crate::winit::{output_elements, AtlasRenderElement, LayerElement, ZoomedElement};
 use crate::CalloopData;
 
 /// The concrete `DrmCompositor` for this backend: GBM allocator + GBM
@@ -734,7 +734,7 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
         return;
     };
 
-    let elements: Vec<ZoomedElement> = output_elements(
+    let elements: Vec<LayerElement> = output_elements(
         &mut device.renderer,
         &state.space,
         &state.tab_strips,
@@ -742,6 +742,9 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
         pan,
         zoom,
         size,
+        &output,
+        // No exclusive zone applied yet (Stage 3); (0,0) is the identity.
+        smithay::utils::Point::<i32, smithay::utils::Physical>::from((0, 0)),
     );
 
     // Cursor sprite (DRM-only — winit lets the host draw it). It is drawn
@@ -754,7 +757,12 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
     // `output_elements`).
     let origin = smithay::utils::Point::<i32, smithay::utils::Physical>::from((0, 0));
     let cur = state.last_pointer_screen; // raw screen px (output logical)
-    let mut cursor_elements: Vec<ZoomedElement> = Vec::new();
+    // The cursor is a LayerElement (matching `elements`) but stays screen-
+    // space: identity RescaleRenderElement (zoom 1.0) + identity Relocate.
+    let cursor_layer = |ze: ZoomedElement| -> LayerElement {
+        RelocateRenderElement::from_element(ze, origin, Relocate::Relative)
+    };
+    let mut cursor_elements: Vec<LayerElement> = Vec::new();
     match &state.cursor_status {
         CursorImageStatus::Hidden => {}
         CursorImageStatus::Surface(cursor_surface) => {
@@ -779,7 +787,11 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
                     Kind::Cursor,
                 );
             cursor_elements.extend(surf.into_iter().map(|e| {
-                RescaleRenderElement::from_element(AtlasRenderElement::Window(e), origin, 1.0)
+                cursor_layer(RescaleRenderElement::from_element(
+                    AtlasRenderElement::Window(e),
+                    origin,
+                    1.0,
+                ))
             }));
         }
         CursorImageStatus::Named(_) => {
@@ -797,17 +809,17 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
                     None,
                     Kind::Cursor,
                 ) {
-                    cursor_elements.push(RescaleRenderElement::from_element(
+                    cursor_elements.push(cursor_layer(RescaleRenderElement::from_element(
                         AtlasRenderElement::Cursor(elem),
                         origin,
                         1.0,
-                    ));
+                    )));
                 }
             }
         }
     }
     // Cursor is topmost: prepend.
-    let elements: Vec<ZoomedElement> = cursor_elements.into_iter().chain(elements).collect();
+    let elements: Vec<LayerElement> = cursor_elements.into_iter().chain(elements).collect();
 
     match surface
         .compositor

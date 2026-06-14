@@ -10,7 +10,7 @@ use smithay::{
                 render_elements,
                 solid::{SolidColorBuffer, SolidColorRenderElement},
                 surface::WaylandSurfaceRenderElement,
-                utils::RescaleRenderElement,
+                utils::{Relocate, RelocateRenderElement, RescaleRenderElement},
                 AsRenderElements, Kind,
             },
             gles::GlesRenderer,
@@ -18,11 +18,14 @@ use smithay::{
         },
         winit::{self, WinitEvent},
     },
-    desktop::Window,
+    desktop::{layer_map_for_output, LayerSurface as DesktopLayer, Window},
     output::{Mode, Output, PhysicalProperties, Subpixel},
     reexports::calloop::EventLoop,
     utils::{Logical, Physical, Point, Rectangle, Scale, Transform},
-    wayland::dmabuf::{DmabufFeedbackBuilder, DmabufState},
+    wayland::{
+        dmabuf::{DmabufFeedbackBuilder, DmabufState},
+        shell::wlr_layer::Layer as WlrLayer,
+    },
 };
 
 use crate::{AtlasState, CalloopData};
@@ -45,6 +48,14 @@ render_elements! {
 /// geometry and damage around the output origin; at factor 1.0 the
 /// integer math is exact, so it's the identity.
 pub type ZoomedElement = RescaleRenderElement<AtlasRenderElement<GlesRenderer>>;
+
+/// A zoomed element with a fixed SCREEN offset on top (for the
+/// exclusive-zone content shift). `Relocate(content_offset, Relative)`
+/// translates content past a reserved bar; layer surfaces + the cursor
+/// use offset `(0, 0)` (the identity) so they stay screen-space. At
+/// `content_offset = (0, 0)` with no layer surfaces the whole pipeline is
+/// pixel-identical to the pre-layer-shell render.
+pub type LayerElement = RelocateRenderElement<ZoomedElement>;
 
 /// Build the front-to-back render-element list for the non-overview view
 /// of one output: tab strips (above windows, suppressed under a
@@ -72,7 +83,9 @@ pub fn output_elements(
     pan: atlas_layout::Point,
     zoom: f64,
     size: smithay::utils::Size<i32, Physical>,
-) -> Vec<ZoomedElement> {
+    output: &Output,
+    content_offset: Point<i32, Physical>,
+) -> Vec<LayerElement> {
     let origin = Point::<i32, Physical>::from((0, 0));
 
     // Custom elements draw above every space element — a fullscreen
@@ -117,16 +130,84 @@ pub fn output_elements(
     let space_elems: Vec<WaylandSurfaceRenderElement<GlesRenderer>> =
         space.render_elements_for_region(renderer, &region, 1.0, 1.0);
 
-    // The damage tracker takes elements front-to-back (first = topmost).
-    // Strips go first so they draw above windows — the same order
-    // render_output used (custom elements prepended to space elements).
-    let mut elements: Vec<ZoomedElement> = Vec::with_capacity(strips.len() + space_elems.len());
-    elements.extend(strips.into_iter().map(|strip| {
-        RescaleRenderElement::from_element(AtlasRenderElement::Solid(strip), origin, zoom)
+    // CONTENT (tab strips + windows) is the zoomed sheet, then shifted by
+    // the screen-space `content_offset` so it clears any exclusive-zone bar.
+    // At `content_offset = (0, 0)` the Relocate is the identity → pixel-
+    // identical to the pre-layer-shell render. The damage tracker takes
+    // elements front-to-back (first = topmost); strips go first (above
+    // windows), the same order render_output used.
+    let content_relocate = |ze: ZoomedElement| {
+        RelocateRenderElement::from_element(ze, content_offset, Relocate::Relative)
+    };
+    let mut content: Vec<LayerElement> = Vec::with_capacity(strips.len() + space_elems.len());
+    content.extend(strips.into_iter().map(|strip| {
+        content_relocate(RescaleRenderElement::from_element(
+            AtlasRenderElement::Solid(strip),
+            origin,
+            zoom,
+        ))
     }));
-    elements.extend(space_elems.into_iter().map(|elem| {
-        RescaleRenderElement::from_element(AtlasRenderElement::Window(elem), origin, zoom)
+    content.extend(space_elems.into_iter().map(|elem| {
+        content_relocate(RescaleRenderElement::from_element(
+            AtlasRenderElement::Window(elem),
+            origin,
+            zoom,
+        ))
     }));
+
+    // LAYER SURFACES: screen-space (never panned/zoomed), drawn at the
+    // geometry the layer map computed. Each is wrapped at zoom 1.0 + an
+    // identity Relocate so the element type matches content. Clone the
+    // layer surfaces + their geometries out of the map guard FIRST (the
+    // guard can't be held while `&mut renderer` is borrowed by
+    // render_elements; LayerSurface is Arc-backed so the clone is cheap).
+    let collect_layer = |which: WlrLayer| -> Vec<(DesktopLayer, Point<i32, Physical>)> {
+        let map = layer_map_for_output(output);
+        map.layers_on(which)
+            .filter_map(|layer| {
+                map.layer_geometry(layer)
+                    .map(|geo| (layer.clone(), geo.loc.to_physical_precise_round(1.0)))
+            })
+            .collect()
+    };
+    // Z-order front→back: overlay, top above content; bottom, background
+    // below. (Cursor is prepended by the DRM path; winit lets the host
+    // draw the cursor.)
+    let above: Vec<_> = collect_layer(WlrLayer::Overlay)
+        .into_iter()
+        .chain(collect_layer(WlrLayer::Top))
+        .collect();
+    let below: Vec<_> = collect_layer(WlrLayer::Bottom)
+        .into_iter()
+        .chain(collect_layer(WlrLayer::Background))
+        .collect();
+
+    let layer_relocate = |layer: &DesktopLayer,
+                          loc: Point<i32, Physical>,
+                          renderer: &mut GlesRenderer|
+     -> Vec<LayerElement> {
+        let elems: Vec<WaylandSurfaceRenderElement<GlesRenderer>> =
+            layer.render_elements(renderer, loc, Scale::from(1.0), 1.0);
+        elems
+            .into_iter()
+            .map(|e| {
+                RelocateRenderElement::from_element(
+                    RescaleRenderElement::from_element(AtlasRenderElement::Window(e), origin, 1.0),
+                    origin,
+                    Relocate::Relative,
+                )
+            })
+            .collect()
+    };
+
+    let mut elements: Vec<LayerElement> = Vec::new();
+    for (layer, loc) in &above {
+        elements.extend(layer_relocate(layer, *loc, renderer));
+    }
+    elements.extend(content);
+    for (layer, loc) in &below {
+        elements.extend(layer_relocate(layer, *loc, renderer));
+    }
     elements
 }
 
@@ -265,6 +346,10 @@ pub fn init_winit(
                         vp,
                         zoom,
                         size,
+                        &output,
+                        // No exclusive zone applied yet (Stage 3); the (0,0)
+                        // offset is the identity so the render is unchanged.
+                        Point::<i32, Physical>::from((0, 0)),
                     );
                     // age 0 = full redraw every frame, exactly what the
                     // old render_output call passed.
