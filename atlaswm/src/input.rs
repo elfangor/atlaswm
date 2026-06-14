@@ -229,6 +229,12 @@ impl AtlasState {
             if attached != self.active {
                 self.active = attached;
                 self.sync_layout();
+                // Tell subscribers (e.g. a waybar plane indicator) the active
+                // plane changed — a pointer cross switches it without a verb.
+                self.ipc.emit(&atlas_ipc::Event::Plane {
+                    change: "switch".into(),
+                    id: self.active.0,
+                });
             }
         }
         // Stash the GLOBAL screen position: the relative-motion accumulator and
