@@ -23,6 +23,7 @@ use smithay::{
         selection::data_device::DataDeviceState,
         selection::primary_selection::PrimarySelectionState,
         selection::wlr_data_control::DataControlState,
+        session_lock::{LockSurface, SessionLockManagerState},
         shell::wlr_layer::WlrLayerShellState,
         shell::xdg::{decoration::XdgDecorationState, ToplevelSurface, XdgShellState},
         shm::ShmState,
@@ -137,6 +138,13 @@ pub struct AtlasState {
     pub data_control_state: DataControlState,
     pub viewporter_state: ViewporterState,
     pub relative_pointer_state: RelativePointerManagerState,
+    pub session_lock_state: SessionLockManagerState,
+    /// True while an ext-session-lock client holds the session locked: render
+    /// shows only the lock surfaces (or black), input goes only to them.
+    pub locked: bool,
+    /// Lock surfaces by output connector name (one per output the locker
+    /// covers). Cleared on unlock.
+    pub lock_surfaces: Vec<(String, LockSurface)>,
     /// wlr-layer-shell: the protocol global state. Layer surfaces (bars /
     /// panels / launchers) live in per-output `LayerMap`s (Smithay's
     /// `layer_map_for_output`), not on the infinite plane — they belong to
@@ -260,6 +268,10 @@ impl AtlasState {
         // (mouse-look). Handler-free; the motion path emits the relative event
         // alongside the absolute one.
         let relative_pointer_state = RelativePointerManagerState::new::<Self>(&dh);
+        // ext-session-lock-v1: secure screen lock (swaylock/hyprlock/gtklock).
+        // No client filter for now (matches wlroots); a security-context filter
+        // can restrict it later.
+        let session_lock_state = SessionLockManagerState::new::<Self, _>(&dh, |_| true);
         let popups = PopupManager::default();
 
         // xdg-system-bell-v1: advertise it so clients defer their bell to us
@@ -325,6 +337,9 @@ impl AtlasState {
             data_control_state,
             viewporter_state,
             relative_pointer_state,
+            session_lock_state,
+            locked: false,
+            lock_surfaces: Vec::new(),
             layer_shell_state,
             popups,
             seat,
@@ -1198,6 +1213,12 @@ impl AtlasState {
         } else {
             None
         }
+    }
+
+    /// The lock surface covering the output named `name`, if any (M*: session
+    /// lock). `None` for an output the locker hasn't drawn yet → render black.
+    pub fn lock_surface_for(&self, name: &str) -> Option<&LockSurface> {
+        self.lock_surfaces.iter().find(|(n, _)| n == name).map(|(_, s)| s)
     }
 
     /// Find the surface under the pointer and the focus location to pass to

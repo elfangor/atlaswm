@@ -2,6 +2,7 @@ mod activation;
 mod compositor;
 mod dmabuf;
 mod layer_shell;
+mod session_lock;
 mod xdg_shell;
 
 use crate::AtlasState;

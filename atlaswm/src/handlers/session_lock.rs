@@ -1,0 +1,68 @@
+//! ext-session-lock-v1: secure screen lock (swaylock / hyprlock / gtklock).
+//!
+//! While `state.locked` is true the render paths draw ONLY the lock surfaces
+//! (or black for an output the locker hasn't covered yet) and input is routed
+//! only to them (no compositor binds) — see `winit::lock_elements`, the render
+//! call sites, and the `locked` guards in `input.rs`. Unlock restores normal
+//! rendering and focus. VT-switch always works as a last-resort recovery.
+
+use smithay::delegate_session_lock;
+use smithay::output::Output;
+use smithay::reexports::wayland_server::protocol::wl_output::WlOutput;
+use smithay::utils::SERIAL_COUNTER;
+use smithay::wayland::session_lock::{
+    LockSurface, SessionLockHandler, SessionLockManagerState, SessionLocker,
+};
+
+use crate::AtlasState;
+
+impl SessionLockHandler for AtlasState {
+    fn lock_state(&mut self) -> &mut SessionLockManagerState {
+        &mut self.session_lock_state
+    }
+
+    fn lock(&mut self, confirmation: SessionLocker) {
+        self.locked = true;
+        // Drop keyboard focus from windows immediately; the lock surface takes
+        // it when it arrives. While locked, keys are forwarded (no binds), so a
+        // null focus means keystrokes go nowhere until the locker is up.
+        let keyboard = self.seat.get_keyboard().unwrap();
+        let serial = SERIAL_COUNTER.next_serial();
+        keyboard.set_focus(self, None, serial);
+        // `locked` already blanks the very next frame, so confirming now is
+        // safe; the locker then draws its UI over the blank.
+        confirmation.lock();
+        self.trace.log("session locked");
+    }
+
+    fn unlock(&mut self) {
+        self.locked = false;
+        self.lock_surfaces.clear();
+        self.trace.log("session unlocked");
+        // Restore window focus + normal rendering.
+        self.sync_layout();
+    }
+
+    fn new_surface(&mut self, surface: LockSurface, output: WlOutput) {
+        // Size the lock surface to fill its output, then configure it.
+        let resolved = Output::from_resource(&output);
+        let name = resolved.as_ref().map(|o| o.name());
+        if let Some(mode) = resolved.as_ref().and_then(|o| o.current_mode()) {
+            surface.with_pending_state(|s| {
+                s.size = Some((mode.size.w as u32, mode.size.h as u32).into());
+            });
+            surface.send_configure();
+        }
+        // Give it keyboard focus so the user can type their password.
+        let keyboard = self.seat.get_keyboard().unwrap();
+        let serial = SERIAL_COUNTER.next_serial();
+        keyboard.set_focus(self, Some(surface.wl_surface().clone()), serial);
+        if let Some(name) = name {
+            // Replace any prior surface for this output (re-lock / re-create).
+            self.lock_surfaces.retain(|(n, _)| n != &name);
+            self.lock_surfaces.push((name, surface));
+        }
+    }
+}
+
+delegate_session_lock!(AtlasState);

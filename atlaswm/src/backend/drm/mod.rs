@@ -751,6 +751,16 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
     // Cloned (Arc-cheap) before the &mut backend borrow below.
     let fs_window = state.fullscreen_for_plane(attached);
 
+    // Session lock takes over everything: when locked, this output draws only
+    // its lock surface (or black). Captured (Arc-cheap clone) before the &mut
+    // backend borrow. `Some(None)` = locked but the locker hasn't covered this
+    // output yet → black.
+    let lock = if state.locked {
+        Some(state.lock_surface_for(&output.name()).cloned())
+    } else {
+        None
+    };
+
     // Phase 3d: the active output shows `state.active` via the Space; a
     // NON-active output whose attached plane differs renders that plane
     // DIRECTLY (its placed windows + tab strips, built here from the plane's
@@ -762,7 +772,10 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
         Vec<(smithay::desktop::Window, atlas_layout::Rect)>,
         Vec<(atlas_layout::Point, SolidColorBuffer)>,
     );
-    let divergent: Option<DivergentPlane> = if fs_window.is_some() || attached == state.active {
+    let divergent: Option<DivergentPlane> = if lock.is_some()
+        || fs_window.is_some()
+        || attached == state.active
+    {
         None
     } else {
         state.planes.iter().find(|p| p.id == attached).map(|plane| {
@@ -813,7 +826,10 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
 
     let content_offset =
         smithay::utils::Point::<i32, smithay::utils::Physical>::from((usable_loc.x, usable_loc.y));
-    let elements: Vec<LayerElement> = if let Some(ref w) = fs_window {
+    let elements: Vec<LayerElement> = if let Some(lock) = lock {
+        // Session locked: only the lock surface (or black).
+        crate::winit::lock_elements(&mut device.renderer, lock.as_ref())
+    } else if let Some(ref w) = fs_window {
         // Fullscreen window owns this output: screen-space, full-output,
         // above the bar.
         fullscreen_elements(&mut device.renderer, w, &output)

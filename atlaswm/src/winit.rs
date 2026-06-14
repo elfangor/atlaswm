@@ -9,7 +9,7 @@ use smithay::{
                 memory::MemoryRenderBufferRenderElement,
                 render_elements,
                 solid::{SolidColorBuffer, SolidColorRenderElement},
-                surface::WaylandSurfaceRenderElement,
+                surface::{render_elements_from_surface_tree, WaylandSurfaceRenderElement},
                 utils::{Relocate, RelocateRenderElement, RescaleRenderElement},
                 AsRenderElements, Kind,
             },
@@ -24,6 +24,7 @@ use smithay::{
     utils::{Logical, Physical, Point, Rectangle, Scale, Transform},
     wayland::{
         dmabuf::{DmabufFeedbackBuilder, DmabufState},
+        session_lock::LockSurface,
         shell::wlr_layer::Layer as WlrLayer,
     },
 };
@@ -367,6 +368,32 @@ pub fn fullscreen_elements(
     elements
 }
 
+/// Render the session-lock screen for one output: ONLY the lock surface (the
+/// locker's UI), drawn screen-space at the output origin. `None` (the locker
+/// hasn't covered this output yet, or died while locked) renders nothing — the
+/// frame's clear colour blanks the screen, so no normal content is ever shown
+/// while locked. Caller draws this instead of everything else when locked.
+pub fn lock_elements(
+    renderer: &mut GlesRenderer,
+    lock: Option<&LockSurface>,
+) -> Vec<LayerElement> {
+    let origin = Point::<i32, Physical>::from((0, 0));
+    let Some(lock) = lock else {
+        return Vec::new();
+    };
+    let surf: Vec<WaylandSurfaceRenderElement<GlesRenderer>> =
+        render_elements_from_surface_tree(renderer, lock.wl_surface(), origin, 1.0, 1.0, Kind::Unspecified);
+    surf.into_iter()
+        .map(|e| {
+            RelocateRenderElement::from_element(
+                RescaleRenderElement::from_element(AtlasRenderElement::Window(e), origin, 1.0),
+                origin,
+                Relocate::Relative,
+            )
+        })
+        .collect()
+}
+
 pub fn init_winit(
     event_loop: &mut EventLoop<CalloopData>,
     data: &mut CalloopData,
@@ -502,9 +529,18 @@ pub fn init_winit(
                     // `state.backend`, the element sources (`space`,
                     // `tab_strips`) are disjoint fields. `output_elements`
                     // (shared with the DRM backend) takes them separately.
+                    // When the session is locked, draw ONLY the lock surface
+                    // (captured before the &mut backend borrow).
+                    let lock = if state.locked {
+                        Some(state.lock_surface_for(&output.name()).cloned())
+                    } else {
+                        None
+                    };
                     let backend = state.backend.as_mut().unwrap().winit_mut();
                     let (renderer, mut framebuffer) = backend.bind().unwrap();
-                    let elements = if let Some(ref w) = fs_window {
+                    let elements = if let Some(lock) = lock {
+                        lock_elements(renderer, lock.as_ref())
+                    } else if let Some(ref w) = fs_window {
                         fullscreen_elements(renderer, w, &output)
                     } else {
                         output_elements(

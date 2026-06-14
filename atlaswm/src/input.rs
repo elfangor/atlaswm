@@ -285,12 +285,29 @@ impl AtlasState {
         // No client gets pointer focus while the overview is up — overview is
         // a compositor view, not a surface. `pos` is plane coords (windows),
         // `local` is active-output screen coords (layer surfaces).
-        let under = if self.overview { None } else { self.surface_under(pos, local) };
+        // While locked, the pointer only ever reaches this output's lock
+        // surface (screen-space at the output origin → surface-local == the
+        // output-local position); never a normal window. Overview suppresses
+        // pointer focus entirely (it's a compositor view, not a surface).
+        let (under, motion_loc) = if self.locked {
+            let name = self.outputs[idx].output.name();
+            let surf = self.lock_surface_for(&name).map(|ls| {
+                (
+                    ls.wl_surface().clone(),
+                    smithay::utils::Point::<f64, smithay::utils::Logical>::from((0.0, 0.0)),
+                )
+            });
+            (surf, local)
+        } else if self.overview {
+            (None, pos)
+        } else {
+            (self.surface_under(pos, local), pos)
+        };
         pointer.motion(
             self,
             under.clone(),
             &MotionEvent {
-                location: pos,
+                location: motion_loc,
                 serial,
                 time,
             },
@@ -322,6 +339,13 @@ impl AtlasState {
                     serial,
                     time,
                     |state, modifiers, handle| {
+                        // While the session is locked the compositor matches NO
+                        // binds — every key (press and release) goes straight to
+                        // the focused lock surface so the user can type. Recover
+                        // a stuck locker with a VT switch.
+                        if state.locked {
+                            return FilterResult::Forward;
+                        }
                         if key_state == KeyState::Pressed {
                             let raw = handle
                                 .raw_latin_sym_or_raw_current_sym()
@@ -410,6 +434,18 @@ impl AtlasState {
                 let button = event.button_code();
 
                 let button_state = event.state();
+
+                // While locked, the click goes only to the lock surface (the
+                // last motion already focused it) — no focus changes, no
+                // overview interaction.
+                if self.locked {
+                    pointer.button(
+                        self,
+                        &ButtonEvent { button, state: button_state, serial, time: event.time_msec() },
+                    );
+                    pointer.frame(self);
+                    return;
+                }
 
                 // Overview drag (M4d-2): a press RECORDS the hit (window +
                 // plane + coord + screen pos), it does NOT act. The decision
@@ -632,8 +668,9 @@ impl AtlasState {
 
                 // Mod+scroll steps the zoom ladder: wheel up (negative)
                 // zooms in, down zooms out. The event is swallowed — the
-                // client under the pointer never sees it.
-                if self.mod_held() && vertical_amount != 0.0 {
+                // client under the pointer never sees it. Disabled while
+                // locked (the scroll forwards to the lock surface instead).
+                if !self.locked && self.mod_held() && vertical_amount != 0.0 {
                     self.handle_action(
                         KeyAction::ZoomLadder(vertical_amount > 0.0),
                         ActionSource::Key,
@@ -686,6 +723,11 @@ impl AtlasState {
                 None => String::new(),
             };
             self.trace.log(&format!("{src} {action:?}{ctx}"));
+        }
+        // While locked, no action runs — not even from an IPC client (keybinds
+        // are already swallowed by the locked guard in the key filter).
+        if self.locked {
+            return;
         }
         // In overview, only the exit verbs act; everything else is inert
         // (overview is navigation-only in M4d-1). ZoomLadder(false) is in
