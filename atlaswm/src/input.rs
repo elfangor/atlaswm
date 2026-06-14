@@ -203,41 +203,54 @@ impl AtlasState {
         }
     }
 
-    /// Move the pointer to a RAW screen position (output logical px, pre-unzoom).
-    /// Shared by absolute (winit) and relative (libinput) motion. Reuses the
-    /// viewport transform: screen -> plane is unzoom then translate by the
-    /// output location (which sync_layout keeps at the viewport pan).
+    /// Move the pointer to a GLOBAL screen position (combined-output space).
+    /// The output under the pointer becomes the active output (so pan / focus
+    /// target the monitor the mouse is on), then screen->plane is inverted
+    /// through THAT output's viewport. winit has one output at the origin, so
+    /// `global` == output-local and behaviour is unchanged.
     fn pointer_moved(
         &mut self,
-        raw: smithay::utils::Point<f64, smithay::utils::Logical>,
+        global: smithay::utils::Point<f64, smithay::utils::Logical>,
         time: u32,
     ) {
-        let Some(output) = self.space.outputs().next() else {
+        if self.outputs.is_empty() {
             return;
+        }
+        // The output containing the pointer becomes active (fall back to the
+        // current one if the point lands in a gap between outputs).
+        let idx = self.output_at_global(global).unwrap_or(self.active_output);
+        self.active_output = idx;
+        // Stash the GLOBAL screen position: the relative-motion accumulator and
+        // the per-output cursor render both read it; the overview grid converts
+        // it to active-output-local at its hit-test.
+        self.last_pointer_screen = global;
+        let (zoom, pan, content_offset, opos) = {
+            let out = &self.outputs[idx];
+            (
+                out.viewport.zoom() as f64,
+                out.viewport.pan_point(),
+                out.usable.loc,
+                out.global_pos,
+            )
         };
-        let output_geo = self.space.output_geometry(output).unwrap();
-        let zoom = self.viewport().zoom() as f64;
-        // Stash the RAW screen position (px, pre-unzoom/viewport) so overview
-        // click-to-jump can hit-test the grid, which is in screen coords;
-        // `pointer.current_location()` is active-plane PLANE coords and would
-        // be wrong there.
-        self.last_pointer_screen = raw;
-        // Invert the render's content transform: a window at plane `p` is
-        // drawn at `(p - pan) * zoom + content_offset`, so screen -> plane is
-        // `(raw - content_offset) / zoom + pan`. content_offset is the active
-        // output's usable origin (the exclusive-zone bar shift); (0,0) with
-        // no bar. output_geo.loc is the pan (sync_layout maps it there).
-        let content_offset = self.active_output_state().usable.loc;
+        // Pointer LOCAL to its output (origin = the output's top-left).
+        let local = smithay::utils::Point::<f64, smithay::utils::Logical>::from((
+            global.x - opos.x as f64,
+            global.y - opos.y as f64,
+        ));
+        // Invert the render's content transform: a window at plane `p` is drawn
+        // at `(p - pan) * zoom + content_offset`, so screen -> plane is
+        // `(local - content_offset) / zoom + pan`.
         let pos = smithay::utils::Point::from((
-            (raw.x - content_offset.x as f64) / zoom,
-            (raw.y - content_offset.y as f64) / zoom,
-        )) + output_geo.loc.to_f64();
+            (local.x - content_offset.x as f64) / zoom,
+            (local.y - content_offset.y as f64) / zoom,
+        )) + smithay::utils::Point::from((pan.x as f64, pan.y as f64));
         let serial = SERIAL_COUNTER.next_serial();
         let pointer = self.seat.get_pointer().unwrap();
         // No client gets pointer focus while the overview is up — overview is
         // a compositor view, not a surface. `pos` is plane coords (windows),
-        // `raw` is screen coords (layer surfaces, which are screen-space).
-        let under = if self.overview { None } else { self.surface_under(pos, raw) };
+        // `local` is active-output screen coords (layer surfaces).
+        let under = if self.overview { None } else { self.surface_under(pos, local) };
         pointer.motion(
             self,
             under,
@@ -320,30 +333,26 @@ impl AtlasState {
                 }
             }
             InputEvent::PointerMotion { event, .. } => {
-                // RELATIVE motion (libinput, DRM): accumulate the delta onto
-                // the tracked raw screen position, clamp to the output, then
-                // delegate to the shared `pointer_moved` (same transform as
-                // the absolute/winit path). Finish reading `state.space`
-                // before the &mut self call.
+                // RELATIVE motion (libinput, DRM): accumulate the delta in the
+                // COMBINED screen space and clamp to the union of all outputs,
+                // so the pointer crosses freely between monitors. `pointer_moved`
+                // picks the output it landed on.
+                let bounds = self.global_bounds();
+                let mut global = self.last_pointer_screen + event.delta();
+                global.x = global.x.clamp(0.0, (bounds.size.w.max(1) - 1) as f64);
+                global.y = global.y.clamp(0.0, (bounds.size.h.max(1) - 1) as f64);
+                self.pointer_moved(global, event.time_msec());
+            }
+            InputEvent::PointerMotionAbsolute { event, .. } => {
+                // ABSOLUTE motion (winit): map the device position into output
+                // px. winit is a single output at the origin, so that IS the
+                // global position. Finish reading `state.space` first.
                 let Some(output) = self.space.outputs().next() else {
                     return;
                 };
                 let size = self.space.output_geometry(output).unwrap().size;
-                let mut raw = self.last_pointer_screen + event.delta();
-                raw.x = raw.x.clamp(0.0, size.w as f64);
-                raw.y = raw.y.clamp(0.0, size.h as f64);
-                self.pointer_moved(raw, event.time_msec());
-            }
-            InputEvent::PointerMotionAbsolute { event, .. } => {
-                // ABSOLUTE motion (winit): map the device position into output
-                // px, then delegate. Finish reading `state.space` before the
-                // &mut self call.
-                let Some(output) = self.space.outputs().next() else {
-                    return;
-                };
-                let output_geo = self.space.output_geometry(output).unwrap();
-                let raw = event.position_transformed(output_geo.size);
-                self.pointer_moved(raw, event.time_msec());
+                let global = event.position_transformed(size);
+                self.pointer_moved(global, event.time_msec());
             }
             InputEvent::PointerButton { event, .. } => {
                 let pointer = self.seat.get_pointer().unwrap();
@@ -373,7 +382,9 @@ impl AtlasState {
                     let planes: Vec<_> =
                         self.planes.iter().map(|p| (p.id, p.layout.placements())).collect();
                     let grid = crate::overview::overview_grid(&planes, out);
-                    let screen = self.last_pointer_screen;
+                    // global -> active-output-local (the grid is drawn per output).
+                    let opos = self.active_output_state().global_pos;
+                    let screen = self.last_pointer_screen - opos.to_f64();
                     let spt = atlas_layout::Point { x: screen.x as i32, y: screen.y as i32 };
                     self.overview_drag = crate::overview::overview_hit(&grid, spt).map(|(plane, coord)| {
                         // the window under the press point on that plane, if any
@@ -403,7 +414,8 @@ impl AtlasState {
                         let planes: Vec<_> =
                             self.planes.iter().map(|p| (p.id, p.layout.placements())).collect();
                         let grid = crate::overview::overview_grid(&planes, out);
-                        let screen = self.last_pointer_screen;
+                        let opos = self.active_output_state().global_pos;
+                        let screen = self.last_pointer_screen - opos.to_f64();
                         let ept = atlas_layout::Point { x: screen.x as i32, y: screen.y as i32 };
                         let hit = crate::overview::overview_hit(&grid, ept);
                         match crate::overview::drag_outcome(

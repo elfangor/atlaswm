@@ -609,6 +609,10 @@ fn connector_connected(
     // Register the OutputState (output-owned viewport, sized to the mode)
     // and remember its index.
     let output_idx = state.outputs.len();
+    // Lay outputs left-to-right in the combined screen space (Phase 3): the
+    // new one starts where the others end. (Space/wl_output stay at origin
+    // for now — only the pointer/cursor use global_pos.)
+    let global_x = state.next_global_x();
     state.outputs.push(crate::state::OutputState {
         output: output.clone(),
         viewport: atlas_layout::Viewport::new(atlas_layout::Size {
@@ -619,6 +623,7 @@ fn connector_connected(
         usable: smithay::utils::Rectangle::from_size(
             (drm_mode.size().0 as i32, drm_mode.size().1 as i32).into(),
         ),
+        global_pos: (global_x, 0).into(),
     });
     // The first output is the active one; its size is the layout reference.
     if output_idx == 0 {
@@ -709,6 +714,9 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
     // Screen-space content offset: the usable rect's origin (exclusive-zone
     // bars shift content). (0,0) with no exclusive zone.
     let usable_loc = out_state.usable.loc;
+    // This output's origin in the combined screen space (Phase 3): the cursor
+    // only draws here when the global pointer is over this output.
+    let global_pos = out_state.global_pos;
     let mode_size = output
         .current_mode()
         .map(|m| m.size)
@@ -762,13 +770,25 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
     // so reading them here is sound (same field-disjoint trick as
     // `output_elements`).
     let origin = smithay::utils::Point::<i32, smithay::utils::Physical>::from((0, 0));
-    let cur = state.last_pointer_screen; // raw screen px (output logical)
+    // The pointer is in GLOBAL screen space; this output draws the cursor only
+    // when the pointer is over it, at the position LOCAL to this output.
+    let global = state.last_pointer_screen;
+    let on_this_output = global.x >= global_pos.x as f64
+        && global.y >= global_pos.y as f64
+        && global.x < (global_pos.x + mode_size.w) as f64
+        && global.y < (global_pos.y + mode_size.h) as f64;
+    let cur = smithay::utils::Point::<f64, smithay::utils::Logical>::from((
+        global.x - global_pos.x as f64,
+        global.y - global_pos.y as f64,
+    ));
     // The cursor is a LayerElement (matching `elements`) but stays screen-
     // space: identity RescaleRenderElement (zoom 1.0) + identity Relocate.
     let cursor_layer = |ze: ZoomedElement| -> LayerElement {
         RelocateRenderElement::from_element(ze, origin, Relocate::Relative)
     };
     let mut cursor_elements: Vec<LayerElement> = Vec::new();
+    // Only the output the pointer is over draws a cursor (others: none).
+    if on_this_output {
     match &state.cursor_status {
         CursorImageStatus::Hidden => {}
         CursorImageStatus::Surface(cursor_surface) => {
@@ -823,6 +843,7 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
                 }
             }
         }
+    }
     }
     // Cursor is topmost: prepend.
     let elements: Vec<LayerElement> = cursor_elements.into_iter().chain(elements).collect();

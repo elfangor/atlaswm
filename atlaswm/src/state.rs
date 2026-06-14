@@ -61,6 +61,11 @@ pub struct OutputState {
     /// (no bar) at output creation; recomputed by
     /// [`AtlasState::recompute_usable_area_for`] after every `arrange()`.
     pub usable: Rectangle<i32, Logical>,
+    /// This output's origin in the COMBINED screen space (M5 Phase 3): the
+    /// pointer roams the union of all output rects, and each output renders
+    /// its cursor at `global - global_pos`. Outputs are laid out
+    /// left-to-right at creation. winit has one output at (0,0).
+    pub global_pos: Point<i32, Logical>,
 }
 
 /// One plane in the pool: its own layout (sheet/floats/focus — the
@@ -385,6 +390,57 @@ impl AtlasState {
 
     pub fn viewport_mut(&mut self) -> &mut atlas_layout::Viewport {
         &mut self.active_output_state_mut().viewport
+    }
+
+    // ── Multi-output screen layout (M5 Phase 3) ───────────────────────
+
+    /// An output's full size in logical px (its current mode; scale 1).
+    pub fn output_size(&self, idx: usize) -> smithay::utils::Size<i32, Logical> {
+        self.outputs
+            .get(idx)
+            .and_then(|o| o.output.current_mode())
+            .map(|m| (m.size.w, m.size.h).into())
+            .unwrap_or_else(|| (0, 0).into())
+    }
+
+    /// An output's rect in the combined screen space.
+    pub fn output_global_rect(&self, idx: usize) -> Rectangle<i32, Logical> {
+        let loc = self.outputs.get(idx).map(|o| o.global_pos).unwrap_or_default();
+        Rectangle::new(loc, self.output_size(idx))
+    }
+
+    /// The combined screen rect (union of every output), the area the
+    /// pointer may roam. Origin (0,0); width = sum of output widths laid
+    /// left-to-right; height = tallest output.
+    pub fn global_bounds(&self) -> Rectangle<i32, Logical> {
+        let mut w = 0;
+        let mut h = 0;
+        for i in 0..self.outputs.len() {
+            let r = self.output_global_rect(i);
+            w = w.max(r.loc.x + r.size.w);
+            h = h.max(r.loc.y + r.size.h);
+        }
+        Rectangle::new((0, 0).into(), (w, h).into())
+    }
+
+    /// Which output contains a point in combined screen space.
+    pub fn output_at_global(&self, p: Point<f64, Logical>) -> Option<usize> {
+        (0..self.outputs.len()).find(|&i| {
+            let r = self.output_global_rect(i);
+            p.x >= r.loc.x as f64
+                && p.y >= r.loc.y as f64
+                && p.x < (r.loc.x + r.size.w) as f64
+                && p.y < (r.loc.y + r.size.h) as f64
+        })
+    }
+
+    /// The x-origin for the NEXT output added, laid out left-to-right.
+    pub fn next_global_x(&self) -> i32 {
+        (0..self.outputs.len())
+            .map(|i| self.output_global_rect(i))
+            .map(|r| r.loc.x + r.size.w)
+            .max()
+            .unwrap_or(0)
     }
 
     // ── Plane pool ────────────────────────────────────────────────────
