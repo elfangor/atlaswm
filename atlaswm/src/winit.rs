@@ -251,6 +251,8 @@ pub fn init_winit(
             w: mode.size.w,
             h: mode.size.h,
         }),
+        // Full output rect until a layer surface reserves an exclusive zone.
+        usable: Rectangle::from_size((mode.size.w, mode.size.h).into()),
     });
     state.active_output = 0;
     state.set_reference_size_all(atlas_layout::Size {
@@ -304,15 +306,11 @@ pub fn init_winit(
                     None,
                     None,
                 );
-                state.set_reference_size_all(atlas_layout::Size {
-                    w: size.w,
-                    h: size.h,
-                });
-                // The output viewport tracks the output extent too.
-                state.viewport_mut().set_size(atlas_layout::Size {
-                    w: size.w,
-                    h: size.h,
-                });
+                // Re-anchor layer surfaces to the new output size, then
+                // re-derive the usable area (which sets the viewport visible
+                // size + every plane's reference_size off the usable rect).
+                layer_map_for_output(&output).arrange();
+                state.recompute_usable_area_for(&output);
                 state.sync_layout();
             }
             WinitEvent::Input(event) => state.process_input_event(event),
@@ -331,6 +329,12 @@ pub fn init_winit(
                     let vp = state.viewport().pan_point();
                     let zoom = state.viewport().zoom() as f64;
                     let fullscreen = state.fullscreen.is_some();
+                    // Screen-space content offset: the usable rect's origin
+                    // (e.g. a top bar shifts content down). (0,0) with no
+                    // exclusive zone — the Relocate is then the identity.
+                    let usable_loc = state.active_output_state().usable.loc;
+                    let content_offset =
+                        Point::<i32, Physical>::from((usable_loc.x, usable_loc.y));
 
                     // Split the borrow: the renderer lives inside
                     // `state.backend`, the element sources (`space`,
@@ -347,9 +351,7 @@ pub fn init_winit(
                         zoom,
                         size,
                         &output,
-                        // No exclusive zone applied yet (Stage 3); the (0,0)
-                        // offset is the identity so the render is unchanged.
-                        Point::<i32, Physical>::from((0, 0)),
+                        content_offset,
                     );
                     // age 0 = full redraw every frame, exactly what the
                     // old render_output call passed.

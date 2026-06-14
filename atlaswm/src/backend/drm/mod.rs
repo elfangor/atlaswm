@@ -615,6 +615,10 @@ fn connector_connected(
             w: drm_mode.size().0 as i32,
             h: drm_mode.size().1 as i32,
         }),
+        // Full output rect until a layer surface reserves an exclusive zone.
+        usable: smithay::utils::Rectangle::from_size(
+            (drm_mode.size().0 as i32, drm_mode.size().1 as i32).into(),
+        ),
     });
     // The first output is the active one; its size is the layout reference.
     if output_idx == 0 {
@@ -702,6 +706,9 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
     let output = out_state.output.clone();
     let pan = out_state.viewport.pan_point();
     let zoom = out_state.viewport.zoom() as f64;
+    // Screen-space content offset: the usable rect's origin (exclusive-zone
+    // bars shift content). (0,0) with no exclusive zone.
+    let usable_loc = out_state.usable.loc;
     let mode_size = output
         .current_mode()
         .map(|m| m.size)
@@ -743,8 +750,7 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
         zoom,
         size,
         &output,
-        // No exclusive zone applied yet (Stage 3); (0,0) is the identity.
-        smithay::utils::Point::<i32, smithay::utils::Physical>::from((0, 0)),
+        smithay::utils::Point::<i32, smithay::utils::Physical>::from((usable_loc.x, usable_loc.y)),
     );
 
     // Cursor sprite (DRM-only — winit lets the host draw it). It is drawn

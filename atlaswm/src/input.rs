@@ -207,8 +207,16 @@ impl AtlasState {
         // `pointer.current_location()` is active-plane PLANE coords and would
         // be wrong there.
         self.last_pointer_screen = raw;
-        let pos =
-            smithay::utils::Point::from((raw.x / zoom, raw.y / zoom)) + output_geo.loc.to_f64();
+        // Invert the render's content transform: a window at plane `p` is
+        // drawn at `(p - pan) * zoom + content_offset`, so screen -> plane is
+        // `(raw - content_offset) / zoom + pan`. content_offset is the active
+        // output's usable origin (the exclusive-zone bar shift); (0,0) with
+        // no bar. output_geo.loc is the pan (sync_layout maps it there).
+        let content_offset = self.active_output_state().usable.loc;
+        let pos = smithay::utils::Point::from((
+            (raw.x - content_offset.x as f64) / zoom,
+            (raw.y - content_offset.y as f64) / zoom,
+        )) + output_geo.loc.to_f64();
         let serial = SERIAL_COUNTER.next_serial();
         let pointer = self.seat.get_pointer().unwrap();
         // No client gets pointer focus while the overview is up — overview is

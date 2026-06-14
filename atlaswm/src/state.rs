@@ -14,7 +14,7 @@ use smithay::{
             Display, DisplayHandle,
         },
     },
-    utils::{Logical, Point},
+    utils::{Logical, Point, Rectangle},
     wayland::{
         compositor::{CompositorClientState, CompositorState},
         dmabuf::{DmabufGlobal, DmabufState},
@@ -54,6 +54,13 @@ pub struct PlaneId(pub u64);
 pub struct OutputState {
     pub output: Output,
     pub viewport: atlas_layout::Viewport,
+    /// The screen-space rect left for tiling after layer-shell exclusive
+    /// zones (e.g. a top bar shrinks the top). Origin = `content_offset`
+    /// applied to windows/strips; size = the viewport's visible extent and
+    /// the layout `reference_size`. Initialised to the full output rect
+    /// (no bar) at output creation; recomputed by
+    /// [`AtlasState::recompute_usable_area_for`] after every `arrange()`.
+    pub usable: Rectangle<i32, Logical>,
 }
 
 /// One plane in the pool: its own layout (sheet/floats/focus — the
@@ -962,10 +969,27 @@ impl AtlasState {
     }
 
     /// Recompute one output's usable (non-exclusive) tiling area from its
-    /// layer map's exclusive zones. Stage 1: a placeholder (the per-output
-    /// `usable` field + the reference_size/content_offset wiring land in
-    /// Stage 3); the caller has already `arrange()`d the map.
-    pub fn recompute_usable_area_for(&mut self, _output: &Output) {}
+    /// layer map's exclusive zones, after the caller has `arrange()`d the
+    /// map. Sets the output's `usable` rect, drives its viewport's visible
+    /// size from the usable size, and (for the active output) updates every
+    /// plane's `reference_size` so default column widths / row heights track
+    /// the tiling area rather than the raw output. No-op if the output
+    /// isn't known.
+    pub fn recompute_usable_area_for(&mut self, output: &Output) {
+        let Some(idx) = self.outputs.iter().position(|o| &o.output == output) else {
+            return;
+        };
+        // non_exclusive_zone() is the rect left after exclusive layer
+        // surfaces; its origin is the content_offset, its size the tiling
+        // extent. (LayerMap is a separate global, not borrowing self.)
+        let usable = smithay::desktop::layer_map_for_output(output).non_exclusive_zone();
+        self.outputs[idx].usable = usable;
+        let size = atlas_layout::Size { w: usable.size.w, h: usable.size.h };
+        self.outputs[idx].viewport.set_size(size);
+        if idx == self.active_output {
+            self.set_reference_size_all(size);
+        }
+    }
 
     /// Push the output size onto every plane as its content `reference_size`
     /// (default column widths / row heights), so a winit resize updates all
