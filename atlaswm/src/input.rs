@@ -218,8 +218,19 @@ impl AtlasState {
         }
         // The output containing the pointer becomes active (fall back to the
         // current one if the point lands in a gap between outputs).
+        let prev = self.active_output;
         let idx = self.output_at_global(global).unwrap_or(self.active_output);
         self.active_output = idx;
+        // Phase 3d: crossing to a monitor that shows a DIFFERENT plane makes
+        // that plane active (keyboard verbs act on the monitor the mouse is
+        // on) and re-maps the Space to it. No-op when both share a plane.
+        if idx != prev {
+            let attached = self.outputs[idx].attached;
+            if attached != self.active {
+                self.active = attached;
+                self.sync_layout();
+            }
+        }
         // Stash the GLOBAL screen position: the relative-motion accumulator and
         // the per-output cursor render both read it; the overview grid converts
         // it to active-output-local at its hit-test.

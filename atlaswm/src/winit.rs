@@ -211,6 +211,116 @@ pub fn output_elements(
     elements
 }
 
+/// Like [`output_elements`] but renders a SPECIFIC plane's windows DIRECTLY
+/// (not via the Space) — for a non-active output showing its own attached
+/// plane (M5 Phase 3d). Windows come from `placements` (the plane's placed
+/// (Window, plane-Rect) pairs); the wrapping (zoom rescale + `content_offset`
+/// relocate), tab strips, and per-output layer surfaces match
+/// `output_elements` exactly. Popups are not rendered — a non-active output
+/// is a live view, not interactive.
+#[allow(clippy::too_many_arguments)]
+pub fn output_elements_for_plane(
+    renderer: &mut GlesRenderer,
+    placements: &[(Window, atlas_layout::Rect)],
+    tab_strips: &[(atlas_layout::Point, SolidColorBuffer)],
+    pan: atlas_layout::Point,
+    zoom: f64,
+    output: &Output,
+    content_offset: Point<i32, Physical>,
+) -> Vec<LayerElement> {
+    let origin = Point::<i32, Physical>::from((0, 0));
+
+    let strips: Vec<SolidColorRenderElement> = tab_strips
+        .iter()
+        .map(|(pos, buffer)| {
+            SolidColorRenderElement::from_buffer(
+                buffer,
+                Point::<i32, Physical>::from((pos.x - pan.x, pos.y - pan.y)),
+                1.0,
+                1.0,
+                Kind::Unspecified,
+            )
+        })
+        .collect();
+
+    // Windows: each rendered at its plane rect minus pan (viewport-relative),
+    // the same origin the strips use; the rescale below applies the zoom.
+    let mut win_elems: Vec<WaylandSurfaceRenderElement<GlesRenderer>> = Vec::new();
+    for (window, rect) in placements {
+        let loc = Point::<i32, Physical>::from((rect.x - pan.x, rect.y - pan.y));
+        win_elems.extend(window.render_elements::<WaylandSurfaceRenderElement<GlesRenderer>>(
+            renderer,
+            loc,
+            Scale::from(1.0),
+            1.0,
+        ));
+    }
+
+    let content_relocate =
+        |ze: ZoomedElement| RelocateRenderElement::from_element(ze, content_offset, Relocate::Relative);
+    let mut content: Vec<LayerElement> = Vec::with_capacity(strips.len() + win_elems.len());
+    content.extend(strips.into_iter().map(|strip| {
+        content_relocate(RescaleRenderElement::from_element(
+            AtlasRenderElement::Solid(strip),
+            origin,
+            zoom,
+        ))
+    }));
+    content.extend(win_elems.into_iter().map(|elem| {
+        content_relocate(RescaleRenderElement::from_element(
+            AtlasRenderElement::Window(elem),
+            origin,
+            zoom,
+        ))
+    }));
+
+    // Layer surfaces — identical to output_elements (per-output, screen-space).
+    let collect_layer = |which: WlrLayer| -> Vec<(DesktopLayer, Point<i32, Physical>)> {
+        let map = layer_map_for_output(output);
+        map.layers_on(which)
+            .filter_map(|layer| {
+                map.layer_geometry(layer)
+                    .map(|geo| (layer.clone(), geo.loc.to_physical_precise_round(1.0)))
+            })
+            .collect()
+    };
+    let above: Vec<_> = collect_layer(WlrLayer::Overlay)
+        .into_iter()
+        .chain(collect_layer(WlrLayer::Top))
+        .collect();
+    let below: Vec<_> = collect_layer(WlrLayer::Bottom)
+        .into_iter()
+        .chain(collect_layer(WlrLayer::Background))
+        .collect();
+    let layer_relocate = |layer: &DesktopLayer,
+                          loc: Point<i32, Physical>,
+                          renderer: &mut GlesRenderer|
+     -> Vec<LayerElement> {
+        let elems: Vec<WaylandSurfaceRenderElement<GlesRenderer>> =
+            layer.render_elements(renderer, loc, Scale::from(1.0), 1.0);
+        elems
+            .into_iter()
+            .map(|e| {
+                RelocateRenderElement::from_element(
+                    RescaleRenderElement::from_element(AtlasRenderElement::Window(e), origin, 1.0),
+                    origin,
+                    Relocate::Relative,
+                )
+            })
+            .collect()
+    };
+
+    let mut elements: Vec<LayerElement> = Vec::new();
+    for (layer, loc) in &above {
+        elements.extend(layer_relocate(layer, *loc, renderer));
+    }
+    elements.extend(content);
+    for (layer, loc) in &below {
+        elements.extend(layer_relocate(layer, *loc, renderer));
+    }
+    elements
+}
+
 pub fn init_winit(
     event_loop: &mut EventLoop<CalloopData>,
     data: &mut CalloopData,

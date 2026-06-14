@@ -37,6 +37,7 @@ use smithay::backend::{
     renderer::{
         element::{
             memory::MemoryRenderBufferRenderElement,
+            solid::SolidColorBuffer,
             surface::{render_elements_from_surface_tree, WaylandSurfaceRenderElement},
             utils::{Relocate, RelocateRenderElement, RescaleRenderElement},
             Kind,
@@ -639,6 +640,10 @@ fn connector_connected(
     // The first output is the active one; its size is the layout reference.
     if output_idx == 0 {
         state.active_output = 0;
+        // Phase 3d: the active plane is the active output's attached plane, so
+        // its configured startup plane (if any) is what shows. Keeps the
+        // invariant `outputs[active_output].attached == active`.
+        state.active = attached;
         state.set_reference_size_all(atlas_layout::Size {
             w: drm_mode.size().0 as i32,
             h: drm_mode.size().1 as i32,
@@ -738,6 +743,44 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
     ));
     let fullscreen = state.fullscreen.is_some();
 
+    // Phase 3d: the active output shows `state.active` via the Space; a
+    // NON-active output whose attached plane differs renders that plane
+    // DIRECTLY (its placed windows + tab strips, built here from the plane's
+    // layout — owned Vecs, so no borrow is held across the &mut backend
+    // borrow below). `state.planes`/`windows`/`config` are disjoint from
+    // `state.outputs` (out_state) and `state.backend`.
+    let attached = out_state.attached;
+    type DivergentPlane = (
+        Vec<(smithay::desktop::Window, atlas_layout::Rect)>,
+        Vec<(atlas_layout::Point, SolidColorBuffer)>,
+    );
+    let divergent: Option<DivergentPlane> = if attached == state.active {
+        None
+    } else {
+        state.planes.iter().find(|p| p.id == attached).map(|plane| {
+            let placements = plane
+                .layout
+                .placements()
+                .into_iter()
+                .filter_map(|(id, rect)| state.window_for(id).cloned().map(|w| (w, rect)))
+                .collect();
+            let (tab_active, tab_inactive) = (state.config.tab_active, state.config.tab_inactive);
+            let strips = plane
+                .layout
+                .tab_strips()
+                .into_iter()
+                .map(|(rect, active)| {
+                    let color = if active { tab_active } else { tab_inactive };
+                    (
+                        atlas_layout::Point { x: rect.x, y: rect.y },
+                        SolidColorBuffer::new((rect.w, rect.h), color),
+                    )
+                })
+                .collect();
+            (placements, strips)
+        })
+    };
+
     // Extract the loop handle before taking the mutable field-disjoint borrow
     // of backend/device/surface — both live under `state.backend` so a
     // simultaneous `&mut backend` and `&loop_handle` would alias.
@@ -760,17 +803,32 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
         return;
     };
 
-    let elements: Vec<LayerElement> = output_elements(
-        &mut device.renderer,
-        &state.space,
-        &state.tab_strips,
-        fullscreen,
-        pan,
-        zoom,
-        size,
-        &output,
-        smithay::utils::Point::<i32, smithay::utils::Physical>::from((usable_loc.x, usable_loc.y)),
-    );
+    let content_offset =
+        smithay::utils::Point::<i32, smithay::utils::Physical>::from((usable_loc.x, usable_loc.y));
+    let elements: Vec<LayerElement> = match &divergent {
+        // Active output (or any output on state.active): the Space path.
+        None => output_elements(
+            &mut device.renderer,
+            &state.space,
+            &state.tab_strips,
+            fullscreen,
+            pan,
+            zoom,
+            size,
+            &output,
+            content_offset,
+        ),
+        // Non-active output on its own plane: render that plane directly.
+        Some((placements, strips)) => crate::winit::output_elements_for_plane(
+            &mut device.renderer,
+            placements,
+            strips,
+            pan,
+            zoom,
+            &output,
+            content_offset,
+        ),
+    };
 
     // Cursor sprite (DRM-only — winit lets the host draw it). It is drawn
     // topmost in SCREEN space, NOT scaled by plane zoom, so it is wrapped in
@@ -896,9 +954,12 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
         }
     }
 
-    // Frame callbacks so clients keep drawing (mirrors the winit path).
+    // Frame callbacks so clients keep drawing. Send to EVERY window, not just
+    // the active plane's (state.space), so a non-active output's directly-
+    // rendered plane (Phase 3d) stays live too. (Cheap: clients throttle to
+    // their own rate; hidden windows just keep producing buffers.)
     let now = state.start_time.elapsed();
-    state.space.elements().for_each(|window| {
+    state.windows.iter().for_each(|(_, window)| {
         window.send_frame(
             &output,
             now,

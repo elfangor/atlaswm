@@ -564,6 +564,13 @@ impl AtlasState {
             return;
         }
         self.active = id;
+        // Phase 3d: the plane switch targets the ACTIVE output — that monitor
+        // now shows this plane (its `attached`), keeping the invariant
+        // `outputs[active_output].attached == active`. Other outputs keep
+        // their own attached plane.
+        if let Some(o) = self.outputs.get_mut(self.active_output) {
+            o.attached = id;
+        }
         // The single, output-owned viewport carries across the switch; bring
         // the new plane's focused window into view (the old per-plane viewport
         // auto-scrolled on every insert/focus, so a switch landed on a view
