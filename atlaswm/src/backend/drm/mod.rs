@@ -895,6 +895,18 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
             |_, _| Some(output.clone()),
         )
     });
+    // Layer-shell clients (bars / panels) need frame callbacks too, or a
+    // GTK bar like waybar paints once on map and never redraws — async
+    // modules (a custom script, the clock) then stay frozen at their first
+    // value. Send to every layer surface on this output.
+    for layer in smithay::desktop::layer_map_for_output(&output).layers() {
+        layer.send_frame(
+            &output,
+            now,
+            Some(std::time::Duration::ZERO),
+            |_, _| Some(output.clone()),
+        );
+    }
     state.space.refresh();
     state.popups.cleanup();
     let _ = state.display_handle.flush_clients();

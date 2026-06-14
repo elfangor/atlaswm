@@ -579,6 +579,19 @@ pub fn init_winit(
                     });
                 }
 
+                // Layer-shell clients (bars/panels) need frame callbacks too,
+                // or a GTK bar like waybar paints once and never redraws (its
+                // async modules — a custom script, the clock — freeze at their
+                // first value).
+                for layer in layer_map_for_output(&output).layers() {
+                    layer.send_frame(
+                        &output,
+                        state.start_time.elapsed(),
+                        Some(Duration::ZERO),
+                        |_, _| Some(output.clone()),
+                    );
+                }
+
                 state.space.refresh();
                 state.popups.cleanup();
                 let _ = display.flush_clients();
