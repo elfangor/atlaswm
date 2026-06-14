@@ -15,7 +15,15 @@ dev path), and as a **standalone DRM/KMS session** straight on the GPU
 [Run as a session](#run-as-a-session)). Either way: tiling on a
 pool of infinite planes (columns, rows, tabs, recursive splits), floating,
 fullscreen, panning in X/Y, resizing by keyboard and mouse, and a zoom
-ladder ending in a fit-plane overview — all configurable. Default keybinds (`Mod` is Alt while nested; every bind
+ladder ending in a fit-plane overview — all configurable.
+
+**Bars / panels:** atlaswm implements **wlr-layer-shell**
+(`zwlr_layer_shell_v1`), so bars, panels and launchers (waybar, eww,
+fuzzel, …) anchor to a monitor edge, reserve space (exclusive zones shrink
+the tiling area), draw in the right z-order, and take pointer/keyboard
+input.
+
+Default keybinds (`Mod` is Alt while nested; every bind
 below is rebindable in the config):
 
 | Keys | Action |

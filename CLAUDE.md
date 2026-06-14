@@ -38,6 +38,44 @@ M1 plan: `docs/superpowers/plans/2026-06-11-m1-nested-compositor.md`.
 
 ## Next step
 
+**wlr-layer-shell shipped (2026-06-14), feel-test-pending** — bars /
+panels / launchers (waybar, eww, fuzzel) can anchor to a monitor edge.
+`zwlr_layer_shell_v1` advertised via `WlrLayerShellState` on `AtlasState` +
+a `WlrLayerShellHandler` (`atlaswm/src/handlers/layer_shell.rs`);
+`delegate_layer_shell!`. Surfaces live in **per-output** Smithay layer maps
+(`layer_map_for_output`, keyed by `Output`) — they belong to the
+output/screen, NOT the infinite plane (so they are never panned/zoomed).
+Built across 4 gated+committed stages: (1) protocol+state+handler
+(advertise/accept; commit handler arranges + sends the initial configure);
+(2) **render** — `output_elements` now returns
+`Vec<LayerElement>` (`= RelocateRenderElement<ZoomedElement>`) and takes
+`output: &Output` + a screen-space `content_offset`; content (windows +
+tab strips) is the zoomed sheet wrapped in `Relocate(content_offset,
+Relative)`, layer surfaces render screen-space (zoom 1.0, identity
+Relocate) at the layer map's geometry, **z-ordered front→back: cursor,
+overlay, top, [content], bottom, background**; both backends + the DRM
+cursor path updated; (3) **exclusive zones** — per-output `OutputState.usable:
+Rectangle<i32,Logical>` from `non_exclusive_zone()` drives the viewport
+visible size + every plane's `reference_size` (active output) +
+`content_offset = usable.loc`, and the pointer transform subtracts it; (4)
+**input** — `surface_under(pos, screen)` consults `layer_under`
+(overlay/top above windows, bottom/background below) in SCREEN coords,
+returns the layer's surface in pos-space; an `Exclusive` layer surface
+grabs keyboard focus on commit (self-heals as the launcher redraws),
+released back to the focused window via `sync_layout`'s `update_focus` on
+destroy. **The new `Relocate` wrapper at offset `(0,0)` is the identity
+and `usable` stays the full rect with no layer surfaces, so a plain
+session is pixel-identical / behavior-neutral** (verified by reasoning;
+228 → still 227 tests, build+clippy clean per stage). **HARDWARE/DISPLAY-
+GATED**: does-the-bar-appear / reserve-space / z-order / clickable /
+launcher-focus are all **feel-test-pending** (no display in CI). **This
+unblocks the interaction-feedback bar** (its IPC half — `atlasctl
+subscribe` submap/mod/focus — already exists; now a real bar client can
+anchor). Out of scope for now: layer popups beyond basic mapping;
+multi-output Phase 3 interaction (one output today, the per-output map
+already generalizes); the atlaswm feedback bar client itself. Spec:
+`docs/superpowers/specs/2026-06-14-layer-shell-design.md`.
+
 **M5 Phase 1+2 Part A (backend abstraction) shipped (2026-06-13),
 verified nested** — the structural groundwork for the DRM backend, built
 subagent-driven (2 tasks, each reviewed, behavior-neutral nested, gated
