@@ -1,7 +1,7 @@
 use smithay::{
     backend::input::{
         AbsolutePositionEvent, Axis, AxisSource, ButtonState, Event, InputBackend, InputEvent,
-        KeyboardKeyEvent, KeyState, PointerAxisEvent, PointerButtonEvent,
+        KeyboardKeyEvent, KeyState, PointerAxisEvent, PointerButtonEvent, PointerMotionEvent,
     },
     input::{
         keyboard::{FilterResult, Keysym},
@@ -188,6 +188,44 @@ impl AtlasState {
         }
     }
 
+    /// Move the pointer to a RAW screen position (output logical px, pre-unzoom).
+    /// Shared by absolute (winit) and relative (libinput) motion. Reuses the
+    /// viewport transform: screen -> plane is unzoom then translate by the
+    /// output location (which sync_layout keeps at the viewport pan).
+    fn pointer_moved(
+        &mut self,
+        raw: smithay::utils::Point<f64, smithay::utils::Logical>,
+        time: u32,
+    ) {
+        let Some(output) = self.space.outputs().next() else {
+            return;
+        };
+        let output_geo = self.space.output_geometry(output).unwrap();
+        let zoom = self.viewport().zoom() as f64;
+        // Stash the RAW screen position (px, pre-unzoom/viewport) so overview
+        // click-to-jump can hit-test the grid, which is in screen coords;
+        // `pointer.current_location()` is active-plane PLANE coords and would
+        // be wrong there.
+        self.last_pointer_screen = raw;
+        let pos =
+            smithay::utils::Point::from((raw.x / zoom, raw.y / zoom)) + output_geo.loc.to_f64();
+        let serial = SERIAL_COUNTER.next_serial();
+        let pointer = self.seat.get_pointer().unwrap();
+        // No client gets pointer focus while the overview is up — overview is
+        // a compositor view, not a surface.
+        let under = if self.overview { None } else { self.surface_under(pos) };
+        pointer.motion(
+            self,
+            under,
+            &MotionEvent {
+                location: pos,
+                serial,
+                time,
+            },
+        );
+        pointer.frame(self);
+    }
+
     pub fn process_input_event<I: InputBackend>(&mut self, event: InputEvent<I>) {
         match event {
             InputEvent::Keyboard { event, .. } => {
@@ -257,41 +295,31 @@ impl AtlasState {
                     }
                 }
             }
-            InputEvent::PointerMotion { .. } => {}
+            InputEvent::PointerMotion { event, .. } => {
+                // RELATIVE motion (libinput, DRM): accumulate the delta onto
+                // the tracked raw screen position, clamp to the output, then
+                // delegate to the shared `pointer_moved` (same transform as
+                // the absolute/winit path). Finish reading `state.space`
+                // before the &mut self call.
+                let Some(output) = self.space.outputs().next() else {
+                    return;
+                };
+                let size = self.space.output_geometry(output).unwrap().size;
+                let mut raw = self.last_pointer_screen + event.delta();
+                raw.x = raw.x.clamp(0.0, size.w as f64);
+                raw.y = raw.y.clamp(0.0, size.h as f64);
+                self.pointer_moved(raw, event.time_msec());
+            }
             InputEvent::PointerMotionAbsolute { event, .. } => {
-                let output = self.space.outputs().next().unwrap();
-
+                // ABSOLUTE motion (winit): map the device position into output
+                // px, then delegate. Finish reading `state.space` before the
+                // &mut self call.
+                let Some(output) = self.space.outputs().next() else {
+                    return;
+                };
                 let output_geo = self.space.output_geometry(output).unwrap();
-
-                // Screen -> plane: unzoom first, then translate by the viewport.
-                let zoom = self.viewport().zoom() as f64;
                 let raw = event.position_transformed(output_geo.size);
-                // Stash the RAW screen position (px, pre-unzoom/viewport) so
-                // overview click-to-jump can hit-test the grid, which is in
-                // screen coords; `pointer.current_location()` (set below) is
-                // active-plane PLANE coords and would be wrong there.
-                self.last_pointer_screen = raw;
-                let pos = smithay::utils::Point::from((raw.x / zoom, raw.y / zoom))
-                    + output_geo.loc.to_f64();
-
-                let serial = SERIAL_COUNTER.next_serial();
-
-                let pointer = self.seat.get_pointer().unwrap();
-
-                // No client gets pointer focus while the overview is up —
-                // overview is a compositor view, not a surface.
-                let under = if self.overview { None } else { self.surface_under(pos) };
-
-                pointer.motion(
-                    self,
-                    under,
-                    &MotionEvent {
-                        location: pos,
-                        serial,
-                        time: event.time_msec(),
-                    },
-                );
-                pointer.frame(self);
+                self.pointer_moved(raw, event.time_msec());
             }
             InputEvent::PointerButton { event, .. } => {
                 let pointer = self.seat.get_pointer().unwrap();
