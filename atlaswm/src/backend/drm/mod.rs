@@ -34,10 +34,21 @@ use smithay::backend::{
     },
     egl::{EGLContext, EGLDisplay},
     libinput::{LibinputInputBackend, LibinputSessionInterface},
-    renderer::{gles::GlesRenderer, ImportDma},
+    renderer::{
+        element::{
+            memory::MemoryRenderBufferRenderElement,
+            surface::{render_elements_from_surface_tree, WaylandSurfaceRenderElement},
+            utils::RescaleRenderElement,
+            Kind,
+        },
+        gles::GlesRenderer,
+        ImportDma,
+    },
     session::{libseat::LibSeatSession, Event as SessionEvent, Session},
     udev::{all_gpus, primary_gpu, UdevBackend, UdevEvent},
 };
+use smithay::input::pointer::{CursorImageStatus, CursorImageSurfaceData};
+use smithay::wayland::compositor::with_states;
 use smithay::reexports::input::Libinput;
 use smithay::output::{Mode as WlMode, Output, PhysicalProperties, Subpixel};
 use smithay::reexports::{
@@ -50,7 +61,7 @@ use smithay::reexports::{
 };
 use smithay::utils::DeviceFd;
 
-use crate::winit::{output_elements, ZoomedElement};
+use crate::winit::{output_elements, AtlasRenderElement, ZoomedElement};
 use crate::CalloopData;
 
 /// The concrete `DrmCompositor` for this backend: GBM allocator + GBM
@@ -273,6 +284,10 @@ pub fn init_drm(
         loop_handle: handle.clone(),
         libinput: libinput_context,
     }));
+    // Load the cursor sprite once (no renderer needed — the texture is
+    // imported lazily on first render). winit leaves this None (the host
+    // draws the cursor); the DRM backend must rasterize its own.
+    data.state.cursor = Some(crate::cursor::load_cursor());
 
     if let Some((device_id, path)) = primary_device {
         match DrmNode::from_dev_id(device_id) {
@@ -688,6 +703,71 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
         zoom,
         size,
     );
+
+    // Cursor sprite (DRM-only — winit lets the host draw it). It is drawn
+    // topmost in SCREEN space, NOT scaled by plane zoom, so it is wrapped in
+    // an identity RescaleRenderElement (origin (0,0), factor 1.0). Positioned
+    // at the raw screen pointer position minus the hotspot. `state.cursor`,
+    // `state.cursor_status`, and `state.last_pointer_screen` are disjoint
+    // fields of `state` from the `state.backend`-rooted `device`/`surface`,
+    // so reading them here is sound (same field-disjoint trick as
+    // `output_elements`).
+    let origin = smithay::utils::Point::<i32, smithay::utils::Physical>::from((0, 0));
+    let cur = state.last_pointer_screen; // raw screen px (output logical)
+    let mut cursor_elements: Vec<ZoomedElement> = Vec::new();
+    match &state.cursor_status {
+        CursorImageStatus::Hidden => {}
+        CursorImageStatus::Surface(cursor_surface) => {
+            let hotspot = with_states(cursor_surface, |states| {
+                states
+                    .data_map
+                    .get::<CursorImageSurfaceData>()
+                    .map(|d| d.lock().unwrap().hotspot)
+                    .unwrap_or_default()
+            });
+            let loc = smithay::utils::Point::<i32, smithay::utils::Physical>::from((
+                cur.x as i32 - hotspot.x,
+                cur.y as i32 - hotspot.y,
+            ));
+            let surf: Vec<WaylandSurfaceRenderElement<GlesRenderer>> =
+                render_elements_from_surface_tree(
+                    &mut device.renderer,
+                    cursor_surface,
+                    loc,
+                    1.0,
+                    1.0,
+                    Kind::Cursor,
+                );
+            cursor_elements.extend(surf.into_iter().map(|e| {
+                RescaleRenderElement::from_element(AtlasRenderElement::Window(e), origin, 1.0)
+            }));
+        }
+        CursorImageStatus::Named(_) => {
+            if let Some(cursor) = state.cursor.as_ref() {
+                let loc = smithay::utils::Point::<f64, smithay::utils::Physical>::from((
+                    cur.x - cursor.hotspot.x as f64,
+                    cur.y - cursor.hotspot.y as f64,
+                ));
+                if let Ok(elem) = MemoryRenderBufferRenderElement::from_buffer(
+                    &mut device.renderer,
+                    loc,
+                    &cursor.buffer,
+                    None,
+                    None,
+                    None,
+                    Kind::Cursor,
+                ) {
+                    cursor_elements.push(RescaleRenderElement::from_element(
+                        AtlasRenderElement::Cursor(elem),
+                        origin,
+                        1.0,
+                    ));
+                }
+            }
+        }
+    }
+    // Cursor is topmost: prepend.
+    let elements: Vec<ZoomedElement> = cursor_elements.into_iter().chain(elements).collect();
 
     match surface
         .compositor

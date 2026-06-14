@@ -6,6 +6,7 @@ use smithay::{
         renderer::{
             damage::OutputDamageTracker,
             element::{
+                memory::MemoryRenderBufferRenderElement,
                 render_elements,
                 solid::{SolidColorBuffer, SolidColorRenderElement},
                 surface::WaylandSurfaceRenderElement,
@@ -13,7 +14,7 @@ use smithay::{
                 AsRenderElements, Kind,
             },
             gles::GlesRenderer,
-            ImportAll, ImportDma,
+            ImportAll, ImportDma, ImportMem,
         },
         winit::{self, WinitEvent},
     },
@@ -34,9 +35,10 @@ use crate::{AtlasState, CalloopData};
 // `Space::render_elements_for_region`, which returns the windows'
 // surface elements directly.
 render_elements! {
-    pub AtlasRenderElement<R> where R: ImportAll;
+    pub AtlasRenderElement<R> where R: ImportAll + ImportMem;
     Window = WaylandSurfaceRenderElement<R>,
     Solid = SolidColorRenderElement,
+    Cursor = MemoryRenderBufferRenderElement<R>,
 }
 
 /// Every element wrapped for zoom: `RescaleRenderElement` scales

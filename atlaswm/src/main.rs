@@ -3,6 +3,7 @@
 mod anchors;
 mod backend;
 mod config;
+mod cursor;
 mod gather;
 mod grabs;
 mod handlers;

@@ -152,6 +152,14 @@ pub struct AtlasState {
     /// because `pointer.current_location()` is active-plane PLANE coords
     /// (viewport + raw/zoom) and would be wrong for the overview grid.
     pub last_pointer_screen: Point<f64, Logical>,
+    /// The client/compositor cursor image to draw. Set by the
+    /// `SeatHandler::cursor_image` callback. Read by the DRM render path
+    /// (winit lets the host draw the cursor, so it ignores this).
+    pub cursor_status: smithay::input::pointer::CursorImageStatus,
+    /// The themed (xcursor) fallback cursor sprite for the named cursor,
+    /// loaded once by the DRM backend (`None` under winit — the host draws
+    /// the cursor there).
+    pub cursor: Option<crate::cursor::CursorState>,
     /// In-progress overview drag (M4d-2): the hit captured at press, used
     /// to decide click-vs-move at release. `None` = no drag in flight.
     pub overview_drag: Option<OverviewDrag>,
@@ -281,6 +289,8 @@ impl AtlasState {
             summon: None,
             overview: false,
             last_pointer_screen: Point::from((0.0, 0.0)),
+            cursor_status: smithay::input::pointer::CursorImageStatus::default_named(),
+            cursor: None,
             overview_drag: None,
             windows: Vec::new(),
             unmapped: Vec::new(),
