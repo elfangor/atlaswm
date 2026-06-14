@@ -26,6 +26,7 @@ use smithay::{
         shell::xdg::{decoration::XdgDecorationState, ToplevelSurface, XdgShellState},
         shm::ShmState,
         socket::ListeningSocketSource,
+        viewporter::ViewporterState,
         xdg_activation::XdgActivationState,
     },
 };
@@ -133,6 +134,7 @@ pub struct AtlasState {
     pub data_device_state: DataDeviceState,
     pub primary_selection_state: PrimarySelectionState,
     pub data_control_state: DataControlState,
+    pub viewporter_state: ViewporterState,
     /// wlr-layer-shell: the protocol global state. Layer surfaces (bars /
     /// panels / launchers) live in per-output `LayerMap`s (Smithay's
     /// `layer_map_for_output`), not on the infinite plane — they belong to
@@ -248,6 +250,10 @@ impl AtlasState {
         let data_control_state =
             DataControlState::new::<Self, _>(&dh, Some(&primary_selection_state), |_| true);
         let layer_shell_state = WlrLayerShellState::new::<Self>(&dh);
+        // wp_viewporter: clients crop/scale their surfaces (mpv, video, some
+        // GTK/SDL apps). Handler-free — Smithay's surface render applies the
+        // viewport automatically once the global is advertised.
+        let viewporter_state = ViewporterState::new::<Self>(&dh);
         let popups = PopupManager::default();
 
         // xdg-system-bell-v1: advertise it so clients defer their bell to us
@@ -311,6 +317,7 @@ impl AtlasState {
             data_device_state,
             primary_selection_state,
             data_control_state,
+            viewporter_state,
             layer_shell_state,
             popups,
             seat,

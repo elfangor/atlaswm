@@ -25,7 +25,7 @@ use smithay::wayland::selection::wlr_data_control::{DataControlHandler, DataCont
 use smithay::wayland::selection::SelectionHandler;
 use smithay::{
     delegate_data_control, delegate_data_device, delegate_output, delegate_primary_selection,
-    delegate_seat,
+    delegate_seat, delegate_viewporter,
 };
 
 impl SeatHandler for AtlasState {
@@ -99,6 +99,12 @@ impl DataControlHandler for AtlasState {
 }
 
 delegate_data_control!(AtlasState);
+
+//
+// wp_viewporter (client surface crop/scale; handler-free)
+//
+
+delegate_viewporter!(AtlasState);
 
 //
 // Wl Output & Xdg Output
