@@ -112,12 +112,19 @@ with LD_LIBRARY_PATH) + `$out/share/wayland-sessions/atlaswm.desktop`
 installed. Only the actual greeter pick is left for the user's machine.
 
 **Headless polish session (2026-06-14)** — done while the GPU was
-unavailable, all unit-gated (workspace 223 tests, clippy clean): (1) M5
-Phase 4 above; (2) **config hardening** (`single_arg` guard, f471104 — see
-Roadmap, now DONE); (3) **geometric cross-cell focus** (atlas-layout,
-6c5d133 — see Tree backlog, now DONE); (4) **docs pass START**
+unavailable, all unit-gated (workspace 224 tests, clippy clean).
+**Round 1:** (1) M5 Phase 4 above; (2) **config hardening** (`single_arg`
+guard, f471104 — see Roadmap, now DONE); (3) **geometric cross-cell focus**
+(atlas-layout, 6c5d133 — see Tree backlog, now DONE); (4) **docs pass START**
 (`docs/architecture.md`, `docs/mental-model.md`, `CONTRIBUTING.md`,
-fd-linked from README — see Documentation milestone).
+linked from README — see Documentation milestone).
+**Round 2 ("next options"):** (5) **config reference**
+(`docs/config-reference.md` = DEFAULT_CONFIG verbatim + a `include_str!`
+drift-guard test `config_reference_doc_matches_default_config` so it can't
+drift); (6) **xdg-system-bell** (`system_bell.rs` — see Roadmap, now DONE).
+**Deliberately NOT done blind** (need feel-test / design): tree backlog
+cross-axis eject (#2, UX-judgment) and toggle_tabbed/tabs-hold-subtrees (#3,
+milestone-sized) — see Tree backlog for the proposed approaches.
 
 **M5 Phase 0 (viewport extraction) shipped (2026-06-13), pending user
 acceptance** (checklist: M5-phase0 plan Task 5 Step 4, 8 items): the
@@ -462,10 +469,21 @@ Tree backlog (from the M2d review, all minor):
   center (Right from a low window into a top/bottom split → bottom pane).
   Pure atlas-layout, 2 new tests. (Within-cell `tree_neighbor` entry still
   uses first/last — a possible follow-up for full consistency.)
-- cross-axis eject placement is coarse (Up out of a nested h-split lands
-  beside, not above) — UX observation (still open)
-- toggle_tabbed flattens split subtrees irreversibly — revisit when tabs
-  can hold subtrees (still open)
+- cross-axis eject placement is coarse (Up out of a v-split nested in an
+  h-split pops into the h-split → lands "beside", not "above") — STILL OPEN,
+  **deliberately deferred from the 2026-06-14 headless pass**: unlike the
+  focus-entry fix (one clearly-correct answer = nearest edge), the right
+  eject behavior is a UX-judgment call best validated by feel. Proposed
+  semantic for sign-off: a cross-axis eject (press perpendicular to the
+  innermost split) should make the key direction determine the spatial
+  result — Up/Down create/insert into a vertical structure, Left/Right a
+  horizontal one — niri/sway "direction is consistent" style. Implement once
+  the user can feel-test (or signs off on the semantic).
+- toggle_tabbed flattens split subtrees irreversibly — STILL OPEN, milestone-
+  sized: `Node::Tabs { windows: Vec<WindowId> }` is FLAT (tabs hold bare
+  windows, not subtrees). Letting a tab hold a whole split/tab subtree is a
+  data-model change touching place/focus/resize/remove across node.rs — a
+  designed feature ("tabs can hold subtrees"), not a quick fix; not done blind.
 
 M2c (tabs) shipped and user-accepted (2026-06-11): a column's stack collapses into a tabbed cell (Alt+t),
 Alt+Tab cycles, hidden tabs are unmapped, and the compositor draws its
@@ -678,10 +696,15 @@ qwerty assumptions).
   submap actions), so "pan-step 300 999" and a fat-fingered
   "step-px 80 step-share 0.1" error (last-good config kept + logged) instead
   of silently half-applying. zoom-steps keeps its own multi-value loop.
-- **xdg-system-bell protocol**: Hyprland advertises it and swallows bells;
-  atlaswm doesn't, so kitty plays its own bell sound (audible difference,
-  diagnosed 2026-06-11). Smithay 0.7 has no helper — manual protocol impl;
-  decide policy then (silent, sound, or urgent-mark the window)
+- ~~**xdg-system-bell protocol**~~ **DONE (2026-06-14, headless):**
+  `atlaswm/src/system_bell.rs` hand-wires the `xdg_system_bell_v1` global
+  (no Smithay helper) — `GlobalDispatch`/`Dispatch` on `AtlasState`, created
+  in `AtlasState::new`. **Policy = swallow-silently** (trace the ring); just
+  advertising the global is what makes kitty defer its bell, killing the
+  audible double-bell. The policy decision is isolated in `request()` for a
+  later visual urgent-mark/sound. Wire verified (build+clippy+224 tests);
+  **only a running client confirms kitty actually suppresses its bell** —
+  user's TTY/nested gate.
 - **Resize "content lag" (M3e acceptance, 2026-06-13)**: user reported
   mouse-resized windows' *content* fills in only after release. Traced:
   the compositor updates geometry every frame (continuous winit redraw,
