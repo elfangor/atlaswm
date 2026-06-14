@@ -44,15 +44,15 @@ pub fn spawn_terminal() -> Option<std::process::Child> {
 }
 
 /// Spawn an arbitrary command (argv: program + args), used by the
-/// `spawn-at-startup` config. Children inherit WAYLAND_DISPLAY /
-/// ATLASWM_SOCKET so they connect to this session. Returns the child handle
-/// so it can be reaped on shutdown.
+/// `spawn-at-startup` config and the `spawn:<command>` bind action. Children
+/// inherit WAYLAND_DISPLAY / ATLASWM_SOCKET so they connect to this session.
+/// Returns the child handle so it can be reaped on shutdown.
 pub fn spawn_command(argv: &[String]) -> Option<std::process::Child> {
     let (program, args) = argv.split_first()?;
     match std::process::Command::new(program).args(args).spawn() {
         Ok(child) => Some(child),
         Err(e) => {
-            tracing::warn!(program, "spawn-at-startup failed: {e}");
+            tracing::warn!(program, "spawn failed: {e}");
             None
         }
     }
@@ -61,6 +61,10 @@ pub fn spawn_command(argv: &[String]) -> Option<std::process::Child> {
 #[derive(Debug, Clone, PartialEq)]
 pub enum KeyAction {
     Spawn { mode: crate::state::InsertMode },
+    /// Launch an arbitrary command line (run via `sh -c`, so args, quoting and
+    /// env expansion work). The companion to `spawn-at-startup` for binds —
+    /// app launchers (`spawn:wofi --show drun`), screenshots, lock, etc.
+    SpawnCmd(String),
     Focus(Dir),
     Move(Dir),
     Pan(i32, i32),
@@ -669,6 +673,13 @@ impl AtlasState {
             KeyAction::Spawn { mode } => {
                 self.next_insert = mode;
                 let child = spawn_terminal();
+                self.adopt_child(child);
+            }
+            KeyAction::SpawnCmd(cmd) => {
+                // Run through the shell so a launcher's args/quoting work like
+                // Hyprland's `exec`. The child inherits WAYLAND_DISPLAY /
+                // ATLASWM_SOCKET, so it connects to this session.
+                let child = spawn_command(&["sh".into(), "-c".into(), cmd]);
                 self.adopt_child(child);
             }
             KeyAction::Focus(dir) => {

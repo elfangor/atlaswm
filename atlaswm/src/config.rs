@@ -114,6 +114,10 @@ binds {
     "Mod+period" "plane-next"
     "Mod+comma" "plane-prev"
     "Mod+o" "submap:planes"
+    // Launch an arbitrary command with "spawn:<command>" (run via sh -c, so
+    // args/quoting/pipes work). App launcher, screenshot, lock, etc. — e.g.:
+    //   "Mod+d" "spawn:wofi --show drun"
+    //   "Mod+Print" "spawn:grim -g \"$(slurp)\" ~/shot.png"
     // Tags are free-form labels on windows. Bind whatever you use, e.g.:
     //   "Mod+F1" "tag-toggle:work"
     // (atlasctl action tag-toggle:work works too.)
@@ -1107,6 +1111,12 @@ pub(crate) fn parse_action(s: &str, pan_step: i32) -> Result<KeyAction, String> 
         "spawn-below" => KeyAction::Spawn { mode: InsertMode::Below },
         "spawn-split-h" => KeyAction::Spawn { mode: InsertMode::SplitH },
         "spawn-split-v" => KeyAction::Spawn { mode: InsertMode::SplitV },
+        // `spawn:<command>` launches an arbitrary command line (via `sh -c`):
+        // app launchers, screenshots, lock screen, etc. Everything after the
+        // colon is the command (args and quoting allowed).
+        other if other.starts_with("spawn:") => {
+            KeyAction::SpawnCmd(verb_arg(other, "spawn:")?)
+        }
         "focus-left" => KeyAction::Focus(Dir::Left),
         "focus-down" => KeyAction::Focus(Dir::Down),
         "focus-up" => KeyAction::Focus(Dir::Up),
@@ -1248,6 +1258,24 @@ mod tests {
         assert_eq!(parse_action("pan-down", 150).unwrap(), KeyAction::Pan(0, 150));
         assert_eq!(parse_action("quit", 200).unwrap(), KeyAction::Quit);
         assert!(parse_action("frobnicate", 200).is_err());
+        // spawn:<command> carries the whole command line (args and all),
+        // distinct from the terminal-spawning spawn-* verbs.
+        assert_eq!(
+            parse_action("spawn:wofi --show drun", 200).unwrap(),
+            KeyAction::SpawnCmd("wofi --show drun".into())
+        );
+        assert_eq!(
+            parse_action("spawn:fuzzel", 200).unwrap(),
+            KeyAction::SpawnCmd("fuzzel".into())
+        );
+        // Still distinct from the terminal spawn verbs.
+        assert_eq!(
+            parse_action("spawn-column", 200).unwrap(),
+            KeyAction::Spawn { mode: InsertMode::Column }
+        );
+        // An empty command is rejected.
+        assert!(parse_action("spawn:", 200).is_err());
+        assert!(parse_action("spawn:   ", 200).is_err());
     }
 
     #[test]

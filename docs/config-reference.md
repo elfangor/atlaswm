@@ -97,6 +97,10 @@ binds {
     "Mod+period" "plane-next"
     "Mod+comma" "plane-prev"
     "Mod+o" "submap:planes"
+    // Launch an arbitrary command with "spawn:<command>" (run via sh -c, so
+    // args/quoting/pipes work). App launcher, screenshot, lock, etc. — e.g.:
+    //   "Mod+d" "spawn:wofi --show drun"
+    //   "Mod+Print" "spawn:grim -g \"$(slurp)\" ~/shot.png"
     // Tags are free-form labels on windows. Bind whatever you use, e.g.:
     //   "Mod+F1" "tag-toggle:work"
     // (atlasctl action tag-toggle:work works too.)
