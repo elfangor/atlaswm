@@ -320,6 +320,31 @@ fn parse_non_negative(node_name: &str, val: &kdl::KdlValue) -> Result<i32, Strin
     Ok(i)
 }
 
+/// Read the *single* value of a scalar node, rejecting both "no value" and
+/// "extra tokens". KDL 2.0 happily parses `pan-step 300 999` as a node with
+/// two arguments, and the old `node.get(0)` would silently keep just the
+/// first — a one-character typo (`step-px 80 step-share 0.1` on one line)
+/// could drop a whole setting with no warning. This surfaces any extra
+/// argument or property on a scalar node as a config error instead (scalar
+/// nodes never take more than one value), so a bad line falls back to the
+/// last-good config and gets logged rather than silently half-applying.
+fn single_arg<'a>(node: &'a kdl::KdlNode, label: &str) -> Result<&'a kdl::KdlValue, String> {
+    let entries = node.entries();
+    let first = entries
+        .iter()
+        .find(|e| e.name().is_none())
+        .ok_or_else(|| format!("{label}: expected a value"))?;
+    if entries.len() > 1 {
+        return Err(format!(
+            "{label}: expected a single value but found {} tokens on the line — KDL reads \
+             the extras as arguments and they would be silently ignored; remove them \
+             (or quote the value if it has spaces)",
+            entries.len()
+        ));
+    }
+    Ok(first.value())
+}
+
 /// Raw (pattern, action) string pairs collected from one KDL document.
 type RawPairs = Vec<(String, String)>;
 /// Collected output from one KDL document: scalars, root bind pairs, submap pairs, rules, anchors.
@@ -348,9 +373,8 @@ fn collect(text: &str) -> Result<CollectResult, String> {
         let name = node.name().value();
         match name {
             "mod" => {
-                let val = node
-                    .get(0)
-                    .and_then(|v| v.as_string())
+                let val = single_arg(node, "mod")?
+                    .as_string()
                     .ok_or("mod: expected a string value")?;
                 scalars.mod_key = Some(match val {
                     "auto" => ModKey::Auto,
@@ -372,38 +396,35 @@ fn collect(text: &str) -> Result<CollectResult, String> {
                     match cname {
                         "xkb-layout" => {
                             scalars.xkb_layout = Some(
-                                child
-                                    .get(0)
-                                    .and_then(|v| v.as_string())
+                                single_arg(child, "xkb-layout")?
+                                    .as_string()
                                     .ok_or("xkb-layout: expected a string value")?
                                     .to_owned(),
                             );
                         }
                         "xkb-variant" => {
                             scalars.xkb_variant = Some(
-                                child
-                                    .get(0)
-                                    .and_then(|v| v.as_string())
+                                single_arg(child, "xkb-variant")?
+                                    .as_string()
                                     .ok_or("xkb-variant: expected a string value")?
                                     .to_owned(),
                             );
                         }
                         "xkb-options" => {
                             scalars.xkb_options = Some(
-                                child
-                                    .get(0)
-                                    .and_then(|v| v.as_string())
+                                single_arg(child, "xkb-options")?
+                                    .as_string()
                                     .ok_or("xkb-options: expected a string value")?
                                     .to_owned(),
                             );
                         }
                         "repeat-delay" => {
-                            let val = child.get(0).ok_or("repeat-delay: expected a value")?;
+                            let val = single_arg(child, "repeat-delay")?;
                             scalars.repeat_delay =
                                 Some(parse_non_negative("repeat-delay", val)?);
                         }
                         "repeat-rate" => {
-                            let val = child.get(0).ok_or("repeat-rate: expected a value")?;
+                            let val = single_arg(child, "repeat-rate")?;
                             scalars.repeat_rate = Some(parse_non_negative("repeat-rate", val)?);
                         }
                         other => {
@@ -413,7 +434,7 @@ fn collect(text: &str) -> Result<CollectResult, String> {
                 }
             }
             "pan-step" => {
-                let val = node.get(0).ok_or("pan-step: expected a value")?;
+                let val = single_arg(node, "pan-step")?;
                 scalars.pan_step = Some(parse_i32_entry("pan-step", val)?);
             }
             "zoom-steps" => {
@@ -465,7 +486,7 @@ fn collect(text: &str) -> Result<CollectResult, String> {
                     let cname = child.name().value();
                     match cname {
                         "step-px" => {
-                            let val = child.get(0).ok_or("resize step-px: expected a value")?;
+                            let val = single_arg(child, "resize step-px")?;
                             let v = parse_i32_entry("resize step-px", val)?;
                             if v <= 0 {
                                 return Err(format!(
@@ -475,8 +496,7 @@ fn collect(text: &str) -> Result<CollectResult, String> {
                             scalars.resize_step_px = Some(v);
                         }
                         "step-share" => {
-                            let val =
-                                child.get(0).ok_or("resize step-share: expected a value")?;
+                            let val = single_arg(child, "resize step-share")?;
                             let s = val
                                 .as_float()
                                 // Integers can never pass the range check, but falling back
@@ -507,7 +527,7 @@ fn collect(text: &str) -> Result<CollectResult, String> {
                     let cname = child.name().value();
                     match cname {
                         "trace" => {
-                            let val = child.get(0).ok_or("debug trace: expected a value")?;
+                            let val = single_arg(child, "debug trace")?;
                             let b = val
                                 .as_bool()
                                 .ok_or("debug trace: expected a boolean (#true / #false)")?;
@@ -527,16 +547,14 @@ fn collect(text: &str) -> Result<CollectResult, String> {
                     let cname = child.name().value();
                     match cname {
                         "tab-active" => {
-                            let s = child
-                                .get(0)
-                                .and_then(|v| v.as_string())
+                            let s = single_arg(child, "tab-active")?
+                                .as_string()
                                 .ok_or("tab-active: expected a color string")?;
                             scalars.tab_active = Some(parse_color(s)?);
                         }
                         "tab-inactive" => {
-                            let s = child
-                                .get(0)
-                                .and_then(|v| v.as_string())
+                            let s = single_arg(child, "tab-inactive")?
+                                .as_string()
                                 .ok_or("tab-inactive: expected a color string")?;
                             scalars.tab_inactive = Some(parse_color(s)?);
                         }
@@ -552,9 +570,8 @@ fn collect(text: &str) -> Result<CollectResult, String> {
                     .ok_or("binds: expected a children block")?;
                 for child in children.nodes() {
                     let pattern = child.name().value().to_owned();
-                    let action = child
-                        .get(0)
-                        .and_then(|v| v.as_string())
+                    let action = single_arg(child, &format!("bind {pattern:?}"))?
+                        .as_string()
                         .ok_or_else(|| {
                             format!(
                                 "bind {pattern:?}: expected an action string as the first argument"
@@ -576,15 +593,15 @@ fn collect(text: &str) -> Result<CollectResult, String> {
                     let mut pairs: RawPairs = Vec::new();
                     for child in submap_children.nodes() {
                         let pattern = child.name().value().to_owned();
-                        let action = child
-                            .get(0)
-                            .and_then(|v| v.as_string())
-                            .ok_or_else(|| {
-                                format!(
-                                    "submap {submap_name:?} bind {pattern:?}: expected an action string"
-                                )
-                            })?
-                            .to_owned();
+                        let action =
+                            single_arg(child, &format!("submap {submap_name:?} bind {pattern:?}"))?
+                                .as_string()
+                                .ok_or_else(|| {
+                                    format!(
+                                        "submap {submap_name:?} bind {pattern:?}: expected an action string"
+                                    )
+                                })?
+                                .to_owned();
                         pairs.push((pattern, action));
                     }
                     submap_pairs.push((submap_name, pairs));
@@ -1158,6 +1175,36 @@ mod tests {
         assert!(Config::parse("this is not kdl {{{{").is_err());
         assert!(Config::parse("appearance { tab-active \"blue\" }").is_err());
         assert!(Config::parse("input { repeat-delay -5 }").is_err());
+    }
+
+    #[test]
+    fn scalar_nodes_reject_extra_tokens() {
+        // KDL 2.0 parses trailing tokens as extra arguments; the old
+        // `node.get(0)` silently kept only the first, so a typo could drop a
+        // whole setting. These must now be hard errors (last-good config is
+        // kept + the error logged) rather than half-applying.
+        assert!(Config::parse("pan-step 300 999").is_err());
+        assert!(Config::parse("mod \"alt\" \"super\"").is_err());
+        assert!(Config::parse("resize { step-px 80 90 }").is_err());
+        assert!(Config::parse("resize { step-share 0.1 0.2 }").is_err());
+        assert!(Config::parse("input { repeat-delay 200 300 }").is_err());
+        assert!(Config::parse("input { xkb-layout \"fr\" \"us\" }").is_err());
+        assert!(Config::parse("debug { trace #true #false }").is_err());
+        assert!(Config::parse("appearance { tab-active \"#ffffff\" \"#000000\" }").is_err());
+        assert!(Config::parse("binds { \"Mod+x\" \"spawn foo\" \"extra\" }").is_err());
+        // A stray property on a scalar node is rejected too.
+        assert!(Config::parse("pan-step 300 foo=1").is_err());
+
+        // The valid single-value forms still parse.
+        assert!(Config::parse("pan-step 300").is_ok());
+        assert!(Config::parse("resize { step-px 80 }").is_ok());
+        assert!(Config::parse("mod \"super\"").is_ok());
+        // The genuinely multi-value node (zoom-steps) is unaffected.
+        assert!(Config::parse("zoom-steps 1.0 0.5 0.25").is_ok());
+
+        // The message points the user at the extra-tokens cause.
+        let err = Config::parse("pan-step 300 999").unwrap_err();
+        assert!(err.contains("single value"), "got: {err}");
     }
 
     #[test]
