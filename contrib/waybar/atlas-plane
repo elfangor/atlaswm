@@ -77,7 +77,7 @@ while true; do
         event=$(printf '%s' "$line" | jq -r '.event // empty' 2>/dev/null) || continue
         case "$event" in
             snapshot)
-                PLANES=$(printf '%s' "$line" | jq -r '.planes | join(" ")')
+                PLANES=$(printf '%s' "$line" | jq -r '(.planes // []) | join(" ")')
                 if [ -n "$OUTPUT" ]; then
                     ACTIVE=$(printf '%s' "$line" \
                         | jq -r --arg o "$OUTPUT" '.outputs[]? | select(.name==$o) | .plane' | head -n1)
