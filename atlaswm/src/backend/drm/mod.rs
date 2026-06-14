@@ -39,7 +39,10 @@ use smithay::backend::{
 };
 use smithay::output::{Mode as WlMode, Output, PhysicalProperties, Subpixel};
 use smithay::reexports::{
-    calloop::{EventLoop, LoopHandle},
+    calloop::{
+        timer::{TimeoutAction, Timer},
+        EventLoop, LoopHandle,
+    },
     drm::control::{connector, crtc, Device as _, ModeTypeFlags},
     rustix::fs::OFlags,
 };
@@ -72,6 +75,11 @@ pub struct DrmBackend {
     pub session: LibSeatSession,
     pub primary_gpu: DrmNode,
     pub devices: HashMap<DrmNode, DeviceData>,
+    /// Loop handle kept here so `render_surface` can re-arm a Timer when a
+    /// frame has no damage (the empty-frame branch). Without this the vblank
+    /// chain dies after the first undamaged frame — the spawned terminal
+    /// would never appear.
+    pub loop_handle: LoopHandle<'static, CalloopData>,
 }
 
 /// Per-DRM-device resources. `surfaces` holds one `DrmCompositor` per
@@ -235,6 +243,7 @@ pub fn init_drm(
         session,
         primary_gpu,
         devices: HashMap::new(),
+        loop_handle: handle.clone(),
     }));
 
     if let Some((device_id, path)) = primary_device {
@@ -620,6 +629,16 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
     ));
     let fullscreen = state.fullscreen.is_some();
 
+    // Extract the loop handle before taking the mutable field-disjoint borrow
+    // of backend/device/surface — both live under `state.backend` so a
+    // simultaneous `&mut backend` and `&loop_handle` would alias.
+    let loop_handle = {
+        let Some(crate::backend::Backend::Drm(backend)) = state.backend.as_ref() else {
+            return;
+        };
+        backend.loop_handle.clone()
+    };
+
     // Field-disjoint borrows: the renderer/surface live under
     // `state.backend`; `state.space`/`state.tab_strips` are sibling fields.
     let Some(crate::backend::Backend::Drm(backend)) = state.backend.as_mut() else {
@@ -648,9 +667,30 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
     {
         Ok(render_result) => {
             if !render_result.is_empty {
+                // Non-empty: queue the frame for scan-out; the vblank event
+                // from `DrmEvent::VBlank` drives the next `render_surface`
+                // call via `frame_finished`.
                 if let Err(err) = surface.compositor.queue_frame(()) {
                     tracing::warn!(?node, ?crtc, "queue_frame failed: {err}");
                 }
+            } else {
+                // Empty (no damage): no page-flip was queued, so no vblank
+                // event will fire — re-arm via a refresh-interval Timer so
+                // the loop doesn't die. When the next window maps or a client
+                // redraws, the Timer's `render_surface` call picks up the
+                // damage and queues it.
+                //
+                // NOTE: a commit-driven schedule (anvil's `schedule_render`
+                // approach, where a new commit/damage event arms a single
+                // render rather than polling at ~60 Hz) is cleaner but more
+                // complex — deferred as a later polish.
+                let _ = loop_handle.insert_source(
+                    Timer::from_duration(std::time::Duration::from_millis(16)),
+                    move |_, _, data| {
+                        render_surface(&mut data.state, node, crtc);
+                        TimeoutAction::Drop
+                    },
+                );
             }
         }
         Err(err) => {
