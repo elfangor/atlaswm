@@ -71,6 +71,9 @@ Notes:
   resize outcome, grab, and window map/close) to
   `~/.local/state/atlaswm/trace.log` — turn it on when something behaves
   oddly and share the file.
+- `spawn-at-startup "waybar"` launches a program once when the session
+  starts (a bar, wallpaper, …); repeat the node per command, first word is
+  the program. Not re-run on live reload.
 - The full default config (kept in sync with `DEFAULT_CONFIG` in
   `atlaswm/src/config.rs`):
 

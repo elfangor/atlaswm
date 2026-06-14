@@ -43,6 +43,21 @@ pub fn spawn_terminal() -> Option<std::process::Child> {
     None
 }
 
+/// Spawn an arbitrary command (argv: program + args), used by the
+/// `spawn-at-startup` config. Children inherit WAYLAND_DISPLAY /
+/// ATLASWM_SOCKET so they connect to this session. Returns the child handle
+/// so it can be reaped on shutdown.
+pub fn spawn_command(argv: &[String]) -> Option<std::process::Child> {
+    let (program, args) = argv.split_first()?;
+    match std::process::Command::new(program).args(args).spawn() {
+        Ok(child) => Some(child),
+        Err(e) => {
+            tracing::warn!(program, "spawn-at-startup failed: {e}");
+            None
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum KeyAction {
     Spawn { mode: crate::state::InsertMode },

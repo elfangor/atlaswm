@@ -86,6 +86,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let child = input::spawn_terminal();
     data.state.adopt_child(child);
 
+    // `spawn-at-startup` commands (a bar, wallpaper, …) — once, after init.
+    // NOT re-run on live reload (the timer above only reloads config values).
+    let startup = data.state.config.startup.clone();
+    for argv in &startup {
+        let child = input::spawn_command(argv);
+        data.state.adopt_child(child);
+    }
+
     event_loop.run(None, &mut data, move |_| {
         // atlaswm is running
     })?;

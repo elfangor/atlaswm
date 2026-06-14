@@ -193,6 +193,13 @@ submaps {
 //     "mail" x=4000 y=0
 //     "code" x=0    y=0
 // }
+
+// Programs to launch once when the session starts (a bar, wallpaper, …).
+// Repeat the node per command; the first word is the program, the rest args.
+// Runs after the compositor is up; NOT re-run on live config reload.
+//
+// spawn-at-startup "waybar"
+// spawn-at-startup "swaybg" "-i" "/path/to/wallpaper.png"
 "##;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -214,6 +221,11 @@ pub struct Config {
     pub submaps: Vec<(String, Vec<Bind>)>,
     pub rules: Vec<crate::rules::Rule>,
     pub anchors: Vec<(String, atlas_layout::Point)>,
+    /// Commands to spawn once at session start (a bar, wallpaper, …). Each
+    /// entry is an argv (`["waybar"]`, `["swaybg","-i","wall.png"]`); the
+    /// first element is the program. Run by `main` after backend init; NOT
+    /// re-run on live reload.
+    pub startup: Vec<Vec<String>>,
 }
 
 impl Default for Config {
@@ -237,6 +249,7 @@ struct ScalarOverrides {
     debug_trace: Option<bool>,
     tab_active: Option<[f32; 4]>,
     tab_inactive: Option<[f32; 4]>,
+    startup: Option<Vec<Vec<String>>>,
 }
 
 impl ScalarOverrides {
@@ -255,6 +268,7 @@ impl ScalarOverrides {
             debug_trace: None,
             tab_active: None,
             tab_inactive: None,
+            startup: None,
         }
     }
 
@@ -274,6 +288,7 @@ impl ScalarOverrides {
             debug_trace: other.debug_trace.or(self.debug_trace),
             tab_active: other.tab_active.or(self.tab_active),
             tab_inactive: other.tab_inactive.or(self.tab_inactive),
+            startup: other.startup.or(self.startup),
         }
     }
 
@@ -297,6 +312,7 @@ impl ScalarOverrides {
             submaps: Vec::new(),
             rules: Vec::new(),
             anchors: Vec::new(),
+            startup: self.startup.unwrap_or_default(),
         }
     }
 }
@@ -436,6 +452,32 @@ fn collect(text: &str) -> Result<CollectResult, String> {
             "pan-step" => {
                 let val = single_arg(node, "pan-step")?;
                 scalars.pan_step = Some(parse_i32_entry("pan-step", val)?);
+            }
+            "spawn-at-startup" => {
+                // Multi-arg like zoom-steps: every token is part of the
+                // command (first = program, rest = args). Repeat the node for
+                // more commands — they accumulate in document order.
+                let mut argv: Vec<String> = Vec::new();
+                for entry in node.entries() {
+                    if let Some(name) = entry.name() {
+                        return Err(format!(
+                            "spawn-at-startup: unexpected property {:?}, expected a command and args",
+                            name.value()
+                        ));
+                    }
+                    let s = entry
+                        .value()
+                        .as_string()
+                        .ok_or("spawn-at-startup: command and args must be strings")?;
+                    argv.push(s.to_owned());
+                }
+                if argv.is_empty() {
+                    return Err(
+                        "spawn-at-startup: expected a command, e.g. spawn-at-startup \"waybar\""
+                            .into(),
+                    );
+                }
+                scalars.startup.get_or_insert_with(Vec::new).push(argv);
             }
             "zoom-steps" => {
                 // The one multi-argument node: every entry on the line is a
@@ -1188,6 +1230,34 @@ mod tests {
             "docs/config-reference.md is out of date — regenerate its ```kdl \
              block from DEFAULT_CONFIG (it must be byte-identical)"
         );
+    }
+
+    #[test]
+    fn spawn_at_startup_collects_commands_in_order() {
+        let c = Config::parse(
+            "spawn-at-startup \"waybar\"\n\
+             spawn-at-startup \"swaybg\" \"-i\" \"/wall.png\"",
+        )
+        .unwrap();
+        assert_eq!(
+            c.startup,
+            vec![
+                vec!["waybar".to_string()],
+                vec!["swaybg".to_string(), "-i".to_string(), "/wall.png".to_string()],
+            ]
+        );
+    }
+
+    #[test]
+    fn spawn_at_startup_defaults_empty() {
+        // The built-in default ships only a commented example.
+        assert!(Config::default().startup.is_empty());
+    }
+
+    #[test]
+    fn spawn_at_startup_rejects_empty_and_properties() {
+        assert!(Config::parse("spawn-at-startup").is_err());
+        assert!(Config::parse("spawn-at-startup foo=1").is_err());
     }
 
     #[test]

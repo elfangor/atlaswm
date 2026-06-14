@@ -176,4 +176,11 @@ submaps {
 //     "mail" x=4000 y=0
 //     "code" x=0    y=0
 // }
+
+// Programs to launch once when the session starts (a bar, wallpaper, …).
+// Repeat the node per command; the first word is the program, the rest args.
+// Runs after the compositor is up; NOT re-run on live config reload.
+//
+// spawn-at-startup "waybar"
+// spawn-at-startup "swaybg" "-i" "/path/to/wallpaper.png"
 ```
