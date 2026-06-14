@@ -79,7 +79,6 @@ pub fn output_elements(
     renderer: &mut GlesRenderer,
     space: &smithay::desktop::Space<Window>,
     tab_strips: &[(atlas_layout::Point, SolidColorBuffer)],
-    fullscreen: bool,
     pan: atlas_layout::Point,
     zoom: f64,
     size: smithay::utils::Size<i32, Physical>,
@@ -88,24 +87,21 @@ pub fn output_elements(
 ) -> Vec<LayerElement> {
     let origin = Point::<i32, Physical>::from((0, 0));
 
-    // Custom elements draw above every space element — a fullscreen
-    // surface must not have tab strips bleeding over it.
-    let strips: Vec<SolidColorRenderElement> = if fullscreen {
-        Vec::new()
-    } else {
-        tab_strips
-            .iter()
-            .map(|(pos, buffer)| {
-                SolidColorRenderElement::from_buffer(
-                    buffer,
-                    Point::<i32, Physical>::from((pos.x - pan.x, pos.y - pan.y)),
-                    1.0,
-                    1.0,
-                    Kind::Unspecified,
-                )
-            })
-            .collect()
-    };
+    // A fullscreen window is no longer drawn here — it has its own
+    // screen-space, full-output path (`fullscreen_elements`), chosen by the
+    // caller when this output shows the fullscreen window's plane.
+    let strips: Vec<SolidColorRenderElement> = tab_strips
+        .iter()
+        .map(|(pos, buffer)| {
+            SolidColorRenderElement::from_buffer(
+                buffer,
+                Point::<i32, Physical>::from((pos.x - pan.x, pos.y - pan.y)),
+                1.0,
+                1.0,
+                Kind::Unspecified,
+            )
+        })
+        .collect();
 
     // Collect window elements for the ZOOM-EXPANDED visible region, not
     // via `space_render_elements`: that helper culls to `output_geometry`
@@ -321,6 +317,56 @@ pub fn output_elements_for_plane(
     elements
 }
 
+/// Render a window that should cover an ENTIRE output (fullscreen): the
+/// window drawn at the output origin at its (full-output) size, SCREEN-space
+/// — no plane pan/zoom and no exclusive-zone `content_offset`, so it is never
+/// pushed down by a bar or truncated. It sits above the top/bottom/background
+/// layers (which it occludes, so they're skipped) but BELOW the overlay layer
+/// (lock screens / critical notifications stay on top). The DRM caller
+/// prepends the cursor as usual. Chosen by the caller for whichever output
+/// shows the fullscreen window's plane — so it stays fullscreen on its own
+/// monitor regardless of which output is active.
+pub fn fullscreen_elements(
+    renderer: &mut GlesRenderer,
+    window: &Window,
+    output: &Output,
+) -> Vec<LayerElement> {
+    let origin = Point::<i32, Physical>::from((0, 0));
+
+    // Wrap any surface element as a screen-space LayerElement (identity zoom
+    // + identity content offset), matching the layer-surface wrapping.
+    let wrap = |e: WaylandSurfaceRenderElement<GlesRenderer>| -> LayerElement {
+        RelocateRenderElement::from_element(
+            RescaleRenderElement::from_element(AtlasRenderElement::Window(e), origin, 1.0),
+            origin,
+            Relocate::Relative,
+        )
+    };
+
+    // Front-to-back (first = topmost): overlay layer over the fullscreen
+    // window; nothing else (it covers the output).
+    let overlay: Vec<(DesktopLayer, Point<i32, Physical>)> = {
+        let map = layer_map_for_output(output);
+        map.layers_on(WlrLayer::Overlay)
+            .filter_map(|layer| {
+                map.layer_geometry(layer)
+                    .map(|geo| (layer.clone(), geo.loc.to_physical_precise_round(1.0)))
+            })
+            .collect()
+    };
+
+    let mut elements: Vec<LayerElement> = Vec::new();
+    for (layer, loc) in &overlay {
+        let elems: Vec<WaylandSurfaceRenderElement<GlesRenderer>> =
+            layer.render_elements(renderer, *loc, Scale::from(1.0), 1.0);
+        elements.extend(elems.into_iter().map(wrap));
+    }
+    let win_elems: Vec<WaylandSurfaceRenderElement<GlesRenderer>> =
+        window.render_elements(renderer, origin, Scale::from(1.0), 1.0);
+    elements.extend(win_elems.into_iter().map(wrap));
+    elements
+}
+
 pub fn init_winit(
     event_loop: &mut EventLoop<CalloopData>,
     data: &mut CalloopData,
@@ -441,7 +487,10 @@ pub fn init_winit(
                     // borrow off state.
                     let vp = state.viewport().pan_point();
                     let zoom = state.viewport().zoom() as f64;
-                    let fullscreen = state.fullscreen.is_some();
+                    // A fullscreen window covering this output (single output
+                    // nested, so its plane is the active plane) takes the
+                    // dedicated screen-space, full-output path.
+                    let fs_window = state.fullscreen_for_plane(state.active);
                     // Screen-space content offset: the usable rect's origin
                     // (e.g. a top bar shifts content down). (0,0) with no
                     // exclusive zone — the Relocate is then the identity.
@@ -455,17 +504,20 @@ pub fn init_winit(
                     // (shared with the DRM backend) takes them separately.
                     let backend = state.backend.as_mut().unwrap().winit_mut();
                     let (renderer, mut framebuffer) = backend.bind().unwrap();
-                    let elements = output_elements(
-                        renderer,
-                        &state.space,
-                        &state.tab_strips,
-                        fullscreen,
-                        vp,
-                        zoom,
-                        size,
-                        &output,
-                        content_offset,
-                    );
+                    let elements = if let Some(ref w) = fs_window {
+                        fullscreen_elements(renderer, w, &output)
+                    } else {
+                        output_elements(
+                            renderer,
+                            &state.space,
+                            &state.tab_strips,
+                            vp,
+                            zoom,
+                            size,
+                            &output,
+                            content_offset,
+                        )
+                    };
                     // age 0 = full redraw every frame, exactly what the
                     // old render_output call passed.
                     damage_tracker

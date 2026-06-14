@@ -1178,6 +1178,21 @@ impl AtlasState {
         self.sync_layout();
     }
 
+    /// The fullscreen window to draw on an output currently showing `plane`
+    /// (its `attached` plane), if any — i.e. the fullscreen window whose home
+    /// plane is `plane`. Independent of which output is active, so a
+    /// fullscreen video stays fullscreen on its own monitor while the pointer
+    /// roams elsewhere. None when nothing is fullscreen or that plane isn't
+    /// the fullscreen window's home.
+    pub fn fullscreen_for_plane(&self, plane: PlaneId) -> Option<Window> {
+        let fs = self.fullscreen?;
+        if self.window_plane.get(&fs) == Some(&plane) {
+            self.window_for(fs).cloned()
+        } else {
+            None
+        }
+    }
+
     /// Find the surface under the pointer and the focus location to pass to
     /// `pointer.motion`. `pos` is in PLANE coords (the unzoom+pan transform
     /// output, what windows are mapped in); `screen` is the raw OUTPUT/SCREEN
@@ -1341,47 +1356,64 @@ impl AtlasState {
             }
         }
 
-        // Fullscreen override: cover the viewport with the output's size,
-        // above everything. The layout slot underneath is untouched.
-        // Only applies when the fullscreen window lives on the active
-        // plane — otherwise it would bleed across planes (a window
-        // fullscreened on plane 1 must not cover plane 2). On a
-        // non-active plane it falls through to the normal unmap above;
-        // switching back re-applies fullscreen (the field still points
-        // at it).
-        if let Some(fs) = self
-            .fullscreen
-            .filter(|fs| self.window_plane.get(fs) == Some(&self.active))
-        {
+        // Fullscreen: size the window to its HOME output (whichever output
+        // shows its plane) and keep it OUT of the Space — the per-output
+        // render draws it directly, screen-space + full-output, above the bar
+        // (`fullscreen_for_plane` / `winit::fullscreen_elements`). This is
+        // independent of the active output, so a fullscreen window stays
+        // fullscreen on its own monitor when the pointer roams to another
+        // (the old override only fired while its plane was active, so it
+        // reverted to its tiled slot on the other screen). Size to the full
+        // output mode (NOT the usable rect): a fullscreen surface covers the
+        // bar's exclusive zone too.
+        if let Some(fs) = self.fullscreen {
             if let Some(window) = self.window_for(fs).cloned() {
-                if !self.outputs.is_empty() {
-                    let output = self.active_output_state().output.clone();
-                    if let Some(mode) = output.current_mode() {
-                        let toplevel = window.toplevel().unwrap().clone();
-                        let size: smithay::utils::Size<i32, smithay::utils::Logical> =
-                            (mode.size.w, mode.size.h).into();
-                        let changed = toplevel.with_pending_state(|s| {
-                            let changed = s.size != Some(size);
-                            s.size = Some(size);
-                            changed
-                        });
-                        if changed {
-                            Self::configure_if_mapped(&toplevel);
-                        }
-                        let vp = self.viewport().pan_point();
-                        self.space.map_element(window.clone(), (vp.x, vp.y), false);
-                        self.space.raise_element(&window, false);
+                let fs_plane = self.window_plane.get(&fs).copied();
+                // Size to the full mode of the output that SHOWS this plane
+                // (its home), not the active output — so a fullscreen window on
+                // a non-active monitor is still sized to cover that monitor.
+                let home_size = self
+                    .outputs
+                    .iter()
+                    .find(|o| Some(o.attached) == fs_plane)
+                    .or_else(|| self.outputs.get(self.active_output))
+                    .and_then(|o| o.output.current_mode())
+                    .map(|m| (m.size.w, m.size.h));
+                if let (Some((w, h)), Some(toplevel)) =
+                    (home_size, window.toplevel().cloned())
+                {
+                    let size: smithay::utils::Size<i32, Logical> = (w, h).into();
+                    let changed = toplevel.with_pending_state(|s| {
+                        let changed = s.size != Some(size);
+                        s.size = Some(size);
+                        changed
+                    });
+                    if changed {
+                        Self::configure_if_mapped(&toplevel);
                     }
+                }
+                // On the active plane, map it at the viewport origin at full
+                // size so POINTER hit-testing (surface_under, via the Space)
+                // covers the whole output. The window is RENDERED by the
+                // dedicated per-output fullscreen path (`fullscreen_elements`),
+                // not the Space — the active output uses that path, never
+                // `output_elements`, so this Space entry is input-only and
+                // never double-draws. On a non-active plane the main unmap pass
+                // above already removed it (it isn't in the active placements);
+                // the pointer can't be over it without making it active.
+                if fs_plane == Some(self.active) {
+                    let vp = self.viewport().pan_point();
+                    self.space.map_element(window.clone(), (vp.x, vp.y), false);
+                    self.space.raise_element(&window, false);
                 }
             }
         }
 
         self.update_focus();
 
-        // Fullscreen stays on top even when keyboard focus moves to a
-        // window underneath it (update_focus raises the focused window).
-        // Same home-plane guard as the override above: don't raise a
-        // window that belongs to another plane.
+        // Keep the fullscreen window topmost in the Space for pointer
+        // hit-testing even if keyboard focus moved to a window beneath it
+        // (it's drawn on top by `fullscreen_elements`). Active plane only.
         if let Some(fs) = self
             .fullscreen
             .filter(|fs| self.window_plane.get(fs) == Some(&self.active))

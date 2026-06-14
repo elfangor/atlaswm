@@ -62,7 +62,9 @@ use smithay::reexports::{
 };
 use smithay::utils::DeviceFd;
 
-use crate::winit::{output_elements, AtlasRenderElement, LayerElement, ZoomedElement};
+use crate::winit::{
+    fullscreen_elements, output_elements, AtlasRenderElement, LayerElement, ZoomedElement,
+};
 use crate::CalloopData;
 
 /// The concrete `DrmCompositor` for this backend: GBM allocator + GBM
@@ -741,20 +743,26 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
         mode_size.w,
         mode_size.h,
     ));
-    let fullscreen = state.fullscreen.is_some();
+    let attached = out_state.attached;
+
+    // A fullscreen window whose home plane is the one THIS output shows
+    // covers the whole output via the dedicated screen-space path — regardless
+    // of which output is active (so it stays fullscreen on its own monitor).
+    // Cloned (Arc-cheap) before the &mut backend borrow below.
+    let fs_window = state.fullscreen_for_plane(attached);
 
     // Phase 3d: the active output shows `state.active` via the Space; a
     // NON-active output whose attached plane differs renders that plane
     // DIRECTLY (its placed windows + tab strips, built here from the plane's
     // layout — owned Vecs, so no borrow is held across the &mut backend
     // borrow below). `state.planes`/`windows`/`config` are disjoint from
-    // `state.outputs` (out_state) and `state.backend`.
-    let attached = out_state.attached;
+    // `state.outputs` (out_state) and `state.backend`. Skipped when a
+    // fullscreen window owns this output (its path takes over).
     type DivergentPlane = (
         Vec<(smithay::desktop::Window, atlas_layout::Rect)>,
         Vec<(atlas_layout::Point, SolidColorBuffer)>,
     );
-    let divergent: Option<DivergentPlane> = if attached == state.active {
+    let divergent: Option<DivergentPlane> = if fs_window.is_some() || attached == state.active {
         None
     } else {
         state.planes.iter().find(|p| p.id == attached).map(|plane| {
@@ -805,29 +813,34 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
 
     let content_offset =
         smithay::utils::Point::<i32, smithay::utils::Physical>::from((usable_loc.x, usable_loc.y));
-    let elements: Vec<LayerElement> = match &divergent {
-        // Active output (or any output on state.active): the Space path.
-        None => output_elements(
-            &mut device.renderer,
-            &state.space,
-            &state.tab_strips,
-            fullscreen,
-            pan,
-            zoom,
-            size,
-            &output,
-            content_offset,
-        ),
-        // Non-active output on its own plane: render that plane directly.
-        Some((placements, strips)) => crate::winit::output_elements_for_plane(
-            &mut device.renderer,
-            placements,
-            strips,
-            pan,
-            zoom,
-            &output,
-            content_offset,
-        ),
+    let elements: Vec<LayerElement> = if let Some(ref w) = fs_window {
+        // Fullscreen window owns this output: screen-space, full-output,
+        // above the bar.
+        fullscreen_elements(&mut device.renderer, w, &output)
+    } else {
+        match &divergent {
+            // Active output (or any output on state.active): the Space path.
+            None => output_elements(
+                &mut device.renderer,
+                &state.space,
+                &state.tab_strips,
+                pan,
+                zoom,
+                size,
+                &output,
+                content_offset,
+            ),
+            // Non-active output on its own plane: render that plane directly.
+            Some((placements, strips)) => crate::winit::output_elements_for_plane(
+                &mut device.renderer,
+                placements,
+                strips,
+                pan,
+                zoom,
+                &output,
+                content_offset,
+            ),
+        }
     };
 
     // Cursor sprite (DRM-only — winit lets the host draw it). It is drawn
