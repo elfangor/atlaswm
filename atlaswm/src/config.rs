@@ -200,6 +200,15 @@ submaps {
 //
 // spawn-at-startup "waybar"
 // spawn-at-startup "swaybg" "-i" "/path/to/wallpaper.png"
+
+// Multi-output layout: place monitors in the combined screen space by name
+// (x grows right). An unlisted output is appended left-to-right. Use this to
+// set which monitor is left/right. Names match your connectors (DP-1, …).
+//
+// outputs {
+//     "DP-1"     x=0    y=0
+//     "HDMI-A-1" x=1920 y=0
+// }
 "##;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -226,6 +235,11 @@ pub struct Config {
     /// first element is the program. Run by `main` after backend init; NOT
     /// re-run on live reload.
     pub startup: Vec<Vec<String>>,
+    /// Explicit per-output positions in the combined screen space (M5 Phase
+    /// 3), by output name (e.g. "DP-1"). An output found here is placed at
+    /// its position; any output NOT listed is appended left-to-right after
+    /// the others (the default). Lets you set which monitor is left/right.
+    pub outputs: Vec<(String, atlas_layout::Point)>,
 }
 
 impl Default for Config {
@@ -250,6 +264,7 @@ struct ScalarOverrides {
     tab_active: Option<[f32; 4]>,
     tab_inactive: Option<[f32; 4]>,
     startup: Option<Vec<Vec<String>>>,
+    outputs: Option<Vec<(String, atlas_layout::Point)>>,
 }
 
 impl ScalarOverrides {
@@ -269,6 +284,7 @@ impl ScalarOverrides {
             tab_active: None,
             tab_inactive: None,
             startup: None,
+            outputs: None,
         }
     }
 
@@ -289,6 +305,7 @@ impl ScalarOverrides {
             tab_active: other.tab_active.or(self.tab_active),
             tab_inactive: other.tab_inactive.or(self.tab_inactive),
             startup: other.startup.or(self.startup),
+            outputs: other.outputs.or(self.outputs),
         }
     }
 
@@ -313,6 +330,7 @@ impl ScalarOverrides {
             rules: Vec::new(),
             anchors: Vec::new(),
             startup: self.startup.unwrap_or_default(),
+            outputs: self.outputs.unwrap_or_default(),
         }
     }
 }
@@ -696,6 +714,44 @@ fn collect(text: &str) -> Result<CollectResult, String> {
                     let y = y.ok_or_else(|| format!("anchor {name:?}: missing y"))?;
                     anchors.push((name, atlas_layout::Point { x, y }));
                 }
+            }
+            "outputs" => {
+                // Explicit monitor positions in the combined screen space, by
+                // output name: `outputs { "DP-1" x=0 y=0 "HDMI-A-1" x=1920 y=0 }`.
+                // An unlisted output is appended left-to-right (the default).
+                let children = node.children().ok_or("outputs: expected a children block")?;
+                let mut out: Vec<(String, atlas_layout::Point)> = Vec::new();
+                for out_node in children.nodes() {
+                    let name = out_node.name().value().trim().to_string();
+                    if name.is_empty() {
+                        return Err("outputs: output name must not be empty".into());
+                    }
+                    if out.iter().any(|(n, _)| n == &name) {
+                        return Err(format!("outputs: duplicate output {name:?}"));
+                    }
+                    let mut x: Option<i32> = None;
+                    let mut y: Option<i32> = None;
+                    for entry in out_node.entries() {
+                        let Some(key) = entry.name() else {
+                            return Err(format!(
+                                "output {name:?}: expected x=/y= properties, not a bare argument"
+                            ));
+                        };
+                        let v = parse_i32_entry(
+                            &format!("output {name} {}", key.value()),
+                            entry.value(),
+                        )?;
+                        match key.value() {
+                            "x" => x = Some(v),
+                            "y" => y = Some(v),
+                            other => return Err(format!("output {name:?}: unknown key {other:?}")),
+                        }
+                    }
+                    let x = x.ok_or_else(|| format!("output {name:?}: missing x"))?;
+                    let y = y.ok_or_else(|| format!("output {name:?}: missing y"))?;
+                    out.push((name, atlas_layout::Point { x, y }));
+                }
+                scalars.outputs = Some(out);
             }
             other => {
                 return Err(format!("unknown config section {other:?}"));
@@ -1258,6 +1314,27 @@ mod tests {
     fn spawn_at_startup_rejects_empty_and_properties() {
         assert!(Config::parse("spawn-at-startup").is_err());
         assert!(Config::parse("spawn-at-startup foo=1").is_err());
+    }
+
+    #[test]
+    fn outputs_section_parses_positions() {
+        let c = Config::parse(
+            "outputs {\n  \"DP-1\" x=0 y=0\n  \"HDMI-A-1\" x=1920 y=0\n}",
+        )
+        .unwrap();
+        assert_eq!(
+            c.outputs,
+            vec![
+                ("DP-1".to_string(), atlas_layout::Point { x: 0, y: 0 }),
+                ("HDMI-A-1".to_string(), atlas_layout::Point { x: 1920, y: 0 }),
+            ]
+        );
+        // default has none
+        assert!(Config::default().outputs.is_empty());
+        // a bare arg (no x=/y=) and a missing coord are errors
+        assert!(Config::parse("outputs { \"DP-1\" 0 0 }").is_err());
+        assert!(Config::parse("outputs { \"DP-1\" x=0 }").is_err());
+        assert!(Config::parse("outputs { \"DP-1\" x=0 y=0 \"DP-1\" x=1 y=0 }").is_err());
     }
 
     #[test]

@@ -609,10 +609,13 @@ fn connector_connected(
     // Register the OutputState (output-owned viewport, sized to the mode)
     // and remember its index.
     let output_idx = state.outputs.len();
-    // Lay outputs left-to-right in the combined screen space (Phase 3): the
-    // new one starts where the others end. (Space/wl_output stay at origin
-    // for now — only the pointer/cursor use global_pos.)
-    let global_x = state.next_global_x();
+    // Position in the combined screen space (Phase 3): an explicit config
+    // position (`outputs { "<name>" x=.. y=.. }`) wins; otherwise lay it out
+    // left-to-right where the others end. (Space/wl_output stay at origin for
+    // now — only the pointer/cursor use global_pos.)
+    let global_pos = state
+        .configured_output_pos(&name)
+        .unwrap_or_else(|| (state.next_global_x(), 0).into());
     state.outputs.push(crate::state::OutputState {
         output: output.clone(),
         viewport: atlas_layout::Viewport::new(atlas_layout::Size {
@@ -623,7 +626,7 @@ fn connector_connected(
         usable: smithay::utils::Rectangle::from_size(
             (drm_mode.size().0 as i32, drm_mode.size().1 as i32).into(),
         ),
-        global_pos: (global_x, 0).into(),
+        global_pos,
     });
     // The first output is the active one; its size is the layout reference.
     if output_idx == 0 {

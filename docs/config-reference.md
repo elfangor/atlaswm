@@ -183,4 +183,13 @@ submaps {
 //
 // spawn-at-startup "waybar"
 // spawn-at-startup "swaybg" "-i" "/path/to/wallpaper.png"
+
+// Multi-output layout: place monitors in the combined screen space by name
+// (x grows right). An unlisted output is appended left-to-right. Use this to
+// set which monitor is left/right. Names match your connectors (DP-1, …).
+//
+// outputs {
+//     "DP-1"     x=0    y=0
+//     "HDMI-A-1" x=1920 y=0
+// }
 ```

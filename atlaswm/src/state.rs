@@ -443,6 +443,17 @@ impl AtlasState {
             .unwrap_or(0)
     }
 
+    /// An output's explicitly-configured position in the combined screen
+    /// space (`outputs { "<name>" x=.. y=.. }`), if the config names it.
+    /// Unconfigured outputs fall back to left-to-right append.
+    pub fn configured_output_pos(&self, name: &str) -> Option<Point<i32, Logical>> {
+        self.config
+            .outputs
+            .iter()
+            .find(|(n, _)| n == name)
+            .map(|(_, p)| Point::from((p.x, p.y)))
+    }
+
     // ── Plane pool ────────────────────────────────────────────────────
 
     /// The layout currently VIEWED/interacted-with: the gather layout
