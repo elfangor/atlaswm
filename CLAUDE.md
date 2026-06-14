@@ -469,16 +469,14 @@ Tree backlog (from the M2d review, all minor):
   center (Right from a low window into a top/bottom split → bottom pane).
   Pure atlas-layout, 2 new tests. (Within-cell `tree_neighbor` entry still
   uses first/last — a possible follow-up for full consistency.)
-- cross-axis eject placement is coarse (Up out of a v-split nested in an
-  h-split pops into the h-split → lands "beside", not "above") — STILL OPEN,
-  **deliberately deferred from the 2026-06-14 headless pass**: unlike the
-  focus-entry fix (one clearly-correct answer = nearest edge), the right
-  eject behavior is a UX-judgment call best validated by feel. Proposed
-  semantic for sign-off: a cross-axis eject (press perpendicular to the
-  innermost split) should make the key direction determine the spatial
-  result — Up/Down create/insert into a vertical structure, Left/Right a
-  horizontal one — niri/sway "direction is consistent" style. Implement once
-  the user can feel-test (or signs off on the semantic).
+- ~~cross-axis eject placement is coarse~~ **DONE (2026-06-14, 91a07de):**
+  user signed off on the semantic (key direction determines spatial result,
+  niri/sway-style). `eject_one_level` is now axis-aware: same-axis (press ==
+  grandparent split axis) pops one level in as before (all prior tests
+  unchanged); cross-axis (perpendicular, or cell-root) makes the leaf LEAVE
+  the cell tree — new cell above/below for Up/Down, new column left/right for
+  Left/Right. 3 new tests; atlas-layout 128→131. **Feel-test pending** (the
+  user validates the eject feel on real pixels when next nested/at a TTY).
 - toggle_tabbed flattens split subtrees irreversibly — STILL OPEN, milestone-
   sized: `Node::Tabs { windows: Vec<WindowId> }` is FLAT (tabs hold bare
   windows, not subtrees). Letting a tab hold a whole split/tab subtree is a
