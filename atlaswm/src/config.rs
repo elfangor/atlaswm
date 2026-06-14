@@ -55,6 +55,11 @@ input {
 
 pan-step 200
 
+// Spacing (px) between tiled windows. 0 = gapless (the sheet's default look).
+// Set e.g. `gaps 8` to put space between windows (the focus border then sits
+// in the gap).
+gaps 0
+
 // Zoom ladder factors: descending, each in (0, 1]. Mod+z / zoom-out
 // steps down the list; fit-plane is always the last rung after these.
 zoom-steps 1.0 0.5
@@ -233,6 +238,8 @@ pub struct Config {
     pub repeat_delay: i32,
     pub repeat_rate: i32,
     pub pan_step: i32,
+    /// Spacing (px) between tiled windows. 0 = gapless (the default).
+    pub gaps: i32,
     pub zoom_steps: Vec<f32>,
     pub resize_step_px: i32,
     pub resize_step_share: f32,
@@ -287,6 +294,7 @@ struct ScalarOverrides {
     repeat_delay: Option<i32>,
     repeat_rate: Option<i32>,
     pan_step: Option<i32>,
+    gaps: Option<i32>,
     zoom_steps: Option<Vec<f32>>,
     resize_step_px: Option<i32>,
     resize_step_share: Option<f32>,
@@ -310,6 +318,7 @@ impl ScalarOverrides {
             repeat_delay: None,
             repeat_rate: None,
             pan_step: None,
+            gaps: None,
             zoom_steps: None,
             resize_step_px: None,
             resize_step_share: None,
@@ -334,6 +343,7 @@ impl ScalarOverrides {
             repeat_delay: other.repeat_delay.or(self.repeat_delay),
             repeat_rate: other.repeat_rate.or(self.repeat_rate),
             pan_step: other.pan_step.or(self.pan_step),
+            gaps: other.gaps.or(self.gaps),
             zoom_steps: other.zoom_steps.or(self.zoom_steps),
             resize_step_px: other.resize_step_px.or(self.resize_step_px),
             resize_step_share: other.resize_step_share.or(self.resize_step_share),
@@ -358,6 +368,7 @@ impl ScalarOverrides {
             repeat_delay: self.repeat_delay.unwrap_or(200),
             repeat_rate: self.repeat_rate.unwrap_or(25),
             pan_step: self.pan_step.unwrap_or(200),
+            gaps: self.gaps.unwrap_or(0),
             zoom_steps: self.zoom_steps.unwrap_or_else(|| vec![1.0, 0.5]),
             resize_step_px: self.resize_step_px.unwrap_or(50),
             resize_step_share: self.resize_step_share.unwrap_or(0.05),
@@ -512,6 +523,9 @@ fn collect(text: &str) -> Result<CollectResult, String> {
             "pan-step" => {
                 let val = single_arg(node, "pan-step")?;
                 scalars.pan_step = Some(parse_i32_entry("pan-step", val)?);
+            }
+            "gaps" => {
+                scalars.gaps = Some(parse_non_negative("gaps", single_arg(node, "gaps")?)?);
             }
             "spawn-at-startup" => {
                 // Multi-arg like zoom-steps: every token is part of the

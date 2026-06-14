@@ -38,6 +38,11 @@ input {
 
 pan-step 200
 
+// Spacing (px) between tiled windows. 0 = gapless (the sheet's default look).
+// Set e.g. `gaps 8` to put space between windows (the focus border then sits
+// in the gap).
+gaps 0
+
 // Zoom ladder factors: descending, each in (0, 1]. Mod+z / zoom-out
 // steps down the list; fit-plane is always the last rung after these.
 zoom-steps 1.0 0.5

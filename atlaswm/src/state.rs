@@ -1273,7 +1273,27 @@ impl AtlasState {
     /// sizes/positions, viewport (= output position in the Space), focus
     /// and activation. The single choke point called after every action.
     pub fn sync_layout(&mut self) {
-        let placements = self.active_layout().placements();
+        let mut placements = self.active_layout().placements();
+        // Gaps: shrink each TILED tile by `gaps/2` on every side, so adjacent
+        // packed tiles end up `gaps` apart (and the focus border lands in the
+        // gap). Floats are user-placed and left alone; the fullscreen tile is
+        // unused here (its own path sizes it). `gaps 0` = gapless (the
+        // default) → no-op. Applied here so every downstream consumer (window
+        // sizing, mapping, borders, hit-testing via the Space) stays
+        // consistent.
+        let gap = self.config.gaps;
+        if gap > 0 {
+            let h = gap / 2;
+            for (id, rect) in placements.iter_mut() {
+                if self.active_layout().is_floating(*id) {
+                    continue;
+                }
+                rect.x += h;
+                rect.y += h;
+                rect.w = (rect.w - gap).max(1);
+                rect.h = (rect.h - gap).max(1);
+            }
+        }
         for (id, rect) in &placements {
             // The fullscreen window's slot stays reserved, but configuring
             // it to the slot size here would flap against the fullscreen
@@ -1314,9 +1334,17 @@ impl AtlasState {
             .into_iter()
             .map(|(rect, active)| {
                 let color = if active { tab_active } else { tab_inactive };
+                // Inset the strip to match its gapped window below (x/y/width
+                // by gaps/2; height unchanged so it stays flush atop the tile).
+                let h = gap / 2;
+                let (x, y, w) = if gap > 0 {
+                    (rect.x + h, rect.y + h, (rect.w - gap).max(1))
+                } else {
+                    (rect.x, rect.y, rect.w)
+                };
                 (
-                    atlas_layout::Point { x: rect.x, y: rect.y },
-                    SolidColorBuffer::new((rect.w, rect.h), color),
+                    atlas_layout::Point { x, y },
+                    SolidColorBuffer::new((w, rect.h), color),
                 )
             })
             .collect();
