@@ -30,14 +30,16 @@ impl XdgShellHandler for AtlasState {
         // NOW so a per-spawn chord stays bound to THIS window even if
         // another spawn races in before it maps.
         let mode = std::mem::take(&mut self.next_insert);
-        self.unmapped.push((window, mode));
+        // Capture the plane active NOW so the window lands where it was
+        // spawned even if the user switches planes before it maps (#1).
+        self.unmapped.push((window, mode, self.active));
     }
 
     fn toplevel_destroyed(&mut self, surface: ToplevelSurface) {
         // Destroyed before it ever mapped: just drop it from the holding
         // pen. No id, layout slot, plane, tags, or `mapped` event were
         // assigned, so there is nothing else to undo.
-        if let Some(idx) = self.unmapped.iter().position(|(w, _)| {
+        if let Some(idx) = self.unmapped.iter().position(|(w, _, _)| {
             w.toplevel()
                 .map(|t| t.wl_surface() == surface.wl_surface())
                 .unwrap_or(false)
@@ -253,7 +255,7 @@ pub fn handle_commit(state: &mut AtlasState, surface: &WlSurface) {
     // commit, where app-id/title are set and window rules run. Keyed off
     // `unmapped` membership (not Space visibility), so a first commit that
     // arrives while the window would be hidden behind a tab still maps.
-    if let Some(idx) = state.unmapped.iter().position(|(w, _)| {
+    if let Some(idx) = state.unmapped.iter().position(|(w, _, _)| {
         w.toplevel().map(|t| t.wl_surface() == surface).unwrap_or(false)
     }) {
         let initial_sent = with_states(surface, |states| {
@@ -269,9 +271,9 @@ pub fn handle_commit(state: &mut AtlasState, surface: &WlSurface) {
             state.unmapped[idx].0.toplevel().unwrap().send_configure();
             return;
         }
-        let (window, mode) = state.unmapped.remove(idx);
+        let (window, mode, spawn_plane) = state.unmapped.remove(idx);
         let (title, app_id) = crate::ipc::toplevel_meta(&window);
-        state.map_window(window, mode, app_id.as_deref(), title.as_deref());
+        state.map_window(window, mode, spawn_plane, app_id.as_deref(), title.as_deref());
         return;
     }
 

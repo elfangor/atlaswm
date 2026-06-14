@@ -152,7 +152,7 @@ pub struct AtlasState {
     /// post-configure commit (where app-id/title exist and rules run). The
     /// snapshotted `InsertMode` keeps a per-spawn chord bound to THIS
     /// window across a racing spawn. See handlers/xdg_shell.rs.
-    pub unmapped: Vec<(Window, InsertMode)>,
+    pub unmapped: Vec<(Window, InsertMode, PlaneId)>,
     pub backend: Option<crate::backend::Backend>,
     pub dmabuf_state: Option<(DmabufState, DmabufGlobal)>,
     pub next_insert: InsertMode,
@@ -549,6 +549,7 @@ impl AtlasState {
         &mut self,
         window: Window,
         mode: InsertMode,
+        spawn_plane: PlaneId,
         app_id: Option<&str>,
         title: Option<&str>,
     ) {
@@ -556,9 +557,16 @@ impl AtlasState {
         let resolved = evaluate(&self.config.rules, app_id, title);
 
         // Target plane: a rule's absolute 1-based plane (autocreated, no
-        // switch), else the active plane.
+        // switch), else the plane that was active when the window was
+        // SPAWNED (`spawn_plane`, captured at new_toplevel) — NOT whatever
+        // is active now. A plane switch between spawn and the first buffer
+        // commit must not steal the window (issue #1). If `spawn_plane` was
+        // destroyed in that window (its layout was empty — the parked
+        // window isn't in it yet — so close-empty-plane could remove it),
+        // fall back to the active plane so the lookup below can't miss.
         let target = match resolved.plane {
             Some(n) => self.ensure_plane(n as usize),
+            None if self.planes.iter().any(|p| p.id == spawn_plane) => spawn_plane,
             None => self.active,
         };
 
