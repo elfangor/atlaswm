@@ -42,7 +42,91 @@ render_elements! {
 /// Every element wrapped for zoom: `RescaleRenderElement` scales
 /// geometry and damage around the output origin; at factor 1.0 the
 /// integer math is exact, so it's the identity.
-type ZoomedElement = RescaleRenderElement<AtlasRenderElement<GlesRenderer>>;
+pub type ZoomedElement = RescaleRenderElement<AtlasRenderElement<GlesRenderer>>;
+
+/// Build the front-to-back render-element list for the non-overview view
+/// of one output: tab strips (above windows, suppressed under a
+/// fullscreen surface) then the active plane's windows, each wrapped in a
+/// `RescaleRenderElement` for zoom (identity at 1.0).
+///
+/// Backend-neutral: it takes the disjoint state pieces it needs (the
+/// `Space`, tab strips, fullscreen flag, the output's viewport pan/zoom,
+/// and the output size in physical pixels) plus the renderer the caller
+/// has bound. winit's Redraw and the DRM `render_surface` both call it —
+/// the renderer (`GlesRenderer`) and element types are identical between
+/// backends. The borrow is split deliberately (renderer separate from the
+/// other fields) so the winit caller can pass a renderer that lives inside
+/// `state.backend` while still reading `state.space`/`state.tab_strips`.
+///
+/// The comments inside reproduce the coordinate contract worked out for
+/// the original winit path (windows mapped at PLANE coords, output at the
+/// viewport top-left, the zoom-expanded region avoiding the 1:1 cull).
+#[allow(clippy::too_many_arguments)]
+pub fn output_elements(
+    renderer: &mut GlesRenderer,
+    space: &smithay::desktop::Space<Window>,
+    tab_strips: &[(atlas_layout::Point, SolidColorBuffer)],
+    fullscreen: bool,
+    pan: atlas_layout::Point,
+    zoom: f64,
+    size: smithay::utils::Size<i32, Physical>,
+) -> Vec<ZoomedElement> {
+    let origin = Point::<i32, Physical>::from((0, 0));
+
+    // Custom elements draw above every space element — a fullscreen
+    // surface must not have tab strips bleeding over it.
+    let strips: Vec<SolidColorRenderElement> = if fullscreen {
+        Vec::new()
+    } else {
+        tab_strips
+            .iter()
+            .map(|(pos, buffer)| {
+                SolidColorRenderElement::from_buffer(
+                    buffer,
+                    Point::<i32, Physical>::from((pos.x - pan.x, pos.y - pan.y)),
+                    1.0,
+                    1.0,
+                    Kind::Unspecified,
+                )
+            })
+            .collect()
+    };
+
+    // Collect window elements for the ZOOM-EXPANDED visible region, not
+    // via `space_render_elements`: that helper culls to `output_geometry`
+    // — the unzoomed 1:1 viewport rect — so at zoom < 1 every window
+    // outside it would be dropped before `RescaleRenderElement` could
+    // scale it into view (strips would float over missing windows).
+    //
+    // Coordinate contract: windows are mapped at PLANE coords and the
+    // output sits at the viewport top-left, so `region.loc = pan` and the
+    // returned element locations are `plane - pan` — viewport-relative,
+    // the same origin the strips use (`pos - pan`). Both then rescale
+    // around (0, 0) = the viewport top-left. At zoom 1.0 the region equals
+    // the old output rect.
+    let region: Rectangle<i32, Logical> = Rectangle::new(
+        (pan.x, pan.y).into(),
+        (
+            (size.w as f64 / zoom).ceil() as i32,
+            (size.h as f64 / zoom).ceil() as i32,
+        )
+            .into(),
+    );
+    let space_elems: Vec<WaylandSurfaceRenderElement<GlesRenderer>> =
+        space.render_elements_for_region(renderer, &region, 1.0, 1.0);
+
+    // The damage tracker takes elements front-to-back (first = topmost).
+    // Strips go first so they draw above windows — the same order
+    // render_output used (custom elements prepended to space elements).
+    let mut elements: Vec<ZoomedElement> = Vec::with_capacity(strips.len() + space_elems.len());
+    elements.extend(strips.into_iter().map(|strip| {
+        RescaleRenderElement::from_element(AtlasRenderElement::Solid(strip), origin, zoom)
+    }));
+    elements.extend(space_elems.into_iter().map(|elem| {
+        RescaleRenderElement::from_element(AtlasRenderElement::Window(elem), origin, zoom)
+    }));
+    elements
+}
 
 pub fn init_winit(
     event_loop: &mut EventLoop<CalloopData>,
@@ -163,77 +247,23 @@ pub fn init_winit(
                     // borrow off state.
                     let vp = state.viewport().pan_point();
                     let zoom = state.viewport().zoom() as f64;
+                    let fullscreen = state.fullscreen.is_some();
 
+                    // Split the borrow: the renderer lives inside
+                    // `state.backend`, the element sources (`space`,
+                    // `tab_strips`) are disjoint fields. `output_elements`
+                    // (shared with the DRM backend) takes them separately.
                     let backend = state.backend.as_mut().unwrap().winit_mut();
-
-                    // Custom elements draw above every space element — a
-                    // fullscreen surface must not have tab strips bleeding
-                    // over it.
-                    let strips: Vec<SolidColorRenderElement> = if state.fullscreen.is_some() {
-                        Vec::new()
-                    } else {
-                        state
-                            .tab_strips
-                            .iter()
-                            .map(|(pos, buffer)| {
-                                SolidColorRenderElement::from_buffer(
-                                    buffer,
-                                    Point::<i32, Physical>::from((pos.x - vp.x, pos.y - vp.y)),
-                                    1.0,
-                                    1.0,
-                                    Kind::Unspecified,
-                                )
-                            })
-                            .collect()
-                    };
-
-                    let origin = Point::<i32, Physical>::from((0, 0));
                     let (renderer, mut framebuffer) = backend.bind().unwrap();
-                    // Collect window elements for the ZOOM-EXPANDED visible
-                    // region, not via `space_render_elements`: that helper
-                    // culls to `output_geometry` — the unzoomed 1:1 viewport
-                    // rect — so at zoom < 1 every window outside it would be
-                    // dropped before `RescaleRenderElement` could scale it
-                    // into view (strips would float over missing windows).
-                    //
-                    // Coordinate contract: windows are mapped at PLANE
-                    // coords and the output sits at the viewport top-left,
-                    // so `region.loc = vp` and the returned element
-                    // locations are `plane - vp` — viewport-relative, the
-                    // same origin the strips use (`pos - vp`) and the same
-                    // origin the old output-culled path produced. Both then
-                    // rescale around (0, 0) = the viewport top-left. At
-                    // zoom 1.0 the region equals the old output rect.
-                    let region: Rectangle<i32, Logical> = Rectangle::new(
-                        (vp.x, vp.y).into(),
-                        (
-                            (size.w as f64 / zoom).ceil() as i32,
-                            (size.h as f64 / zoom).ceil() as i32,
-                        )
-                            .into(),
+                    let elements = output_elements(
+                        renderer,
+                        &state.space,
+                        &state.tab_strips,
+                        fullscreen,
+                        vp,
+                        zoom,
+                        size,
                     );
-                    let space_elems: Vec<WaylandSurfaceRenderElement<GlesRenderer>> =
-                        state.space.render_elements_for_region(renderer, &region, 1.0, 1.0);
-                    // The damage tracker takes elements front-to-back
-                    // (first = topmost). Strips go first so they draw
-                    // above windows — the same order render_output used
-                    // (custom elements prepended to space elements).
-                    let mut elements: Vec<ZoomedElement> =
-                        Vec::with_capacity(strips.len() + space_elems.len());
-                    elements.extend(strips.into_iter().map(|strip| {
-                        RescaleRenderElement::from_element(
-                            AtlasRenderElement::Solid(strip),
-                            origin,
-                            zoom,
-                        )
-                    }));
-                    elements.extend(space_elems.into_iter().map(|elem| {
-                        RescaleRenderElement::from_element(
-                            AtlasRenderElement::Window(elem),
-                            origin,
-                            zoom,
-                        )
-                    }));
                     // age 0 = full redraw every frame, exactly what the
                     // old render_output call passed.
                     damage_tracker

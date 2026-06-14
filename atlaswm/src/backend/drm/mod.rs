@@ -2,36 +2,68 @@
 //! Modeled on Smithay 0.7's anvil `udev.rs`, heavily simplified for a
 //! single GPU and a single `GlesRenderer`.
 //!
-//! M5 Phase 1+2 Part B **Task 4** scope: open the real libseat session,
-//! find the primary GPU via udev, open the DRM device + GBM + EGL +
-//! `GlesRenderer`, then enumerate and LOG the connectors (name,
-//! connected?, preferred mode). No modeset, no `Output`, no rendering,
-//! no libinput, no VT handling — those are Tasks 5–7. The DRM device
-//! event source is inserted with a stub handler that only logs vblank /
-//! error events; real frame submission lands in Task 5.
+//! M5 Phase 1+2 Part B scope so far:
+//! - **Task 4**: open the real libseat session, find the primary GPU via
+//!   udev, open the DRM device + GBM + EGL + `GlesRenderer`.
+//! - **Task 5** (this pass): modeset each connected connector into an
+//!   `Output` + per-crtc `DrmCompositor`, render the active plane's tiling
+//!   (shared `output_elements` helper, same as winit), queue frames, and
+//!   drive the render loop off vblank. All outputs show the active plane
+//!   at the same origin (per-output plane attachment + positioning is
+//!   Phase 3). A terminal is spawned (`WAYLAND_DISPLAY` exported) so the
+//!   hardware gate shows live client pixels — there is NO input yet
+//!   (Task 6) and no VT switching (Task 7).
 //!
-//! Hardware gate (does the GPU actually open) is the user's to run on a
-//! TTY; this file is structurally complete and compiles, but has not
-//! been exercised against real hardware.
+//! Deferred (not in Task 5): graceful render-error handling / unwrap
+//! removal, the dmabuf global / backend-neutral import (clients use shm),
+//! the overview render under DRM, multi-output plane attachment, VT
+//! handling, and hotplug beyond the initial scan.
+//!
+//! Hardware gate (do the monitors light up) is the user's to run on a
+//! TTY; this file is structurally modeled on anvil v0.7.0's `udev.rs` and
+//! compiles, but has NOT been exercised against real hardware.
 use std::collections::HashMap;
 use std::path::Path;
 
 use smithay::backend::{
     allocator::gbm::{GbmAllocator, GbmBufferFlags, GbmDevice},
-    drm::{DrmDevice, DrmDeviceFd, DrmEvent, DrmNode},
+    drm::{
+        compositor::{DrmCompositor, FrameFlags},
+        exporter::gbm::GbmFramebufferExporter,
+        DrmDevice, DrmDeviceFd, DrmEvent, DrmNode, DrmSurface,
+    },
     egl::{EGLContext, EGLDisplay},
-    renderer::gles::GlesRenderer,
+    renderer::{gles::GlesRenderer, ImportDma},
     session::{libseat::LibSeatSession, Event as SessionEvent, Session},
     udev::{all_gpus, primary_gpu, UdevBackend, UdevEvent},
 };
+use smithay::output::{Mode as WlMode, Output, PhysicalProperties, Subpixel};
 use smithay::reexports::{
     calloop::{EventLoop, LoopHandle},
-    drm::control::{connector, Device as _},
+    drm::control::{connector, crtc, Device as _, ModeTypeFlags},
     rustix::fs::OFlags,
 };
 use smithay::utils::DeviceFd;
 
+use crate::winit::{output_elements, ZoomedElement};
 use crate::CalloopData;
+
+/// The concrete `DrmCompositor` for this backend: GBM allocator + GBM
+/// framebuffer exporter, no per-frame user-data (`()` — presentation
+/// feedback is deferred; v1 just queues `()`), single GPU. Mirrors
+/// anvil's `GbmDrmCompositor` alias, minus the multi-GPU `DrmOutput`
+/// wrapper (we drive `DrmCompositor` directly per crtc).
+pub type AtlasDrmCompositor = DrmCompositor<
+    GbmAllocator<DrmDeviceFd>,
+    GbmFramebufferExporter<DrmDeviceFd>,
+    (),
+    DrmDeviceFd,
+>;
+
+/// A clear color obvious enough that a working modeset shows SOMETHING
+/// even with no windows mapped (a dark slate, distinct from a black/blank
+/// screen so the hardware gate is unambiguous).
+const CLEAR_COLOR: [f32; 4] = [0.1, 0.1, 0.12, 1.0];
 
 /// The DRM session backend state. Single GPU, single renderer — no
 /// `GpuManager`/multi-GPU (anvil's complexity is deferred; see the
@@ -42,25 +74,38 @@ pub struct DrmBackend {
     pub devices: HashMap<DrmNode, DeviceData>,
 }
 
-/// Per-DRM-device resources. `surfaces` (one `DrmCompositor` per output)
-/// land in Task 5; for Task 4 we only open the device and keep the
-/// renderer + allocator alive.
+/// Per-DRM-device resources. `surfaces` holds one `DrmCompositor` per
+/// lit-up crtc (built by `connector_connected` in Task 5).
 ///
 /// NOTE: anvil keeps a `smithay_drm_extras::drm_scanner::DrmScanner`
 /// here to track connector connect/disconnect across hotplug. That crate
 /// is published only as an old `0.1.0` that pins an incompatible smithay,
-/// so it is NOT used; Task 4 logs connectors via the raw `drm-control`
-/// API instead (see `log_connectors`). Task 5 should either vendor the
-/// ~150-line `DrmScanner` or track connectors directly.
-#[allow(dead_code)] // gbm/renderer/allocator are consumed in Task 5 (modeset + render).
+/// so it is NOT used; we assign crtcs to connected connectors via the raw
+/// `drm-control` API instead (see `assign_crtcs`). Full hotplug
+/// connect/disconnect tracking (a vendored ~150-line `DrmScanner` or
+/// direct tracking) is deferred beyond the initial scan.
 pub struct DeviceData {
     pub drm: DrmDevice,
     pub gbm: GbmDevice<DrmDeviceFd>,
     pub renderer: GlesRenderer,
     pub gbm_allocator: GbmAllocator<DrmDeviceFd>,
+    /// One `DrmCompositor` per active crtc (= per lit-up connector).
+    pub surfaces: HashMap<crtc::Handle, SurfaceData>,
     /// calloop token for the DRM device event source (kept so the source
     /// can be removed on device-removed in a later task).
+    #[allow(dead_code)] // removed on device-removed in Task 5+ teardown.
     pub drm_token: smithay::reexports::calloop::RegistrationToken,
+}
+
+/// Per-crtc render state: the `DrmCompositor` that owns the swapchain +
+/// scanout for this connector, and which `state.outputs` entry it drives.
+/// All surfaces currently show the active plane (per-output plane
+/// attachment is Phase 3); `output_idx` is the index into
+/// `AtlasState.outputs` whose `viewport` (pan/zoom) + `output` (mode/
+/// geometry) this surface renders.
+pub struct SurfaceData {
+    pub compositor: AtlasDrmCompositor,
+    pub output_idx: usize,
 }
 
 /// Errors that can abort opening a single DRM device. Logged and skipped
@@ -151,49 +196,64 @@ pub fn init_drm(
     let loop_handle = handle.clone();
     handle
         .insert_source(udev_backend, move |event, _, data: &mut CalloopData| {
-            let drm = match data.state.backend.as_mut() {
-                Some(crate::backend::Backend::Drm(drm)) => drm,
-                _ => return,
-            };
             match event {
                 UdevEvent::Added { device_id, path } => {
-                    match DrmNode::from_dev_id(device_id) {
-                        Ok(node) => {
-                            if let Err(err) = device_added(drm, node, &path, &loop_handle) {
-                                tracing::error!("skipping DRM device {device_id}: {err}");
-                            }
-                        }
+                    let node = match DrmNode::from_dev_id(device_id) {
+                        Ok(node) => node,
                         Err(err) => {
                             tracing::error!("ignoring udev device {device_id}: {err}");
+                            return;
                         }
+                    };
+                    // Open the device (short `&mut backend` borrow), then run
+                    // the modeset against the whole `&mut state`.
+                    let opened = match data.state.backend.as_mut() {
+                        Some(crate::backend::Backend::Drm(drm)) => {
+                            device_added(drm, node, &path, &loop_handle)
+                        }
+                        _ => return,
+                    };
+                    match opened {
+                        Ok(()) => scan_connectors(&mut data.state, node, &loop_handle),
+                        Err(err) => tracing::error!("skipping DRM device {device_id}: {err}"),
                     }
                 }
                 UdevEvent::Changed { device_id } => {
-                    tracing::debug!("udev device changed: {device_id} (rescan is Task 5)");
+                    tracing::debug!("udev device changed: {device_id} (rescan is Task 5+)");
                 }
                 UdevEvent::Removed { device_id } => {
-                    tracing::debug!("udev device removed: {device_id} (teardown is Task 5)");
+                    tracing::debug!("udev device removed: {device_id} (teardown is Task 5+)");
                 }
             }
         })
         .map_err(|e| format!("failed to insert the udev backend source: {e}"))?;
 
-    // 4. Stash the backend so the udev handler (and later tasks) can
-    //    reach it, then open the primary device immediately.
-    let mut drm_backend = DrmBackend {
+    // 4. Stash the (empty) backend into the state FIRST, so connector
+    //    bring-up (which needs `&mut AtlasState`) can reach it, then open
+    //    the primary device + modeset its connectors immediately.
+    data.state.backend = Some(crate::backend::Backend::Drm(DrmBackend {
         session,
         primary_gpu,
         devices: HashMap::new(),
-    };
+    }));
 
     if let Some((device_id, path)) = primary_device {
         match DrmNode::from_dev_id(device_id) {
             Ok(node) => {
-                if let Err(err) = device_added(&mut drm_backend, node, &path, &handle) {
-                    // The primary failing is fatal for a real session, but
-                    // Task 4 only needs structural correctness — surface it
-                    // and keep the loop alive so the log is useful.
-                    tracing::error!("failed to open the primary DRM device {path:?}: {err}");
+                let opened = match data.state.backend.as_mut() {
+                    Some(crate::backend::Backend::Drm(drm)) => {
+                        device_added(drm, node, &path, &handle)
+                    }
+                    _ => unreachable!("backend was just set to Drm"),
+                };
+                match opened {
+                    Ok(()) => scan_connectors(&mut data.state, node, &handle),
+                    Err(err) => {
+                        // The primary failing is fatal for a real session;
+                        // surface it but keep the loop alive so the log is
+                        // useful.
+                        tracing::error!("failed to open the primary DRM device {path:?}: {err}");
+                    }
                 }
             }
             Err(err) => {
@@ -207,9 +267,13 @@ pub fn init_drm(
         );
     }
 
-    data.state.backend = Some(crate::backend::Backend::Drm(drm_backend));
+    // Export the wayland socket so children (the terminal spawned by main
+    // after this returns) connect to us; winit does the same. There is no
+    // input yet (Task 6) — the spawned terminal is purely to prove the
+    // modeset shows live client pixels.
+    std::env::set_var("WAYLAND_DISPLAY", &data.state.socket_name);
 
-    tracing::info!("DRM backend: session up, connectors scanned — render is Task 5");
+    tracing::info!("DRM backend: session up, connectors modeset — first frames queued");
     Ok(())
 }
 
@@ -258,13 +322,14 @@ fn device_added(
         GbmBufferFlags::RENDERING | GbmBufferFlags::SCANOUT,
     );
 
-    // Insert the DRM event source. Stub handler: real frame_finish lands
-    // in Task 5. We log vblank/error so a TTY run shows the device is live.
+    // Insert the DRM event source. On VBlank, mark the frame submitted
+    // and render the next one (render-on-vblank pacing — a Timer would add
+    // throttling but the simple loop suffices for v1). On Error, log.
     let drm_token = loop_handle
-        .insert_source(drm_notifier, move |event, _meta, _data: &mut CalloopData| {
+        .insert_source(drm_notifier, move |event, _meta, data: &mut CalloopData| {
             match event {
                 DrmEvent::VBlank(crtc) => {
-                    tracing::trace!(?node, ?crtc, "DRM vblank (render is Task 5)");
+                    frame_finished(&mut data.state, node, crtc);
                 }
                 DrmEvent::Error(error) => {
                     tracing::error!(?node, "DRM error: {error}");
@@ -273,10 +338,6 @@ fn device_added(
         })
         .map_err(|e| DeviceAddError::InsertSource(e.to_string()))?;
 
-    // LOG connectors (Task 4 deliverable). Task 5 turns connected
-    // connectors into Outputs + DrmCompositors.
-    log_connectors(&drm);
-
     backend.devices.insert(
         node,
         DeviceData {
@@ -284,6 +345,7 @@ fn device_added(
             gbm,
             renderer,
             gbm_allocator,
+            surfaces: HashMap::new(),
             drm_token,
         },
     );
@@ -291,17 +353,50 @@ fn device_added(
     Ok(())
 }
 
-/// Log every connector on the device: name, connection state, and the
-/// preferred mode if any. This is the human-visible proof the device
-/// opened (the Task 4 deliverable).
-fn log_connectors(drm: &DrmDevice) {
+/// Map the device's connected connectors to free crtcs and bring each up
+/// as an `Output` + `DrmCompositor` (see `connector_connected`). Runs
+/// AFTER the device is stored in `state.backend` (it needs `&mut
+/// AtlasState` to push outputs + map them into the space).
+fn scan_connectors(
+    state: &mut crate::AtlasState,
+    node: DrmNode,
+    loop_handle: &LoopHandle<'static, CalloopData>,
+) {
+    // Read the connector → crtc assignment from the device (immutable
+    // borrow of the backend) into an owned list, then release the borrow
+    // before `connector_connected` takes a fresh `&mut state`.
+    let assignment: Vec<(connector::Info, crtc::Handle)> = {
+        let Some(crate::backend::Backend::Drm(backend)) = state.backend.as_ref() else {
+            return;
+        };
+        let Some(device) = backend.devices.get(&node) else {
+            return;
+        };
+        assign_crtcs(&device.drm)
+    };
+
+    for (connector, crtc) in assignment {
+        if let Err(err) = connector_connected(state, node, connector, crtc, loop_handle) {
+            tracing::error!(?node, ?crtc, "failed to bring up connector: {err}");
+        }
+    }
+}
+
+/// Pick a free crtc for every CONNECTED connector with at least one mode.
+/// Standard DRM dance: for each connector, walk its encoders, intersect
+/// each encoder's `possible_crtcs` with the device's crtc list, and take
+/// the first crtc not already claimed by an earlier connector.
+fn assign_crtcs(drm: &DrmDevice) -> Vec<(connector::Info, crtc::Handle)> {
     let resources = match drm.resource_handles() {
         Ok(r) => r,
         Err(err) => {
             tracing::warn!("failed to read DRM resource handles: {err}");
-            return;
+            return Vec::new();
         }
     };
+
+    let mut used: Vec<crtc::Handle> = Vec::new();
+    let mut out: Vec<(connector::Info, crtc::Handle)> = Vec::new();
 
     for conn_handle in resources.connectors() {
         let info = match drm.get_connector(*conn_handle, false) {
@@ -311,31 +406,269 @@ fn log_connectors(drm: &DrmDevice) {
                 continue;
             }
         };
+        if info.state() != connector::State::Connected || info.modes().is_empty() {
+            continue;
+        }
 
-        let name = format!(
-            "{}-{}",
-            info.interface().as_str(),
-            info.interface_id()
-        );
-        let connected = info.state() == connector::State::Connected;
-        let preferred = info.modes().iter().find(|m| {
-            m.mode_type()
-                .contains(smithay::reexports::drm::control::ModeTypeFlags::PREFERRED)
-        });
+        // Find a free crtc reachable from one of this connector's encoders.
+        let crtc = info
+            .encoders()
+            .iter()
+            .filter_map(|enc_handle| drm.get_encoder(*enc_handle).ok())
+            .flat_map(|enc| resources.filter_crtcs(enc.possible_crtcs()))
+            .find(|c| !used.contains(c));
 
-        match preferred {
-            Some(mode) => {
-                let (w, h) = mode.size();
-                tracing::info!(
-                    connector = %name,
-                    connected,
-                    preferred_mode = %format!("{w}x{h}@{}", mode.vrefresh()),
-                    "DRM connector"
-                );
+        match crtc {
+            Some(crtc) => {
+                used.push(crtc);
+                out.push((info, crtc));
             }
             None => {
-                tracing::info!(connector = %name, connected, "DRM connector (no preferred mode)");
+                let name = format!("{}-{}", info.interface().as_str(), info.interface_id());
+                tracing::warn!(connector = %name, "no free crtc for connected connector");
             }
         }
     }
+
+    out
+}
+
+/// Bring one connected connector up: pick its preferred mode, build a
+/// Smithay `Output` + global, create a `DrmSurface` and a `DrmCompositor`
+/// for the crtc, push an `OutputState` (with a fresh `Viewport` sized to
+/// the mode), map the output into the space, and kick off the first frame
+/// (which starts the vblank render cycle).
+///
+/// All outputs are stacked at the same origin for now and show the active
+/// plane; per-output positioning + plane attachment is Phase 3.
+fn connector_connected(
+    state: &mut crate::AtlasState,
+    node: DrmNode,
+    connector: connector::Info,
+    crtc: crtc::Handle,
+    loop_handle: &LoopHandle<'static, CalloopData>,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let name = format!("{}-{}", connector.interface().as_str(), connector.interface_id());
+
+    // Preferred mode, else the first listed.
+    let mode_id = connector
+        .modes()
+        .iter()
+        .position(|m| m.mode_type().contains(ModeTypeFlags::PREFERRED))
+        .unwrap_or(0);
+    let drm_mode = connector.modes()[mode_id];
+    let wl_mode = WlMode::from(drm_mode);
+    let (w, h) = drm_mode.size();
+    tracing::info!(connector = %name, ?crtc, mode = %format!("{w}x{h}@{}", drm_mode.vrefresh()), "DRM: bringing up connector");
+
+    // Physical size (mm) for the Output's PhysicalProperties.
+    let (phys_w, phys_h) = connector.size().unwrap_or((0, 0));
+    let output = Output::new(
+        name.clone(),
+        PhysicalProperties {
+            size: (phys_w as i32, phys_h as i32).into(),
+            subpixel: Subpixel::from(connector.subpixel()),
+            make: "atlaswm".into(),
+            model: name.clone(),
+        },
+    );
+    let _global = output.create_global::<crate::AtlasState>(&state.display_handle);
+    // Stack every output at (0,0) for now; multi-output positioning is
+    // Phase 3. (1,0,scale,transform) reset to identity/native.
+    let position = (0, 0);
+    output.set_preferred(wl_mode);
+    output.change_current_state(Some(wl_mode), None, None, Some(position.into()));
+    state.space.map_output(&output, position);
+
+    // Create the DrmSurface + DrmCompositor for this crtc. The renderer's
+    // dmabuf formats drive the scan-out format intersection; the allocator
+    // and gbm device are cloned out of the DeviceData (DrmCompositor takes
+    // them by value). DrmCompositor::new does NOT borrow the renderer
+    // mutably (only its FORMATS), so this is a short immutable backend
+    // borrow.
+    let compositor = {
+        let Some(crate::backend::Backend::Drm(backend)) = state.backend.as_mut() else {
+            return Err("DRM backend missing during connector bring-up".into());
+        };
+        let device = backend
+            .devices
+            .get_mut(&node)
+            .ok_or("device gone during connector bring-up")?;
+
+        let drm_surface: DrmSurface =
+            device.drm.create_surface(crtc, drm_mode, &[connector.handle()])?;
+        let exporter = GbmFramebufferExporter::new(device.gbm.clone(), None);
+        let renderer_formats = device.renderer.dmabuf_formats();
+        let cursor_size = device.drm.cursor_size();
+
+        DrmCompositor::new(
+            &output,
+            drm_surface,
+            None, // use all planes the surface reports
+            device.gbm_allocator.clone(),
+            exporter,
+            [smithay::reexports::drm::buffer::DrmFourcc::Argb8888],
+            renderer_formats,
+            cursor_size,
+            Some(device.gbm.clone()),
+        )?
+    };
+
+    // Register the OutputState (output-owned viewport, sized to the mode)
+    // and remember its index.
+    let output_idx = state.outputs.len();
+    state.outputs.push(crate::state::OutputState {
+        output: output.clone(),
+        viewport: atlas_layout::Viewport::new(atlas_layout::Size {
+            w: drm_mode.size().0 as i32,
+            h: drm_mode.size().1 as i32,
+        }),
+    });
+    // The first output is the active one; its size is the layout reference.
+    if output_idx == 0 {
+        state.active_output = 0;
+        state.set_reference_size_all(atlas_layout::Size {
+            w: drm_mode.size().0 as i32,
+            h: drm_mode.size().1 as i32,
+        });
+    }
+
+    // Stash the surface.
+    if let Some(crate::backend::Backend::Drm(backend)) = state.backend.as_mut() {
+        if let Some(device) = backend.devices.get_mut(&node) {
+            device.surfaces.insert(
+                crtc,
+                SurfaceData {
+                    compositor,
+                    output_idx,
+                },
+            );
+        }
+    }
+
+    // Map the active plane's windows into the space (so the first frame has
+    // something to draw) and scroll the new output to focus.
+    state.sync_layout();
+    state.scroll_to_focus();
+
+    // Kick off the first frame, which starts the vblank cycle.
+    loop_handle.insert_idle(move |data| {
+        render_surface(&mut data.state, node, crtc);
+    });
+
+    Ok(())
+}
+
+/// VBlank handler: mark the just-presented frame submitted, then render
+/// the next one (render-on-vblank). Tolerant of a missing device/surface
+/// (teardown races).
+fn frame_finished(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Handle) {
+    {
+        let Some(crate::backend::Backend::Drm(backend)) = state.backend.as_mut() else {
+            return;
+        };
+        let Some(device) = backend.devices.get_mut(&node) else {
+            return;
+        };
+        let Some(surface) = device.surfaces.get_mut(&crtc) else {
+            return;
+        };
+        if let Err(err) = surface.compositor.frame_submitted() {
+            tracing::warn!(?node, ?crtc, "frame_submitted failed: {err}");
+        }
+    }
+    render_surface(state, node, crtc);
+}
+
+/// Render + queue one frame for a surface. Builds the active plane's
+/// element list (shared `output_elements` helper, same as winit), renders
+/// into the compositor's swapchain, queues it for scan-out, and sends
+/// wayland frame callbacks so clients keep drawing.
+///
+/// The borrow is split by reaching into `state.backend` (the device +
+/// renderer + surface) and `state.space`/`state.tab_strips`/`state.outputs`
+/// as DISJOINT fields of `state` in one body — the same field-disjoint
+/// trick the winit Redraw uses.
+fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Handle) {
+    // Pull the per-output view (pan/zoom/size) up front — needs the
+    // surface's `output_idx`, so peek it first.
+    let output_idx = {
+        let Some(crate::backend::Backend::Drm(backend)) = state.backend.as_ref() else {
+            return;
+        };
+        let Some(device) = backend.devices.get(&node) else {
+            return;
+        };
+        match device.surfaces.get(&crtc) {
+            Some(s) => s.output_idx,
+            None => return,
+        }
+    };
+    let Some(out_state) = state.outputs.get(output_idx) else {
+        return;
+    };
+    let output = out_state.output.clone();
+    let pan = out_state.viewport.pan_point();
+    let zoom = out_state.viewport.zoom() as f64;
+    let mode_size = output
+        .current_mode()
+        .map(|m| m.size)
+        .unwrap_or_else(|| (0, 0).into());
+    let size = smithay::utils::Size::<i32, smithay::utils::Physical>::from((
+        mode_size.w,
+        mode_size.h,
+    ));
+    let fullscreen = state.fullscreen.is_some();
+
+    // Field-disjoint borrows: the renderer/surface live under
+    // `state.backend`; `state.space`/`state.tab_strips` are sibling fields.
+    let Some(crate::backend::Backend::Drm(backend)) = state.backend.as_mut() else {
+        return;
+    };
+    let Some(device) = backend.devices.get_mut(&node) else {
+        return;
+    };
+    let Some(surface) = device.surfaces.get_mut(&crtc) else {
+        return;
+    };
+
+    let elements: Vec<ZoomedElement> = output_elements(
+        &mut device.renderer,
+        &state.space,
+        &state.tab_strips,
+        fullscreen,
+        pan,
+        zoom,
+        size,
+    );
+
+    match surface
+        .compositor
+        .render_frame(&mut device.renderer, &elements, CLEAR_COLOR, FrameFlags::DEFAULT)
+    {
+        Ok(render_result) => {
+            if !render_result.is_empty {
+                if let Err(err) = surface.compositor.queue_frame(()) {
+                    tracing::warn!(?node, ?crtc, "queue_frame failed: {err}");
+                }
+            }
+        }
+        Err(err) => {
+            tracing::warn!(?node, ?crtc, "render_frame failed: {err}");
+        }
+    }
+
+    // Frame callbacks so clients keep drawing (mirrors the winit path).
+    let now = state.start_time.elapsed();
+    state.space.elements().for_each(|window| {
+        window.send_frame(
+            &output,
+            now,
+            Some(std::time::Duration::ZERO),
+            |_, _| Some(output.clone()),
+        )
+    });
+    state.space.refresh();
+    state.popups.cleanup();
+    let _ = state.display_handle.flush_clients();
 }
