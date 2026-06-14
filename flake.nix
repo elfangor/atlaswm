@@ -70,6 +70,11 @@
               --set XDG_CURRENT_DESKTOP atlaswm \
               --set XDG_SESSION_TYPE wayland \
               --set XDG_SESSION_DESKTOP atlaswm
+            # Point the session entry at the ABSOLUTE launcher path: greeters
+            # run the .desktop Exec without sessionPackages on PATH (Hyprland's
+            # entry does the same with start-hyprland).
+            substituteInPlace "$out/share/wayland-sessions/atlaswm.desktop" \
+              --replace "Exec=start-atlaswm" "Exec=$out/bin/start-atlaswm"
           '';
 
           meta = with pkgs.lib; {
