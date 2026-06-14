@@ -678,7 +678,7 @@ impl Layout {
                 }
             }
             // no sibling anywhere on this axis: eject one level
-            self.eject_one_level(r, c, i, &path, forward);
+            self.eject_one_level(r, c, i, &path, dir);
             return;
         }
 
@@ -745,27 +745,49 @@ impl Layout {
         }
     }
 
-    /// Pop the focused leaf out of its innermost split: it becomes a
-    /// sibling of that split in the grandparent (or, when the split is
-    /// the cell root, a new cell beside it). The vacated split collapses
-    /// if one child remains.
-    fn eject_one_level(&mut self, r: usize, c: usize, i: usize, path: &[usize], forward: bool) {
+    /// Eject the focused leaf out of its innermost split in direction `dir`,
+    /// landing it on the press AXIS so the key direction matches the spatial
+    /// result. If the split's parent (the grandparent) runs along the press
+    /// axis, the leaf pops one level into it on the directional side (the
+    /// natural same-axis eject). Otherwise — the parent is the wrong axis, or
+    /// the split was the cell root — the leaf leaves the cell tree entirely:
+    /// a new cell above/below for Up/Down, a new column left/right for
+    /// Left/Right. The vacated split collapses (and re-flattens) if one child
+    /// remains.
+    fn eject_one_level(&mut self, r: usize, c: usize, i: usize, path: &[usize], dir: Dir) {
         debug_assert!(!path.is_empty());
+        let forward = matches!(dir, Dir::Right | Dir::Down);
+        let press_horizontal = matches!(dir, Dir::Left | Dir::Right);
         let (parent_path, idx) = (&path[..path.len() - 1], path[path.len() - 1]);
-        let root = &mut self.rows[r].columns[c].cells[i].node;
-        let Node::Split { children, .. } = root.at_mut(parent_path) else {
-            unreachable!("paths descend through splits");
+
+        // Does the grandparent split run along the press axis? (When the
+        // innermost parent is the cell root there is no grandparent split.)
+        let grandparent_on_axis = !parent_path.is_empty()
+            && matches!(
+                self.rows[r].columns[c].cells[i]
+                    .node
+                    .at(&parent_path[..parent_path.len() - 1]),
+                Node::Split { horizontal, .. } if *horizontal == press_horizontal
+            );
+
+        // Remove the leaf from its innermost parent split; collapse the
+        // parent to its sole survivor if one child remains.
+        let (leaf, parent_collapsed) = {
+            let root = &mut self.rows[r].columns[c].cells[i].node;
+            let Node::Split { children, .. } = root.at_mut(parent_path) else {
+                unreachable!("paths descend through splits");
+            };
+            let leaf = children.remove(idx); // keeps its weight wherever it lands
+            let collapsed = children.len() == 1;
+            if collapsed {
+                let only = children.remove(0);
+                *root.at_mut(parent_path) = only.node;
+            }
+            (leaf, collapsed)
         };
-        let leaf = children.remove(idx); // keeps its weight wherever it lands
-        if children.len() == 1 {
-            let only = children.remove(0);
-            *root.at_mut(parent_path) = only.node;
-        }
-        if parent_path.is_empty() {
-            // the split was the cell root: leaf becomes a new cell
-            let at = if forward { i + 1 } else { i };
-            self.rows[r].columns[c].cells.insert(at, leaf);
-        } else {
+
+        if grandparent_on_axis {
+            // Same-axis: pop one level into the grandparent, directional side.
             let (gp_path, pidx) = (
                 &parent_path[..parent_path.len() - 1],
                 parent_path[parent_path.len() - 1],
@@ -777,14 +799,47 @@ impl Layout {
             };
             let at = if forward { pidx + 1 } else { pidx };
             children.insert(at, leaf);
-            // If the vacated split collapsed, it may now nest a split of
-            // the grandparent's own orientation — merge it back in. The
-            // insert shifted the collapsed node when it landed before it.
-            let collapsed_idx = if at <= pidx { pidx + 1 } else { pidx };
+            if parent_collapsed {
+                // The collapsed parent may now nest a split of the
+                // grandparent's own orientation — merge it back in. The
+                // insert shifted the collapsed node when it landed before it.
+                let collapsed_idx = if at <= pidx { pidx + 1 } else { pidx };
+                self.rows[r].columns[c].cells[i]
+                    .node
+                    .at_mut(gp_path)
+                    .flatten_child(collapsed_idx);
+            }
+            return;
+        }
+
+        // Cross-axis (or the innermost parent was the cell root): the leaf
+        // leaves the cell tree to land in the pressed direction. First keep
+        // the vacated tree well-formed if the parent collapsed.
+        if parent_collapsed && !parent_path.is_empty() {
+            let (gp_path, survivor_idx) = (
+                &parent_path[..parent_path.len() - 1],
+                parent_path[parent_path.len() - 1],
+            );
             self.rows[r].columns[c].cells[i]
                 .node
                 .at_mut(gp_path)
-                .flatten_child(collapsed_idx);
+                .flatten_child(survivor_idx);
+        }
+        if press_horizontal {
+            // New column beside, on the pressed side (sole cell -> weight 1.0).
+            let width = self.default_column_width();
+            let at_col = if forward { c + 1 } else { c };
+            self.rows[r].columns.insert(
+                at_col,
+                Column {
+                    width,
+                    cells: vec![Weighted::new(leaf.node)],
+                },
+            );
+        } else {
+            // New cell above/below, on the pressed side (keeps the leaf weight).
+            let at = if forward { i + 1 } else { i };
+            self.rows[r].columns[c].cells.insert(at, leaf);
         }
     }
 
@@ -868,9 +923,8 @@ impl Layout {
             let forward = matches!(dir, Dir::Right | Dir::Down);
             self.move_within_tabs_extract_to_parent(r, c, i, &path, forward);
         } else if !path.is_empty() {
-            // split leaf: pop one level
-            let forward = matches!(dir, Dir::Right | Dir::Down);
-            self.eject_one_level(r, c, i, &path, forward);
+            // split leaf: eject in the pressed direction (axis-aware)
+            self.eject_one_level(r, c, i, &path, dir);
         } else {
             // bare cell-root window: join an adjacent group or plain move
             if let Some((tc, ti, as_first)) = self.adjacent_group(r, c, i, dir) {
@@ -2008,6 +2062,61 @@ mod tests {
         // (a, b, collapsed-h each 1/3), c and d keep their halves of the
         // collapsed slot — 1/6 each, modulo the trunc-and-remainder pixels.
         assert_eq!(widths, vec![213, 213, 106, 108]); // [a|b|c|d]
+    }
+
+    /// Cross-axis eject: the key direction decides the spatial result, even
+    /// when the containing split runs the OTHER way. (Tree backlog #2.)
+    #[test]
+    fn eject_cross_axis_lands_in_the_pressed_direction() {
+        // [a | [b / c]] — cell-root h-split, nested v-split holding b (top), c.
+        let mut l = layout();
+        let a = l.insert_window();
+        let _b = l.split_spawn(true);
+        let c = l.split_spawn(false); // focus c (bottom of the inner v-split)
+
+        // Eject UP: press axis is vertical but the grandparent is the
+        // horizontal cell root -> c must leave the cell and land ABOVE it as
+        // a full-width cell, NOT "beside" inside the h-split.
+        l.eject_dir(Dir::Up);
+        assert_eq!(l.focused(), Some(c));
+        let cr = l.rect_of(c).unwrap();
+        let ar = l.rect_of(a).unwrap();
+        assert!(cr.y < ar.y, "c sits above the former group (got c.y={}, a.y={})", cr.y, ar.y);
+        assert_eq!(cr.x, 0, "c spans from the left edge");
+        assert_eq!(cr.w, 640, "c is a full-width cell, not a half-width split pane");
+    }
+
+    /// Cell-root split, horizontal eject: lands in a new COLUMN beside (not a
+    /// cell stacked below, which the old axis-blind eject produced).
+    #[test]
+    fn eject_horizontal_from_cell_root_makes_a_column() {
+        let mut l = layout();
+        let a = l.insert_window();
+        let b = l.split_spawn(true); // [a | b] cell-root h-split, focus b
+
+        l.eject_dir(Dir::Right); // b -> its own column to the right
+        assert_eq!(l.focused(), Some(b));
+        let ar = l.rect_of(a).unwrap();
+        let br = l.rect_of(b).unwrap();
+        assert!(br.x > ar.x, "b is to the right of a");
+        assert_eq!(br.h, 720, "b fills the column height (a column, not a cell)");
+    }
+
+    /// Symmetric to the Up case: a horizontal split nested in a vertical cell
+    /// root, eject Left -> a new column on the left.
+    #[test]
+    fn eject_cross_axis_horizontal_lands_left() {
+        // [a / [b | c]] — cell-root v-split, nested h-split holding b, c (right).
+        let mut l = layout();
+        let a = l.insert_window();
+        let _b = l.split_spawn(false);
+        let c = l.split_spawn(true); // focus c (right of the inner h-split)
+
+        l.eject_dir(Dir::Left); // press horizontal, grandparent vertical -> column left
+        assert_eq!(l.focused(), Some(c));
+        let cr = l.rect_of(c).unwrap();
+        assert_eq!(cr.h, 720, "c fills a full column height, not a split pane");
+        assert!(cr.x < l.rect_of(a).unwrap().x, "c's column is left of a's");
     }
 
     #[test]
