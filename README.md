@@ -582,6 +582,17 @@ run any Wayland compositor.)
 
 To just build it: `nix build .#atlaswm` → `./result/bin/atlaswm`.
 
+## Documentation
+
+- [The mental model](docs/mental-model.md) — plane, viewport, rows/columns/
+  cells, splits/tabs, floats, planes, tags/gather/summon/overview, anchors.
+- [Architecture](docs/architecture.md) — the crate boundary, `sync_layout` as
+  the single choke point, the Action/Event flow, the backends, and how to add
+  a verb (for contributors).
+- [Contributing](CONTRIBUTING.md) — dev environment, the test gate, and the
+  testing strategy (TDD in the pure crates, manual acceptance for the shell).
+- Design specs and implementation plans: [`docs/superpowers/`](docs/superpowers/).
+
 ## Stack
 
 - Rust, built on [Smithay](https://github.com/Smithay/smithay)
