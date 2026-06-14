@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+# atlas-plane — a waybar custom module showing atlaswm's active plane.
+#
+# Shows the plane the active monitor (the one your mouse/focus is on) is
+# displaying. Event-driven via `atlasctl subscribe` (snapshot first, then live
+# `plane` switch events) — no polling; reconnects if atlaswm restarts.
+#
+# The number is the raw plane id (matches `atlasctl query planes` and the
+# trace), 0-based.
+#
+# Requirements:
+#   - `atlasctl` on PATH (add the atlaswm package to environment.systemPackages)
+#   - `jq`
+#
+# waybar config — a CONTINUOUS custom module (no "interval"):
+#   "custom/atlas-plane": {
+#       "exec": "/home/you/.config/waybar/atlas-plane",
+#       "return-type": "json",
+#       "format": "<span foreground='#a6e3a1'>󰍹 </span>{}"
+#   }
+# Add "custom/atlas-plane" to a modules-* list. The format glyph above is the
+# Material-Design monitor icon (nf-md-monitor); change/drop it to taste.
+#
+# NOTE: with per-output planes (Phase 3d) every monitor's waybar shows the
+# SAME number here (the active monitor's plane) until per-output plane state
+# is exposed over IPC — a later refinement.
+
+set -u
+
+emit() { # $1 = plane id
+    printf '{"text":"%s","tooltip":"plane %s","class":"plane"}\n' "${1:-0}" "${1:-0}"
+}
+
+while true; do
+    atlasctl subscribe 2>/dev/null | while IFS= read -r line; do
+        event=$(printf '%s' "$line" | jq -r '.event // empty' 2>/dev/null) || continue
+        case "$event" in
+            snapshot)
+                emit "$(printf '%s' "$line" | jq -r '.active_plane // 0')"
+                ;;
+            plane)
+                if [ "$(printf '%s' "$line" | jq -r '.change // empty')" = "switch" ]; then
+                    emit "$(printf '%s' "$line" | jq -r '.id // 0')"
+                fi
+                ;;
+        esac
+    done
+    sleep 2
+done

@@ -37,7 +37,31 @@ where `hyprland/submap` used to be). Optional `style.css`:
 }
 ```
 
-This is the visual half of the interaction-feedback UX (the diagnostic half
+## `atlas-plane` — active plane indicator
+
+Shows the active plane (which plane the focused monitor displays). Same
+mechanism: event-driven via `atlasctl subscribe` (snapshot `active_plane`,
+then `plane` switch events). The number is the raw plane id (0-based, matches
+`atlasctl query planes`).
+
+**Install** (same requirements: `atlasctl` on PATH + `jq`):
+
+```jsonc
+"custom/atlas-plane": {
+    "exec": "/home/you/.config/waybar/atlas-plane",
+    "return-type": "json",
+    "format": "<span foreground='#a6e3a1'>󰍹 </span>{}"
+}
+```
+
+Add `"custom/atlas-plane"` to a `modules-*` list (e.g. the left, where
+`hyprland/workspaces` was). With per-output planes (Phase 3d) every monitor's
+bar shows the active monitor's plane until per-output plane state is exposed
+over IPC — a later refinement.
+
+---
+
+These are the visual half of the interaction-feedback UX (the diagnostic half
 is `debug { trace #true }`). More indicators (focused window, resolved mod)
 can follow the same `atlasctl subscribe` snapshot fields
-(`focused`, `mod`, `active-plane`, `gather`, `summon`, `overview`).
+(`focused`, `mod`, `gather`, `summon`, `overview`).
