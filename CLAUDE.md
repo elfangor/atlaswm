@@ -167,6 +167,25 @@ DEFAULT_CONFIG + config-reference (drift test stays green); README note.
 3 tests; atlaswm 86 tests. The default auto-terminal at startup is
 unchanged (still always spawned) — disabling it is a separate future knob.
 
+**`spawn:<command>` bind action shipped (2026-06-14, bdf3978)** — the
+bind-side companion to spawn-at-startup, so a keybind can launch an app
+launcher / screenshot / lock / anything (`KeyAction::Spawn` only ever
+spawned the terminal before). Runs the command line via `sh -c` (args /
+quoting / pipes / env work like Hyprland's `exec`), reusing
+`spawn_command` (inherits `WAYLAND_DISPLAY`/`ATLASWM_SOCKET`, reaped via
+`adopt_child`). Parsed `spawn:<cmd>` via `verb_arg` (trimmed, non-empty),
+distinct from the `spawn-*` terminal verbs. Commented DEFAULT_CONFIG
+example (wofi + grim) + config-reference (drift test green). **The user
+switched their session to `mod "super"` + bound `Mod+r` →
+`spawn:wofi --show drun …`** (their Hyprland launcher; wofi is a
+wlr-layer-shell client so it gets the keyboard grab atlaswm already
+implements). `~/.config/atlaswm/config.kdl` updated; **needs rebuild +
+relogin** (the running old binary rejects the whole live-reload because
+it can't parse `spawn:` → keeps last-good, so neither Super nor the
+launcher apply until the new binary is in). NOTE: `resolved_mod()` still
+hard-maps Auto→Alt (the "Super on a real session" backend-aware default
+is still a roadmap TODO — the user sets `mod "super"` explicitly for now).
+
 **M5 Phase 1+2 Part A (backend abstraction) shipped (2026-06-13),
 verified nested** — the structural groundwork for the DRM backend, built
 subagent-driven (2 tasks, each reviewed, behavior-neutral nested, gated
