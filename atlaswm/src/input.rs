@@ -220,8 +220,9 @@ impl AtlasState {
         let serial = SERIAL_COUNTER.next_serial();
         let pointer = self.seat.get_pointer().unwrap();
         // No client gets pointer focus while the overview is up — overview is
-        // a compositor view, not a surface.
-        let under = if self.overview { None } else { self.surface_under(pos) };
+        // a compositor view, not a surface. `pos` is plane coords (windows),
+        // `raw` is screen coords (layer surfaces, which are screen-space).
+        let under = if self.overview { None } else { self.surface_under(pos, raw) };
         pointer.motion(
             self,
             under,

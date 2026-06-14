@@ -17,7 +17,8 @@ use smithay::{
     wayland::{
         compositor::with_states,
         shell::wlr_layer::{
-            Layer, LayerSurface, LayerSurfaceData, WlrLayerShellHandler, WlrLayerShellState,
+            KeyboardInteractivity, Layer, LayerSurface, LayerSurfaceData, WlrLayerShellHandler,
+            WlrLayerShellState,
         },
     },
 };
@@ -147,5 +148,22 @@ pub fn handle_layer_commit(state: &mut AtlasState, surface: &WlSurface) {
     if arranged || !initial_sent {
         state.recompute_usable_area_for(&output);
         state.sync_layout();
+    }
+
+    // Keyboard focus: an Exclusive layer surface (e.g. a launcher like
+    // fuzzel) grabs keyboard focus once it is up. Minimal policy — only
+    // Exclusive grabs on commit; OnDemand waits for a click (handled by the
+    // normal pointer-focus path), None never takes focus. Re-checked every
+    // commit so a surface that flips to Exclusive after mapping is honored;
+    // already-focused is a cheap no-op in smithay's set_focus.
+    let exclusive = layer_map_for_output(&output)
+        .layer_for_surface(surface, smithay::desktop::WindowSurfaceType::TOPLEVEL)
+        .map(|l| l.cached_state().keyboard_interactivity == KeyboardInteractivity::Exclusive)
+        .unwrap_or(false);
+    if exclusive {
+        if let Some(keyboard) = state.seat.get_keyboard() {
+            let serial = smithay::utils::SERIAL_COUNTER.next_serial();
+            keyboard.set_focus(state, Some(surface.clone()), serial);
+        }
     }
 }

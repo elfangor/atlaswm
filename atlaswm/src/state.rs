@@ -1053,15 +1053,58 @@ impl AtlasState {
         self.sync_layout();
     }
 
+    /// Find the surface under the pointer and the focus location to pass to
+    /// `pointer.motion`. `pos` is in PLANE coords (the unzoom+pan transform
+    /// output, what windows are mapped in); `screen` is the raw OUTPUT/SCREEN
+    /// position (what layer surfaces — screen-space — live in).
+    ///
+    /// Z-order matches the render: overlay/top layer surfaces sit above
+    /// windows, bottom/background below. A layer hit returns its location in
+    /// `pos`-space so that `pointer.motion` (which gets `pos` as the event
+    /// location) computes the correct surface-local offset: smithay does
+    /// `event.location - under.location`, so we hand back `pos - surface_local`.
     pub fn surface_under(
         &self,
         pos: Point<f64, Logical>,
+        screen: Point<f64, Logical>,
     ) -> Option<(WlSurface, Point<f64, Logical>)> {
-        self.space.element_under(pos).and_then(|(window, location)| {
+        use smithay::wayland::shell::wlr_layer::Layer as WlrLayer;
+
+        // Layer hit in `screen` space → return ITS surface, with a location
+        // expressed in `pos` space (see the doc note above).
+        let layer_hit = |which: &[WlrLayer]| -> Option<(WlSurface, Point<f64, Logical>)> {
+            let output = &self.outputs.get(self.active_output)?.output;
+            let map = smithay::desktop::layer_map_for_output(output);
+            for &layer in which {
+                if let Some(surface) = map.layer_under(layer, screen) {
+                    let geo = map.layer_geometry(surface)?;
+                    let local = screen - geo.loc.to_f64();
+                    if let Some((s, sp)) =
+                        surface.surface_under(local, WindowSurfaceType::ALL)
+                    {
+                        // surface-local of the pointer = local - sp.
+                        let surface_local = local - sp.to_f64();
+                        return Some((s, pos - surface_local));
+                    }
+                }
+            }
+            None
+        };
+
+        // Overlay + top: above windows.
+        if let Some(hit) = layer_hit(&[WlrLayer::Overlay, WlrLayer::Top]) {
+            return Some(hit);
+        }
+        // Windows (the plane).
+        if let Some(hit) = self.space.element_under(pos).and_then(|(window, location)| {
             window
                 .surface_under(pos - location.to_f64(), WindowSurfaceType::ALL)
                 .map(|(s, p)| (s, (p + location).to_f64()))
-        })
+        }) {
+            return Some(hit);
+        }
+        // Bottom + background: below windows.
+        layer_hit(&[WlrLayer::Bottom, WlrLayer::Background])
     }
 
     pub fn window_for(&self, id: WindowId) -> Option<&Window> {
