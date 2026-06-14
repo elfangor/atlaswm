@@ -97,6 +97,27 @@ the real dual-monitor RTX 3080 box. The findings that got there:
   two-bar array (DP-1 → `atlas-plane DP-1`, HDMI-A-1 → `atlas-plane HDMI-A-1`;
   original saved `config.jsonc.bak`). Needs rebuild + relogin (new compositor)
   to light up. Remaining 3d polish: spawn-at-anchor, hotplug.
+- **Fullscreen fix SHIPPED (2026-06-14, d0f392d), VISUAL-TEST-PENDING:** the
+  user reported (a) fullscreen video (YouTube/Firefox) didn't cover the bar +
+  the window bottom was truncated, and (b) it reverted to its tiled slot when
+  the pointer moved to the other monitor. One root cause — fullscreen was
+  drawn through the content path, entangled with the active output + the
+  layer-shell `content_offset`. Fixed with a dedicated per-output path:
+  `winit::fullscreen_elements` (window at the output origin, full mode size,
+  SCREEN-space — no pan/zoom, no `content_offset`, above top/bottom/background
+  but below overlay) chosen via `AtlasState::fullscreen_for_plane(plane)` for
+  whichever output SHOWS the fullscreen window's plane (by `attached`, not
+  active) — so it stays fullscreen on its own monitor. `sync_layout` sizes it
+  to its HOME output and, on the active plane, keeps it Space-mapped at the
+  viewport origin/full size for pointer hit-testing ONLY (rendered by the
+  dedicated path, never `output_elements`). `output_elements` lost its unused
+  `fullscreen` flag. Common cases (no fullscreen / non-fullscreen single or
+  multi output) take the same paths as before. Build+clippy+231 tests; render
+  is display-gated → **needs the user's visual confirmation**.
+- **OPEN BUG (deferred by the user 2026-06-14):** closing the left-most or
+  right-most window leaves a big empty space on screen (viewport doesn't
+  re-fill / columns don't repack toward the focus). Diagnosis not started (the
+  user said skip it for now).
 - **Wallpaper → swaybg (CONFIRMED):** hyprpaper + the Hyprland
   `set-wallpaper.sh` need `hyprctl monitors` (Hyprland IPC, absent here);
   swaybg (`spawn-at-startup "swaybg" "-i" <wall> "-m" "fill"`) is the clean
