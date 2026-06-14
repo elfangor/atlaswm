@@ -20,6 +20,7 @@ use smithay::{
         dmabuf::{DmabufGlobal, DmabufState},
         output::OutputManagerState,
         selection::data_device::DataDeviceState,
+        selection::primary_selection::PrimarySelectionState,
         shell::wlr_layer::WlrLayerShellState,
         shell::xdg::{decoration::XdgDecorationState, ToplevelSurface, XdgShellState},
         shm::ShmState,
@@ -129,6 +130,7 @@ pub struct AtlasState {
     pub output_manager_state: OutputManagerState,
     pub seat_state: SeatState<AtlasState>,
     pub data_device_state: DataDeviceState,
+    pub primary_selection_state: PrimarySelectionState,
     /// wlr-layer-shell: the protocol global state. Layer surfaces (bars /
     /// panels / launchers) live in per-output `LayerMap`s (Smithay's
     /// `layer_map_for_output`), not on the infinite plane — they belong to
@@ -238,6 +240,7 @@ impl AtlasState {
         let output_manager_state = OutputManagerState::new_with_xdg_output::<Self>(&dh);
         let mut seat_state = SeatState::new();
         let data_device_state = DataDeviceState::new::<Self>(&dh);
+        let primary_selection_state = PrimarySelectionState::new::<Self>(&dh);
         let layer_shell_state = WlrLayerShellState::new::<Self>(&dh);
         let popups = PopupManager::default();
 
@@ -300,6 +303,7 @@ impl AtlasState {
             output_manager_state,
             seat_state,
             data_device_state,
+            primary_selection_state,
             layer_shell_state,
             popups,
             seat,

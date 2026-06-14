@@ -18,8 +18,13 @@ use smithay::wayland::selection::data_device::{
     set_data_device_focus, ClientDndGrabHandler, DataDeviceHandler, DataDeviceState,
     ServerDndGrabHandler,
 };
+use smithay::wayland::selection::primary_selection::{
+    set_primary_focus, PrimarySelectionHandler, PrimarySelectionState,
+};
 use smithay::wayland::selection::SelectionHandler;
-use smithay::{delegate_data_device, delegate_output, delegate_seat};
+use smithay::{
+    delegate_data_device, delegate_output, delegate_primary_selection, delegate_seat,
+};
 
 impl SeatHandler for AtlasState {
     type KeyboardFocus = WlSurface;
@@ -41,7 +46,10 @@ impl SeatHandler for AtlasState {
     fn focus_changed(&mut self, seat: &Seat<Self>, focused: Option<&WlSurface>) {
         let dh = &self.display_handle;
         let client = focused.and_then(|s| dh.get_client(s.id()).ok());
-        set_data_device_focus(dh, seat, client);
+        set_data_device_focus(dh, seat, client.clone());
+        // The primary selection (middle-click paste) follows keyboard focus
+        // the same way the clipboard does.
+        set_primary_focus(dh, seat, client);
     }
 }
 
@@ -65,6 +73,18 @@ impl ClientDndGrabHandler for AtlasState {}
 impl ServerDndGrabHandler for AtlasState {}
 
 delegate_data_device!(AtlasState);
+
+//
+// Primary selection (middle-click paste)
+//
+
+impl PrimarySelectionHandler for AtlasState {
+    fn primary_selection_state(&self) -> &PrimarySelectionState {
+        &self.primary_selection_state
+    }
+}
+
+delegate_primary_selection!(AtlasState);
 
 //
 // Wl Output & Xdg Output
