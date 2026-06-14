@@ -850,6 +850,12 @@ fn parse_rule(node: &kdl::KdlNode) -> Result<crate::rules::Rule, String> {
                 if n < 1 {
                     return Err(format!("rule plane: must be >= 1, got {n}"));
                 }
+                if n as usize > crate::state::MAX_PLANES {
+                    return Err(format!(
+                        "rule plane: max plane is {} (got {n})",
+                        crate::state::MAX_PLANES
+                    ));
+                }
                 actions.plane = Some(n);
             }
             "tag" => {
@@ -1007,6 +1013,12 @@ pub(crate) fn parse_action(s: &str, pan_step: i32) -> Result<KeyAction, String> 
                 .map_err(|_| format!("plane-switch: expected a number, got {other:?}"))?;
             if n == 0 {
                 return Err("plane-switch: planes are 1-based (use plane-switch:1 …)".into());
+            }
+            if n > crate::state::MAX_PLANES {
+                return Err(format!(
+                    "plane-switch: max plane is {} (got {n})",
+                    crate::state::MAX_PLANES
+                ));
             }
             KeyAction::PlaneSwitch(n)
         }
@@ -1313,6 +1325,29 @@ mod tests {
     fn plane_switch_rejects_bad_index() {
         assert!(parse_action("plane-switch:0", 200).is_err()); // 1-based
         assert!(parse_action("plane-switch:x", 200).is_err());
+    }
+
+    #[test]
+    fn plane_switch_rejects_oversized_index() {
+        // A runaway index (typo / fat-fingered atlasctl) must not be
+        // accepted — ensure_plane would otherwise loop creating planes (#2).
+        assert!(parse_action("plane-switch:5", 200).is_ok());
+        let err = parse_action("plane-switch:99999999", 200).unwrap_err();
+        assert!(err.contains("max plane"), "got: {err}");
+    }
+
+    #[test]
+    fn rule_plane_rejects_oversized() {
+        let cfg = r#"
+            rules {
+                rule {
+                    match app-id="x"
+                    plane 99999999
+                }
+            }
+        "#;
+        let err = Config::parse(cfg).unwrap_err();
+        assert!(err.contains("max plane"), "got: {err}");
     }
 
     #[test]

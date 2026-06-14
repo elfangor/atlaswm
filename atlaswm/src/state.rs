@@ -33,6 +33,14 @@ use crate::CalloopData;
 /// real session; 2^24 planes fit under u64 with that stride.
 const ID_STRIDE_SHIFT: u64 = 40;
 
+/// Upper bound on plane count / requested plane index. Far above any real
+/// use, but small enough that `ensure_plane` can't be driven to allocate a
+/// runaway number of planes by a typo'd `plane-switch:99999999` or rule
+/// `plane` value (issue #2), and `ordinal << ID_STRIDE_SHIFT` stays well
+/// clear of u64 overflow. Enforced at parse (config/IPC) and clamped
+/// defensively in `ensure_plane`.
+pub const MAX_PLANES: usize = 256;
+
 /// Stable id for a plane in the pool; allocated from a monotonic
 /// counter, never reused.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -476,6 +484,10 @@ impl AtlasState {
     /// place a window on a target plane in the background. `n` is assumed
     /// >= 1 (callers validate).
     pub fn ensure_plane(&mut self, n: usize) -> PlaneId {
+        // Defensive cap: parse-time validation (config/IPC) already rejects
+        // n > MAX_PLANES, but `ensure_plane` is pub — never let a stray
+        // caller drive a runaway allocation loop (issue #2).
+        let n = n.min(MAX_PLANES);
         while self.planes.len() < n {
             self.create_plane();
         }
