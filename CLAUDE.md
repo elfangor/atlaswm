@@ -118,6 +118,29 @@ the real dual-monitor RTX 3080 box. The findings that got there:
   right-most window leaves a big empty space on screen (viewport doesn't
   re-fill / columns don't repack toward the focus). Diagnosis not started (the
   user said skip it for now).
+- **OPEN: Discord freeze (2026-06-14), under investigation.** User launched
+  Discord → small window stuck loading, then the whole session went
+  unresponsive in ~10s freeze/catch-up cycles (input too), and `Super+Shift+E`
+  "errored and didn't go back to greetd" (the loop was stalled; it did exit
+  ~12s later). Discord's GPU process SIGSEGV'd (coredump); atlaswm did NOT dump
+  core and its trace shows Discord's windows closing then a clean `Quit` — so
+  the event loop was STALLED (classic GPU/EGL hang), not panicked. Root cause
+  unconfirmed because **the session's stderr was discarded by greetd** — now
+  FIXED: `--session` redirects stderr to
+  `$XDG_STATE_HOME/atlaswm/session.log` (+ `.old`; RUST_BACKTRACE=1 via the
+  launcher), commit 2412f99. atlaswm has **no XWayland**, so Discord runs
+  native-Wayland on nvidia (the fragile path); the leading suspects are a
+  dmabuf import / EGL stall on a buffer Discord submits. **Next: user rebuilds,
+  reproduces, sends `session.log`.** Likely points to XWayland (the durable fix
+  for Discord/Steam) and/or a render-path guard against a blocking GL call.
+- **Border/gaps consistency fix SHIPPED (b515017):** gaps + borders were only
+  applied to the active plane (sync_layout); a monitor showing a non-active
+  plane (divergent render) used raw placements → windows shifted up-left and
+  lost borders when the pointer crossed to it. Factored into a shared
+  `state::decorate(layout, …)` used by BOTH sync_layout and the DRM divergent
+  render. Also added **borders on unfocused windows** (user request): unfocused
+  tiled → new `border-unfocused` colour (focused→border-focus,
+  unfocused-float→border-float). DEFAULT_CONFIG + config-reference updated.
 - **Wallpaper → swaybg (CONFIRMED):** hyprpaper + the Hyprland
   `set-wallpaper.sh` need `hyprctl monitors` (Hyprland IPC, absent here);
   swaybg (`spawn-at-startup "swaybg" "-i" <wall> "-m" "fill"`) is the clean
