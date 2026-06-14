@@ -251,6 +251,21 @@ impl Node {
     }
 }
 
+/// Every leaf currently shown for this node: the active member of a tab
+/// group, and all children of a split (recursively). Each returned id has a
+/// placed rect, so this is the candidate set for geometric focus entry.
+pub(crate) fn visible_leaves(node: &Node, out: &mut Vec<WindowId>) {
+    match node {
+        Node::Window(w) => out.push(*w),
+        Node::Tabs { windows, active } => out.push(windows[*active]),
+        Node::Split { children, .. } => {
+            for c in children {
+                visible_leaves(&c.node, out);
+            }
+        }
+    }
+}
+
 /// The leaf you land on when entering `node` moving in `dir`:
 /// Right/Down enter at the first child, Left/Up at the last.
 pub(crate) fn entry_leaf(node: &Node, forward: bool) -> WindowId {

@@ -1,5 +1,5 @@
-use crate::geometry::{Rect, Size};
-use crate::node::{mean_w, share_px, Node, Weighted};
+use crate::geometry::{Point, Rect, Size};
+use crate::node::{mean_w, share_px, visible_leaves, Node, Weighted};
 use crate::resize::MIN_COLUMN_PX;
 
 /// Opaque handle for a window. Allocated by [`Layout`]; the shell maps it
@@ -493,28 +493,46 @@ impl Layout {
                 return;
             }
         }
+        // Where the window we're leaving sits, so cross-cell entry can align
+        // to it geometrically instead of always landing on the first leaf.
+        let cursor = self
+            .rect_of(self.focus.unwrap())
+            .map(|r| Point {
+                x: r.x + r.w / 2,
+                y: r.y + r.h / 2,
+            })
+            .unwrap_or(Point { x: 0, y: 0 });
         let target = match dir {
             Dir::Left => {
                 if c > 0 {
                     let col = &self.rows[r].columns[c - 1];
-                    Some(col.cells[i.min(col.cells.len() - 1)].node.visible())
+                    let node = &col.cells[i.min(col.cells.len() - 1)].node;
+                    Some(self.entry_leaf_for(node, dir, cursor))
                 } else {
                     None
                 }
             }
-            Dir::Right => self.rows[r].columns.get(c + 1).map(|col| {
-                col.cells[i.min(col.cells.len() - 1)].node.visible()
-            }),
+            Dir::Right => {
+                if let Some(col) = self.rows[r].columns.get(c + 1) {
+                    let node = &col.cells[i.min(col.cells.len() - 1)].node;
+                    Some(self.entry_leaf_for(node, dir, cursor))
+                } else {
+                    None
+                }
+            }
             Dir::Up => {
                 if i > 0 {
-                    Some(self.rows[r].columns[c].cells[i - 1].node.visible())
+                    let node = &self.rows[r].columns[c].cells[i - 1].node;
+                    Some(self.entry_leaf_for(node, dir, cursor))
                 } else if r > 0 {
                     // cross rows geometrically: land in the column that
                     // contains this column's x-center, not the same index
                     let x = self.column_center_x(r, c);
                     let row = &self.rows[r - 1];
                     let tc = Self::column_at_x(row, x).min(row.columns.len() - 1);
-                    row.columns[tc].cells.last().map(|c| c.node.visible())
+                    // entering from below -> the last (bottom) cell of that column
+                    let node = &row.columns[tc].cells.last().unwrap().node;
+                    Some(self.entry_leaf_for(node, dir, cursor))
                 } else {
                     None
                 }
@@ -522,19 +540,57 @@ impl Layout {
             Dir::Down => {
                 let col = &self.rows[r].columns[c];
                 if i + 1 < col.cells.len() {
-                    Some(col.cells[i + 1].node.visible())
-                } else {
+                    let node = &col.cells[i + 1].node;
+                    Some(self.entry_leaf_for(node, dir, cursor))
+                } else if let Some(row) = self.rows.get(r + 1) {
                     let x = self.column_center_x(r, c);
-                    self.rows.get(r + 1).map(|row| {
-                        let tc = Self::column_at_x(row, x).min(row.columns.len() - 1);
-                        row.columns[tc].cells[0].node.visible()
-                    })
+                    let tc = Self::column_at_x(row, x).min(row.columns.len() - 1);
+                    // entering from above -> the first (top) cell of that column
+                    let node = &row.columns[tc].cells[0].node;
+                    Some(self.entry_leaf_for(node, dir, cursor))
+                } else {
+                    None
                 }
             }
         };
         if let Some(t) = target {
             self.focus = Some(t);
         }
+    }
+
+    /// The leaf to focus when entering `node`'s tree moving in `dir`, coming
+    /// from a window centered at `cursor`. Lands on the leaf touching the
+    /// entry edge (the side of the cell we cross into) that is nearest the
+    /// cursor on the cross axis — instead of always the first leaf
+    /// (`Node::visible`). So moving Right into a `[top / bottom]` split from a
+    /// low window lands on the bottom pane, not the top. Geometry is read from
+    /// the global placement, so `node` must be a currently-placed cell tree.
+    fn entry_leaf_for(&self, node: &Node, dir: Dir, cursor: Point) -> WindowId {
+        let horizontal = matches!(dir, Dir::Left | Dir::Right);
+        let mut leaves = Vec::new();
+        visible_leaves(node, &mut leaves);
+        leaves
+            .into_iter()
+            .min_by_key(|&id| {
+                let r = self.rect_of(id).unwrap_or(Rect::new(0, 0, 0, 0));
+                // Primary: how flush the leaf is against the entry edge along
+                // the move axis (smaller = closer). Secondary: cross-axis
+                // distance from the cursor. Leaves sharing the entry edge tie
+                // on the primary key, so the cursor breaks the tie.
+                let edge = match dir {
+                    Dir::Right => r.x,             // entering from the left
+                    Dir::Left => -(r.x + r.w),     // entering from the right
+                    Dir::Down => r.y,              // entering from the top
+                    Dir::Up => -(r.y + r.h),       // entering from the bottom
+                };
+                let cross = if horizontal {
+                    (r.y + r.h / 2 - cursor.y).abs()
+                } else {
+                    (r.x + r.w / 2 - cursor.x).abs()
+                };
+                (edge, cross)
+            })
+            .unwrap_or_else(|| node.visible())
     }
 
     /// Cycle the focused window's column through the width presets
@@ -1852,6 +1908,59 @@ mod tests {
         l.focus_dir(Dir::Left); // into a
         assert_eq!(l.focused(), Some(a));
         l.focus_dir(Dir::Right); // back into the v-split: first (top) leaf
+        assert_eq!(l.focused(), Some(b));
+    }
+
+    /// Crossing a CELL boundary (column to column) now enters the neighbour's
+    /// tree geometrically: a `[top / bottom]` split is entered at the pane
+    /// nearest where you came from, not always the first (top) leaf.
+    #[test]
+    fn focus_crosses_into_a_column_at_the_aligned_pane() {
+        let mut l = layout();
+        let a = l.insert_window(); // col0: a (focus a)
+        let d = l.split_spawn(false); // col0 v-split [a(top) / d(bottom)], focus d
+        let b = l.insert_window(); // col1: b (inserted right of col0)
+        let c = l.split_spawn(false); // col1 v-split [b(top) / c(bottom)], focus c
+
+        // Sanity: the geometry is two stacked panes per column.
+        assert_eq!(l.rect_of(a).unwrap().y, 0);
+        assert_eq!(l.rect_of(d).unwrap().y, 360);
+        assert_eq!(l.rect_of(b).unwrap().y, 0);
+        assert_eq!(l.rect_of(c).unwrap().y, 360);
+
+        // From the BOTTOM-left pane, moving Right lands on the BOTTOM-right
+        // pane (c) — not the top one (b), which the old first-leaf entry gave.
+        l.set_focus(d);
+        l.focus_dir(Dir::Right);
+        assert_eq!(l.focused(), Some(c));
+
+        // From the TOP-left pane, Right lands on the TOP-right pane (b).
+        l.set_focus(a);
+        l.focus_dir(Dir::Right);
+        assert_eq!(l.focused(), Some(b));
+
+        // Symmetric: Left from the bottom-right pane lands on the bottom-left.
+        l.set_focus(c);
+        l.focus_dir(Dir::Left);
+        assert_eq!(l.focused(), Some(d));
+    }
+
+    /// Entering a column whose cell is split along the MOVE axis lands on the
+    /// pane flush against the entry edge (leftmost when moving Right),
+    /// regardless of the cross-axis cursor.
+    #[test]
+    fn focus_crosses_into_a_horizontal_split_at_the_entry_edge() {
+        let mut l = layout();
+        let a = l.insert_window(); // col0: a
+        let b = l.insert_window(); // col1: b (focus b)
+        let c = l.split_spawn(true); // col1 h-split [b(left) | c(right)], focus c
+
+        assert!(l.rect_of(b).unwrap().x < l.rect_of(c).unwrap().x);
+
+        // Moving Right from col0 enters col1 from the left -> b (the left
+        // pane), never the far one (c).
+        l.set_focus(a);
+        l.focus_dir(Dir::Right);
         assert_eq!(l.focused(), Some(b));
     }
 
