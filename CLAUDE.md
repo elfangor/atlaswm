@@ -58,11 +58,13 @@ The `Unable to become drm master` warning is BENIGN under logind (only
 gates VT-switch master drop/acquire, confirmed from Smithay source; modern
 kernel grants modeset). Render-loop liveness needed a fix (empty-frame
 timer re-arm) — done. **Tasks 6 (libinput), 7 (VT switch) NOT started.**
-**Hardware finding (promotes #8):** the DRM backend does NOT advertise the
-linux-dmabuf global to clients yet (only winit does), so GL-only clients
-(kitty) hit `libEGL … fd -1` and can't render — issue #8 (deferred) is now
-REQUIRED for a usable session, not just polish; shm clients (foot) would
-render now. `scripts/test-drm.sh` automates the TTY bring-up (stop DM →
+**Hardware finding:** a GL client (kitty) RENDERS fine under the DRM
+backend even though it does NOT advertise a linux-dmabuf global yet — the
+`libEGL … fd -1`/`MESA-LOADER` warnings are Mesa's loader probing+failing,
+but NVIDIA's EGL (via GLVND) succeeds, so kitty drew its prompt on both
+monitors. So #8 (explicit dmabuf global + format feedback) stays
+worthwhile for broad client compat (pure-Mesa apps) + perf, but is NOT
+blocking. The real gap to a usable session is INPUT (Task 6). `scripts/test-drm.sh` automates the TTY bring-up (stop DM →
 run → restore). Remaining Part B is still hands-on hardware-gated. Plan:
 `docs/superpowers/plans/2026-06-13-m5-phase12-drm-bringup.md` (Part A =
 Tasks 1–2 done; Part B = Tasks 3–7 pending hardware; the DRM tasks are
