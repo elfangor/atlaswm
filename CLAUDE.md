@@ -38,6 +38,40 @@ M1 plan: `docs/superpowers/plans/2026-06-11-m1-nested-compositor.md`.
 
 ## Next step
 
+**🎉 GREETER SESSION LIVE — M5 END GOAL HIT (2026-06-14):** atlaswm runs as
+the user's real **greetd-selected Wayland session** on the RTX 3080 (pick it
+via tuigreet F3; `start-atlaswm` launcher → DRM backend). HARDWARE-CONFIRMED
+in-session: **waybar anchors** (layer-shell ✓), **cursor moves + click**
+(libinput + cursor ✓), **dunst notifications** ✓. NixOS wiring (the user's
+`/etc/nixos`, flake-based): atlaswm added as a `git+file://` input,
+`services.displayManager.sessionPackages += atlaswm`, tuigreet switched to
+`--sessions` (keeps `--cmd start-hyprland` as the Enter-default). The flake
+package ships `start-atlaswm` (makeWrapper: sets XDG session identity, execs
+the lib-wrapped `atlaswm --session`; **no nixGL** — libglvnd reaches the
+system NVIDIA driver) + `passthru.providedSessions=["atlaswm"]` (required by
+sessionPackages) + an absolute-path Exec in the .desktop.
+
+**Real-hardware findings (2026-06-14, in-session):**
+- **Multi-output gap → Phase 3a shipped (239bf1c):** both monitors mirrored
+  the same plane with a ghost cursor on both, and only output 0 responded to
+  pan/focus. Phase 3a adds a **combined screen space** (`OutputState.global_pos`,
+  laid left-to-right), a pointer that **roams the union** and makes the output
+  it lands on **active** (pan/zoom/focus follow the mouse's monitor), and a
+  cursor drawn **only on the output it's over**. winit behavior-neutral.
+  **Feel-test pending on the dual-monitor box.** Remaining: 3b per-output
+  keyboard focus, 3c arrangement+hotplug, 3d per-output plane attach. Spec:
+  `docs/superpowers/specs/2026-06-14-m5-phase3-multi-output.md`.
+- **Wallpaper NOT working:** hyprpaper + the Hyprland `set-wallpaper.sh` use
+  `hyprctl monitors` (Hyprland IPC, absent here); an atlaswm-specific
+  `~/.config/atlaswm/set-wallpaper.sh` (empty-monitor IPC form) was added but
+  is unconfirmed. **Clean fix pending: install `swaybg`** (not on the system)
+  then `spawn-at-startup "swaybg" "-i" <wall> "-m" "fill"`.
+- **waybar sound icon:** the module IS live (waybar is a pipewire client; sink
+  fine/unmuted). Missing icon was a **glyph** thing — the FontAwesome speaker
+  glyphs weren't rendering while the Material-Design network glyph did; fixed
+  the user's `~/.config/waybar/config.jsonc` pulseaudio `format-icons` to
+  Material-Design speakers (restart waybar to see). Not an atlaswm issue.
+
 **wlr-layer-shell shipped (2026-06-14), feel-test-pending** — bars /
 panels / launchers (waybar, eww, fuzzel) can anchor to a monitor edge.
 `zwlr_layer_shell_v1` advertised via `WlrLayerShellState` on `AtlasState` +
