@@ -182,9 +182,39 @@ wlr-layer-shell client so it gets the keyboard grab atlaswm already
 implements). `~/.config/atlaswm/config.kdl` updated; **needs rebuild +
 relogin** (the running old binary rejects the whole live-reload because
 it can't parse `spawn:` → keeps last-good, so neither Super nor the
-launcher apply until the new binary is in). NOTE: `resolved_mod()` still
-hard-maps Auto→Alt (the "Super on a real session" backend-aware default
-is still a roadmap TODO — the user sets `mod "super"` explicitly for now).
+launcher apply until the new binary is in).
+
+**Backend-aware `Mod` default SHIPPED (2026-06-14, 62f949f)** — the M3
+config must-have is now complete: `mod "auto"` (the default) resolves to
+**Super on a real session (DRM), Alt nested (winit)** instead of always
+Alt. `Config::resolved_mod_for(session)`; `Backend::is_session()` +
+`AtlasState::is_session()/resolved_mod()` thread the live backend into
+bind matching (`lookup_in/lookup_bind`) and `ipc::mod_name`. So a session
+user no longer needs an explicit `mod "super"` (the user's explicit
+override still works and still wins). Headless, 231 tests.
+
+**Protocol-maturity additions SHIPPED (2026-06-14), unit/compile-gated,
+behaviour additive** — done in the autonomous "continue the roadmap"
+session while the GPU was unavailable:
+- **primary-selection** (6d71dc0) — `zwp_primary_selection_v1`, so
+  middle-click paste works (smallvil only spoke `wl_data_device`).
+  `set_primary_focus` rides `focus_changed` next to the clipboard.
+- **wlr-data-control** (9043596) — `zwlr_data_control_v1`, so clipboard
+  managers (cliphist/clipman) and **wl-clip-persist** (keep clipboard
+  after the app closes) work. No client filter (wlroots-style).
+- **wp_viewporter** (2385094) — client surface crop/scale (mpv, video,
+  some GTK/SDL); handler-free, Smithay's surface render honours it.
+  All three are standard Smithay delegates; the wiring is verified
+  (build/clippy/tests) but the two-client clipboard / viewport behaviour
+  is only confirmable with real clients (user's session).
+- **idle-notify deliberately NOT done:** `IdleNotifierState<D>` needs
+  `LoopHandle<'static, AtlasState>`, but atlaswm's loop is over
+  `CalloopData` (a wrapper) — an architectural impedance, not a clean
+  drop-in. Left for a dedicated session (auto-lock via swayidle would
+  build on it; manual lock already works via `spawn:swaylock`). The other
+  big roadmap items (gaming relative-pointer/constraints — input-path,
+  XWayland, screen-share, eye-candy, interaction-feedback visual) need
+  display/hardware/design and were intentionally not attempted blind.
 
 **M5 Phase 1+2 Part A (backend abstraction) shipped (2026-06-13),
 verified nested** — the structural groundwork for the DRM backend, built
