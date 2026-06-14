@@ -253,8 +253,9 @@ pub fn init_winit(
         }),
         // Full output rect until a layer surface reserves an exclusive zone.
         usable: Rectangle::from_size((mode.size.w, mode.size.h).into()),
-        // winit is a single output at the screen origin.
+        // winit is a single output at the screen origin, showing the active plane.
         global_pos: (0, 0).into(),
+        attached: state.active,
     });
     state.active_output = 0;
     state.set_reference_size_all(atlas_layout::Size {

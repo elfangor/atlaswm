@@ -204,10 +204,12 @@ submaps {
 // Multi-output layout: place monitors in the combined screen space by name
 // (x grows right). An unlisted output is appended left-to-right. Use this to
 // set which monitor is left/right. Names match your connectors (DP-1, …).
+// Optional plane=N (1-based) sets the plane that monitor starts on (Phase
+// 3d: each monitor can show its own plane; omit = the shared active plane).
 //
 // outputs {
-//     "DP-1"     x=0    y=0
-//     "HDMI-A-1" x=1920 y=0
+//     "DP-1"     x=0    y=0 plane=1
+//     "HDMI-A-1" x=1920 y=0 plane=2
 // }
 "##;
 
@@ -235,11 +237,22 @@ pub struct Config {
     /// first element is the program. Run by `main` after backend init; NOT
     /// re-run on live reload.
     pub startup: Vec<Vec<String>>,
-    /// Explicit per-output positions in the combined screen space (M5 Phase
-    /// 3), by output name (e.g. "DP-1"). An output found here is placed at
-    /// its position; any output NOT listed is appended left-to-right after
-    /// the others (the default). Lets you set which monitor is left/right.
-    pub outputs: Vec<(String, atlas_layout::Point)>,
+    /// Explicit per-output config in the combined screen space (M5 Phase 3),
+    /// by output name (e.g. "DP-1"). An output found here is placed at its
+    /// position; any output NOT listed is appended left-to-right (the
+    /// default). Lets you set which monitor is left/right, and (Phase 3d) the
+    /// plane each monitor starts on.
+    pub outputs: Vec<OutputCfg>,
+}
+
+/// Per-output configuration (`outputs { "<name>" x=.. y=.. plane=N }`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct OutputCfg {
+    pub name: String,
+    pub pos: atlas_layout::Point,
+    /// Startup plane for this output, 1-based like `plane-switch:N` (Phase
+    /// 3d). `None` = the default (plane 1 / the active plane).
+    pub plane: Option<usize>,
 }
 
 impl Default for Config {
@@ -264,7 +277,7 @@ struct ScalarOverrides {
     tab_active: Option<[f32; 4]>,
     tab_inactive: Option<[f32; 4]>,
     startup: Option<Vec<Vec<String>>>,
-    outputs: Option<Vec<(String, atlas_layout::Point)>>,
+    outputs: Option<Vec<OutputCfg>>,
 }
 
 impl ScalarOverrides {
@@ -720,21 +733,22 @@ fn collect(text: &str) -> Result<CollectResult, String> {
                 // output name: `outputs { "DP-1" x=0 y=0 "HDMI-A-1" x=1920 y=0 }`.
                 // An unlisted output is appended left-to-right (the default).
                 let children = node.children().ok_or("outputs: expected a children block")?;
-                let mut out: Vec<(String, atlas_layout::Point)> = Vec::new();
+                let mut out: Vec<OutputCfg> = Vec::new();
                 for out_node in children.nodes() {
                     let name = out_node.name().value().trim().to_string();
                     if name.is_empty() {
                         return Err("outputs: output name must not be empty".into());
                     }
-                    if out.iter().any(|(n, _)| n == &name) {
+                    if out.iter().any(|o| o.name == name) {
                         return Err(format!("outputs: duplicate output {name:?}"));
                     }
                     let mut x: Option<i32> = None;
                     let mut y: Option<i32> = None;
+                    let mut plane: Option<usize> = None;
                     for entry in out_node.entries() {
                         let Some(key) = entry.name() else {
                             return Err(format!(
-                                "output {name:?}: expected x=/y= properties, not a bare argument"
+                                "output {name:?}: expected x=/y=/plane= properties, not a bare argument"
                             ));
                         };
                         let v = parse_i32_entry(
@@ -744,12 +758,25 @@ fn collect(text: &str) -> Result<CollectResult, String> {
                         match key.value() {
                             "x" => x = Some(v),
                             "y" => y = Some(v),
+                            "plane" => {
+                                if v < 1 || v as usize > crate::state::MAX_PLANES {
+                                    return Err(format!(
+                                        "output {name:?}: plane must be 1..={}, got {v}",
+                                        crate::state::MAX_PLANES
+                                    ));
+                                }
+                                plane = Some(v as usize);
+                            }
                             other => return Err(format!("output {name:?}: unknown key {other:?}")),
                         }
                     }
                     let x = x.ok_or_else(|| format!("output {name:?}: missing x"))?;
                     let y = y.ok_or_else(|| format!("output {name:?}: missing y"))?;
-                    out.push((name, atlas_layout::Point { x, y }));
+                    out.push(OutputCfg {
+                        name,
+                        pos: atlas_layout::Point { x, y },
+                        plane,
+                    });
                 }
                 scalars.outputs = Some(out);
             }
@@ -1319,14 +1346,22 @@ mod tests {
     #[test]
     fn outputs_section_parses_positions() {
         let c = Config::parse(
-            "outputs {\n  \"DP-1\" x=0 y=0\n  \"HDMI-A-1\" x=1920 y=0\n}",
+            "outputs {\n  \"DP-1\" x=0 y=0\n  \"HDMI-A-1\" x=1920 y=0 plane=2\n}",
         )
         .unwrap();
         assert_eq!(
             c.outputs,
             vec![
-                ("DP-1".to_string(), atlas_layout::Point { x: 0, y: 0 }),
-                ("HDMI-A-1".to_string(), atlas_layout::Point { x: 1920, y: 0 }),
+                OutputCfg {
+                    name: "DP-1".to_string(),
+                    pos: atlas_layout::Point { x: 0, y: 0 },
+                    plane: None,
+                },
+                OutputCfg {
+                    name: "HDMI-A-1".to_string(),
+                    pos: atlas_layout::Point { x: 1920, y: 0 },
+                    plane: Some(2),
+                },
             ]
         );
         // default has none
@@ -1335,6 +1370,8 @@ mod tests {
         assert!(Config::parse("outputs { \"DP-1\" 0 0 }").is_err());
         assert!(Config::parse("outputs { \"DP-1\" x=0 }").is_err());
         assert!(Config::parse("outputs { \"DP-1\" x=0 y=0 \"DP-1\" x=1 y=0 }").is_err());
+        // plane must be >= 1 and within bounds
+        assert!(Config::parse("outputs { \"DP-1\" x=0 y=0 plane=0 }").is_err());
     }
 
     #[test]

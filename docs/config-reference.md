@@ -187,9 +187,11 @@ submaps {
 // Multi-output layout: place monitors in the combined screen space by name
 // (x grows right). An unlisted output is appended left-to-right. Use this to
 // set which monitor is left/right. Names match your connectors (DP-1, …).
+// Optional plane=N (1-based) sets the plane that monitor starts on (Phase
+// 3d: each monitor can show its own plane; omit = the shared active plane).
 //
 // outputs {
-//     "DP-1"     x=0    y=0
-//     "HDMI-A-1" x=1920 y=0
+//     "DP-1"     x=0    y=0 plane=1
+//     "HDMI-A-1" x=1920 y=0 plane=2
 // }
 ```

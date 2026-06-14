@@ -616,6 +616,13 @@ fn connector_connected(
     let global_pos = state
         .configured_output_pos(&name)
         .unwrap_or_else(|| (state.next_global_x(), 0).into());
+    // Startup plane (Phase 3d): config `outputs { "<name>" plane=N }`
+    // (1-based, autocreated) or the active plane by default.
+    let cfg_plane = state.configured_output_plane(&name);
+    let attached = match cfg_plane {
+        Some(n) => state.ensure_plane(n),
+        None => state.active,
+    };
     state.outputs.push(crate::state::OutputState {
         output: output.clone(),
         viewport: atlas_layout::Viewport::new(atlas_layout::Size {
@@ -627,6 +634,7 @@ fn connector_connected(
             (drm_mode.size().0 as i32, drm_mode.size().1 as i32).into(),
         ),
         global_pos,
+        attached,
     });
     // The first output is the active one; its size is the layout reference.
     if output_idx == 0 {

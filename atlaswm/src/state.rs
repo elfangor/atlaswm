@@ -66,6 +66,11 @@ pub struct OutputState {
     /// its cursor at `global - global_pos`. Outputs are laid out
     /// left-to-right at creation. winit has one output at (0,0).
     pub global_pos: Point<i32, Logical>,
+    /// The plane this output shows (M5 Phase 3d). Set at creation from the
+    /// config (`outputs { "<name>" plane=N }`) or the active plane. Phase
+    /// 3d-1 only TRACKS it (render still follows the global active plane);
+    /// 3d-2 makes a non-active output render its own attached plane.
+    pub attached: PlaneId,
 }
 
 /// One plane in the pool: its own layout (sheet/floats/focus — the
@@ -450,8 +455,19 @@ impl AtlasState {
         self.config
             .outputs
             .iter()
-            .find(|(n, _)| n == name)
-            .map(|(_, p)| Point::from((p.x, p.y)))
+            .find(|o| o.name == name)
+            .map(|o| Point::from((o.pos.x, o.pos.y)))
+    }
+
+    /// An output's explicitly-configured startup plane (`outputs { "<name>"
+    /// plane=N }`, 1-based), if the config names it (Phase 3d). `None` =
+    /// default (the active plane).
+    pub fn configured_output_plane(&self, name: &str) -> Option<usize> {
+        self.config
+            .outputs
+            .iter()
+            .find(|o| o.name == name)
+            .and_then(|o| o.plane)
     }
 
     // ── Plane pool ────────────────────────────────────────────────────
