@@ -48,26 +48,42 @@ fields, with `viewport()`/`viewport_mut()`/`active_output_state()`
 accessors; and a `Backend` enum (`atlaswm/src/backend/mod.rs`, currently
 just `Winit(WinitGraphicsBackend)`, `winit()`/`winit_mut()` accessors)
 replacing the concrete `backend` field so the DRM variant can coexist.
-**Part B Tasks 3–6 DONE; 3–5 HARDWARE-VERIFIED (2026-06-14):** DRM session
-opens (libseat/udev/primary-GPU/GBM/EGL/GlesRenderer — Task 4), and
-**modeset + per-crtc DrmCompositor render WORKS on the real RTX 3080 /
+**Part B Tasks 3–7 DONE (code-complete); 3–5 HARDWARE-VERIFIED (2026-06-14):**
+DRM session opens (libseat/udev/primary-GPU/GBM/EGL/GlesRenderer — Task 4),
+and **modeset + per-crtc DrmCompositor render WORKS on the real RTX 3080 /
 nvidia-open** (Task 5): both monitors (HDMI-A-1 + DP-1, 1080p60) light up
 from a TTY via `scripts/test-drm.sh`. The "RTX 3080 DRM wildcard" is now
 EMPIRICALLY DEAD — the KMS→GBM→EGL→GLES→present path runs on this card.
 The `Unable to become drm master` warning is BENIGN under logind (only
 gates VT-switch master drop/acquire, confirmed from Smithay source; modern
 kernel grants modeset). Render-loop liveness needed a fix (empty-frame
-timer re-arm) — done. **Task 6 (libinput keyboard) shipped + pushed
-(2026-06-14, commit 98b8085), reviewed (API verified vs smithay 0.7.0,
-220 tests green) but NOT yet hardware-gated** — the user runs the TTY
-keyboard gate via `scripts/test-drm.sh` (Mod+Return spawn, Mod+hjkl focus,
-Mod+Ctrl+hjkl pan, Mod+z zoom, typing → focused kitty). Wiring: a
-udev-seat `Libinput` context + `LibinputInputBackend` inserted into
-calloop, dispatching to the already-generic
-`AtlasState::process_input_event<I: InputBackend>` (winit untouched); the
-context is kept on `DrmBackend.libinput` so Task 7 can suspend/resume it
-on VT switch. **Task 6b (pointer motion + cursor sprite) and Task 7 (VT
-switch: SessionEvent Pause/Activate) NOT started.**
+timer re-arm) — done. **Tasks 6 (libinput keyboard, commit 98b8085), 6b
+(pointer motion + cursor sprite, 712bd1d + e997661), and 7 (VT switch,
+bafdd66) all shipped + pushed (2026-06-14), reviewed (APIs verified vs
+smithay 0.7.0; 220 tests green; clippy clean) but NOT yet hardware-gated**
+— the user runs the TTY gate via `scripts/test-drm.sh`.
+  - **Task 6 (keyboard):** udev-seat `Libinput` context + `LibinputInputBackend`
+    into calloop → the already-generic `AtlasState::process_input_event<I:
+    InputBackend>` (winit untouched); context kept on `DrmBackend.libinput`.
+  - **Task 6b (pointer):** relative motion (`InputEvent::PointerMotion`, was a
+    no-op) now accumulates `event.delta()` onto `last_pointer_screen`, clamps
+    to the output, and delegates to a shared `AtlasState::pointer_moved(raw,
+    time)` (extracted from the absolute/winit arm — winit behavior-identical).
+    **Cursor sprite** is DRM-only (winit's host draws it): `atlaswm/src/cursor.rs`
+    loads the xcursor theme (default/left_ptr, `XCURSOR_THEME`/`_SIZE` env)
+    into a `MemoryRenderBuffer` (Abgr8888 from `pixels_rgba`) with a
+    synthesized-square fallback; `cursor_image` SeatHandler stores the
+    `CursorImageStatus`; `render_surface` prepends the cursor topmost wrapped
+    in an identity `RescaleRenderElement` (screen-space, zoom-independent),
+    handling Hidden/Surface(client)/Named(themed). New `AtlasRenderElement::
+    Cursor` variant (+`ImportMem` bound). dep: `xcursor`.
+  - **Task 7 (VT switch):** the session notifier handles `SessionEvent`:
+    PauseSession → `libinput.suspend()` + `device.drm.pause()` each; Activate
+    → `libinput.resume()` + `device.drm.activate(false)` + per-compositor
+    `reset_state()` + `render_surface` redraw to restart the vblank loop.
+  **Remaining Part B for a polished session:** in-session quit bind on DRM
+  (the only exit today is the script timeout / Ctrl+C / VT-away); per-output
+  pointer + multi-output plane attach is Phase 3.
 **Hardware finding:** a GL client (kitty) RENDERS fine under the DRM
 backend even though it does NOT advertise a linux-dmabuf global yet — the
 `libEGL … fd -1`/`MESA-LOADER` warnings are Mesa's loader probing+failing,
@@ -79,8 +95,10 @@ run → restore). Remaining Part B is still hands-on hardware-gated. Plan:
 `docs/superpowers/plans/2026-06-13-m5-phase12-drm-bringup.md` (Part A =
 Tasks 1–2 done; Part B = Tasks 3–6 done, 7 pending; the DRM tasks are
 specified as architecture + the anvil v0.7.0 reference + incremental
-hardware gates). **Next: Task 6b (pointer) + Task 7 (VT switch)**, then
-Phase 3 (multi-output plane attachment) + Phase 4 (`.desktop`).
+hardware gates). **Next: the user's TTY hardware gate** (keyboard +
+mouse/cursor + VT switch via `scripts/test-drm.sh`), then Phase 3
+(multi-output plane attachment + per-output pointer) + Phase 4
+(`.desktop` greeter session). A DRM quit bind is a small loose end.
 
 **M5 Phase 0 (viewport extraction) shipped (2026-06-13), pending user
 acceptance** (checklist: M5-phase0 plan Task 5 Step 4, 8 items): the

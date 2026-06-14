@@ -13,8 +13,10 @@
 #   4. run `atlaswm --session` for a while, logging to /tmp/atlas-drm.log
 #   5. on exit (timeout / Ctrl+C / crash): kill atlaswm + restart the DM
 #
-# Exit atlaswm early with Ctrl+C. It also auto-exits after a timeout so you
-# can never get permanently stuck (no VT/quit handling yet — that's Task 7).
+# Exit atlaswm early with Ctrl+C. VT switching works now (Task 7), so you
+# can also Ctrl+Alt+F<n> to another TTY. The timeout stays as a backstop so
+# you can never get permanently stuck (there's still no in-session quit bind
+# on DRM).
 #
 # Usage:  test-drm.sh [SECONDS]      (default 120; e.g. `test-drm.sh 300`)
 
@@ -73,9 +75,10 @@ sleep 1
 #    -k 5 SIGKILLs 5s later if it ignores SIGTERM. Output → screen + log.
 echo "▶ Launching atlaswm --session for ${TIMEOUT}s  (Ctrl+C to stop sooner)"
 echo "  Expect: both monitors → dark slate, then a kitty terminal tiled in."
-echo "  Keyboard works (Task 6): Mod+Return spawns, Mod+hjkl focus,"
-echo "  Mod+Ctrl+hjkl pan, Mod+z zoom, typing goes to the focused kitty."
-echo "  (Mouse not wired yet — Task 6b — so pointer does nothing.)"
+echo "  Input works: Mod+Return spawns, Mod+hjkl focus, Mod+Ctrl+hjkl pan,"
+echo "  Mod+z zoom, typing goes to the focused kitty; the mouse moves a"
+echo "  cursor, click-to-focus + Mod+drag move/resize work (Task 6/6b)."
+echo "  VT switching works (Task 7): Ctrl+Alt+F<n> away and back resumes."
 export RUST_LOG="${RUST_LOG:-atlaswm=debug,smithay=warn}"
 nix develop -c bash -c "timeout -k 5 ${TIMEOUT}s '$BIN' --session" 2>&1 | tee "$LOG"
 
