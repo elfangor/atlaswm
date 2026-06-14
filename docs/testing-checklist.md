@@ -51,6 +51,13 @@ then log out and back into the atlaswm session.
 
 (Listed for completeness; you confirmed this one already.)
 
+## E. Infrastructure (hard to verify directly — note for later)
+
+- [ ] **relative-pointer** (`zwp_relative_pointer_v1`) — raw mouse deltas for
+      mouse-look. There's nothing to *see* on its own; it pays off once a native
+      Wayland game / 3D app uses it (and once pointer-constraints lands for the
+      full pointer-lock). Just note if any game's camera control starts working.
+
 ---
 
 _Add new items below as features land._

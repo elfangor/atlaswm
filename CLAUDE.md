@@ -225,7 +225,14 @@ session while the GPU was unavailable:
   after the app closes) work. No client filter (wlroots-style).
 - **wp_viewporter** (2385094) — client surface crop/scale (mpv, video,
   some GTK/SDL); handler-free, Smithay's surface render honours it.
-  All three are standard Smithay delegates; the wiring is verified
+- **relative-pointer** (7cfaa47) — `zwp_relative_pointer_v1`, raw mouse
+  deltas for mouse-look. Additive: `pointer_moved` emits `relative_motion`
+  alongside the absolute motion (DRM/libinput passes the device delta, winit
+  passes None). The SAFE half of the gaming pair; **pointer-constraints
+  (pointer-lock) deliberately deferred** — it restructures the live motion
+  path and needs a native game + the user's eyes to verify (keyboard
+  shortcuts still work under it, so it's recoverable, but not worth doing
+  blind). All standard Smithay delegates; the wiring is verified
   (build/clippy/tests) but the two-client clipboard / viewport behaviour
   is only confirmable with real clients (user's session).
 - **idle-notify deliberately NOT done:** `IdleNotifierState<D>` needs
