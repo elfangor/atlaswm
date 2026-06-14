@@ -25,6 +25,13 @@ impl CompositorHandler for AtlasState {
     }
 
     fn client_compositor_state<'a>(&self, client: &'a Client) -> &'a CompositorClientState {
+        // The XWayland client carries smithay's `XWaylandClientData`, not our
+        // `ClientState`, so check it first — otherwise the downcast+unwrap
+        // panics the moment XWayland binds a global (e.g. wl_output) at
+        // startup. Regular Wayland clients fall through to `ClientState`.
+        if let Some(data) = client.get_data::<smithay::xwayland::XWaylandClientData>() {
+            return &data.compositor_state;
+        }
         &client.get_data::<ClientState>().unwrap().compositor_state
     }
 
