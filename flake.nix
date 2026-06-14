@@ -24,7 +24,7 @@
       #          environment.systemPackages + a greetd sessions dir), then
       #          pick "atlaswm" at the greeter. See README "Run as a session".
       packages = forAllSystems (pkgs: {
-        default = self.packages.${pkgs.system}.atlaswm;
+        default = self.packages.${pkgs.stdenv.hostPlatform.system}.atlaswm;
         atlaswm = pkgs.rustPlatform.buildRustPackage {
           pname = "atlaswm";
           version = "0.1.0";
