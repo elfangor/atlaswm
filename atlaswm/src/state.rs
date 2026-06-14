@@ -217,6 +217,10 @@ impl AtlasState {
         let data_device_state = DataDeviceState::new::<Self>(&dh);
         let popups = PopupManager::default();
 
+        // xdg-system-bell-v1: advertise it so clients defer their bell to us
+        // (stops kitty's audible double-bell). Hand-wired in `system_bell`.
+        crate::system_bell::init(&dh);
+
         let mut seat: Seat<Self> = seat_state.new_wl_seat(&dh, "winit");
         let xkb = smithay::input::keyboard::XkbConfig {
             layout: &config.xkb_layout,
