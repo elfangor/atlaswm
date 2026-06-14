@@ -61,11 +61,15 @@ then log out and back into the atlaswm session.
 ## F. Appearance: focus border + gaps
 
 - [ ] **Focus border.** With defaults (`border-width 2`), the focused window
-      has a coloured border that **follows focus** as you move with
-      `Super+h/j/k/l`. Unfocused floating windows get a dimmer border; unfocused
-      tiled windows none.
+      has a bright `border-focus` border that **follows focus** as you move with
+      `Super+h/j/k/l`. Every other window now has a border too: unfocused tiled
+      → `border-unfocused` (dim), unfocused float → `border-float`.
+- [ ] **No shift across monitors.** With two monitors on different planes,
+      move the mouse between them — a monitor's windows must **not** jump/resize
+      or lose their border when it becomes the inactive one (this was the bug;
+      both monitors now decorate identically).
 - [ ] **Tune it.** In `appearance { … }`: `border-width 0` turns borders off;
-      `border-focus "#rrggbb"` / `border-float "#rrggbb"` change colours. Live
+      `border-focus` / `border-unfocused` / `border-float` change colours. Live
       reload picks it up.
 - [ ] **Gaps.** Set `gaps 8` (top level) → tiled windows get 8 px of space
       between them, and the focus border sits in the gap. `gaps 0` = gapless
@@ -88,6 +92,33 @@ then log out and back into the atlaswm session.
 - [ ] **Crash safety** (optional): `kill -9` the locker while locked → the
       screen stays black/locked (no windows leak); recover via VT switch. This
       is the correct secure behaviour.
+
+## H. XWayland (Phase 1 — X11 apps)
+
+> **You can test this NESTED** (run atlaswm in a window under Hyprland) — no
+> full session needed. It also runs in the real session. May sidestep the
+> Discord native-Wayland freeze (X11 is a different render path).
+
+- [ ] **X server is up.** In an atlaswm terminal, `echo $DISPLAY` prints `:N`
+      (e.g. `:0`/`:1`). If empty, XWayland didn't start — check `session.log`.
+- [ ] **Basic X app tiles + takes input.** `xterm` or `xeyes` (or
+      `DISPLAY=:N xterm`) opens, **tiles** like a normal window, takes keyboard
+      + mouse, and closes cleanly with `Super+q`.
+- [ ] **Discord.** Launch it → it should display + tile + take input (Phase 1).
+      Note whether the freeze is gone vs the native-Wayland path. Menus
+      (right-click) are best-effort in Phase 1 — they may be mispositioned when
+      the plane is panned/zoomed (known compromise, fixed in a later phase).
+- [ ] **Steam / a game.** Launches and displays. Move/resize/fullscreen window
+      ops are **Phase 2** — don't expect those to work yet; just that it shows
+      and takes input.
+- [ ] **Window rules on X11.** A `rules { rule { match app-id="..." } }` using
+      the X11 WM_CLASS matches (app-id/title come from the X11 class/title).
+- [ ] **No Wayland regression.** Native Wayland apps (kitty, waybar, wofi,
+      Firefox-Wayland) behave exactly as before.
+
+> Phase 1 scope: map / tile / input / close. NOT yet: X11 resize/move/maximize
+> window-manager ops (Phase 2), clipboard copy/paste between X11 and Wayland
+> (Phase 3), X11 titles in `atlasctl query windows`.
 
 ---
 

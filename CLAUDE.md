@@ -133,6 +133,28 @@ the real dual-monitor RTX 3080 box. The findings that got there:
   dmabuf import / EGL stall on a buffer Discord submits. **Next: user rebuilds,
   reproduces, sends `session.log`.** Likely points to XWayland (the durable fix
   for Discord/Steam) and/or a render-path guard against a blocking GL call.
+- **XWayland Phase 0+1 SHIPPED (2ad481b + 2cd1e31), DISPLAY-GATED.** The
+  durable fix for Discord/Steam (X11 apps). Done the DRM way: spec
+  `docs/superpowers/specs/2026-06-14-xwayland-design.md` + phased plan
+  `…/plans/2026-06-14-xwayland.md`. **Phase 0** (behaviour-neutral): window
+  lookup + focus are surface-kind-agnostic (`Window::wl_surface()` via
+  WaylandFocus, not the xdg toplevel). **Phase 1** (subagent-built, opus-
+  reviewed Wayland-neutral): smithay `xwayland` feature; xwayland-shell-v1
+  advertised; `start_xwayland` (main, backend-agnostic — **works nested winit
+  AND a DRM session**) spawns the server, on Ready starts `X11Wm` + exports
+  `DISPLAY=:N` for children. X11 windows become `Window::new_x11_window` and
+  flow through map_window / windows / Space / render / atlas-layout. Trait
+  placement: loop is over `CalloopData` but the shell global dispatches through
+  the Display (`AtlasState`), so `XwmHandler`+`XWaylandShellHandler` impl on
+  BOTH — real logic once in a private `XwmHandlerImpl` on AtlasState, a macro
+  forwards from both. `.toplevel()`-assuming paths made surface-kind-aware;
+  shared `state::remove_managed_window` (old toplevel_destroyed body) handles
+  both close paths. Override-redirect → `state.x11_unmanaged` (best-effort,
+  panned — Phase-1 compromise). **Stubbed:** resize/move/maximize/fullscreen/
+  minimize requests (Phase 2), clipboard X11↔Wayland (Phase 3), X11 IPC titles.
+  Native Wayland path byte-identical (build+clippy+231 tests). **Next: user
+  tests, easiest NESTED** (winit under Hyprland): `echo $DISPLAY`, xterm/
+  Discord/Steam display+tile+input — then Phase 2/3.
 - **Border/gaps consistency fix SHIPPED (b515017):** gaps + borders were only
   applied to the active plane (sync_layout); a monitor showing a non-active
   plane (divergent render) used raw placements → windows shifted up-left and
