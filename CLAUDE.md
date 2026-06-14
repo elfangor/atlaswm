@@ -71,6 +71,15 @@ sessionPackages) + an absolute-path Exec in the .desktop.
   glyphs weren't rendering while the Material-Design network glyph did; fixed
   the user's `~/.config/waybar/config.jsonc` pulseaudio `format-icons` to
   Material-Design speakers (restart waybar to see). Not an atlaswm issue.
+- **REAL atlaswm bug found + fixed (4ae546e): no frame callbacks to layer
+  surfaces.** The render paths called `send_frame` on windows but never on
+  layer surfaces, so a GTK bar (waybar) painted once on map and never redrew
+  — any async module (a custom-script module, the clock) froze at its first
+  value. The user's `custom/claude-usage` module showed blank: diagnosed by
+  tee-ing waybar's child stdout (valid JSON received) → so script/config were
+  fine (and worked under Hyprland); the missing frame callbacks were the
+  cause. Both backends now `send_frame` to every `layer_map_for_output(..)
+  .layers()` surface. Needs a rebuild + re-login to take effect.
 
 **wlr-layer-shell shipped (2026-06-14), feel-test-pending** — bars /
 panels / launchers (waybar, eww, fuzzel) can anchor to a monitor edge.
