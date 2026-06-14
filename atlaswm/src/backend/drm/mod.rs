@@ -33,10 +33,12 @@ use smithay::backend::{
         DrmDevice, DrmDeviceFd, DrmEvent, DrmNode, DrmSurface,
     },
     egl::{EGLContext, EGLDisplay},
+    libinput::{LibinputInputBackend, LibinputSessionInterface},
     renderer::{gles::GlesRenderer, ImportDma},
     session::{libseat::LibSeatSession, Event as SessionEvent, Session},
     udev::{all_gpus, primary_gpu, UdevBackend, UdevEvent},
 };
+use smithay::reexports::input::Libinput;
 use smithay::output::{Mode as WlMode, Output, PhysicalProperties, Subpixel};
 use smithay::reexports::{
     calloop::{
@@ -80,6 +82,10 @@ pub struct DrmBackend {
     /// chain dies after the first undamaged frame — the spawned terminal
     /// would never appear.
     pub loop_handle: LoopHandle<'static, CalloopData>,
+    /// The libinput context for this session. Kept here so it outlives the
+    /// calloop event source (which holds a clone) and so Task 7 can call
+    /// `suspend()`/`resume()` on VT switch.
+    pub libinput: Libinput,
 }
 
 /// Per-DRM-device resources. `surfaces` holds one `DrmCompositor` per
@@ -236,7 +242,28 @@ pub fn init_drm(
         })
         .map_err(|e| format!("failed to insert the udev backend source: {e}"))?;
 
-    // 4. Stash the (empty) backend into the state FIRST, so connector
+    // 4. Open libinput with a udev seat so all input devices on this seat
+    //    are enumerated automatically. `LibinputSessionInterface` wraps the
+    //    libseat session so libinput can open/close device fds via the same
+    //    privileged seat (no root required). The context is cloned into the
+    //    calloop source; we keep the original in `DrmBackend` so Task 7 can
+    //    call `suspend()`/`resume()` on VT switch.
+    let mut libinput_context =
+        Libinput::new_with_udev::<LibinputSessionInterface<LibSeatSession>>(
+            session.clone().into(),
+        );
+    libinput_context
+        .udev_assign_seat(&session.seat())
+        .map_err(|_| "failed to assign libinput udev seat")?;
+    let libinput_backend = LibinputInputBackend::new(libinput_context.clone());
+    handle
+        .insert_source(libinput_backend, move |event, _, data: &mut CalloopData| {
+            data.state.process_input_event(event);
+        })
+        .map_err(|e| format!("failed to insert the libinput event source: {e}"))?;
+    tracing::info!("DRM backend: libinput wired (seat {})", session.seat());
+
+    // 5. Stash the (empty) backend into the state FIRST, so connector
     //    bring-up (which needs `&mut AtlasState`) can reach it, then open
     //    the primary device + modeset its connectors immediately.
     data.state.backend = Some(crate::backend::Backend::Drm(DrmBackend {
@@ -244,6 +271,7 @@ pub fn init_drm(
         primary_gpu,
         devices: HashMap::new(),
         loop_handle: handle.clone(),
+        libinput: libinput_context,
     }));
 
     if let Some((device_id, path)) = primary_device {
