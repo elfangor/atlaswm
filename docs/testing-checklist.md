@@ -58,6 +58,37 @@ then log out and back into the atlaswm session.
       Wayland game / 3D app uses it (and once pointer-constraints lands for the
       full pointer-lock). Just note if any game's camera control starts working.
 
+## F. Appearance: focus border + gaps
+
+- [ ] **Focus border.** With defaults (`border-width 2`), the focused window
+      has a coloured border that **follows focus** as you move with
+      `Super+h/j/k/l`. Unfocused floating windows get a dimmer border; unfocused
+      tiled windows none.
+- [ ] **Tune it.** In `appearance { … }`: `border-width 0` turns borders off;
+      `border-focus "#rrggbb"` / `border-float "#rrggbb"` change colours. Live
+      reload picks it up.
+- [ ] **Gaps.** Set `gaps 8` (top level) → tiled windows get 8 px of space
+      between them, and the focus border sits in the gap. `gaps 0` = gapless
+      (default). Floats and fullscreen ignore gaps.
+
+## G. Secure lock screen (ext-session-lock)
+
+> Test with a session-lock locker (e.g. `swaylock` built with session-lock,
+> `hyprlock`, or `gtklock`). **Recovery if anything sticks: switch VT**
+> (Ctrl+Alt+F-key) and kill/restart — VT switch always works.
+
+- [ ] **Lock.** Run the locker (e.g. bind `"Super+Escape" "spawn:hyprlock"` or
+      run it from a terminal) → the screen blanks then shows the locker; your
+      windows are hidden.
+- [ ] **Type to unlock.** Keyboard goes to the locker; entering your password
+      unlocks and your windows/layout come back exactly as before.
+- [ ] **Shortcuts are dead while locked.** `Super+…` binds do nothing until you
+      unlock (keys go to the locker). Mod+scroll doesn't zoom.
+- [ ] **Both monitors lock** (the locker covers each output).
+- [ ] **Crash safety** (optional): `kill -9` the locker while locked → the
+      screen stays black/locked (no windows leak); recover via VT switch. This
+      is the correct secure behaviour.
+
 ---
 
 _Add new items below as features land._

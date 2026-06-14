@@ -235,6 +235,28 @@ session while the GPU was unavailable:
   blind). All standard Smithay delegates; the wiring is verified
   (build/clippy/tests) but the two-client clipboard / viewport behaviour
   is only confirmable with real clients (user's session).
+- **Appearance: focus border + gaps SHIPPED (f1b0a51 + 4a5a8ad),
+  visual-test-pending** — user-picked from a menu. **Focus border**: the
+  focused window gets a `border-focus` border, an unfocused float a
+  `border-float` border, unfocused tiled none (replaces the old always-accent
+  float border); config `appearance { border-width N  border-focus  border-float
+  }`, default width 2. **Gaps**: `gaps N` (top-level, default 0 = gapless)
+  insets each tiled tile by `gaps/2` in sync_layout (+ tab strips), so the
+  border lands in the gap. Floats/fullscreen ignore gaps. Both render via the
+  existing solid-rect strip pipeline; DEFAULT_CONFIG + config-reference updated
+  (drift test green).
+- **Secure lock screen SHIPPED (6a29bad), security-critical + test-pending** —
+  ext-session-lock-v1 (swaylock/hyprlock/gtklock). `SessionLockManagerState` +
+  `locked` + per-output `lock_surfaces`; handler in
+  `handlers/session_lock.rs`. Render: `winit::lock_elements` draws ONLY the
+  lock surface (or black) per output, chosen FIRST in both backends' render
+  selection (before fullscreen/divergent/normal) → no content leaks while
+  locked. Input (all `locked`-guarded): key filter forwards every key (no
+  binds) to the focused lock surface, pointer motion/buttons go only to it,
+  Mod+scroll zoom disabled, `handle_action` no-ops (IPC defence). Relies on the
+  continuous render loop (no explicit redraw trigger). **VT switch is the
+  last-resort recovery** (a crashed locker leaves a black locked screen by
+  design). Needs careful interactive testing with a real locker.
 - **idle-notify deliberately NOT done:** `IdleNotifierState<D>` needs
   `LoopHandle<'static, AtlasState>`, but atlaswm's loop is over
   `CalloopData` (a wrapper) — an architectural impedance, not a clean
