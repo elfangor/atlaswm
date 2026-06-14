@@ -25,7 +25,7 @@ use smithay::wayland::selection::wlr_data_control::{DataControlHandler, DataCont
 use smithay::wayland::selection::SelectionHandler;
 use smithay::{
     delegate_data_control, delegate_data_device, delegate_output, delegate_primary_selection,
-    delegate_seat, delegate_viewporter,
+    delegate_relative_pointer, delegate_seat, delegate_viewporter,
 };
 
 impl SeatHandler for AtlasState {
@@ -105,6 +105,12 @@ delegate_data_control!(AtlasState);
 //
 
 delegate_viewporter!(AtlasState);
+
+//
+// zwp_relative_pointer (raw mouse deltas; handler-free)
+//
+
+delegate_relative_pointer!(AtlasState);
 
 //
 // Wl Output & Xdg Output

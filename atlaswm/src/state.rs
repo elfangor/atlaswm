@@ -19,6 +19,7 @@ use smithay::{
         compositor::{CompositorClientState, CompositorState},
         dmabuf::{DmabufGlobal, DmabufState},
         output::OutputManagerState,
+        relative_pointer::RelativePointerManagerState,
         selection::data_device::DataDeviceState,
         selection::primary_selection::PrimarySelectionState,
         selection::wlr_data_control::DataControlState,
@@ -135,6 +136,7 @@ pub struct AtlasState {
     pub primary_selection_state: PrimarySelectionState,
     pub data_control_state: DataControlState,
     pub viewporter_state: ViewporterState,
+    pub relative_pointer_state: RelativePointerManagerState,
     /// wlr-layer-shell: the protocol global state. Layer surfaces (bars /
     /// panels / launchers) live in per-output `LayerMap`s (Smithay's
     /// `layer_map_for_output`), not on the infinite plane — they belong to
@@ -254,6 +256,10 @@ impl AtlasState {
         // GTK/SDL apps). Handler-free — Smithay's surface render applies the
         // viewport automatically once the global is advertised.
         let viewporter_state = ViewporterState::new::<Self>(&dh);
+        // zwp_relative_pointer_v1: raw mouse deltas for games / 3D apps
+        // (mouse-look). Handler-free; the motion path emits the relative event
+        // alongside the absolute one.
+        let relative_pointer_state = RelativePointerManagerState::new::<Self>(&dh);
         let popups = PopupManager::default();
 
         // xdg-system-bell-v1: advertise it so clients defer their bell to us
@@ -318,6 +324,7 @@ impl AtlasState {
             primary_selection_state,
             data_control_state,
             viewporter_state,
+            relative_pointer_state,
             layer_shell_state,
             popups,
             seat,

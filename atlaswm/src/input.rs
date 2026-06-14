@@ -5,7 +5,7 @@ use smithay::{
     },
     input::{
         keyboard::{FilterResult, Keysym},
-        pointer::{AxisFrame, ButtonEvent, MotionEvent},
+        pointer::{AxisFrame, ButtonEvent, MotionEvent, RelativeMotionEvent},
     },
     reexports::wayland_server::protocol::wl_surface::WlSurface,
     utils::SERIAL_COUNTER,
@@ -57,6 +57,14 @@ pub fn spawn_command(argv: &[String]) -> Option<std::process::Child> {
         }
     }
 }
+
+/// Raw relative-pointer delta for `pointer_moved`: (accelerated,
+/// unaccelerated, microseconds) — the zwp_relative_pointer payload.
+type RelDelta = (
+    smithay::utils::Point<f64, smithay::utils::Logical>,
+    smithay::utils::Point<f64, smithay::utils::Logical>,
+    u64,
+);
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum KeyAction {
@@ -216,6 +224,12 @@ impl AtlasState {
         &mut self,
         global: smithay::utils::Point<f64, smithay::utils::Logical>,
         time: u32,
+        // Raw device delta for the relative-pointer protocol (mouse-look in
+        // games): (accelerated, unaccelerated, microseconds). `Some` for
+        // relative devices (libinput/DRM), `None` for absolute motion (winit,
+        // which has no relative delta). Additive — clients that don't bind
+        // relative-pointer are unaffected.
+        relative: Option<RelDelta>,
     ) {
         if self.outputs.is_empty() {
             return;
@@ -274,13 +288,23 @@ impl AtlasState {
         let under = if self.overview { None } else { self.surface_under(pos, local) };
         pointer.motion(
             self,
-            under,
+            under.clone(),
             &MotionEvent {
                 location: pos,
                 serial,
                 time,
             },
         );
+        // relative-pointer: deliver the raw device delta to the focused
+        // surface (after the absolute motion, same focus), so games/3D apps
+        // can read mouse-look motion. Skipped for absolute (winit) input.
+        if let Some((delta, delta_unaccel, utime)) = relative {
+            pointer.relative_motion(
+                self,
+                under,
+                &RelativeMotionEvent { delta, delta_unaccel, utime },
+            );
+        }
         pointer.frame(self);
     }
 
@@ -362,7 +386,8 @@ impl AtlasState {
                 let mut global = self.last_pointer_screen + event.delta();
                 global.x = global.x.clamp(0.0, (bounds.size.w.max(1) - 1) as f64);
                 global.y = global.y.clamp(0.0, (bounds.size.h.max(1) - 1) as f64);
-                self.pointer_moved(global, event.time_msec());
+                let relative = Some((event.delta(), event.delta_unaccel(), event.time()));
+                self.pointer_moved(global, event.time_msec(), relative);
             }
             InputEvent::PointerMotionAbsolute { event, .. } => {
                 // ABSOLUTE motion (winit): map the device position into output
@@ -373,7 +398,8 @@ impl AtlasState {
                 };
                 let size = self.space.output_geometry(output).unwrap().size;
                 let global = event.position_transformed(size);
-                self.pointer_moved(global, event.time_msec());
+                // winit absolute motion has no relative delta.
+                self.pointer_moved(global, event.time_msec(), None);
             }
             InputEvent::PointerButton { event, .. } => {
                 let pointer = self.seat.get_pointer().unwrap();
