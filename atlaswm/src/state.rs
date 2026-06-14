@@ -236,6 +236,93 @@ pub struct AtlasState {
     pub active_submap: Option<String>,
 }
 
+/// A plane's placed windows (gap-inset) plus the decoration strip buffers
+/// (gapped tab strips + border rects), as returned by [`decorate`].
+pub(crate) type Decoration = (
+    Vec<(WindowId, atlas_layout::Rect)>,
+    Vec<(atlas_layout::Point, SolidColorBuffer)>,
+);
+
+/// Decorate a plane's geometry: apply `gaps` (inset each TILED tile by gaps/2
+/// so packed tiles end up `gaps` apart) and build the strip buffers (gapped
+/// tab strips + focus/float border rects). Used by BOTH the active-plane path
+/// (`sync_layout`) and the divergent-output path (the DRM render of a monitor
+/// showing a non-active plane), so a monitor looks identical whether or not it
+/// is the active one — otherwise its windows would shift (and lose borders)
+/// when the pointer crosses to/from it. Returns the gap-inset placements (same
+/// coordinate space as `layout.placements()`) and the strips.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn decorate(
+    layout: &Layout,
+    gap: i32,
+    border_width: i32,
+    border_focus: [f32; 4],
+    border_unfocused: [f32; 4],
+    border_float: [f32; 4],
+    fullscreen: Option<WindowId>,
+    tab_active: [f32; 4],
+    tab_inactive: [f32; 4],
+) -> Decoration {
+    let half = gap / 2;
+    let mut placements = layout.placements();
+    if gap > 0 {
+        for (id, rect) in placements.iter_mut() {
+            if layout.is_floating(*id) {
+                continue;
+            }
+            rect.x += half;
+            rect.y += half;
+            rect.w = (rect.w - gap).max(1);
+            rect.h = (rect.h - gap).max(1);
+        }
+    }
+
+    let mut strips: Vec<(atlas_layout::Point, SolidColorBuffer)> = Vec::new();
+    // Tab strips, inset to match their gapped windows below (height unchanged
+    // so the strip stays flush atop its tile).
+    for (rect, active) in layout.tab_strips() {
+        let color = if active { tab_active } else { tab_inactive };
+        let (x, y, w) = if gap > 0 {
+            (rect.x + half, rect.y + half, (rect.w - gap).max(1))
+        } else {
+            (rect.x, rect.y, rect.w)
+        };
+        strips.push((atlas_layout::Point { x, y }, SolidColorBuffer::new((w, rect.h), color)));
+    }
+
+    // Borders around the (gapped) tiles: the focused window gets the focus
+    // colour, an unfocused float the float colour, an unfocused tiled window
+    // the unfocused colour. The fullscreen tile is drawn full-output by its own
+    // path → skip.
+    if border_width > 0 {
+        let focused = layout.focused();
+        let b = border_width;
+        for (id, rect) in &placements {
+            if fullscreen == Some(*id) {
+                continue;
+            }
+            let color = if focused == Some(*id) {
+                border_focus
+            } else if layout.is_floating(*id) {
+                border_float
+            } else {
+                border_unfocused
+            };
+            let edges = [
+                (rect.x - b, rect.y - b, rect.w + 2 * b, b), // top
+                (rect.x - b, rect.y + rect.h, rect.w + 2 * b, b), // bottom
+                (rect.x - b, rect.y, b, rect.h),             // left
+                (rect.x + rect.w, rect.y, b, rect.h),        // right
+            ];
+            for (x, y, w, h) in edges {
+                strips.push((atlas_layout::Point { x, y }, SolidColorBuffer::new((w, h), color)));
+            }
+        }
+    }
+
+    (placements, strips)
+}
+
 impl AtlasState {
     pub fn new(
         event_loop: &mut EventLoop<CalloopData>,
@@ -1294,27 +1381,22 @@ impl AtlasState {
     /// sizes/positions, viewport (= output position in the Space), focus
     /// and activation. The single choke point called after every action.
     pub fn sync_layout(&mut self) {
-        let mut placements = self.active_layout().placements();
-        // Gaps: shrink each TILED tile by `gaps/2` on every side, so adjacent
-        // packed tiles end up `gaps` apart (and the focus border lands in the
-        // gap). Floats are user-placed and left alone; the fullscreen tile is
-        // unused here (its own path sizes it). `gaps 0` = gapless (the
-        // default) → no-op. Applied here so every downstream consumer (window
-        // sizing, mapping, borders, hit-testing via the Space) stays
-        // consistent.
-        let gap = self.config.gaps;
-        if gap > 0 {
-            let h = gap / 2;
-            for (id, rect) in placements.iter_mut() {
-                if self.active_layout().is_floating(*id) {
-                    continue;
-                }
-                rect.x += h;
-                rect.y += h;
-                rect.w = (rect.w - gap).max(1);
-                rect.h = (rect.h - gap).max(1);
-            }
-        }
+        // Gaps + focus/float borders for the active plane. The SAME `decorate`
+        // runs for a non-active monitor's plane in the DRM render, so a monitor
+        // looks identical (no window shift, no border toggle) whether or not it
+        // is the active one. `placements` are gap-inset; `decoration` is the
+        // strip buffers (gapped tab strips + border rects).
+        let (placements, decoration) = decorate(
+            self.active_layout(),
+            self.config.gaps,
+            self.config.border_width,
+            self.config.border_focus,
+            self.config.border_unfocused,
+            self.config.border_float,
+            self.fullscreen,
+            self.config.tab_active,
+            self.config.tab_inactive,
+        );
         for (id, rect) in &placements {
             // The fullscreen window's slot stays reserved, but configuring
             // it to the slot size here would flap against the fullscreen
@@ -1345,66 +1427,10 @@ impl AtlasState {
             }
         }
 
-        // Rebuild the tab strip buffers (plane coordinates; the renderer
-        // subtracts the viewport).
-        let tab_active = self.config.tab_active;
-        let tab_inactive = self.config.tab_inactive;
-        self.tab_strips = self
-            .active_layout()
-            .tab_strips()
-            .into_iter()
-            .map(|(rect, active)| {
-                let color = if active { tab_active } else { tab_inactive };
-                // Inset the strip to match its gapped window below (x/y/width
-                // by gaps/2; height unchanged so it stays flush atop the tile).
-                let h = gap / 2;
-                let (x, y, w) = if gap > 0 {
-                    (rect.x + h, rect.y + h, (rect.w - gap).max(1))
-                } else {
-                    (rect.x, rect.y, rect.w)
-                };
-                (
-                    atlas_layout::Point { x, y },
-                    SolidColorBuffer::new((w, rect.h), color),
-                )
-            })
-            .collect();
-
-        // Window borders (focus indicator): the focused window gets the focus
-        // colour; an unfocused FLOATING window gets the float colour (so floats
-        // stay distinguishable from the sheet); unfocused tiled windows get
-        // none. Four thin rects per border, reusing the strip pipeline (drawn
-        // above windows). `border-width 0` disables borders entirely.
-        let b = self.config.border_width;
-        if b > 0 {
-            let focused = self.active_layout().focused();
-            for (id, rect) in &placements {
-                // The fullscreen window is drawn full-output by its own path,
-                // not at this slot — no tiled border for it.
-                if self.fullscreen == Some(*id) {
-                    continue;
-                }
-                let color = if focused == Some(*id) {
-                    self.config.border_focus
-                } else if self.active_layout().is_floating(*id) {
-                    self.config.border_float
-                } else {
-                    continue;
-                };
-                let edges = [
-                    (rect.x - b, rect.y - b, rect.w + 2 * b, b), // top
-                    (rect.x - b, rect.y + rect.h, rect.w + 2 * b, b), // bottom
-                    (rect.x - b, rect.y, b, rect.h),             // left
-                    (rect.x + rect.w, rect.y, b, rect.h),        // right
-                ];
-                for (x, y, w, h) in edges {
-                    self.tab_strips.push((
-                        atlas_layout::Point { x, y },
-                        SolidColorBuffer::new((w, h), color),
-                    ));
-                }
-            }
-        }
+        // Strips (gapped tab strips + focus/float borders) were built by
+        // `decorate` above, in plane coordinates; the renderer subtracts the
+        // viewport.
+        self.tab_strips = decoration;
 
         if !self.outputs.is_empty() {
             let output = self.active_output_state().output.clone();

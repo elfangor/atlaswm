@@ -65,10 +65,11 @@ appearance {
     tab-active "#7aa1f7"
     tab-inactive "#545c75"
     // Window borders. border-width 0 turns borders off. The focused window
-    // gets border-focus; an unfocused floating window gets border-float
-    // (unfocused tiled windows get no border).
+    // gets border-focus; an unfocused floating window border-float; any other
+    // unfocused (tiled) window border-unfocused.
     border-width 2
     border-focus "#7aa1f7"
+    border-unfocused "#33354a"
     border-float "#545c75"
 }
 

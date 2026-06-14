@@ -779,24 +779,23 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
         None
     } else {
         state.planes.iter().find(|p| p.id == attached).map(|plane| {
-            let placements = plane
-                .layout
-                .placements()
+            // Same gaps + borders as the active plane (`sync_layout`), so this
+            // monitor looks identical whether or not it is the active one — no
+            // window shift / border toggle when the pointer crosses to it.
+            let (placed, strips) = crate::state::decorate(
+                &plane.layout,
+                state.config.gaps,
+                state.config.border_width,
+                state.config.border_focus,
+                state.config.border_unfocused,
+                state.config.border_float,
+                state.fullscreen,
+                state.config.tab_active,
+                state.config.tab_inactive,
+            );
+            let placements = placed
                 .into_iter()
                 .filter_map(|(id, rect)| state.window_for(id).cloned().map(|w| (w, rect)))
-                .collect();
-            let (tab_active, tab_inactive) = (state.config.tab_active, state.config.tab_inactive);
-            let strips = plane
-                .layout
-                .tab_strips()
-                .into_iter()
-                .map(|(rect, active)| {
-                    let color = if active { tab_active } else { tab_inactive };
-                    (
-                        atlas_layout::Point { x: rect.x, y: rect.y },
-                        SolidColorBuffer::new((rect.w, rect.h), color),
-                    )
-                })
                 .collect();
             (placements, strips)
         })

@@ -82,10 +82,11 @@ appearance {
     tab-active "#7aa1f7"
     tab-inactive "#545c75"
     // Window borders. border-width 0 turns borders off. The focused window
-    // gets border-focus; an unfocused floating window gets border-float
-    // (unfocused tiled windows get no border).
+    // gets border-focus; an unfocused floating window border-float; any other
+    // unfocused (tiled) window border-unfocused.
     border-width 2
     border-focus "#7aa1f7"
+    border-unfocused "#33354a"
     border-float "#545c75"
 }
 
@@ -247,10 +248,11 @@ pub struct Config {
     pub tab_active: [f32; 4],
     pub tab_inactive: [f32; 4],
     /// Window borders (focus indicator). `border_width` 0 = no borders; the
-    /// focused window gets `border_focus`, an unfocused floating window gets
-    /// `border_float` (unfocused tiled windows get none).
+    /// focused window gets `border_focus`, an unfocused floating window
+    /// `border_float`, any other unfocused (tiled) window `border_unfocused`.
     pub border_width: i32,
     pub border_focus: [f32; 4],
+    pub border_unfocused: [f32; 4],
     pub border_float: [f32; 4],
     pub binds: Vec<Bind>,
     pub submaps: Vec<(String, Vec<Bind>)>,
@@ -303,6 +305,7 @@ struct ScalarOverrides {
     tab_inactive: Option<[f32; 4]>,
     border_width: Option<i32>,
     border_focus: Option<[f32; 4]>,
+    border_unfocused: Option<[f32; 4]>,
     border_float: Option<[f32; 4]>,
     startup: Option<Vec<Vec<String>>>,
     outputs: Option<Vec<OutputCfg>>,
@@ -327,6 +330,7 @@ impl ScalarOverrides {
             tab_inactive: None,
             border_width: None,
             border_focus: None,
+            border_unfocused: None,
             border_float: None,
             startup: None,
             outputs: None,
@@ -352,6 +356,7 @@ impl ScalarOverrides {
             tab_inactive: other.tab_inactive.or(self.tab_inactive),
             border_width: other.border_width.or(self.border_width),
             border_focus: other.border_focus.or(self.border_focus),
+            border_unfocused: other.border_unfocused.or(self.border_unfocused),
             border_float: other.border_float.or(self.border_float),
             startup: other.startup.or(self.startup),
             outputs: other.outputs.or(self.outputs),
@@ -377,6 +382,7 @@ impl ScalarOverrides {
             tab_inactive: self.tab_inactive.unwrap_or([0.33, 0.35, 0.46, 1.0]),
             border_width: self.border_width.unwrap_or(2),
             border_focus: self.border_focus.unwrap_or([0.48, 0.63, 0.97, 1.0]),
+            border_unfocused: self.border_unfocused.unwrap_or([0.20, 0.21, 0.27, 1.0]),
             border_float: self.border_float.unwrap_or([0.33, 0.35, 0.46, 1.0]),
             binds: Vec::new(),
             submaps: Vec::new(),
@@ -685,6 +691,12 @@ fn collect(text: &str) -> Result<CollectResult, String> {
                                 .as_string()
                                 .ok_or("border-focus: expected a color string")?;
                             scalars.border_focus = Some(parse_color(s)?);
+                        }
+                        "border-unfocused" => {
+                            let s = single_arg(child, "border-unfocused")?
+                                .as_string()
+                                .ok_or("border-unfocused: expected a color string")?;
+                            scalars.border_unfocused = Some(parse_color(s)?);
                         }
                         "border-float" => {
                             let s = single_arg(child, "border-float")?
