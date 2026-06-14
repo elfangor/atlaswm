@@ -48,10 +48,22 @@ fields, with `viewport()`/`viewport_mut()`/`active_output_state()`
 accessors; and a `Backend` enum (`atlaswm/src/backend/mod.rs`, currently
 just `Winit(WinitGraphicsBackend)`, `winit()`/`winit_mut()` accessors)
 replacing the concrete `backend` field so the DRM variant can coexist.
-**Part B (Tasks 3–7: the DRM backend itself — libseat/udev/libinput/
-GBM/EGL/DrmCompositor, vblank, VT) is NOT started** — its gates require
-the user's real hardware (boot a TTY, see a monitor light up), so it's a
-hands-on collaborative phase, not sandbox-verifiable. Plan:
+**Part B Tasks 3–5 DONE + HARDWARE-VERIFIED (2026-06-14):** DRM session
+opens (libseat/udev/primary-GPU/GBM/EGL/GlesRenderer — Task 4), and
+**modeset + per-crtc DrmCompositor render WORKS on the real RTX 3080 /
+nvidia-open** (Task 5): both monitors (HDMI-A-1 + DP-1, 1080p60) light up
+from a TTY via `scripts/test-drm.sh`. The "RTX 3080 DRM wildcard" is now
+EMPIRICALLY DEAD — the KMS→GBM→EGL→GLES→present path runs on this card.
+The `Unable to become drm master` warning is BENIGN under logind (only
+gates VT-switch master drop/acquire, confirmed from Smithay source; modern
+kernel grants modeset). Render-loop liveness needed a fix (empty-frame
+timer re-arm) — done. **Tasks 6 (libinput), 7 (VT switch) NOT started.**
+**Hardware finding (promotes #8):** the DRM backend does NOT advertise the
+linux-dmabuf global to clients yet (only winit does), so GL-only clients
+(kitty) hit `libEGL … fd -1` and can't render — issue #8 (deferred) is now
+REQUIRED for a usable session, not just polish; shm clients (foot) would
+render now. `scripts/test-drm.sh` automates the TTY bring-up (stop DM →
+run → restore). Remaining Part B is still hands-on hardware-gated. Plan:
 `docs/superpowers/plans/2026-06-13-m5-phase12-drm-bringup.md` (Part A =
 Tasks 1–2 done; Part B = Tasks 3–7 pending hardware; the DRM tasks are
 specified as architecture + the anvil v0.7.0 reference + incremental
