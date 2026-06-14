@@ -29,7 +29,42 @@ pub struct CalloopData {
     display_handle: DisplayHandle,
 }
 
+/// Point stderr (fd 2) at `$XDG_STATE_HOME/atlaswm/session.log` so a session's
+/// logs/panics survive (the display manager throws stderr away). The previous
+/// session's log is kept as `session.log.old` (a fresh launch truncates the
+/// live one). Best-effort: any failure leaves stderr as-is.
+fn redirect_session_log() {
+    use std::os::unix::io::AsRawFd;
+    let dir = std::env::var_os("XDG_STATE_HOME")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| {
+            std::path::PathBuf::from(std::env::var_os("HOME").unwrap_or_default())
+                .join(".local/state")
+        })
+        .join("atlaswm");
+    if std::fs::create_dir_all(&dir).is_err() {
+        return;
+    }
+    let path = dir.join("session.log");
+    let _ = std::fs::rename(&path, dir.join("session.log.old"));
+    if let Ok(file) = std::fs::File::create(&path) {
+        // dup2 onto fd 2: fd 2 keeps referring to the file after `file` drops.
+        unsafe {
+            libc::dup2(file.as_raw_fd(), libc::STDERR_FILENO);
+        }
+    }
+}
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
+    // In a real session (DRM) the display manager discards our stderr, so any
+    // warning/error/panic is lost. Redirect stderr to a log file FIRST, before
+    // tracing init, so it captures everything (including panics — the default
+    // panic hook writes to stderr). Nested (winit) dev runs keep their
+    // terminal output untouched.
+    if std::env::args().any(|a| a == "--session") {
+        redirect_session_log();
+    }
+
     if let Ok(env_filter) = tracing_subscriber::EnvFilter::try_from_default_env() {
         tracing_subscriber::fmt().with_env_filter(env_filter).init();
     } else {

@@ -103,6 +103,7 @@ dependencies = [
  "atlas-ipc",
  "atlas-layout",
  "kdl",
+ "libc",
  "regex",
  "serde_json",
  "smithay",
