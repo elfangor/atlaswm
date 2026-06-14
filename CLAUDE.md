@@ -79,8 +79,10 @@ the real dual-monitor RTX 3080 box. The findings that got there:
   — the divergent path only fires on a real plane mismatch. Specs:
   `docs/superpowers/specs/2026-06-14-m5-phase3-multi-output.md` +
   `…-m5-phase3d-per-output-planes.md`.
-  **3d-3 per-output plane over IPC SHIPPED (e99d850 + 90ea1dd),
-  FEEL-TEST-PENDING:** the `Snapshot` now carries `planes: Vec<u64>` (the whole
+  **3d-3 per-output plane over IPC SHIPPED + HARDWARE-CONFIRMED (e99d850 +
+  90ea1dd, 2026-06-14):** per-monitor plane indicators light up correctly —
+  each monitor's waybar bar shows the full pool and highlights its own plane.
+  The `Snapshot` now carries `planes: Vec<u64>` (the whole
   pool, raw ids in order) + `outputs: Vec<OutputPlaneInfo>` (each monitor's
   connector name + attached plane + active flag), and a new `OutputPlane {
   output, plane }` event fires from `switch_plane` for the active output (the
