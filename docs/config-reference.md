@@ -23,7 +23,8 @@ atlasctl default-config > ~/.config/atlaswm/config.kdl
 // your file only needs the lines you want to change.
 
 // The modifier all binds reference. "auto" = Alt while running nested
-// (the host owns Super), Super on a real session (DRM backend, later).
+// (the host owns Super), Super on a real session (the DRM backend).
+// Set "alt" or "super" to override the backend default.
 mod "auto"
 
 input {

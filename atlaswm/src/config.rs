@@ -40,7 +40,8 @@ pub const DEFAULT_CONFIG: &str = r##"
 // your file only needs the lines you want to change.
 
 // The modifier all binds reference. "auto" = Alt while running nested
-// (the host owns Super), Super on a real session (DRM backend, later).
+// (the host owns Super), Super on a real session (the DRM backend).
+// Set "alt" or "super" to override the backend default.
 mod "auto"
 
 input {
@@ -806,11 +807,13 @@ impl Config {
             .join("atlaswm/config.kdl")
     }
 
-    /// Resolve Mod for the running backend. Only the winit (nested)
-    /// backend exists today, so Auto means Alt; the DRM backend will
-    /// thread its identity through here when it lands.
-    pub fn resolved_mod(&self) -> ModKey {
+    /// Resolve `Mod` for the running backend. `session` = a real DRM
+    /// session (Super, like any normal desktop); nested under a host
+    /// compositor (winit) the host owns Super, so Auto means Alt. An
+    /// explicit `mod "alt"`/`"super"` always wins over the backend default.
+    pub fn resolved_mod_for(&self, session: bool) -> ModKey {
         match self.mod_key {
+            ModKey::Auto if session => ModKey::Super,
             ModKey::Auto => ModKey::Alt,
             other => other,
         }
@@ -830,8 +833,9 @@ impl Config {
         binds: &[Bind],
         mods: &smithay::input::keyboard::ModifiersState,
         raw_sym: Keysym,
+        session: bool,
     ) -> Option<KeyAction> {
-        let m = self.resolved_mod();
+        let m = self.resolved_mod_for(session);
         binds
             .iter()
             .find(|b| {
@@ -851,8 +855,9 @@ impl Config {
         &self,
         mods: &smithay::input::keyboard::ModifiersState,
         raw_sym: Keysym,
+        session: bool,
     ) -> Option<KeyAction> {
-        self.lookup_in(&self.binds, mods, raw_sym)
+        self.lookup_in(&self.binds, mods, raw_sym, session)
     }
 
     /// Never fails: a missing file is silently the defaults; a broken

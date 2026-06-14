@@ -379,6 +379,19 @@ impl AtlasState {
 
     /// The active output (verb target / keyboard focus). Invariant:
     /// `outputs` is non-empty after backend init.
+    /// True when running as a real session (DRM backend); false nested
+    /// (winit) or before a backend is set. Drives the backend-aware `Mod`
+    /// default.
+    pub fn is_session(&self) -> bool {
+        self.backend.as_ref().is_some_and(|b| b.is_session())
+    }
+
+    /// `Mod` resolved for the running backend (Super on a real session,
+    /// Alt nested), honouring an explicit `mod` config override.
+    pub fn resolved_mod(&self) -> crate::config::ModKey {
+        self.config.resolved_mod_for(self.is_session())
+    }
+
     pub fn active_output_state(&self) -> &OutputState {
         &self.outputs[self.active_output]
     }

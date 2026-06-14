@@ -390,7 +390,7 @@ fn action_rejection(
 pub fn snapshot(state: &AtlasState) -> Event {
     Event::Snapshot {
         submap: state.active_submap.clone(),
-        r#mod: mod_name(&state.config),
+        r#mod: mod_name(state.resolved_mod()),
         focused: state.active_layout().focused().map(|w| w.raw()),
         active_plane: state.active.0,
         gather: state.gather.as_ref().map(|g| g.tag.clone()),
@@ -417,8 +417,8 @@ fn output_plane_infos(state: &AtlasState) -> Vec<atlas_ipc::OutputPlaneInfo> {
         .collect()
 }
 
-pub fn mod_name(config: &crate::config::Config) -> String {
-    match config.resolved_mod() {
+pub fn mod_name(m: crate::config::ModKey) -> String {
+    match m {
         crate::config::ModKey::Super => "super".into(),
         _ => "alt".into(),
     }
@@ -440,7 +440,7 @@ fn run_query(state: &mut AtlasState, query: &str) -> Response {
         "focused" => serde_json::json!(state.active_layout().focused().map(|w| w.raw())),
         "viewport" => viewport_json(state.viewport()),
         "submap" => serde_json::json!(state.active_submap),
-        "mod" => serde_json::json!(mod_name(&state.config)),
+        "mod" => serde_json::json!(mod_name(state.resolved_mod())),
         "planes" => {
             let rows: Vec<PlaneInfo> = state
                 .planes
@@ -554,11 +554,21 @@ mod tests {
 
     #[test]
     fn mod_name_reflects_resolved_mod() {
-        // Default config: mod is Auto, which resolves to Alt on winit.
+        use crate::config::ModKey;
+        // Default config: mod is Auto → Alt nested (winit), Super on a
+        // real session (DRM).
         let c = crate::config::Config::default();
-        assert_eq!(mod_name(&c), "alt");
+        assert_eq!(c.resolved_mod_for(false), ModKey::Alt);
+        assert_eq!(c.resolved_mod_for(true), ModKey::Super);
+        assert_eq!(mod_name(c.resolved_mod_for(false)), "alt");
+        assert_eq!(mod_name(c.resolved_mod_for(true)), "super");
+        // An explicit override wins regardless of backend.
         let c = crate::config::Config::parse(r#"mod "super""#).unwrap();
-        assert_eq!(mod_name(&c), "super");
+        assert_eq!(c.resolved_mod_for(false), ModKey::Super);
+        assert_eq!(mod_name(c.resolved_mod_for(false)), "super");
+        let c = crate::config::Config::parse(r#"mod "alt""#).unwrap();
+        assert_eq!(c.resolved_mod_for(true), ModKey::Alt);
+        assert_eq!(mod_name(c.resolved_mod_for(true)), "alt");
     }
 
     #[test]

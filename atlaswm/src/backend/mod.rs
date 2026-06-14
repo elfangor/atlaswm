@@ -16,6 +16,13 @@ pub enum Backend {
 }
 
 impl Backend {
+    /// True for the DRM backend — a standalone session driving the GPU
+    /// directly, vs nested under a host compositor (winit). Drives the
+    /// backend-aware `Mod` default (Super on a session, Alt nested).
+    pub fn is_session(&self) -> bool {
+        matches!(self, Backend::Drm(_))
+    }
+
     /// The winit graphics backend, or panic (only valid in the winit path).
     pub fn winit_mut(&mut self) -> &mut WinitGraphicsBackend<GlesRenderer> {
         match self {

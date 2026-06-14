@@ -177,7 +177,7 @@ impl AtlasState {
     /// Is the configured Mod (resolved for this backend) held?
     fn mod_held(&self) -> bool {
         let mods = self.seat.get_keyboard().unwrap().modifier_state();
-        match self.config.resolved_mod() {
+        match self.resolved_mod() {
             crate::config::ModKey::Super => mods.logo,
             _ => mods.alt,
         }
@@ -311,7 +311,7 @@ impl AtlasState {
                                 }
                                 if let Some(binds) = state.config.submap(&name) {
                                     if let Some(action) =
-                                        state.config.lookup_in(binds, modifiers, raw)
+                                        state.config.lookup_in(binds, modifiers, raw, state.is_session())
                                     {
                                         return FilterResult::Intercept(SubmapInput::Action(action));
                                     }
@@ -328,7 +328,7 @@ impl AtlasState {
                                 // (mirrors the submap Escape hatch above).
                                 return FilterResult::Intercept(SubmapInput::OverviewExit);
                             } else if let Some(action) =
-                                state.config.lookup_bind(modifiers, raw)
+                                state.config.lookup_bind(modifiers, raw, state.is_session())
                             {
                                 return FilterResult::Intercept(SubmapInput::Action(action));
                             }
