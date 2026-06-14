@@ -1,6 +1,7 @@
 use std::{ffi::OsString, sync::Arc};
 
 use atlas_layout::{Layout, Size as LayoutSize, WindowId};
+use smithay::wayland::seat::WaylandFocus;
 use smithay::{
     backend::renderer::element::solid::SolidColorBuffer,
     desktop::{PopupManager, Space, Window, WindowSurfaceType},
@@ -1367,13 +1368,12 @@ impl AtlasState {
     }
 
     pub fn id_for_surface(&self, surface: &WlSurface) -> Option<WindowId> {
+        // Match by the window's wl_surface (WaylandFocus) rather than the xdg
+        // toplevel, so this also finds an X11 window (whose `toplevel()` is
+        // None) once XWayland lands. Identical for Wayland windows.
         self.windows
             .iter()
-            .find(|(_, win)| {
-                win.toplevel()
-                    .map(|t| t.wl_surface() == surface)
-                    .unwrap_or(false)
-            })
+            .find(|(_, win)| win.wl_surface().as_deref() == Some(surface))
             .map(|(id, _)| *id)
     }
 
@@ -1729,9 +1729,12 @@ impl AtlasState {
 
         let keyboard = self.seat.get_keyboard().unwrap();
         let serial = smithay::utils::SERIAL_COUNTER.next_serial();
+        // The focus target is the window's wl_surface (WaylandFocus), so an X11
+        // window can hold keyboard focus too once XWayland lands. Identical for
+        // Wayland windows.
         let target = focused
             .as_ref()
-            .and_then(|w| w.toplevel().map(|t| t.wl_surface().clone()));
+            .and_then(|w| w.wl_surface().map(|c| c.into_owned()));
         keyboard.set_focus(self, target, serial);
     }
 }
