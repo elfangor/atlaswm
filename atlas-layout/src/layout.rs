@@ -70,6 +70,26 @@ pub(crate) struct Group {
     pub(crate) focus: Option<WindowId>,
 }
 
+/// A group lifted out of one [`Layout`], ready to be attached to another
+/// (the bulk-move-group-to-plane primitive). Opaque: the shell holds it
+/// between `detach_active_group` and `attach_group` and only reads its window
+/// ids (to re-home them in `window_plane` + trace). Window ids are preserved,
+/// so tags (keyed by id, shell-side) ride along untouched.
+pub struct DetachedGroup(Group);
+
+impl DetachedGroup {
+    /// Every window in the detached group, including hidden tab members.
+    pub fn window_ids(&self) -> Vec<WindowId> {
+        self.0
+            .rows
+            .iter()
+            .flat_map(|row| row.columns.iter())
+            .flat_map(|col| col.cells.iter())
+            .flat_map(|cell| cell.node.windows())
+            .collect()
+    }
+}
+
 /// One infinite plane's tiled sheet plus focus.
 /// All coordinates are logical pixels in plane space; the sheet starts at
 /// (0, 0) and grows right/down. The viewport (pan/zoom/at_fit) lives on the
@@ -254,6 +274,58 @@ impl Layout {
         }];
         self.focus = Some(id);
         id
+    }
+
+    /// Lift the active group out of this layout (the bulk-move source side).
+    /// Promotes the next inactive group (`others[0]`) to active, restoring its
+    /// focus; if there are none, the plane is left empty (no rows, focus None).
+    /// Returns `None` when there is no tiled group (rows already empty).
+    pub fn detach_active_group(&mut self) -> Option<DetachedGroup> {
+        if self.rows.is_empty() {
+            return None;
+        }
+        let leaving = Group {
+            origin: self.active_origin,
+            rows: std::mem::take(&mut self.rows),
+            focus: self.focus,
+        };
+        if !self.others.is_empty() {
+            let g = self.others.remove(0);
+            self.load_group(g);
+        } else {
+            self.focus = None;
+        }
+        Some(DetachedGroup(leaving))
+    }
+
+    /// Attach a previously detached group, making it the active group laid from
+    /// `origin` (the bulk-move target side). Stashes the current active group
+    /// into `others` first (if non-empty), mirroring `add_group`. Restores the
+    /// detached group's focus (or the first window if it went stale).
+    pub fn attach_group(&mut self, group: DetachedGroup, origin: Point) {
+        let DetachedGroup(g) = group;
+        if !self.rows.is_empty() {
+            let rows = std::mem::take(&mut self.rows);
+            self.others.push(Group { origin: self.active_origin, rows, focus: self.focus });
+        }
+        self.active_origin = origin;
+        self.rows = g.rows;
+        self.focus = g
+            .focus
+            .filter(|id| self.find(*id).is_some())
+            .or_else(|| self.placements().first().map(|(w, _)| *w));
+    }
+
+    /// Every window id structurally in the ACTIVE group only (this layout's
+    /// `rows`), including hidden tab members; excludes `others` and floats.
+    /// Used for group-wide tagging.
+    pub fn active_group_window_ids(&self) -> Vec<WindowId> {
+        self.rows
+            .iter()
+            .flat_map(|row| row.columns.iter())
+            .flat_map(|col| col.cells.iter())
+            .flat_map(|cell| cell.node.windows())
+            .collect()
     }
 
     pub fn insert_window(&mut self) -> WindowId {
@@ -1760,6 +1832,77 @@ mod tests {
         assert_eq!(l.focused(), Some(a));
         l.group_next(true); // single-cycle sanity: -> B
         assert_eq!(l.focused(), Some(b));
+    }
+
+    #[test]
+    fn detach_active_group_returns_its_windows_and_promotes_another() {
+        let mut l = Layout::new(Size { w: 1000, h: 800 });
+        let a = l.insert_window(); // group A at (0,0)
+        let b = l.add_group(Point { x: 2000, y: 0 }); // B active, A in others
+        let detached = l.detach_active_group().expect("active group present");
+        assert_eq!(detached.window_ids(), vec![b]);
+        // A was promoted to active; the plane is not empty.
+        assert_eq!(l.focused(), Some(a));
+        assert_eq!(l.placements().len(), 1);
+        assert_eq!(l.rect_of(a).map(|r| r.x), Some(0));
+        assert!(l.rect_of(b).is_none());
+    }
+
+    #[test]
+    fn detach_active_group_empties_plane_when_no_others() {
+        let mut l = Layout::new(Size { w: 1000, h: 800 });
+        let a = l.insert_window();
+        let detached = l.detach_active_group().expect("active group present");
+        assert_eq!(detached.window_ids(), vec![a]);
+        assert_eq!(l.focused(), None);
+        assert!(l.placements().is_empty());
+    }
+
+    #[test]
+    fn detach_active_group_none_on_empty() {
+        let mut l = Layout::new(Size { w: 1000, h: 800 });
+        assert!(l.detach_active_group().is_none());
+    }
+
+    #[test]
+    fn attach_group_injects_at_origin_and_preserves_structure() {
+        // Source: a column of two stacked windows (one column, two cells).
+        let mut src = Layout::new(Size { w: 1000, h: 800 });
+        let a = src.insert_window();
+        let b = src.insert_window_below(); // column [a, b]
+        let detached = src.detach_active_group().expect("group");
+
+        // Target already has its own window at x=0.
+        let mut dst = Layout::with_id_base(Size { w: 1000, h: 800 }, 1000);
+        let existing = dst.insert_window();
+        let bbox = dst.content_bbox().expect("target has content");
+        let origin = Point { x: bbox.x + bbox.w, y: bbox.y };
+        dst.attach_group(detached, origin);
+
+        // The moved group is active; its focus (b) is restored.
+        assert_eq!(dst.focused(), Some(b));
+        // Both moved windows land at/after the origin, stacked (same x).
+        let ra = dst.rect_of(a).expect("a present");
+        let rb = dst.rect_of(b).expect("b present");
+        assert_eq!(ra.x, origin.x);
+        assert_eq!(rb.x, origin.x);
+        assert!(rb.y > ra.y, "still a vertical stack");
+        // The pre-existing target window is stashed but still placed.
+        assert!(dst.rect_of(existing).is_some());
+        assert_eq!(dst.placements().len(), 3);
+    }
+
+    #[test]
+    fn active_group_window_ids_only_lists_the_active_group() {
+        let mut l = Layout::new(Size { w: 1000, h: 800 });
+        let a = l.insert_window();
+        let b = l.insert_window_below(); // active group: a, b
+        let c = l.add_group(Point { x: 3000, y: 0 }); // new active group: c; a,b in others
+        assert_eq!(l.active_group_window_ids(), vec![c]);
+        l.group_next(true); // switch back to the a/b group
+        let ids = l.active_group_window_ids();
+        assert!(ids.contains(&a) && ids.contains(&b) && !ids.contains(&c));
+        assert_eq!(ids.len(), 2);
     }
 
     #[test]
