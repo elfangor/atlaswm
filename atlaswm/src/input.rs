@@ -453,6 +453,11 @@ impl AtlasState {
     }
 
     pub fn process_input_event<I: InputBackend>(&mut self, event: InputEvent<I>) {
+        // ext-idle-notify: any input is activity — reset the idle timers (fires
+        // `resumed` to an idle daemon if it had idled). Cloned seat to avoid
+        // borrowing self twice.
+        let seat = self.seat.clone();
+        self.idle_notifier.notify_activity(&seat);
         match event {
             InputEvent::Keyboard { event, .. } => {
                 let serial = SERIAL_COUNTER.next_serial();

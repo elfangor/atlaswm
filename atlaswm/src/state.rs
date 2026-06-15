@@ -19,6 +19,7 @@ use smithay::{
     wayland::{
         compositor::{CompositorClientState, CompositorState},
         dmabuf::{DmabufGlobal, DmabufState},
+        idle_notify::IdleNotifierState,
         output::OutputManagerState,
         pointer_constraints::PointerConstraintsState,
         relative_pointer::RelativePointerManagerState,
@@ -181,6 +182,9 @@ pub struct AtlasState {
     /// transfers can reach it — notably `X11Wm::send_selection` (clipboard
     /// X11→Wayland), which drives the copy on the event loop.
     pub loop_handle: smithay::reexports::calloop::LoopHandle<'static, AtlasState>,
+    /// ext-idle-notify-v1: idle detection for an external daemon (swayidle /
+    /// hypridle). Input activity resets it (`notify_activity` in input.rs).
+    pub idle_notifier: IdleNotifierState<AtlasState>,
     /// Override-redirect X11 windows (menus, tooltips, popups). NOT tiled and
     /// never toplevel-focusable; mapped into the `Space` at their requested
     /// geometry so the existing render draws them. Kept apart from `windows`
@@ -418,6 +422,9 @@ impl AtlasState {
         // No client filter for now (matches wlroots); a security-context filter
         // can restrict it later.
         let session_lock_state = SessionLockManagerState::new::<Self, _>(&dh, |_| true);
+        // ext-idle-notify-v1: advertise the global so an external idle daemon
+        // (swayidle/hypridle) can arm timeouts; input activity resets it.
+        let idle_notifier = IdleNotifierState::new(&dh, event_loop.handle());
         let popups = PopupManager::default();
 
         // xdg-system-bell-v1: advertise it so clients defer their bell to us
@@ -501,6 +508,7 @@ impl AtlasState {
             xwm: None,
             xwayland_client: None,
             loop_handle: event_loop.handle(),
+            idle_notifier,
             x11_unmanaged: Vec::new(),
             seat,
 

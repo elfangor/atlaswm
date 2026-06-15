@@ -1,6 +1,7 @@
 mod activation;
 mod compositor;
 mod dmabuf;
+mod idle;
 mod layer_shell;
 pub mod pointer_constraints;
 mod session_lock;
