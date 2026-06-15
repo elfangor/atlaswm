@@ -260,9 +260,27 @@ impl XwmHandlerImpl for AtlasState {
                     .map(|(id, _)| *id)
             });
         if let Some(id) = id {
-            if let Some((_, rect)) =
-                self.active_layout().placements().into_iter().find(|(p, _)| *p == id)
-            {
+            // Find the window's tiled slot. Prefer the active view (so a
+            // gathered/summoned window is configured to where it's actually
+            // shown), then fall back to its HOME plane's layout — otherwise a
+            // tiled X11 window on a NON-active plane misses the lookup and gets
+            // its client-requested geometry honoured, desyncing it from its
+            // slot (worse now that non-active planes can be rendered per-output).
+            let slot = self
+                .active_layout()
+                .placements()
+                .into_iter()
+                .find(|(p, _)| *p == id)
+                .map(|(_, r)| r)
+                .or_else(|| {
+                    self.window_plane
+                        .get(&id)
+                        .and_then(|pl| self.planes.iter().find(|p| p.id == *pl))
+                        .and_then(|p| {
+                            p.layout.placements().into_iter().find(|(pp, _)| *pp == id).map(|(_, r)| r)
+                        })
+                });
+            if let Some(rect) = slot {
                 let r = Rectangle::new((rect.x, rect.y).into(), (rect.w, rect.h).into());
                 if let Err(e) = surface.configure(Some(r)) {
                     tracing::warn!("X11 configure (slot) failed: {e}");

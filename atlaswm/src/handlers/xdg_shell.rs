@@ -349,9 +349,28 @@ impl AtlasState {
             return;
         };
 
-        let output = self.space.outputs().next().unwrap();
-        let output_geo = self.space.output_geometry(output).unwrap();
         let window_geo = self.space.element_geometry(window).unwrap();
+        // Constrain against the output the PARENT window sits on, not just the
+        // first output — otherwise a popup for a window on the second monitor
+        // gets clamped to the first monitor's rectangle (wrong placement /
+        // clipping). Pick the output containing the parent's centre; fall back
+        // to the first output if none does.
+        let cx = window_geo.loc.x + window_geo.size.w / 2;
+        let cy = window_geo.loc.y + window_geo.size.h / 2;
+        let output = self
+            .space
+            .outputs()
+            .find(|o| {
+                self.space
+                    .output_geometry(o)
+                    .map(|g| g.contains((cx, cy)))
+                    .unwrap_or(false)
+            })
+            .or_else(|| self.space.outputs().next());
+        let Some(output) = output else {
+            return;
+        };
+        let output_geo = self.space.output_geometry(output).unwrap();
 
         let mut target = output_geo;
         target.loc -= get_popup_toplevel_coords(&PopupKind::Xdg(popup.clone()));

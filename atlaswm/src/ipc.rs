@@ -107,26 +107,31 @@ impl Subscriber {
 /// `window_plane`, and `window_tags` so `windows_json` stays pure on Layout.
 pub type WindowEntry = (WindowId, Option<String>, Option<String>, u64, Vec<String>);
 
-/// Build the `query windows` JSON from pre-read [`WindowEntry`] metadata
-/// plus the live `Layout` (rects/flags/focus).
+/// Build the `query windows` JSON from pre-read [`WindowEntry`] metadata.
+///
+/// Each row's geometry/floating come from that window's HOME-plane layout
+/// (looked up by plane id in `layouts`), so windows on non-active planes
+/// report their real slot instead of null/false. `focused` is the single
+/// globally-focused window (the active view's focus), not per-plane.
 pub fn windows_json(
     entries: &[WindowEntry],
-    layout: &Layout,
+    layouts: &[(u64, &Layout)],
+    focused: Option<WindowId>,
     fullscreen: Option<WindowId>,
 ) -> serde_json::Value {
-    let focused = layout.focused();
     let rows: Vec<WindowInfo> = entries
         .iter()
         .map(|(id, title, app_id, plane, tags)| {
             let id = *id;
-            let rect = layout.rect_of(id);
+            let layout = layouts.iter().find(|entry| entry.0 == *plane).map(|entry| entry.1);
+            let rect = layout.and_then(|l| l.rect_of(id));
             WindowInfo {
                 id: id.raw(),
                 x: rect.map(|r| r.x),
                 y: rect.map(|r| r.y),
                 w: rect.map(|r| r.w),
                 h: rect.map(|r| r.h),
-                floating: layout.is_floating(id),
+                floating: layout.map(|l| l.is_floating(id)).unwrap_or(false),
                 fullscreen: fullscreen == Some(id),
                 focused: focused == Some(id),
                 title: title.clone(),
@@ -205,6 +210,13 @@ pub fn init(state: &mut AtlasState, loop_handle: &LoopHandle<'static, CalloopDat
             loop {
                 match listener.accept() {
                     Ok((stream, _)) => {
+                        // The socket already lives in a 0700 runtime dir, but
+                        // verify the peer's uid too (defence in depth): the IPC
+                        // can quit/close/spawn, so a process under another uid
+                        // must never drive it. Fails closed on any mismatch.
+                        if !peer_uid_ok(&stream) {
+                            continue;
+                        }
                         let _ = stream.set_nonblocking(true);
                         let id = data.state.ipc.next_client;
                         data.state.ipc.next_client += 1;
@@ -228,6 +240,35 @@ pub fn init(state: &mut AtlasState, loop_handle: &LoopHandle<'static, CalloopDat
         return;
     }
     tracing::info!("IPC listening on {}", path.display());
+}
+
+/// True if the connecting peer's uid is our own euid. Defence in depth on top
+/// of the 0700 runtime dir, via SO_PEERCRED — so a process under another uid
+/// can never drive quit/close/spawn. (std's `UnixStream::peer_cred` is still
+/// nightly-only, so go through libc.) Fails closed: any error → reject.
+fn peer_uid_ok(stream: &UnixStream) -> bool {
+    use std::os::unix::io::AsRawFd;
+    let mut cred = libc::ucred { pid: 0, uid: 0, gid: 0 };
+    let mut len = std::mem::size_of::<libc::ucred>() as libc::socklen_t;
+    let rc = unsafe {
+        libc::getsockopt(
+            stream.as_raw_fd(),
+            libc::SOL_SOCKET,
+            libc::SO_PEERCRED,
+            &mut cred as *mut libc::ucred as *mut libc::c_void,
+            &mut len,
+        )
+    };
+    if rc != 0 {
+        tracing::warn!("IPC: SO_PEERCRED failed, rejecting connection");
+        return false;
+    }
+    let ours = unsafe { libc::geteuid() };
+    if cred.uid != ours {
+        tracing::warn!("IPC: rejecting connection from uid {} (expected {ours})", cred.uid);
+        return false;
+    }
+    true
 }
 
 fn register_client(handle: &LoopHandle<'static, CalloopData>, stream: UnixStream, id: u64) {
@@ -436,7 +477,14 @@ fn run_query(state: &mut AtlasState, query: &str) -> Response {
         })
         .collect();
     let ok = match query {
-        "windows" => windows_json(&entries, state.active_layout(), state.fullscreen),
+        "windows" => {
+            // Each window's geometry comes from its home-plane layout, so
+            // non-active-plane windows report their real slot (not null).
+            let layouts: Vec<(u64, &Layout)> =
+                state.planes.iter().map(|p| (p.id.0, &p.layout)).collect();
+            let focused = state.active_layout().focused();
+            windows_json(&entries, &layouts, focused, state.fullscreen)
+        }
         "focused" => serde_json::json!(state.active_layout().focused().map(|w| w.raw())),
         "viewport" => viewport_json(state.viewport()),
         "submap" => serde_json::json!(state.active_submap),
@@ -504,7 +552,7 @@ mod tests {
                 (id, None, None, 0u64, tags)
             })
             .collect();
-        let v = windows_json(&entries, &l, None);
+        let v = windows_json(&entries, &[(0, &l)], l.focused(), None);
         let rows: Vec<atlas_ipc::WindowInfo> = serde_json::from_value(v).unwrap();
         assert_eq!(rows.len(), 2);
         assert_eq!(rows[0].id, ids[0].raw());
@@ -528,7 +576,8 @@ mod tests {
                 (a, Some("kitty".into()), Some("kitty".into()), 0, vec![]),
                 (b, None, None, 0, vec![]),
             ],
-            &l,
+            &[(0, &l)],
+            l.focused(),
             Some(a),
         );
         let rows: Vec<atlas_ipc::WindowInfo> = serde_json::from_value(v.clone()).unwrap();
@@ -541,6 +590,32 @@ mod tests {
         assert_eq!(v[0]["app_id"], serde_json::json!("kitty"));
         assert_eq!(v[1]["title"], serde_json::Value::Null);
         assert_eq!(v[1]["app_id"], serde_json::Value::Null);
+    }
+
+    #[test]
+    fn windows_query_reports_geometry_per_home_plane() {
+        // Two planes, one window on each. A window must report the geometry of
+        // ITS home plane's layout, not whichever layout happens to be active —
+        // the non-active-plane window used to come back with null x/y/w/h.
+        let mut p0 = Layout::new(Size { w: 1280, h: 800 });
+        let a = p0.insert_window();
+        let mut p1 = Layout::new(Size { w: 1280, h: 800 });
+        let b = p1.insert_window();
+        let entries = vec![
+            (a, None, None, 0u64, vec![]),
+            (b, None, None, 1u64, vec![]),
+        ];
+        // p0 is "active" (focus + the layout that would have been passed
+        // before). The fix resolves each row against its own plane.
+        let v = windows_json(&entries, &[(0, &p0), (1, &p1)], p0.focused(), None);
+        let rows: Vec<atlas_ipc::WindowInfo> = serde_json::from_value(v).unwrap();
+        assert_eq!(rows[0].plane, 0);
+        assert!(rows[0].x.is_some() && rows[0].w.is_some(), "active-plane window placed");
+        assert_eq!(rows[1].plane, 1);
+        assert!(
+            rows[1].x.is_some() && rows[1].w.is_some(),
+            "non-active-plane window reports its real slot, not null"
+        );
     }
 
     #[test]

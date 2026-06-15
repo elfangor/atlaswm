@@ -438,6 +438,42 @@ fn single_arg<'a>(node: &'a kdl::KdlNode, label: &str) -> Result<&'a kdl::KdlVal
     Ok(first.value())
 }
 
+/// Read exactly *two* positional values from a node (e.g. `size 480 270`),
+/// rejecting any extra argument or property — the two-value counterpart to
+/// [`single_arg`], so `size 480 270 999` errors instead of dropping the extra.
+fn two_args<'a>(
+    node: &'a kdl::KdlNode,
+    label: &str,
+) -> Result<(&'a kdl::KdlValue, &'a kdl::KdlValue), String> {
+    let entries = node.entries();
+    let positional: Vec<&kdl::KdlValue> = entries
+        .iter()
+        .filter(|e| e.name().is_none())
+        .map(|e| e.value())
+        .collect();
+    if entries.len() != 2 || positional.len() != 2 {
+        return Err(format!(
+            "{label}: expected exactly two values but found {} token(s); remove the extras",
+            entries.len()
+        ));
+    }
+    Ok((positional[0], positional[1]))
+}
+
+/// A section node (`input { … }`, `rules { … }`, …) carries only a children
+/// block, never a value or property on the node itself. Reject `input typo=1 {
+/// … }` so a stray token is a config error (last-good kept + logged) rather
+/// than silently dropped — the section counterpart to [`single_arg`].
+fn no_entries(node: &kdl::KdlNode, label: &str) -> Result<(), String> {
+    if !node.entries().is_empty() {
+        return Err(format!(
+            "{label}: this section takes no value or property on the node itself \
+             (only a {{ … }} block); remove the extra token(s)"
+        ));
+    }
+    Ok(())
+}
+
 /// Raw (pattern, action) string pairs collected from one KDL document.
 type RawPairs = Vec<(String, String)>;
 /// Collected output from one KDL document: scalars, root bind pairs, submap pairs, rules, anchors.
@@ -481,6 +517,7 @@ fn collect(text: &str) -> Result<CollectResult, String> {
                 });
             }
             "input" => {
+                no_entries(node, "input")?;
                 let children = node
                     .children()
                     .ok_or("input: expected a children block")?;
@@ -601,6 +638,7 @@ fn collect(text: &str) -> Result<CollectResult, String> {
                 scalars.zoom_steps = Some(steps);
             }
             "resize" => {
+                no_entries(node, "resize")?;
                 let children = node
                     .children()
                     .ok_or("resize: expected a children block")?;
@@ -642,6 +680,7 @@ fn collect(text: &str) -> Result<CollectResult, String> {
                 }
             }
             "debug" => {
+                no_entries(node, "debug")?;
                 let children = node
                     .children()
                     .ok_or("debug: expected a children block")?;
@@ -662,6 +701,7 @@ fn collect(text: &str) -> Result<CollectResult, String> {
                 }
             }
             "appearance" => {
+                no_entries(node, "appearance")?;
                 let children = node
                     .children()
                     .ok_or("appearance: expected a children block")?;
@@ -711,6 +751,7 @@ fn collect(text: &str) -> Result<CollectResult, String> {
                 }
             }
             "binds" => {
+                no_entries(node, "binds")?;
                 let children = node
                     .children()
                     .ok_or("binds: expected a children block")?;
@@ -728,6 +769,7 @@ fn collect(text: &str) -> Result<CollectResult, String> {
                 }
             }
             "submaps" => {
+                no_entries(node, "submaps")?;
                 let children = node
                     .children()
                     .ok_or("submaps: expected a children block")?;
@@ -754,6 +796,7 @@ fn collect(text: &str) -> Result<CollectResult, String> {
                 }
             }
             "rules" => {
+                no_entries(node, "rules")?;
                 let children = node.children().ok_or("rules: expected a children block")?;
                 for rule_node in children.nodes() {
                     if rule_node.name().value() != "rule" {
@@ -766,6 +809,7 @@ fn collect(text: &str) -> Result<CollectResult, String> {
                 }
             }
             "anchors" => {
+                no_entries(node, "anchors")?;
                 let children = node.children().ok_or("anchors: expected a children block")?;
                 for anchor_node in children.nodes() {
                     // Trim for parity with `verb_arg`: an anchor created in
@@ -805,6 +849,7 @@ fn collect(text: &str) -> Result<CollectResult, String> {
                 // Explicit monitor positions in the combined screen space, by
                 // output name: `outputs { "DP-1" x=0 y=0 "HDMI-A-1" x=1920 y=0 }`.
                 // An unlisted output is appended left-to-right (the default).
+                no_entries(node, "outputs")?;
                 let children = node.children().ok_or("outputs: expected a children block")?;
                 let mut out: Vec<OutputCfg> = Vec::new();
                 for out_node in children.nodes() {
@@ -1064,7 +1109,7 @@ fn parse_rule(node: &kdl::KdlNode) -> Result<crate::rules::Rule, String> {
                 matcher = Some(RuleMatcher { app_id, title });
             }
             "plane" => {
-                let val = child.get(0).ok_or("rule plane: expected a number")?;
+                let val = single_arg(child, "rule plane")?;
                 let n = parse_i32_entry("rule plane", val)?;
                 if n < 1 {
                     return Err(format!("rule plane: must be >= 1, got {n}"));
@@ -1078,9 +1123,8 @@ fn parse_rule(node: &kdl::KdlNode) -> Result<crate::rules::Rule, String> {
                 actions.plane = Some(n);
             }
             "tag" => {
-                let s = child
-                    .get(0)
-                    .and_then(|v| v.as_string())
+                let s = single_arg(child, "rule tag")?
+                    .as_string()
                     .ok_or("rule tag: expected a string")?
                     .trim();
                 if s.is_empty() {
@@ -1091,30 +1135,23 @@ fn parse_rule(node: &kdl::KdlNode) -> Result<crate::rules::Rule, String> {
                 }
             }
             "float" => {
-                let b = child
-                    .get(0)
-                    .and_then(|v| v.as_bool())
+                let b = single_arg(child, "rule float")?
+                    .as_bool()
                     .ok_or("rule float: expected a boolean (#true / #false)")?;
                 actions.float = Some(b);
             }
             "size" => {
-                let w = parse_i32_entry(
-                    "rule size width",
-                    child.get(0).ok_or("rule size: expected width and height")?,
-                )?;
-                let h = parse_i32_entry(
-                    "rule size height",
-                    child.get(1).ok_or("rule size: expected width and height")?,
-                )?;
+                let (wv, hv) = two_args(child, "rule size")?;
+                let w = parse_i32_entry("rule size width", wv)?;
+                let h = parse_i32_entry("rule size height", hv)?;
                 if w <= 0 || h <= 0 {
                     return Err(format!("rule size: width/height must be > 0, got {w} {h}"));
                 }
                 actions.size = Some((w, h));
             }
             "open-as-tab" => {
-                let b = child
-                    .get(0)
-                    .and_then(|v| v.as_bool())
+                let b = single_arg(child, "rule open-as-tab")?
+                    .as_bool()
                     .ok_or("rule open-as-tab: expected a boolean (#true / #false)")?;
                 actions.open_as_tab = Some(b);
             }
@@ -1515,6 +1552,46 @@ mod tests {
     }
 
     #[test]
+    fn rule_actions_reject_extra_tokens() {
+        // Same typo-safety as scalar nodes, extended to rule actions: extra
+        // arguments/properties on a rule action must be a hard error (last-good
+        // kept), not silently dropped.
+        // `;` separates the match node from the action node (KDL needs a
+        // newline or semicolon between nodes in a one-line block).
+        let extra = |action: &str| {
+            format!("rules {{ rule {{ match app-id=\"kitty\"; {action} }} }}")
+        };
+        assert!(Config::parse(&extra("plane 2 3")).is_err());
+        assert!(Config::parse(&extra("tag \"a\" \"b\"")).is_err());
+        assert!(Config::parse(&extra("float #true #false")).is_err());
+        assert!(Config::parse(&extra("float #true typo=1")).is_err());
+        assert!(Config::parse(&extra("size 480 270 999")).is_err());
+        assert!(Config::parse(&extra("open-as-tab #true #false")).is_err());
+
+        // The valid forms still parse.
+        assert!(Config::parse(&extra("plane 2")).is_ok());
+        assert!(Config::parse(&extra("tag \"a\"")).is_ok());
+        assert!(Config::parse(&extra("float #true")).is_ok());
+        assert!(Config::parse(&extra("size 480 270")).is_ok());
+        assert!(Config::parse(&extra("open-as-tab #true")).is_ok());
+    }
+
+    #[test]
+    fn section_nodes_reject_entries() {
+        // A section node takes only a children block — a stray value/property on
+        // the node itself (e.g. a fat-fingered `input typo=1 { … }`) must error,
+        // not silently apply the block while dropping the token.
+        assert!(Config::parse("input typo=1 { repeat-delay 200 }").is_err());
+        assert!(Config::parse("resize 5 { step-px 80 }").is_err());
+        assert!(Config::parse("appearance x=1 { border-width 2 }").is_err());
+        assert!(Config::parse("debug 1 { trace #true }").is_err());
+        assert!(Config::parse("rules 1 { }").is_err());
+        // The valid block forms still parse.
+        assert!(Config::parse("input { repeat-delay 200 }").is_ok());
+        assert!(Config::parse("appearance { border-width 2 }").is_ok());
+    }
+
+    #[test]
     fn load_missing_file_is_silent_defaults() {
         let (cfg, err) = Config::load_from(std::path::Path::new("/nonexistent/nope.kdl"));
         assert_eq!(cfg, Config::default());
@@ -1843,7 +1920,7 @@ mod tests {
             }
         "#;
         let err = Config::parse(cfg).unwrap_err();
-        assert!(err.contains("width and height"), "got: {err}");
+        assert!(err.contains("two values"), "got: {err}");
     }
 
     #[test]
