@@ -37,9 +37,6 @@ delegate_pointer_constraints!(AtlasState);
 /// Clamp `p` (logical coords) into `rect`. Used to confine the pointer to a
 /// surface's rect. A point inside passes through; outside is clamped to the
 /// nearest edge. An empty rect returns its origin.
-// Consumed by the confine motion path in `input.rs` (a later task); the unit
-// tests below exercise it now.
-#[allow(dead_code)]
 pub fn clamp_point(
     p: Point<f64, Logical>,
     rect: Rectangle<f64, Logical>,

@@ -704,6 +704,26 @@ impl AtlasState {
         self.active_plane_layout()
     }
 
+    /// Whether the active pointer constraint is a LOCK (cursor pinned). Checked
+    /// each motion; when true `pointer_moved` delivers relative-only motion.
+    pub fn pointer_locked(&self) -> bool {
+        let Some(surface) = self.constrained_pointer_surface.as_ref() else {
+            return false;
+        };
+        let Some(pointer) = self.seat.get_pointer() else {
+            return false;
+        };
+        smithay::wayland::pointer_constraints::with_pointer_constraint(surface, &pointer, |c| {
+            c.is_some_and(|c| {
+                c.is_active()
+                    && matches!(
+                        *c,
+                        smithay::wayland::pointer_constraints::PointerConstraint::Locked(_)
+                    )
+            })
+        })
+    }
+
     // clippy's `if let Some` rewrite doesn't pass the borrow checker here
     // (the borrow would span the `else` fall-through to a second &mut self
     // method); the is_some/unwrap form is the borrow-checker-friendly one.
