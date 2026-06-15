@@ -921,9 +921,33 @@ TO SHIP; atlas-layout 155→159, atlaswm 108→109, workspace 282, clippy clean)
 The on-screen look (colour/width, the row-fall-through reveal, plane-space
 tracking) is display-gated. Spec/plan: `…/2026-06-15-resize-target-highlight*`.
 **The interaction-feedback roadmap item's BAR half already ships** (`contrib/
-waybar/atlas-submap` via `atlasctl subscribe`); this is its visual half. Remaining
-interaction-feedback follow-up: the **Mod+RightClick seam/quadrant hover
-highlight** (pointer-driven — deliberately deferred).
+waybar/atlas-submap` via `atlasctl subscribe`); this is its visual half.
+
+**Seam/quadrant highlight SHIPPED (2026-06-15), feel-test-pending (interaction-
+feedback — the POINTER-driven visual half, completing the pair)** — shows the
+seam (tiled) or edge/corner (float) a `Mod+RightClick` resize will move:
+**predictively** while Mod is held (hover preview of the seam/edge under the
+pointer, updates as you move) and **during the drag** (tracks the moving seam),
+as plane-space line(s) in the `resize-highlight` colour/width. Reveals the
+surprise corner-drag-also-grabs-the-whole-row-height-seam. Pure
+`Layout::seam_lines(&SeamGrab)` maps a grab to plane-space segments
+(anchor-validated like `drag_seam`; drifted seam skipped); `float_resize_edges`/
+`float_edge_segments` give the float quadrant + edge lines and are **shared with
+the pointer grab** (the inline quadrant math in input.rs was extracted). Shell:
+`grabs::DragResizeViz` (`Seam(SeamGrab)` / `Float{id,edge_x,edge_y}`) stashed on
+`AtlasState.drag_resize` at grab start, cleared on grab release;
+`active_seam_strips()` sources from the stash during a drag (FIXED seams, live
+geometry — no mid-drag jump) else a `mod_held()` hover (`element_under` → id →
+`seam_grab`/quadrant), thickens segments into `SolidColorBuffer` rects, concat
+into the strips slice at BOTH render call sites (active output only; DRM divergent
+arm untouched). `mod_held` made `pub(crate)`. Inert in overview/lock/fullscreen
+and for `MoveFloat`. No new config (reuses `resize-highlight`/`-width`; 0 = off),
+no IPC. Built subagent-driven (2 tasks, review each + a final whole-feature pass —
+READY TO SHIP; atlas-layout 159→164, atlaswm 109, workspace 287, clippy clean).
+The on-screen look is display-gated. Spec/plan: `…/2026-06-15-seam-highlight*`.
+**The interaction-feedback VISUAL layer is now complete** (keyboard resize-target
++ pointer seam/quadrant); the bar/indicator half ships via `atlas-submap`. Further
+interaction-feedback (numeric size readout, etc.) is optional polish.
 
 M3a (KDL config + live reload) shipped (2026-06-11): config at the XDG
 path drives binds, xkb input, and colors; bad config never takes the
