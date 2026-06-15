@@ -1321,27 +1321,30 @@ impl AtlasState {
         self.overview_set(!self.overview);
     }
 
-    /// Enter the jump-to-window label overlay: badge each on-screen window with
-    /// a letter (active-plane windows intersecting the viewport, or every window
-    /// in overview), in spatial (y, then x) order. Press a letter (input guard)
-    /// to `focus_window` it. No-op if there are no label keys or no windows.
+    /// Enter the jump-to-window label overlay: badge each window visible in the
+    /// viewport with a letter, in spatial (y, then x) order. Press a letter
+    /// (input guard) to `focus_window` it. No-op with no label keys / windows.
+    ///
+    /// Normal view only — the overview already has click-to-jump, and it renders
+    /// through a separate path (and DRM has no overview render wired), so
+    /// overview keyboard labels are a deliberate follow-up, not a silent gap.
     pub fn enter_labels(&mut self) {
+        if self.overview {
+            return;
+        }
         let keys: Vec<char> = self.config.label_keys.chars().collect();
         if keys.is_empty() {
             return;
         }
-        let mut wins: Vec<(WindowId, atlas_layout::Rect)> = if self.overview {
-            self.planes.iter().flat_map(|p| p.layout.placements()).collect()
-        } else {
-            let pan = self.viewport().pan_point();
-            let vis = self.viewport().visible_size();
-            let view = atlas_layout::Rect { x: pan.x, y: pan.y, w: vis.w, h: vis.h };
-            self.active_layout()
-                .placements()
-                .into_iter()
-                .filter(|(_, r)| rects_intersect(*r, view))
-                .collect()
-        };
+        let pan = self.viewport().pan_point();
+        let vis = self.viewport().visible_size();
+        let view = atlas_layout::Rect { x: pan.x, y: pan.y, w: vis.w, h: vis.h };
+        let mut wins: Vec<(WindowId, atlas_layout::Rect)> = self
+            .active_layout()
+            .placements()
+            .into_iter()
+            .filter(|(_, r)| rects_intersect(*r, view))
+            .collect();
         // Spatial order: top-to-bottom, then left-to-right.
         wins.sort_by_key(|(_, r)| (r.y, r.x));
         let ids: Vec<WindowId> = wins.iter().map(|(id, _)| *id).collect();
