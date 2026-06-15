@@ -2,6 +2,7 @@ mod activation;
 mod compositor;
 mod dmabuf;
 mod layer_shell;
+pub mod pointer_constraints;
 mod session_lock;
 mod xdg_shell;
 pub mod xwayland;

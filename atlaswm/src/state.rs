@@ -20,6 +20,7 @@ use smithay::{
         compositor::{CompositorClientState, CompositorState},
         dmabuf::{DmabufGlobal, DmabufState},
         output::OutputManagerState,
+        pointer_constraints::PointerConstraintsState,
         relative_pointer::RelativePointerManagerState,
         selection::data_device::DataDeviceState,
         selection::primary_selection::PrimarySelectionState,
@@ -144,6 +145,13 @@ pub struct AtlasState {
     pub data_control_state: DataControlState,
     pub viewporter_state: ViewporterState,
     pub relative_pointer_state: RelativePointerManagerState,
+    pub pointer_constraints: PointerConstraintsState,
+    /// The surface whose pointer constraint is currently active (for the
+    /// focus-change / unlock-bind deactivation). None = no active constraint.
+    pub constrained_pointer_surface: Option<WlSurface>,
+    /// The pointer focus (surface + loc) from the last absolute motion, reused
+    /// to deliver relative-only motion while the pointer is locked.
+    pub last_pointer_focus: Option<(WlSurface, smithay::utils::Point<f64, smithay::utils::Logical>)>,
     pub session_lock_state: SessionLockManagerState,
     /// True while an ext-session-lock client holds the session locked: render
     /// shows only the lock surfaces (or black), input goes only to them.
@@ -408,6 +416,8 @@ impl AtlasState {
         // (mouse-look). Handler-free; the motion path emits the relative event
         // alongside the absolute one.
         let relative_pointer_state = RelativePointerManagerState::new::<Self>(&dh);
+        // zwp_pointer_constraints_v1: pointer-lock (mouse-look) + confine for games.
+        let pointer_constraints = PointerConstraintsState::new::<Self>(&dh);
         // ext-session-lock-v1: secure screen lock (swaylock/hyprlock/gtklock).
         // No client filter for now (matches wlroots); a security-context filter
         // can restrict it later.
@@ -483,6 +493,9 @@ impl AtlasState {
             data_control_state,
             viewporter_state,
             relative_pointer_state,
+            pointer_constraints,
+            constrained_pointer_surface: None,
+            last_pointer_focus: None,
             session_lock_state,
             locked: false,
             lock_surfaces: Vec::new(),
