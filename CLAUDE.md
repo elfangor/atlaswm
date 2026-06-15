@@ -869,9 +869,33 @@ Built inline, phased (1 refactor → 2 spawn+lifecycle → 3 nav → 4 docs); 15
 atlas-layout + 105 atlaswm tests, clippy clean; the on-screen feel is
 display-gated. **OUT OF SCOPE (future):** moving windows BETWEEN groups,
 repositioning a group, geometric cross-group focus. Spec/plan:
-`…/2026-06-15-disconnected-groups*`. **Next: idea #1 (group-tag + bulk-move a
-Group to another plane)** now sits directly on top — a "connected group" is
-exactly one `Group`.
+`…/2026-06-15-disconnected-groups*`.
+
+**Group bulk-move + group tag SHIPPED (2026-06-15), feel-test-pending (idea #1
+— the half that sat on disconnected groups)** — a connected group (= one
+`Group`) is now a relocatable + taggable unit. **Bulk-move:**
+`group-to-plane-next`/`-prev`/`group-to-plane:<n>` detach the focused (active)
+group's whole `rows` tree intact and re-attach it to the target plane **just
+right of that plane's existing content** (no overlap), then **follow**. Window
+ids are unchanged (disjoint id-bases), so tags ride along for free; every moved
+id is re-homed in `window_plane`. **Group tag:** `group-tag-toggle:<name>` (group-
+aware — all-have → remove-all, else add-all) / `-add:` / `-remove:` /
+`group-tag-clear` stamp the whole active group at once, reusing the tag store +
+`Event::Tag` (so `query tags`, and **`gather`/`summon` on the tag = the
+"temp-show a group" capability, FOR FREE**). New pure atlas-layout API: opaque
+`DetachedGroup` + `Layout::{detach_active_group, attach_group,
+active_group_window_ids}` (5 layout tests); the **detach-promotes-`others[0]`,
+attach-stashes-active-to-`others`** mirror of `add_group`/`remove_window`. Float
+focus / only-floats group → no-op; moving the only group off a plane leaves it
+empty (close-last-window rule); inert in overview (not in the `handle_action`
+allow-list); no new IPC types. Verbs bindable + `atlasctl action`. Built
+subagent-driven (4 tasks, two-stage review each + a final whole-feature pass —
+READY TO SHIP; atlas-layout 150→155, atlaswm 105→108, workspace 277, clippy
+clean). The on-screen move-and-follow feel + group-tag-then-gather flow are
+display-gated. Spec/plan: `…/2026-06-15-group-move-tag*`. **OUT OF SCOPE
+(future, carried from disconnected groups):** moving windows BETWEEN groups,
+repositioning a group, geometric cross-group focus, a group-drag in the global
+overview. **The window-navigation / group ideas (#1–#5) are now all shipped.**
 
 M3a (KDL config + live reload) shipped (2026-06-11): config at the XDG
 path drives binds, xkb input, and colors; bad config never takes the
