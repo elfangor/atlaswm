@@ -232,6 +232,9 @@ pub struct AtlasState {
     /// loaded once by the DRM backend (`None` under winit — the host draws
     /// the cursor there).
     pub cursor: Option<crate::cursor::CursorState>,
+    /// Loaded label font (jump-to-window overlay), built from `config.font` at
+    /// startup and rebuilt on live reload when the configured path changes.
+    pub font: crate::text::FontRenderer,
     /// In-progress overview drag (M4d-2): the hit captured at press, used
     /// to decide click-vs-move at release. `None` = no drag in flight.
     pub overview_drag: Option<OverviewDrag>,
@@ -442,6 +445,11 @@ impl AtlasState {
         };
         crate::anchors::seed_config_anchors(&mut first.anchors, &config.anchors);
 
+        // Label-overlay font: a config path, else the bundled default.
+        let font = crate::text::FontRenderer::load(
+            (!config.font.is_empty()).then(|| std::path::Path::new(&config.font)),
+        );
+
         Self {
             start_time,
             display_handle: dh,
@@ -491,6 +499,7 @@ impl AtlasState {
             last_pointer_screen: Point::from((0.0, 0.0)),
             cursor_status: smithay::input::pointer::CursorImageStatus::default_named(),
             cursor: None,
+            font,
             overview_drag: None,
             windows: Vec::new(),
             unmapped: Vec::new(),
@@ -1719,7 +1728,14 @@ impl AtlasState {
         let repeat_delay = new.repeat_delay;
         let repeat_rate = new.repeat_rate;
         let trace_was = self.config.debug_trace;
+        let font_changed = new.font != self.config.font;
         self.config = new;
+        // Reload the label font only when its configured path changed.
+        if font_changed {
+            let path = (!self.config.font.is_empty())
+                .then(|| std::path::PathBuf::from(&self.config.font));
+            self.font = crate::text::FontRenderer::load(path.as_deref());
+        }
         // Re-seed plane 1's config anchors (additive; see anchors.rs).
         // Clone out first so the &self.config borrow doesn't fight the
         // &mut self.planes borrow.

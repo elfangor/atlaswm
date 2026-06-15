@@ -270,6 +270,14 @@ pub struct Config {
     pub border_focus: [f32; 4],
     pub border_unfocused: [f32; 4],
     pub border_float: [f32; 4],
+    /// Jump-to-window label overlay. `font` "" = the bundled default, else a
+    /// TTF/OTF path. `label_size` is the glyph height (px). `label_keys` is the
+    /// alphabet offered to windows, in order (azerty-aware default).
+    pub font: String,
+    pub label_size: i32,
+    pub label_fg: [f32; 4],
+    pub label_bg: [f32; 4],
+    pub label_keys: String,
     pub binds: Vec<Bind>,
     pub submaps: Vec<(String, Vec<Bind>)>,
     pub rules: Vec<crate::rules::Rule>,
@@ -323,6 +331,11 @@ struct ScalarOverrides {
     border_focus: Option<[f32; 4]>,
     border_unfocused: Option<[f32; 4]>,
     border_float: Option<[f32; 4]>,
+    font: Option<String>,
+    label_size: Option<i32>,
+    label_fg: Option<[f32; 4]>,
+    label_bg: Option<[f32; 4]>,
+    label_keys: Option<String>,
     startup: Option<Vec<Vec<String>>>,
     outputs: Option<Vec<OutputCfg>>,
 }
@@ -348,6 +361,11 @@ impl ScalarOverrides {
             border_focus: None,
             border_unfocused: None,
             border_float: None,
+            font: None,
+            label_size: None,
+            label_fg: None,
+            label_bg: None,
+            label_keys: None,
             startup: None,
             outputs: None,
         }
@@ -374,6 +392,11 @@ impl ScalarOverrides {
             border_focus: other.border_focus.or(self.border_focus),
             border_unfocused: other.border_unfocused.or(self.border_unfocused),
             border_float: other.border_float.or(self.border_float),
+            font: other.font.or(self.font),
+            label_size: other.label_size.or(self.label_size),
+            label_fg: other.label_fg.or(self.label_fg),
+            label_bg: other.label_bg.or(self.label_bg),
+            label_keys: other.label_keys.or(self.label_keys),
             startup: other.startup.or(self.startup),
             outputs: other.outputs.or(self.outputs),
         }
@@ -400,6 +423,12 @@ impl ScalarOverrides {
             border_focus: self.border_focus.unwrap_or([0.48, 0.63, 0.97, 1.0]),
             border_unfocused: self.border_unfocused.unwrap_or([0.20, 0.21, 0.27, 1.0]),
             border_float: self.border_float.unwrap_or([0.33, 0.35, 0.46, 1.0]),
+            font: self.font.unwrap_or_default(),
+            label_size: self.label_size.unwrap_or(24),
+            // dark glyph (#1a1b26) on an accent chip (#7aa1f7).
+            label_fg: self.label_fg.unwrap_or([0.10, 0.11, 0.15, 1.0]),
+            label_bg: self.label_bg.unwrap_or([0.48, 0.63, 0.97, 1.0]),
+            label_keys: self.label_keys.unwrap_or_else(|| "qsdfghjklm".to_string()),
             binds: Vec::new(),
             submaps: Vec::new(),
             rules: Vec::new(),
@@ -759,6 +788,40 @@ fn collect(text: &str) -> Result<CollectResult, String> {
                                 .as_string()
                                 .ok_or("border-float: expected a color string")?;
                             scalars.border_float = Some(parse_color(s)?);
+                        }
+                        "font" => {
+                            scalars.font = Some(
+                                single_arg(child, "font")?
+                                    .as_string()
+                                    .ok_or("font: expected a path string")?
+                                    .to_owned(),
+                            );
+                        }
+                        "label-size" => {
+                            scalars.label_size = Some(parse_non_negative(
+                                "label-size",
+                                single_arg(child, "label-size")?,
+                            )?);
+                        }
+                        "label-fg" => {
+                            let s = single_arg(child, "label-fg")?
+                                .as_string()
+                                .ok_or("label-fg: expected a color string")?;
+                            scalars.label_fg = Some(parse_color(s)?);
+                        }
+                        "label-bg" => {
+                            let s = single_arg(child, "label-bg")?
+                                .as_string()
+                                .ok_or("label-bg: expected a color string")?;
+                            scalars.label_bg = Some(parse_color(s)?);
+                        }
+                        "label-keys" => {
+                            scalars.label_keys = Some(
+                                single_arg(child, "label-keys")?
+                                    .as_string()
+                                    .ok_or("label-keys: expected a string")?
+                                    .to_owned(),
+                            );
                         }
                         other => {
                             return Err(format!("appearance: unknown key {other:?}"));
@@ -1448,6 +1511,20 @@ mod tests {
     fn parse_ratio_list_splits_and_rejects_empty() {
         assert_eq!(parse_ratio_list("1/3,2/3,1").unwrap(), vec![1.0 / 3.0, 2.0 / 3.0, 1.0]);
         assert!(parse_ratio_list(",").is_err()); // all-empty entries
+    }
+
+    #[test]
+    fn appearance_label_keys_parse() {
+        // `;` separates the nodes (KDL needs a newline or semicolon between them).
+        let c = Config::parse("appearance { label-size 30; label-keys \"abc\"; font \"/x.ttf\" }")
+            .unwrap();
+        assert_eq!(c.label_size, 30);
+        assert_eq!(c.label_keys, "abc");
+        assert_eq!(c.font, "/x.ttf");
+        // defaults when unset
+        assert_eq!(Config::default().label_keys, "qsdfghjklm");
+        assert_eq!(Config::default().label_size, 24);
+        assert_eq!(Config::default().font, "");
     }
 
     #[test]
