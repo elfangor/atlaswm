@@ -234,6 +234,38 @@ the real dual-monitor RTX 3080 box. The findings that got there:
   cause. Both backends now `send_frame` to every `layer_map_for_output(..)
   .layers()` surface. Needs a rebuild + re-login to take effect.
 
+**Resize ratios + cycles SHIPPED (2026-06-15), feel-test-pending** — bind
+verbs to snap the focused window to a screen fraction: `width-set:<r>` (column
+width), `height-set:<r>` (row height, H1 = whole row), `width-cycle:<r1>,<r2>,…`
+/ `height-cycle:…` (nearest-rung → next, wrapping). Ratios are fractions
+(`1/3`), decimals (`0.5`), or `1` = full (tiled-100%, neighbours pushed — NOT
+the Mod+f overlay). Pure `Layout::{set_column_width_ratio, set_row_height_ratio,
+cycle_column_width_ratios, cycle_row_height_ratios}`; `parse_ratio`/`_list` +
+4 `KeyAction`s. Legacy `cycle-width` untouched. Commented DEFAULT_CONFIG +
+config-reference examples. Spec/plan: `…/2026-06-15-resize-ratios*`.
+
+**Window marks SHIPPED (2026-06-15), feel-test-pending (Spec A of the
+window-navigation pair)** — vim-style marks on WINDOWS: `mark-set:<name>` /
+`mark-jump:<name>` / `mark-clear:<name>`, where the name's case picks scope —
+lowercase = LOCAL (per-plane: same name = a different window on each plane),
+all-uppercase = GLOBAL (one session table; jump follows the window across
+planes). The shared `AtlasState::focus_window(id)` primitive (leave
+overview/scratchpads → switch to the window's home plane → focus → center the
+viewport) is the jump action, also exposed as a `focus-window:<id>` bind/IPC
+verb (and the piece **Spec B's label overlay will reuse**). Pure
+`atlaswm/src/marks.rs` (`mark_is_global` scope rule, `marks_vec` aggregation);
+per-plane `Plane.marks` + `AtlasState.global_marks`; auto-clear on window close;
+runtime-only (no config seeding — window identity isn't stable). IPC: `query
+marks` + `Mark` set/cleared events; `WindowId::from_raw` added. mark-jump works
+from overview (exits it); mark-set/clear inert there. Mirrors plane-anchors.
+Built subagent-driven (6 tasks, two-stage review each + a final opus pass —
+READY TO SHIP, 257 tests, clippy clean). Spec/plan:
+`…/2026-06-15-window-marks*`. **Spec B (text rendering + jump-to-window label
+overlay) is the remaining half** — the user chose "build both"; B is next and
+reuses `focus_window`. NOTE: atlaswm has NO text rendering yet — Spec B must add
+a minimal glyph renderer first (also unlocks the interaction-feedback bar,
+window titles, submap indicator).
+
 **wlr-layer-shell shipped (2026-06-14), feel-test-pending** — bars /
 panels / launchers (waybar, eww, fuzzel) can anchor to a monitor edge.
 `zwlr_layer_shell_v1` advertised via `WlrLayerShellState` on `AtlasState` +
