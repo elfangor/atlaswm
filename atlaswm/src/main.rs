@@ -16,6 +16,7 @@ mod state;
 mod summon;
 mod system_bell;
 mod tags;
+mod text;
 mod trace;
 mod winit;
 

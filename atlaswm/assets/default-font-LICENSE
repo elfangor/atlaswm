@@ -1,0 +1,11 @@
+The bundled default label font is DejaVu Sans Mono (DejaVuSansMono.ttf),
+from the DejaVu fonts project (https://dejavu-fonts.github.io/).
+
+DejaVu fonts are released under a permissive, free license (a derivative of
+the Bitstream Vera Fonts license + the DejaVu changes / Public Domain). The
+font is NOT covered by atlaswm's MIT license; it retains its own license,
+reproduced upstream at:
+  https://dejavu-fonts.github.io/License.html
+
+Bundled here (via include_bytes!) only as the out-of-the-box default; users
+can point `appearance { font "..." }` at any TTF/OTF to override it.

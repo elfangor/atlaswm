@@ -8,6 +8,7 @@ license.workspace = true
 [dependencies]
 atlas-ipc = { path = "../atlas-ipc" }
 atlas-layout = { path = "../atlas-layout" }
+fontdue = "0.9"
 kdl = "6"
 libc = "0.2"
 regex = "1"
