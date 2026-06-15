@@ -179,7 +179,10 @@ binds {
 
 // Modal keybind tables. Enter with the "submap:<name>" action; Escape
 // always exits, even when unbound. While a submap is active, its binds
-// replace the normal ones and unbound keys are swallowed.
+// replace the normal ones and unbound keys are swallowed. The shortcut that
+// ENTERS a submap also exits it (toggle), on top of Escape. Add `oneshot=#true`
+// to a submap node to make it exit after its first action (e.g. `groups
+// oneshot=#true { ... }`); the default is sticky.
 submaps {
     pan {
         "h" "pan-left"
