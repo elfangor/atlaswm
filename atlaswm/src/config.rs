@@ -96,6 +96,11 @@ appearance {
     border-focus "#7aa1f7"
     border-unfocused "#33354a"
     border-float "#545c75"
+    // Resize-target highlight: while the resize submap is active, the region a
+    // resize will affect is outlined in this colour (resize-highlight-width 0
+    // turns it off; it is drawn thicker than the focus border on purpose).
+    resize-highlight "#e0af68"
+    resize-highlight-width 4
     // Jump-to-window label overlay (the "jump-to-window" bind). font "" = the
     // bundled default; a path loads a TTF/OTF. label-keys = the alphabet
     // offered to on-screen windows, in order (azerty home row by default).
@@ -300,6 +305,11 @@ pub struct Config {
     pub border_focus: [f32; 4],
     pub border_unfocused: [f32; 4],
     pub border_float: [f32; 4],
+    /// Resize-target highlight: while the resize submap is active, the region a
+    /// resize will affect is outlined in `resize_highlight` (width
+    /// `resize_highlight_width` px, 0 = off).
+    pub resize_highlight: [f32; 4],
+    pub resize_highlight_width: i32,
     /// Jump-to-window label overlay. `font` "" = the bundled default, else a
     /// TTF/OTF path. `label_size` is the glyph height (px). `label_keys` is the
     /// alphabet offered to windows, in order (azerty-aware default).
@@ -361,6 +371,8 @@ struct ScalarOverrides {
     border_focus: Option<[f32; 4]>,
     border_unfocused: Option<[f32; 4]>,
     border_float: Option<[f32; 4]>,
+    resize_highlight: Option<[f32; 4]>,
+    resize_highlight_width: Option<i32>,
     font: Option<String>,
     label_size: Option<i32>,
     label_fg: Option<[f32; 4]>,
@@ -391,6 +403,8 @@ impl ScalarOverrides {
             border_focus: None,
             border_unfocused: None,
             border_float: None,
+            resize_highlight: None,
+            resize_highlight_width: None,
             font: None,
             label_size: None,
             label_fg: None,
@@ -422,6 +436,10 @@ impl ScalarOverrides {
             border_focus: other.border_focus.or(self.border_focus),
             border_unfocused: other.border_unfocused.or(self.border_unfocused),
             border_float: other.border_float.or(self.border_float),
+            resize_highlight: other.resize_highlight.or(self.resize_highlight),
+            resize_highlight_width: other
+                .resize_highlight_width
+                .or(self.resize_highlight_width),
             font: other.font.or(self.font),
             label_size: other.label_size.or(self.label_size),
             label_fg: other.label_fg.or(self.label_fg),
@@ -453,6 +471,10 @@ impl ScalarOverrides {
             border_focus: self.border_focus.unwrap_or([0.48, 0.63, 0.97, 1.0]),
             border_unfocused: self.border_unfocused.unwrap_or([0.20, 0.21, 0.27, 1.0]),
             border_float: self.border_float.unwrap_or([0.33, 0.35, 0.46, 1.0]),
+            resize_highlight: self
+                .resize_highlight
+                .unwrap_or(parse_color("#e0af68").expect("valid default color")),
+            resize_highlight_width: self.resize_highlight_width.unwrap_or(4),
             font: self.font.unwrap_or_default(),
             label_size: self.label_size.unwrap_or(24),
             // dark glyph (#1a1b26) on an accent chip (#7aa1f7).
@@ -818,6 +840,18 @@ fn collect(text: &str) -> Result<CollectResult, String> {
                                 .as_string()
                                 .ok_or("border-float: expected a color string")?;
                             scalars.border_float = Some(parse_color(s)?);
+                        }
+                        "resize-highlight" => {
+                            let s = single_arg(child, "resize-highlight")?
+                                .as_string()
+                                .ok_or("resize-highlight: expected a color string")?;
+                            scalars.resize_highlight = Some(parse_color(s)?);
+                        }
+                        "resize-highlight-width" => {
+                            scalars.resize_highlight_width = Some(parse_non_negative(
+                                "resize-highlight-width",
+                                single_arg(child, "resize-highlight-width")?,
+                            )?);
                         }
                         "font" => {
                             scalars.font = Some(
@@ -1827,6 +1861,25 @@ mod tests {
         assert!(Config::parse("this is not kdl {{{{").is_err());
         assert!(Config::parse("appearance { tab-active \"blue\" }").is_err());
         assert!(Config::parse("input { repeat-delay -5 }").is_err());
+    }
+
+    #[test]
+    fn appearance_resize_highlight_parse() {
+        let c = Config::parse(
+            "appearance {\n  resize-highlight \"#e0af68\"\n  resize-highlight-width 6\n}",
+        )
+        .unwrap();
+        // parse_color uses /255 in f32, so compare channel-wise with a tolerance
+        // rather than against rounded literals.
+        let want = [0.878, 0.686, 0.408, 1.0];
+        for (got, want) in c.resize_highlight.iter().zip(want.iter()) {
+            assert!(
+                (got - want).abs() < 0.01,
+                "channel {got} not close to {want}"
+            );
+        }
+        assert_eq!(c.resize_highlight_width, 6);
+        assert_eq!(Config::default().resize_highlight_width, 4);
     }
 
     #[test]

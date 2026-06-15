@@ -71,6 +71,11 @@ appearance {
     border-focus "#7aa1f7"
     border-unfocused "#33354a"
     border-float "#545c75"
+    // Resize-target highlight: while the resize submap is active, the region a
+    // resize will affect is outlined in this colour (resize-highlight-width 0
+    // turns it off; it is drawn thicker than the focus border on purpose).
+    resize-highlight "#e0af68"
+    resize-highlight-width 4
     // Jump-to-window label overlay (the "jump-to-window" bind). font "" = the
     // bundled default; a path loads a TTF/OTF. label-keys = the alphabet
     // offered to on-screen windows, in order (azerty home row by default).
