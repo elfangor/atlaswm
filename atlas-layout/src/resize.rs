@@ -46,6 +46,34 @@ pub struct SeamGrab {
     pub y: Option<SeamTarget>,
 }
 
+/// The float edge(s) a Mod+RightClick resize at `at` (plane coords) grabs:
+/// `-1` = left/top edge, `+1` = right/bottom, per axis (the quadrant under the
+/// pointer). Shared by the pointer grab and the seam-highlight hover.
+pub fn float_resize_edges(rect: crate::geometry::Rect, at: Point) -> (i32, i32) {
+    let edge_x = if at.x < rect.x + rect.w / 2 { -1 } else { 1 };
+    let edge_y = if at.y < rect.y + rect.h / 2 { -1 } else { 1 };
+    (edge_x, edge_y)
+}
+
+/// Plane-space line segments along a float's grabbed edge(s): one per nonzero
+/// axis (`edge_x`/`edge_y` in {-1, 0, +1}); a corner (both nonzero) yields two.
+pub fn float_edge_segments(
+    rect: crate::geometry::Rect,
+    edge_x: i32,
+    edge_y: i32,
+) -> Vec<(Point, Point)> {
+    let mut segs = Vec::new();
+    if edge_x != 0 {
+        let x = if edge_x > 0 { rect.x + rect.w } else { rect.x };
+        segs.push((Point { x, y: rect.y }, Point { x, y: rect.y + rect.h }));
+    }
+    if edge_y != 0 {
+        let y = if edge_y > 0 { rect.y + rect.h } else { rect.y };
+        segs.push((Point { x: rect.x, y }, Point { x: rect.x + rect.w, y }));
+    }
+    segs
+}
+
 /// What a resize verb resolved to (innermost-first), so the shell can
 /// trace or visualize the action. `None` from the verbs = no-op (no
 /// focus / unknown id).
@@ -310,6 +338,82 @@ impl Layout {
         Some(SeamGrab { x, y })
     }
 
+    /// Plane-space line segments for the seams a drag controls, for the seam
+    /// highlight. Mirrors `drag_seam`'s anchor-validated resolution; a seam
+    /// whose anchors no longer match the current layout is skipped.
+    pub fn seam_lines(&self, grab: &SeamGrab) -> Vec<(Point, Point)> {
+        let mut out = Vec::new();
+        if let Some(t) = grab.x.as_ref().and_then(|t| self.seam_segment(t)) {
+            out.push(t);
+        }
+        if let Some(t) = grab.y.as_ref().and_then(|t| self.seam_segment(t)) {
+            out.push(t);
+        }
+        out
+    }
+
+    fn union_of(&self, ids: &[WindowId]) -> Option<crate::geometry::Rect> {
+        ids.iter().filter_map(|id| self.rect_of(*id)).reduce(|acc, r| {
+            let x = acc.x.min(r.x);
+            let y = acc.y.min(r.y);
+            let right = (acc.x + acc.w).max(r.x + r.w);
+            let bottom = (acc.y + acc.h).max(r.y + r.h);
+            crate::geometry::Rect { x, y, w: right - x, h: bottom - y }
+        })
+    }
+
+    fn seam_segment(&self, target: &SeamTarget) -> Option<(Point, Point)> {
+        match target {
+            SeamTarget::ColumnWidth { r, c, sign, anchor, .. } => {
+                let col = self.rows.get(*r)?.columns.get(*c)?;
+                if !col.cells.iter().any(|cell| cell.node.contains(*anchor)) {
+                    return None;
+                }
+                let ids: Vec<WindowId> =
+                    col.cells.iter().flat_map(|cell| cell.node.windows()).collect();
+                let bbox = self.union_of(&ids)?;
+                let x = if *sign >= 0 { bbox.x + bbox.w } else { bbox.x };
+                Some((Point { x, y: bbox.y }, Point { x, y: bbox.y + bbox.h }))
+            }
+            SeamTarget::RowHeight { r, sign, anchor, .. } => {
+                let row = self.rows.get(*r)?;
+                if !row
+                    .columns
+                    .iter()
+                    .any(|col| col.cells.iter().any(|cell| cell.node.contains(*anchor)))
+                {
+                    return None;
+                }
+                let ids: Vec<WindowId> = row
+                    .columns
+                    .iter()
+                    .flat_map(|col| col.cells.iter())
+                    .flat_map(|cell| cell.node.windows())
+                    .collect();
+                let bbox = self.union_of(&ids)?;
+                let y = if *sign >= 0 { bbox.y + bbox.h } else { bbox.y };
+                Some((Point { x: bbox.x, y }, Point { x: bbox.x + bbox.w, y }))
+            }
+            SeamTarget::CellBoundary { a, b, .. } => {
+                let ra = self.rect_of(*a)?;
+                self.rect_of(*b)?; // pair must still exist
+                let y = ra.y + ra.h;
+                Some((Point { x: ra.x, y }, Point { x: ra.x + ra.w, y }))
+            }
+            SeamTarget::SplitBoundary { a, b, horizontal, .. } => {
+                let ra = self.rect_of(*a)?;
+                self.rect_of(*b)?;
+                if *horizontal {
+                    let x = ra.x + ra.w;
+                    Some((Point { x, y: ra.y }, Point { x, y: ra.y + ra.h }))
+                } else {
+                    let y = ra.y + ra.h;
+                    Some((Point { x: ra.x, y }, Point { x: ra.x + ra.w, y }))
+                }
+            }
+        }
+    }
+
     /// Innermost matching-orientation split seam on the chosen side of
     /// the window, if any.
     fn split_seam(
@@ -443,7 +547,7 @@ impl Layout {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::geometry::Size;
+    use crate::geometry::{Rect, Size};
     use crate::layout::{Dir, Layout, WindowId};
     use crate::node::{Node, Weighted};
 
@@ -911,5 +1015,70 @@ mod tests {
         l.drag_seam(&t, 80);
         let post: Vec<_> = [b, c, d].iter().map(|w| l.rect_of(*w).unwrap()).collect();
         assert_eq!(post, pre, "drifted pair → drag no-ops");
+    }
+
+    #[test]
+    fn seam_lines_column_seam_is_vertical_at_the_boundary() {
+        let mut l = Layout::new(Size { w: 1000, h: 800 });
+        let a = l.insert_window(); // column 0
+        let b = l.insert_window(); // column 1, [a][b]
+        let rb = l.rect_of(b).unwrap();
+        let at = Point { x: rb.x + 1, y: rb.y + rb.h / 2 }; // left half of b
+        let grab = l.seam_grab(b, at).unwrap();
+        let ra = l.rect_of(a).unwrap();
+        let lines = l.seam_lines(&grab);
+        assert!(
+            lines.iter().any(|(p0, p1)| p0.x == p1.x && p0.x == ra.x + ra.w),
+            "a vertical seam at a's right edge; got {lines:?}"
+        );
+    }
+
+    #[test]
+    fn seam_lines_cell_boundary_is_horizontal() {
+        let mut l = Layout::new(Size { w: 1000, h: 800 });
+        let a = l.insert_window();
+        let _b = l.insert_window_below(); // column 0 cells [a, b]
+        let ra = l.rect_of(a).unwrap();
+        let at = Point { x: ra.x + ra.w / 2, y: ra.y + ra.h - 1 }; // lower half of a
+        let grab = l.seam_grab(a, at).unwrap();
+        let lines = l.seam_lines(&grab);
+        assert!(
+            lines.iter().any(|(p0, p1)| p0.y == p1.y && p0.y == ra.y + ra.h),
+            "a horizontal seam at a's bottom edge; got {lines:?}"
+        );
+    }
+
+    #[test]
+    fn seam_lines_split_seam_matches_orientation() {
+        let mut l = Layout::new(Size { w: 1000, h: 800 });
+        let a = l.insert_window();
+        let b = l.split_spawn(true); // a|b h-split in one cell, focus b
+        let ra = l.rect_of(a).unwrap();
+        let rb = l.rect_of(b).unwrap();
+        let at = Point { x: rb.x + 1, y: rb.y + rb.h / 2 }; // left half of b
+        let grab = l.seam_grab(b, at).unwrap();
+        let lines = l.seam_lines(&grab);
+        assert!(
+            lines.iter().any(|(p0, p1)| p0.x == p1.x && p0.x == ra.x + ra.w),
+            "a vertical split seam at a's right edge; got {lines:?}"
+        );
+    }
+
+    #[test]
+    fn float_resize_edges_picks_the_quadrant() {
+        let rect = Rect { x: 100, y: 100, w: 200, h: 100 };
+        assert_eq!(float_resize_edges(rect, Point { x: 110, y: 110 }), (-1, -1));
+        assert_eq!(float_resize_edges(rect, Point { x: 290, y: 190 }), (1, 1));
+        assert_eq!(float_resize_edges(rect, Point { x: 290, y: 110 }), (1, -1));
+    }
+
+    #[test]
+    fn float_edge_segments_corner_yields_two() {
+        let rect = Rect { x: 100, y: 100, w: 200, h: 100 };
+        let segs = float_edge_segments(rect, 1, 1);
+        assert_eq!(segs.len(), 2);
+        assert!(segs.iter().any(|(p0, p1)| p0.x == p1.x && p0.x == 300), "right edge");
+        assert!(segs.iter().any(|(p0, p1)| p0.y == p1.y && p0.y == 200), "bottom edge");
+        assert_eq!(float_edge_segments(rect, -1, 0).len(), 1);
     }
 }
