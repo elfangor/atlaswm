@@ -831,6 +831,23 @@ config (`submaps { ... }`), entered by `submap:<name>` binds, Escape
 always exits; default `pan` submap on Mod+w. Plan:
 `docs/superpowers/plans/2026-06-11-m3b-submaps.md`.
 
+**Submap UX (one-shot + toggle-exit) SHIPPED (2026-06-15), feel-test-pending**
+— two general submap improvements (prep for the future groups submap, but
+benefit all submaps). **One-shot:** a submap node with `oneshot=#true` exits
+after its first bound action (unbound keys still swallow; Escape exits;
+action-changes-submap wins) — sticky stays the default. Storage moved from
+`Vec<(String, Vec<Bind>)>` to a `Submap { binds, oneshot }` struct
+(`Config.submaps: Vec<(String, Submap)>`, `submap()→&Submap`); `oneshot` read
+as a KDL property on the submap node, threaded through collect/merge/resolve
+(user re-declaration's oneshot wins on merge). **Toggle-exit:** while a submap
+is active, a press that resolves (root binds) to `submap:<active>` — the same
+shortcut that entered it — exits (input filter, before the swallow); only the
+active submap's own enter-bind toggles. Input/config layer only (no
+atlas-layout). 264 tests, clippy clean; the feel is display-gated. Spec/plan:
+`…/2026-06-15-submap-ux*`. **Next: the big disconnected-groups plan**
+(`…/2026-06-15-disconnected-groups-design.md`) — then idea #1 (group-tag +
+bulk-move) on top of it.
+
 M3a (KDL config + live reload) shipped (2026-06-11): config at the XDG
 path drives binds, xkb input, and colors; bad config never takes the
 session down (load errors fall back, live reload via 1 Hz mtime poll
