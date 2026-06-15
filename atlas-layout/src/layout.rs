@@ -655,6 +655,40 @@ impl Layout {
         col.width = presets[(nearest + 1) % presets.len()];
     }
 
+    /// Set the focused window's row height to `ratio` × the reference height,
+    /// floored at 1px. No-op when nothing tiled is focused. Rows below slide
+    /// down — the plane absorbs the change.
+    pub fn set_row_height_ratio(&mut self, ratio: f32) {
+        let Some((r, _, _)) = self.focus.and_then(|f| self.find(f)) else {
+            return;
+        };
+        self.rows[r].height = ((self.reference_size.h as f32 * ratio) as i32).max(1);
+    }
+
+    /// Cycle the focused window's row height through `ratios` (each a fraction
+    /// of the reference height): nearest rung → next (forward, wrapping). Empty
+    /// list or no tiled focus → no-op.
+    pub fn cycle_row_height_ratios(&mut self, ratios: &[f32]) {
+        if ratios.is_empty() {
+            return;
+        }
+        let Some((r, _, _)) = self.focus.and_then(|f| self.find(f)) else {
+            return;
+        };
+        let presets: Vec<i32> = ratios
+            .iter()
+            .map(|f| ((self.reference_size.h as f32 * f) as i32).max(1))
+            .collect();
+        let h = self.rows[r].height;
+        let mut nearest = 0;
+        for (idx, p) in presets.iter().enumerate() {
+            if (h - p).abs() < (h - presets[nearest]).abs() {
+                nearest = idx;
+            }
+        }
+        self.rows[r].height = presets[(nearest + 1) % presets.len()];
+    }
+
     /// Move the focused window one step through the sheet, reflowing it.
     /// Horizontal: a solo window moves its whole column; a stacked window
     /// extracts into its own new column. Vertical: reorder within the
@@ -1515,6 +1549,34 @@ mod tests {
         let before = l.rect_of(l.focused().unwrap()).unwrap().w;
         l.cycle_column_width_ratios(&[]);
         assert_eq!(l.rect_of(l.focused().unwrap()).unwrap().w, before);
+    }
+
+    #[test]
+    fn set_row_height_ratio_sets_fraction_of_reference() {
+        let mut l = Layout::new(Size { w: 1200, h: 900 });
+        let _a = l.insert_window();
+        l.set_row_height_ratio(0.5);
+        assert_eq!(l.rect_of(l.focused().unwrap()).unwrap().h, 450);
+        l.set_row_height_ratio(1.0); // full-height row
+        assert_eq!(l.rect_of(l.focused().unwrap()).unwrap().h, 900);
+    }
+
+    #[test]
+    fn set_row_height_ratio_noop_without_focus() {
+        let mut l = Layout::new(Size { w: 1200, h: 900 });
+        l.set_row_height_ratio(0.5); // empty plane: must not panic
+    }
+
+    #[test]
+    fn cycle_row_height_ratios_steps_and_wraps() {
+        let mut l = Layout::new(Size { w: 1200, h: 900 });
+        let _a = l.insert_window(); // default row height = reference h = 900
+        let ratios = [0.5, 1.0]; // 450, 900
+        // nearest to 900 is 900 (idx 1) -> next wraps to 450
+        l.cycle_row_height_ratios(&ratios);
+        assert_eq!(l.rect_of(l.focused().unwrap()).unwrap().h, 450);
+        l.cycle_row_height_ratios(&ratios); // 450 (idx0) -> next 900
+        assert_eq!(l.rect_of(l.focused().unwrap()).unwrap().h, 900);
     }
 
     #[test]
