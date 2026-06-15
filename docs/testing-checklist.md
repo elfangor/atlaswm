@@ -121,12 +121,22 @@ then log out and back into the atlaswm session.
       no-ops (tiling).
 - [ ] **Window rules on X11.** A `rules { rule { match app-id="..." } }` using
       the X11 WM_CLASS matches (app-id/title come from the X11 class/title).
+- [ ] **(Phase 3) Clipboard X11 → Wayland.** Copy text in an X11 app (e.g.
+      `xterm`: select + middle-paste, or Discord: Ctrl+C) → paste (Ctrl+V) in a
+      Wayland app (kitty, Firefox-Wayland). It pastes.
+- [ ] **(Phase 3) Clipboard Wayland → X11.** Copy in a Wayland app → paste in
+      an X11 app. It pastes.
+- [ ] **(Phase 3) Primary selection across the boundary.** Select text in one
+      (no Ctrl+C), middle-click-paste in the other — both directions.
+- [ ] **(Phase 3) Clipboard manager sees X copies** *(if you run cliphist/
+      clipman)*: copying in an X11 app shows up in the manager's history.
 - [ ] **No Wayland regression.** Native Wayland apps (kitty, waybar, wofi,
-      Firefox-Wayland) behave exactly as before.
+      Firefox-Wayland) behave exactly as before — including Wayland↔Wayland
+      clipboard.
 
-> Phase 1+2 scope: map / tile / input / close / focus / fullscreen / float
-> move+resize / X11 titles / rules. NOT yet: clipboard copy/paste between X11
-> and Wayland (Phase 3).
+> XWayland is feature-complete (Phases 0–3): map / tile / input / close / focus /
+> fullscreen / float move+resize / X11 titles / rules / clipboard+primary both
+> ways. Override-redirect (menus/tooltips) is still best-effort under pan/zoom.
 
 ---
 

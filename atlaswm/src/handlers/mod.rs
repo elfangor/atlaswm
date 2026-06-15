@@ -24,7 +24,8 @@ use smithay::wayland::selection::primary_selection::{
     set_primary_focus, PrimarySelectionHandler, PrimarySelectionState,
 };
 use smithay::wayland::selection::wlr_data_control::{DataControlHandler, DataControlState};
-use smithay::wayland::selection::SelectionHandler;
+use smithay::wayland::selection::{SelectionHandler, SelectionSource, SelectionTarget};
+use std::os::unix::io::OwnedFd;
 use smithay::{
     delegate_data_control, delegate_data_device, delegate_output, delegate_primary_selection,
     delegate_relative_pointer, delegate_seat, delegate_viewporter,
@@ -65,6 +66,35 @@ delegate_seat!(AtlasState);
 
 impl SelectionHandler for AtlasState {
     type SelectionUserData = ();
+
+    fn new_selection(&mut self, ty: SelectionTarget, source: Option<SelectionSource>, _seat: Seat<Self>) {
+        // A Wayland (or data-control) client took the selection → tell Xwayland
+        // so X clients can paste it. An X paste then routes back through
+        // `XwmHandler::send_selection`. `None` mime types clears the X side.
+        if let Some(xwm) = self.xwm.as_mut() {
+            if let Err(err) = xwm.new_selection(ty, source.map(|s| s.mime_types())) {
+                tracing::warn!("failed to set the Xwayland selection: {err}");
+            }
+        }
+    }
+
+    fn send_selection(
+        &mut self,
+        ty: SelectionTarget,
+        mime_type: String,
+        fd: OwnedFd,
+        _seat: Seat<Self>,
+        _user_data: &(),
+    ) {
+        // A Wayland client is pasting an X-owned selection → have Xwayland pump
+        // the bytes into `fd`. Needs the loop handle for the async transfer.
+        let handle = self.loop_handle.clone();
+        if let Some(xwm) = self.xwm.as_mut() {
+            if let Err(err) = xwm.send_selection(ty, mime_type, fd, handle) {
+                tracing::warn!("failed to send the X11 selection to a Wayland client: {err}");
+            }
+        }
+    }
 }
 
 impl DataDeviceHandler for AtlasState {

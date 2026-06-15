@@ -170,6 +170,10 @@ pub struct AtlasState {
     /// The `XWayland` server handle itself is owned by the calloop loop (the
     /// inserted event source), which keeps it alive for the session.
     pub xwayland_client: Option<smithay::reexports::wayland_server::Client>,
+    /// The calloop loop handle, kept so handlers that need to register async
+    /// transfers can reach it — notably `X11Wm::send_selection` (clipboard
+    /// X11→Wayland), which drives the copy on the event loop.
+    pub loop_handle: smithay::reexports::calloop::LoopHandle<'static, CalloopData>,
     /// Override-redirect X11 windows (menus, tooltips, popups). NOT tiled and
     /// never toplevel-focusable; mapped into the `Space` at their requested
     /// geometry so the existing render draws them. Kept apart from `windows`
@@ -349,7 +353,7 @@ pub(crate) fn decorate(
 
 impl AtlasState {
     pub fn new(
-        event_loop: &mut EventLoop<CalloopData>,
+        event_loop: &mut EventLoop<'static, CalloopData>,
         display: Display<Self>,
         config: crate::config::Config,
     ) -> Self {
@@ -460,6 +464,7 @@ impl AtlasState {
             xwayland_shell_state,
             xwm: None,
             xwayland_client: None,
+            loop_handle: event_loop.handle(),
             x11_unmanaged: Vec::new(),
             seat,
 

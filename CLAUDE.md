@@ -142,6 +142,20 @@ the real dual-monitor RTX 3080 box. The findings that got there:
   dmabuf import / EGL stall on a buffer Discord submits. **Next: user rebuilds,
   reproduces, sends `session.log`.** Likely points to XWayland (the durable fix
   for Discord/Steam) and/or a render-path guard against a blocking GL call.
+- **XWayland Phase 3 SHIPPED (2026-06-15), gated / HARDWARE-PENDING:** clipboard
+  + primary selection bridged BOTH ways (the anvil pattern). **X→Wayland:** the
+  `XwmHandler` selection methods mirror an X selection onto the seat
+  (`set_/clear_data_device_selection` + primary, compositor-backed,
+  `SelectionUserData=()`), `allow_selection_access` is gated on an X window
+  holding keyboard focus (no background snooping), `send_selection` reads the
+  Wayland selection back for an X paste. **Wayland→X:** `SelectionHandler`
+  (handlers/mod.rs) forwards seat selection changes to `X11Wm::new_selection`
+  and pumps a Wayland paste of an X selection via `X11Wm::send_selection` —
+  which needed a `loop_handle` field on `AtlasState` (`AtlasState::new` now
+  takes `&mut EventLoop<'static, …>`). Composes with wlr-data-control (managers
+  see X copies). Build+clippy+240 tests; **needs the user's hardware run** (copy
+  in an X app → paste in a Wayland app and vice versa, middle-click primary
+  across the boundary). **XWayland is now feature-complete (Phases 0–3).**
 - **XWayland Phase 2 SHIPPED (2026-06-15), gated / HARDWARE-PENDING:** X11
   window-op polish. Most of it was already there — focus/activation is Phase 0
   (`update_focus` surface-kind-aware), and window rules already match X11

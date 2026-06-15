@@ -29,9 +29,15 @@
 //! match). Maximize/minimize stay trait-default no-ops on purpose — a tiled
 //! window already fills its slot, so that IS the correct "deny".
 //!
-//! Still Phase 3: clipboard / primary selection bridging (the selection
-//! methods below stay defaulted). Override-redirect is best-effort (see
-//! `mapped_override_redirect_window`).
+//! Phase 3 wires clipboard + primary selection BOTH ways. X→Wayland: the
+//! `XwmHandler` selection methods (`allow_selection_access` gated on an X
+//! window holding keyboard focus, `new_selection`/`cleared_selection` mirror
+//! the X selection onto the Wayland seat, `send_selection` reads the Wayland
+//! selection back for an X paste). Wayland→X: `SelectionHandler` in
+//! handlers/mod.rs forwards seat selection changes to `X11Wm::new_selection`
+//! and pumps a Wayland-app paste of an X selection via `X11Wm::send_selection`.
+//!
+//! Override-redirect is best-effort (see `mapped_override_redirect_window`).
 
 use std::os::unix::io::OwnedFd;
 
@@ -40,7 +46,17 @@ use smithay::{
     desktop::Window,
     utils::{Logical, Rectangle},
     wayland::{
-        selection::SelectionTarget,
+        selection::{
+            data_device::{
+                clear_data_device_selection, current_data_device_selection_userdata,
+                request_data_device_client_selection, set_data_device_selection,
+            },
+            primary_selection::{
+                clear_primary_selection, current_primary_selection_userdata,
+                request_primary_client_selection, set_primary_selection,
+            },
+            SelectionTarget,
+        },
         xwayland_shell::{XWaylandShellHandler, XWaylandShellState},
     },
     xwayland::{
@@ -427,6 +443,77 @@ impl XwmHandlerImpl for AtlasState {
         };
         pointer.set_grab(self, grab, serial, smithay::input::pointer::Focus::Clear);
     }
+
+    // ── Selection bridging (Phase 3) ──────────────────────────────────────
+    // Bidirectional clipboard + primary between X11 and Wayland. The Wayland→X
+    // half lives in `SelectionHandler` (handlers/mod.rs); these are the X→Wayland
+    // half plus the read-back when an X client pastes a Wayland selection.
+
+    fn allow_selection_access(&mut self, xwm: XwmId, _selection: SelectionTarget) -> bool {
+        // Only an X client whose window currently holds keyboard focus may read
+        // the Wayland selection (and only for this xwm) — a background X app
+        // shouldn't be able to snoop the clipboard.
+        let Some(keyboard) = self.seat.get_keyboard() else {
+            return false;
+        };
+        let Some(surface) = keyboard.current_focus() else {
+            return false;
+        };
+        self.id_for_surface(&surface)
+            .and_then(|id| self.window_for(id))
+            .and_then(|w| w.x11_surface())
+            .and_then(|x| x.xwm_id())
+            == Some(xwm)
+    }
+
+    fn send_selection(&mut self, selection: SelectionTarget, mime_type: String, fd: OwnedFd) {
+        // An X client is pasting the WAYLAND-owned selection → write the
+        // Wayland selection's bytes into the fd it provided. (The two request
+        // helpers return distinct error types, so handle each arm separately.)
+        match selection {
+            SelectionTarget::Clipboard => {
+                if let Err(err) = request_data_device_client_selection(&self.seat, mime_type, fd) {
+                    tracing::warn!("failed to send the Wayland clipboard to X11: {err}");
+                }
+            }
+            SelectionTarget::Primary => {
+                if let Err(err) = request_primary_client_selection(&self.seat, mime_type, fd) {
+                    tracing::warn!("failed to send the Wayland primary selection to X11: {err}");
+                }
+            }
+        }
+    }
+
+    fn new_selection(&mut self, selection: SelectionTarget, mime_types: Vec<String>) {
+        // An X client set a selection → expose it on the Wayland side (backed by
+        // X). A Wayland paste comes back through `SelectionHandler::send_selection`.
+        match selection {
+            SelectionTarget::Clipboard => {
+                set_data_device_selection(&self.display_handle, &self.seat, mime_types, ())
+            }
+            SelectionTarget::Primary => {
+                set_primary_selection(&self.display_handle, &self.seat, mime_types, ())
+            }
+        }
+    }
+
+    fn cleared_selection(&mut self, selection: SelectionTarget) {
+        // X dropped its selection → clear the Wayland side, but only if it still
+        // holds the X-backed (compositor) selection — don't clobber a selection
+        // a Wayland client has since taken.
+        match selection {
+            SelectionTarget::Clipboard => {
+                if current_data_device_selection_userdata(&self.seat).is_some() {
+                    clear_data_device_selection(&self.display_handle, &self.seat);
+                }
+            }
+            SelectionTarget::Primary => {
+                if current_primary_selection_userdata(&self.seat).is_some() {
+                    clear_primary_selection(&self.display_handle, &self.seat);
+                }
+            }
+        }
+    }
 }
 
 /// A trimmed mirror of smithay's `XwmHandler` whose methods drop the `XwmId`
@@ -464,6 +551,10 @@ pub trait XwmHandlerImpl {
     fn unfullscreen_request(&mut self, window: X11Surface);
     fn resize_request(&mut self, window: X11Surface, button: u32, edges: ResizeEdge);
     fn move_request(&mut self, window: X11Surface, button: u32);
+    fn allow_selection_access(&mut self, xwm: XwmId, selection: SelectionTarget) -> bool;
+    fn send_selection(&mut self, selection: SelectionTarget, mime_type: String, fd: OwnedFd);
+    fn new_selection(&mut self, selection: SelectionTarget, mime_types: Vec<String>);
+    fn cleared_selection(&mut self, selection: SelectionTarget);
 }
 
 use smithay::xwayland::XwmHandler;
@@ -537,18 +628,30 @@ macro_rules! impl_xwm_handler {
             fn move_request(&mut self, _xwm: XwmId, window: X11Surface, button: u32) {
                 XwmHandlerImpl::move_request($get!(self), window, button)
             }
-            // Selection bridging is Phase 3 — defaults swallow it (no access
-            // granted, no transfer attempted).
-            fn allow_selection_access(&mut self, _xwm: XwmId, _selection: SelectionTarget) -> bool {
-                false
+            // Selection bridging (Phase 3): forward to the real logic on
+            // AtlasState (the X→Wayland half; Wayland→X is in SelectionHandler).
+            fn allow_selection_access(&mut self, xwm: XwmId, selection: SelectionTarget) -> bool {
+                XwmHandlerImpl::allow_selection_access($get!(self), xwm, selection)
             }
             fn send_selection(
                 &mut self,
                 _xwm: XwmId,
-                _selection: SelectionTarget,
-                _mime_type: String,
-                _fd: OwnedFd,
+                selection: SelectionTarget,
+                mime_type: String,
+                fd: OwnedFd,
             ) {
+                XwmHandlerImpl::send_selection($get!(self), selection, mime_type, fd)
+            }
+            fn new_selection(
+                &mut self,
+                _xwm: XwmId,
+                selection: SelectionTarget,
+                mime_types: Vec<String>,
+            ) {
+                XwmHandlerImpl::new_selection($get!(self), selection, mime_types)
+            }
+            fn cleared_selection(&mut self, _xwm: XwmId, selection: SelectionTarget) {
+                XwmHandlerImpl::cleared_selection($get!(self), selection)
             }
         }
     };
