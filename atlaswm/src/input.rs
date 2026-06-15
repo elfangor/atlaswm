@@ -982,6 +982,9 @@ impl AtlasState {
                     name: Some(name.clone()),
                 });
                 self.active_submap = Some(name);
+                // Entering a (resize) submap resets the highlight to the focused
+                // window; the first resize press sets it to the actual target.
+                self.resize_highlight = None;
             }
             KeyAction::SubmapExit => {
                 // IPC can send submap-exit anytime; only trace/emit when
@@ -1002,6 +1005,7 @@ impl AtlasState {
                 if self.trace.is_enabled() {
                     self.trace.log(&format!("  -> {target:?}"));
                 }
+                self.resize_highlight = target;
                 self.scroll_to_focus();
                 self.sync_layout();
             }
@@ -1013,6 +1017,7 @@ impl AtlasState {
                 if self.trace.is_enabled() {
                     self.trace.log(&format!("  -> {target:?}"));
                 }
+                self.resize_highlight = target;
                 self.scroll_to_focus();
                 self.sync_layout();
             }
@@ -1022,6 +1027,7 @@ impl AtlasState {
                 if self.trace.is_enabled() {
                     self.trace.log(&format!("  -> {target:?}"));
                 }
+                self.resize_highlight = target;
                 self.scroll_to_focus();
                 self.sync_layout();
             }

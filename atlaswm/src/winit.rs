@@ -634,6 +634,9 @@ pub fn init_winit(
                     } else {
                         None
                     };
+                    // Resize-target highlight (active output only): owned Vec
+                    // computed before the &mut backend borrow.
+                    let highlight = state.active_highlight_strips();
                     let backend = state.backend.as_mut().unwrap().winit_mut();
                     let (renderer, mut framebuffer) = backend.bind().unwrap();
                     let elements = if let Some(lock) = lock {
@@ -641,10 +644,16 @@ pub fn init_winit(
                     } else if let Some(ref w) = fs_window {
                         fullscreen_elements(renderer, w, &output)
                     } else {
+                        let strips: Vec<_> = state
+                            .tab_strips
+                            .iter()
+                            .cloned()
+                            .chain(highlight.iter().cloned())
+                            .collect();
                         output_elements(
                             renderer,
                             &state.space,
-                            &state.tab_strips,
+                            &strips,
                             vp,
                             zoom,
                             size,

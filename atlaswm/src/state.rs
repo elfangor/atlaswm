@@ -273,6 +273,12 @@ pub struct AtlasState {
 
     // Input mode
     pub active_submap: Option<String>,
+
+    /// The resize-target highlight while a resize submap is active. `None` while
+    /// a resize submap is active = highlight the focused window (the entry
+    /// state); `Some(t)` = highlight the region of the last resize. Rendered
+    /// only when `is_resize_submap_active()` (see `active_highlight_strips`).
+    pub resize_highlight: Option<atlas_layout::ResizeTarget>,
 }
 
 /// A plane's placed windows (gap-inset) plus the decoration strip buffers
@@ -523,6 +529,7 @@ impl AtlasState {
             ipc: crate::ipc::Ipc::new(),
 
             active_submap: None,
+            resize_highlight: None,
         }
     }
 
@@ -688,6 +695,71 @@ impl AtlasState {
             return &mut self.gather.as_mut().unwrap().layout;
         }
         self.active_plane_layout_mut()
+    }
+
+    /// Whether the active submap is a resize submap (contains a resize verb).
+    /// Drives whether the resize-target highlight renders — robust to renaming
+    /// the submap, and never true for the pan/planes submaps.
+    fn is_resize_submap_active(&self) -> bool {
+        self.active_submap
+            .as_ref()
+            .and_then(|n| self.config.submap(n))
+            .map(|s| {
+                s.binds.iter().any(|b| {
+                    matches!(
+                        b.action,
+                        crate::input::KeyAction::ResizeX(_)
+                            | crate::input::KeyAction::ResizeY(_)
+                            | crate::input::KeyAction::ResizeRow(_)
+                    )
+                })
+            })
+            .unwrap_or(false)
+    }
+
+    /// The resize-target highlight as plane-space border rects (four edges),
+    /// or empty when no resize submap is active / nothing to show. Rendered
+    /// alongside `tab_strips` (same plane-space, above-windows pipeline), so
+    /// only the active output draws it.
+    pub fn active_highlight_strips(&self) -> Vec<(atlas_layout::Point, SolidColorBuffer)> {
+        if !self.is_resize_submap_active() {
+            return Vec::new();
+        }
+        let b = self.config.resize_highlight_width;
+        if b <= 0 {
+            return Vec::new();
+        }
+        let layout = self.active_layout();
+        let rect = match &self.resize_highlight {
+            None => layout.focused().and_then(|f| layout.rect_of(f)),
+            Some(t) => layout
+                .resize_target_windows(t)
+                .iter()
+                .filter_map(|id| layout.rect_of(*id))
+                .reduce(|acc, r| {
+                    let x = acc.x.min(r.x);
+                    let y = acc.y.min(r.y);
+                    let right = (acc.x + acc.w).max(r.x + r.w);
+                    let bottom = (acc.y + acc.h).max(r.y + r.h);
+                    atlas_layout::Rect { x, y, w: right - x, h: bottom - y }
+                }),
+        };
+        let Some(rect) = rect else {
+            return Vec::new();
+        };
+        let color = self.config.resize_highlight;
+        let edges = [
+            (rect.x - b, rect.y - b, rect.w + 2 * b, b),      // top
+            (rect.x - b, rect.y + rect.h, rect.w + 2 * b, b), // bottom
+            (rect.x - b, rect.y, b, rect.h),                  // left
+            (rect.x + rect.w, rect.y, b, rect.h),             // right
+        ];
+        edges
+            .into_iter()
+            .map(|(x, y, w, h)| {
+                (atlas_layout::Point { x, y }, SolidColorBuffer::new((w, h), color))
+            })
+            .collect()
     }
 
     /// The active plane's layout, ALWAYS (ignores any gather). Spawn and

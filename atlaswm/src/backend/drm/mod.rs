@@ -837,6 +837,10 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
         Vec::new()
     };
 
+    // Resize-target highlight (active output only): owned Vec computed before
+    // the &mut backend borrow. Never shown on a divergent output.
+    let highlight = state.active_highlight_strips();
+
     // Extract the loop handle before taking the mutable field-disjoint borrow
     // of backend/device/surface — both live under `state.backend` so a
     // simultaneous `&mut backend` and `&loop_handle` would alias.
@@ -871,16 +875,24 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
     } else {
         match &divergent {
             // Active output (or any output on state.active): the Space path.
-            None => output_elements(
-                &mut device.renderer,
-                &state.space,
-                &state.tab_strips,
-                pan,
-                zoom,
-                size,
-                &output,
-                content_offset,
-            ),
+            None => {
+                let strips: Vec<_> = state
+                    .tab_strips
+                    .iter()
+                    .cloned()
+                    .chain(highlight.iter().cloned())
+                    .collect();
+                output_elements(
+                    &mut device.renderer,
+                    &state.space,
+                    &strips,
+                    pan,
+                    zoom,
+                    size,
+                    &output,
+                    content_offset,
+                )
+            }
             // Non-active output on its own plane: render that plane directly.
             Some((placements, strips)) => crate::winit::output_elements_for_plane(
                 &mut device.renderer,
