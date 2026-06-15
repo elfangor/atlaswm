@@ -1340,6 +1340,22 @@ pub(crate) fn parse_action(s: &str, pan_step: i32) -> Result<KeyAction, String> 
         other if other.starts_with("height-cycle:") => {
             KeyAction::HeightCycle(parse_ratio_list(&verb_arg(other, "height-cycle:")?)?)
         }
+        other if other.starts_with("mark-set:") => {
+            KeyAction::MarkSet(verb_arg(other, "mark-set:")?)
+        }
+        other if other.starts_with("mark-jump:") => {
+            KeyAction::MarkJump(verb_arg(other, "mark-jump:")?)
+        }
+        other if other.starts_with("mark-clear:") => {
+            KeyAction::MarkClear(verb_arg(other, "mark-clear:")?)
+        }
+        other if other.starts_with("focus-window:") => {
+            let id: u64 = other["focus-window:".len()..]
+                .trim()
+                .parse()
+                .map_err(|_| format!("focus-window: expected a window id, got {other:?}"))?;
+            KeyAction::FocusWindow(id)
+        }
         other => return Err(format!("unknown action {other:?}")),
     })
 }
@@ -1442,6 +1458,18 @@ mod tests {
         assert!(parse_action("width-set:0", 300).is_err());
         assert!(parse_action("width-cycle:", 300).is_err()); // empty arg rejected by verb_arg
         assert!(parse_action("height-set:abc", 300).is_err());
+    }
+
+    #[test]
+    fn parse_action_mark_verbs() {
+        assert_eq!(parse_action("mark-set:a", 300).unwrap(), KeyAction::MarkSet("a".into()));
+        assert_eq!(parse_action("mark-jump:A", 300).unwrap(), KeyAction::MarkJump("A".into()));
+        assert_eq!(parse_action("mark-clear:work", 300).unwrap(), KeyAction::MarkClear("work".into()));
+        assert_eq!(parse_action("focus-window:42", 300).unwrap(), KeyAction::FocusWindow(42));
+        assert!(parse_action("mark-set:", 300).is_err());
+        assert!(parse_action("mark-jump:", 300).is_err());
+        assert!(parse_action("mark-clear:", 300).is_err());
+        assert!(parse_action("focus-window:abc", 300).is_err());
     }
 
     #[test]

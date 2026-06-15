@@ -131,6 +131,15 @@ pub enum KeyAction {
     AnchorJump(String),
     /// Remove the named anchor from the active plane.
     AnchorClear(String),
+    /// Record the focused window under a name (case picks scope: lowercase =
+    /// per-plane local, UPPERCASE = global).
+    MarkSet(String),
+    /// Jump focus to the window held by the named mark (in its scope).
+    MarkJump(String),
+    /// Remove the named mark from its scope.
+    MarkClear(String),
+    /// Focus a window by raw id (the jump primitive; IPC + future overlay).
+    FocusWindow(u64),
     /// Gather every window with this tag into a temporary tiled view
     /// (toggle: same tag dismisses, a different tag re-gathers).
     GatherToggle(String),
@@ -756,8 +765,16 @@ impl AtlasState {
         // In overview, only the exit verbs act; everything else is inert
         // (overview is navigation-only in M4d-1). ZoomLadder(false) is in
         // the allowlist so the ZoomLadder arm below can use it to exit.
+        // MarkJump and FocusWindow are allowed so a jump works from overview.
         if self.overview
-            && !matches!(action, KeyAction::OverviewToggle | KeyAction::ZoomLadder(false) | KeyAction::Quit)
+            && !matches!(
+                action,
+                KeyAction::OverviewToggle
+                    | KeyAction::ZoomLadder(false)
+                    | KeyAction::Quit
+                    | KeyAction::MarkJump(_)
+                    | KeyAction::FocusWindow(_)
+            )
         {
             return;
         }
@@ -1019,6 +1036,10 @@ impl AtlasState {
             KeyAction::AnchorSet(name) => self.anchor_set(name),
             KeyAction::AnchorJump(name) => self.anchor_jump(name),
             KeyAction::AnchorClear(name) => self.anchor_clear(name),
+            KeyAction::MarkSet(name) => self.mark_set(name),
+            KeyAction::MarkJump(name) => self.mark_jump(name),
+            KeyAction::MarkClear(name) => self.mark_clear(name),
+            KeyAction::FocusWindow(id) => self.focus_window(atlas_layout::WindowId::from_raw(id)),
             KeyAction::GatherToggle(tag) => self.gather_toggle(tag),
             KeyAction::GatherDismiss => self.gather_dismiss(),
             KeyAction::SummonToggle(tag) => self.summon_toggle(tag),
