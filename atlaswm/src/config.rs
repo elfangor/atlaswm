@@ -131,6 +131,15 @@ binds {
     // args/quoting/pipes work). App launcher, screenshot, lock, etc. — e.g.:
     //   "Mod+d" "spawn:wofi --show drun"
     //   "Mod+Print" "spawn:grim -g \"$(slurp)\" ~/shot.png"
+    // Snap the focused window to a fraction of the screen. width-set sizes the
+    // column, height-set the row; "1" = full (still tiled, not the Mod+f
+    // overlay). width-cycle/height-cycle step a sequence (nearest -> next):
+    //   "Mod+u" "width-set:1/3"
+    //   "Mod+i" "width-set:2/3"
+    //   "Mod+p" "width-set:1"
+    //   "Mod+g" "width-cycle:1/3,2/3,1"
+    //   "Mod+Shift+g" "width-cycle:1/4,2/4,3/4,1"
+    //   "Mod+y" "height-cycle:1/2,1"
     // Tags are free-form labels on windows. Bind whatever you use, e.g.:
     //   "Mod+F1" "tag-toggle:work"
     // (atlasctl action tag-toggle:work works too.)
