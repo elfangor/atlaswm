@@ -49,6 +49,11 @@ pub fn remove(map: &mut TagMap, id: WindowId, name: &str) -> bool {
     had
 }
 
+/// Whether `id` carries `name`.
+pub fn has(map: &TagMap, id: WindowId, name: &str) -> bool {
+    map.get(&id).is_some_and(|s| s.contains(name))
+}
+
 /// Remove every tag on `id`; returns them sorted. Prunes the entry.
 pub fn clear(map: &mut TagMap, id: WindowId) -> Vec<String> {
     map.remove(&id).map(|s| s.into_iter().collect()).unwrap_or_default()
@@ -126,6 +131,15 @@ mod tests {
         add(&mut m, wid(1), "a");
         assert_eq!(window_tags_vec(&m, wid(1)), vec!["a", "b"]);
         assert!(window_tags_vec(&m, wid(2)).is_empty());
+    }
+
+    #[test]
+    fn has_reports_membership() {
+        let mut m: TagMap = HashMap::new();
+        assert!(!has(&m, wid(1), "work"));
+        add(&mut m, wid(1), "work");
+        assert!(has(&m, wid(1), "work"));
+        assert!(!has(&m, wid(1), "other"));
     }
 
     #[test]

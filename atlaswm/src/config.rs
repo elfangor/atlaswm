@@ -1395,6 +1395,16 @@ pub(crate) fn parse_action(s: &str, pan_step: i32) -> Result<KeyAction, String> 
             }
             KeyAction::GroupToPlane(n)
         }
+        "group-tag-clear" => KeyAction::GroupTagClear,
+        other if other.starts_with("group-tag-toggle:") => {
+            KeyAction::GroupTagToggle(verb_arg(other, "group-tag-toggle:")?)
+        }
+        other if other.starts_with("group-tag-add:") => {
+            KeyAction::GroupTagAdd(verb_arg(other, "group-tag-add:")?)
+        }
+        other if other.starts_with("group-tag-remove:") => {
+            KeyAction::GroupTagRemove(verb_arg(other, "group-tag-remove:")?)
+        }
         other if other.starts_with("plane-switch:") => {
             let n: usize = other["plane-switch:".len()..]
                 .parse()
@@ -1578,6 +1588,24 @@ mod tests {
         assert_eq!(parse_action("group-to-plane:2", 200).unwrap(), KeyAction::GroupToPlane(2));
         assert!(parse_action("group-to-plane:0", 200).is_err()); // 1-based
         assert!(parse_action("group-to-plane:x", 200).is_err()); // not a number
+    }
+
+    #[test]
+    fn parse_action_group_tag() {
+        assert_eq!(
+            parse_action("group-tag-toggle:work", 200).unwrap(),
+            KeyAction::GroupTagToggle("work".into())
+        );
+        assert_eq!(
+            parse_action("group-tag-add:work", 200).unwrap(),
+            KeyAction::GroupTagAdd("work".into())
+        );
+        assert_eq!(
+            parse_action("group-tag-remove:work", 200).unwrap(),
+            KeyAction::GroupTagRemove("work".into())
+        );
+        assert_eq!(parse_action("group-tag-clear", 200).unwrap(), KeyAction::GroupTagClear);
+        assert!(parse_action("group-tag-toggle:", 200).is_err()); // empty arg rejected
     }
 
     #[test]

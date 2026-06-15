@@ -128,6 +128,13 @@ pub enum KeyAction {
     /// Bulk-move the focused group to the n-th plane (1-based, autocreate),
     /// following it.
     GroupToPlane(usize),
+    /// Tag every window in the focused group at once (group-wide companion to
+    /// the per-window tag verbs).
+    GroupTagToggle(String),
+    GroupTagAdd(String),
+    GroupTagRemove(String),
+    /// Strip all tags from every window in the focused group.
+    GroupTagClear,
     /// Switch to the n-th plane (1-based), creating planes up to n.
     PlaneSwitch(usize),
     /// Toggle / set / unset a free-form tag on the focused window.
@@ -1087,6 +1094,10 @@ impl AtlasState {
                 self.move_focused_group_to_plane_n(n);
                 self.trace_plane("group-to-n");
             }
+            KeyAction::GroupTagToggle(name) => self.group_tag(crate::state::TagVerb::Toggle(name)),
+            KeyAction::GroupTagAdd(name) => self.group_tag(crate::state::TagVerb::Add(name)),
+            KeyAction::GroupTagRemove(name) => self.group_tag(crate::state::TagVerb::Remove(name)),
+            KeyAction::GroupTagClear => self.group_tag(crate::state::TagVerb::Clear),
             KeyAction::PlaneNext => {
                 self.step_plane(true);
                 self.trace_plane("next");

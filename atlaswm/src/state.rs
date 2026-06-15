@@ -1229,6 +1229,67 @@ impl AtlasState {
         }
     }
 
+    /// Apply a tag verb to every window in the focused (active) group at once.
+    /// Toggle is group-aware: if every window already has the tag it is removed
+    /// from all, otherwise it is added to all. Emits one IPC `tag` event per
+    /// window actually changed (same as per-window tagging). No-op (logged)
+    /// when the active group has no tiled window.
+    pub fn group_tag(&mut self, verb: TagVerb) {
+        let ids = self.active_layout().active_group_window_ids();
+        if ids.is_empty() {
+            if self.trace.is_enabled() {
+                self.trace.log("group-tag -> no windows");
+            }
+            return;
+        }
+        let mut changes: Vec<(WindowId, String, &'static str)> = Vec::new();
+        match verb {
+            TagVerb::Toggle(name) => {
+                let all_have = ids.iter().all(|id| crate::tags::has(&self.window_tags, *id, &name));
+                for id in &ids {
+                    if all_have {
+                        if crate::tags::remove(&mut self.window_tags, *id, &name) {
+                            changes.push((*id, name.clone(), "removed"));
+                        }
+                    } else if crate::tags::add(&mut self.window_tags, *id, &name) {
+                        changes.push((*id, name.clone(), "added"));
+                    }
+                }
+            }
+            TagVerb::Add(name) => {
+                for id in &ids {
+                    if crate::tags::add(&mut self.window_tags, *id, &name) {
+                        changes.push((*id, name.clone(), "added"));
+                    }
+                }
+            }
+            TagVerb::Remove(name) => {
+                for id in &ids {
+                    if crate::tags::remove(&mut self.window_tags, *id, &name) {
+                        changes.push((*id, name.clone(), "removed"));
+                    }
+                }
+            }
+            TagVerb::Clear => {
+                for id in &ids {
+                    for t in crate::tags::clear(&mut self.window_tags, *id) {
+                        changes.push((*id, t, "removed"));
+                    }
+                }
+            }
+        }
+        for (id, tag, change) in changes {
+            if self.trace.is_enabled() {
+                self.trace.log(&format!("group-tag {change} {tag:?} on {}", id.raw()));
+            }
+            self.ipc.emit(&atlas_ipc::Event::Tag {
+                id: id.raw(),
+                tag,
+                change: change.to_string(),
+            });
+        }
+    }
+
     /// Toggle the gather view for `tag`. Same tag → dismiss; different
     /// tag → re-gather; no tagged windows → no-op (logged).
     pub fn gather_toggle(&mut self, tag: String) {
