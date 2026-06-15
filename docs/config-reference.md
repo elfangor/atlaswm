@@ -151,10 +151,14 @@ binds {
     // Jump-to-window: badge every on-screen window, press the letter to focus.
     //   "Mod+slash" "jump-to-window"
     // Disconnected groups: spawn-new-group starts a fresh tiled cluster at the
-    // viewport top-left; group-next/group-prev switch between clusters. Pairs
-    // well with a one-shot submap, e.g.:
+    // viewport top-left; group-next/group-prev switch between clusters. Move the
+    // whole focused group to another plane with group-to-plane-next /
+    // group-to-plane-prev / group-to-plane:<n> (follows it), or tag every window
+    // in the group at once with group-tag-toggle:<name> / group-tag-add:<name> /
+    // group-tag-remove:<name> / group-tag-clear. Pairs well with a one-shot
+    // submap, e.g.:
     //   "Mod+g" "submap:groups"
-    // with: submaps { groups oneshot=#true { "n" "spawn-new-group"; "l" "group-next"; "h" "group-prev" } }
+    // with: submaps { groups oneshot=#true { "n" "spawn-new-group"; "l" "group-next"; "h" "group-prev"; "L" "group-to-plane-next"; "H" "group-to-plane-prev"; "t" "group-tag-toggle:work" } }
 }
 
 // Modal keybind tables. Enter with the "submap:<name>" action; Escape
