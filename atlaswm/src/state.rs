@@ -1865,6 +1865,9 @@ impl AtlasState {
         let Some(&plane) = self.window_plane.get(&id) else {
             return;
         };
+        if self.trace.is_enabled() {
+            self.trace.log(&format!("focus-window {}", id.raw()));
+        }
         if self.overview {
             self.overview_set(false);
         }
