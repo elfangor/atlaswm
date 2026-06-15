@@ -844,9 +844,34 @@ is active, a press that resolves (root binds) to `submap:<active>` — the same
 shortcut that entered it — exits (input filter, before the swallow); only the
 active submap's own enter-bind toggles. Input/config layer only (no
 atlas-layout). 264 tests, clippy clean; the feel is display-gated. Spec/plan:
-`…/2026-06-15-submap-ux*`. **Next: the big disconnected-groups plan**
-(`…/2026-06-15-disconnected-groups-design.md`) — then idea #1 (group-tag +
-bulk-move) on top of it.
+`…/2026-06-15-submap-ux*`.
+
+**Disconnected groups / free placement SHIPPED (2026-06-15), feel-test-pending
+(idea #3 — the prerequisite for idea #1)** — a plane can hold multiple
+disconnected tiled clusters ("groups"). `spawn-new-group` starts a fresh
+cluster at the viewport top-left; `group-next`/`group-prev` switch between them
+(restoring each group's focus). The model refactor used a **low-risk strategy**
+(NOT the plan's route-every-method approach): the ACTIVE group stays as
+`Layout.rows` so all ~50 grid ops are untouched; inactive groups live in
+`Layout.others: Vec<Group{origin,rows,focus}>` + `active_origin`.
+`layout_geometry` offsets the active grid by `active_origin` and appends each
+`others` group (`place_grid` helper) → Phase 1 was byte-identical (the 146
+layout tests are the proof). `add_group(origin)` stashes the active group into
+others + creates the new active; `remove_window` drops an emptied inactive
+group and **promotes** an inactive group when the active one empties;
+`group_next(fwd)` rotates active↔others. Shell: `InsertMode::NewGroup{origin}`
+→ `Placement::NewGroup` → `add_group`; `KeyAction::{SpawnNewGroup,GroupNext,
+GroupPrev}`; verbs `spawn-new-group`/`group-next`/`group-prev` (commented
+DEFAULT_CONFIG example pairs them with a `oneshot` groups submap).
+**Interactions are free** — overview/settle/gather/summon/jump-to-window/
+sync_layout all route through `placements()`, which now spans every group.
+Built inline, phased (1 refactor → 2 spawn+lifecycle → 3 nav → 4 docs); 150
+atlas-layout + 105 atlaswm tests, clippy clean; the on-screen feel is
+display-gated. **OUT OF SCOPE (future):** moving windows BETWEEN groups,
+repositioning a group, geometric cross-group focus. Spec/plan:
+`…/2026-06-15-disconnected-groups*`. **Next: idea #1 (group-tag + bulk-move a
+Group to another plane)** now sits directly on top — a "connected group" is
+exactly one `Group`.
 
 M3a (KDL config + live reload) shipped (2026-06-11): config at the XDG
 path drives binds, xkb input, and colors; bad config never takes the
