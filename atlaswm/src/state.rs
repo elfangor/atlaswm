@@ -260,6 +260,10 @@ pub struct AtlasState {
     /// back to on the client's next commit (see `handle_commit`). Set
     /// by the resize drag's motion, cleared when the grab ends.
     pub pending_float_anchor: Option<crate::grabs::FloatAnchor>,
+    /// What the active resize drag is moving (for the seam highlight); set when
+    /// a seam/float-resize grab starts, cleared when it ends. None = no drag
+    /// (the hover preview source is used instead; see `active_seam_strips`).
+    pub drag_resize: Option<crate::grabs::DragResizeViz>,
 
     // Config
     pub config: crate::config::Config,
@@ -520,6 +524,7 @@ impl AtlasState {
             tab_strips: Vec::new(),
             fullscreen: None,
             pending_float_anchor: None,
+            drag_resize: None,
 
             config,
             config_mtime: None,
@@ -758,6 +763,73 @@ impl AtlasState {
             .into_iter()
             .map(|(x, y, w, h)| {
                 (atlas_layout::Point { x, y }, SolidColorBuffer::new((w, h), color))
+            })
+            .collect()
+    }
+
+    /// The seam/edge highlight as plane-space border rects: from the active
+    /// resize drag (`drag_resize`, fixed seams, live geometry) if one is
+    /// running, else a Mod-held hover preview of the seam/edge under the
+    /// pointer. Empty when off. Same colour/width as the resize-target
+    /// highlight; rendered alongside `tab_strips` (active output only).
+    pub fn active_seam_strips(&self) -> Vec<(atlas_layout::Point, SolidColorBuffer)> {
+        let w = self.config.resize_highlight_width;
+        if w <= 0 {
+            return Vec::new();
+        }
+        let layout = self.active_layout();
+        let segments: Vec<(atlas_layout::Point, atlas_layout::Point)> = if let Some(viz) =
+            self.drag_resize
+        {
+            match viz {
+                crate::grabs::DragResizeViz::Seam(g) => layout.seam_lines(&g),
+                crate::grabs::DragResizeViz::Float { id, edge_x, edge_y } => layout
+                    .float_rect(id)
+                    .map(|r| atlas_layout::float_edge_segments(r, edge_x, edge_y))
+                    .unwrap_or_default(),
+            }
+        } else if self.mod_held() && !self.overview && !self.locked && self.fullscreen.is_none() {
+            let Some(ptr) = self.seat.get_pointer() else {
+                return Vec::new();
+            };
+            let loc = ptr.current_location();
+            let at = atlas_layout::Point { x: loc.x as i32, y: loc.y as i32 };
+            let Some(win) = self.space.element_under(loc).map(|(w, _)| w.clone()) else {
+                return Vec::new();
+            };
+            let Some(id) = win.wl_surface().and_then(|s| self.id_for_surface(&s)) else {
+                return Vec::new();
+            };
+            if layout.is_floating(id) {
+                match layout.float_rect(id) {
+                    Some(r) => {
+                        let (ex, ey) = atlas_layout::float_resize_edges(r, at);
+                        atlas_layout::float_edge_segments(r, ex, ey)
+                    }
+                    None => return Vec::new(),
+                }
+            } else {
+                match layout.seam_grab(id, at) {
+                    Some(g) => layout.seam_lines(&g),
+                    None => return Vec::new(),
+                }
+            }
+        } else {
+            return Vec::new();
+        };
+        let color = self.config.resize_highlight;
+        segments
+            .into_iter()
+            .map(|(p0, p1)| {
+                let (x, y, bw, bh) = if p0.x == p1.x {
+                    (p0.x - w / 2, p0.y.min(p1.y), w, (p0.y - p1.y).abs())
+                } else {
+                    (p0.x.min(p1.x), p0.y - w / 2, (p0.x - p1.x).abs(), w)
+                };
+                (
+                    atlas_layout::Point { x, y },
+                    SolidColorBuffer::new((bw.max(1), bh.max(1)), color),
+                )
             })
             .collect()
     }

@@ -840,6 +840,7 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
     // Resize-target highlight (active output only): owned Vec computed before
     // the &mut backend borrow. Never shown on a divergent output.
     let highlight = state.active_highlight_strips();
+    let seam = state.active_seam_strips();
 
     // Extract the loop handle before taking the mutable field-disjoint borrow
     // of backend/device/surface — both live under `state.backend` so a
@@ -881,6 +882,7 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
                     .iter()
                     .cloned()
                     .chain(highlight.iter().cloned())
+                    .chain(seam.iter().cloned())
                     .collect();
                 output_elements(
                     &mut device.renderer,

@@ -226,7 +226,7 @@ fn is_modifier_sym(sym: Keysym) -> bool {
 
 impl AtlasState {
     /// Is the configured Mod (resolved for this backend) held?
-    fn mod_held(&self) -> bool {
+    pub(crate) fn mod_held(&self) -> bool {
         let mods = self.seat.get_keyboard().unwrap().modifier_state();
         match self.resolved_mod() {
             crate::config::ModKey::Super => mods.logo,
@@ -651,16 +651,22 @@ impl AtlasState {
                                     if self.trace.is_enabled() {
                                         self.trace.log(&format!("grab move-float id={id:?}"));
                                     }
+                                    self.drag_resize = None;
                                     crate::grabs::DragMode::MoveFloat {
                                         id,
                                         initial: atlas_layout::Point { x: rect.x, y: rect.y },
                                     }
                                 } else {
                                     // Resize from the quadrant under the pointer.
-                                    let edge_x =
-                                        if (loc.x as i32) < rect.x + rect.w / 2 { -1 } else { 1 };
-                                    let edge_y =
-                                        if (loc.y as i32) < rect.y + rect.h / 2 { -1 } else { 1 };
+                                    let (edge_x, edge_y) = atlas_layout::float_resize_edges(
+                                        rect,
+                                        atlas_layout::Point { x: loc.x as i32, y: loc.y as i32 },
+                                    );
+                                    self.drag_resize = Some(crate::grabs::DragResizeViz::Float {
+                                        id,
+                                        edge_x,
+                                        edge_y,
+                                    });
                                     if self.trace.is_enabled() {
                                         self.trace.log(&format!(
                                             "grab resize-float id={id:?} edges=({edge_x},{edge_y})"
@@ -697,6 +703,7 @@ impl AtlasState {
                                 let at =
                                     atlas_layout::Point { x: loc.x as i32, y: loc.y as i32 };
                                 if let Some(seams) = self.active_layout().seam_grab(id, at) {
+                                    self.drag_resize = Some(crate::grabs::DragResizeViz::Seam(seams));
                                     if self.trace.is_enabled() {
                                         self.trace.log(&format!(
                                             "grab seam x={:?} y={:?}",

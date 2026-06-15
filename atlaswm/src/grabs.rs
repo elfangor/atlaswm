@@ -40,6 +40,15 @@ pub enum DragMode {
     Seam(atlas_layout::SeamGrab),
 }
 
+/// What the active resize drag is moving, for the seam highlight overlay
+/// (stashed on `AtlasState.drag_resize`; the line geometry is recomputed from
+/// the live layout each frame). `MoveFloat` sets none (move isn't a resize).
+#[derive(Debug, Clone, Copy)]
+pub enum DragResizeViz {
+    Seam(atlas_layout::SeamGrab),
+    Float { id: WindowId, edge_x: i32, edge_y: i32 },
+}
+
 /// Pending reposition for a left/top-edge float resize, applied on the
 /// client's next commit (see `handle_commit`). Motion only stages the
 /// new SIZE for anchored axes: moving the origin before the client has
@@ -154,6 +163,7 @@ impl PointerGrab<AtlasState> for PlaneDragGrab {
             && event.button == self.start_data.button
         {
             handle.unset_grab(self, data, event.serial, event.time, true);
+            data.drag_resize = None;
         }
     }
 
