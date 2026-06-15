@@ -19,6 +19,7 @@ use smithay::{
     wayland::{
         compositor::{CompositorClientState, CompositorState},
         dmabuf::{DmabufGlobal, DmabufState},
+        idle_inhibit::IdleInhibitManagerState,
         idle_notify::IdleNotifierState,
         output::OutputManagerState,
         pointer_constraints::PointerConstraintsState,
@@ -185,6 +186,11 @@ pub struct AtlasState {
     /// ext-idle-notify-v1: idle detection for an external daemon (swayidle /
     /// hypridle). Input activity resets it (`notify_activity` in input.rs).
     pub idle_notifier: IdleNotifierState<AtlasState>,
+    /// zwp_idle_inhibit_manager_v1: a video/game can suppress the idle
+    /// countdown while it holds an inhibitor.
+    pub idle_inhibit_manager: IdleInhibitManagerState,
+    /// Surfaces currently holding an idle inhibitor; any present suppresses idle.
+    pub idle_inhibitors: std::collections::HashSet<WlSurface>,
     /// Override-redirect X11 windows (menus, tooltips, popups). NOT tiled and
     /// never toplevel-focusable; mapped into the `Space` at their requested
     /// geometry so the existing render draws them. Kept apart from `windows`
@@ -425,6 +431,9 @@ impl AtlasState {
         // ext-idle-notify-v1: advertise the global so an external idle daemon
         // (swayidle/hypridle) can arm timeouts; input activity resets it.
         let idle_notifier = IdleNotifierState::new(&dh, event_loop.handle());
+        // zwp_idle_inhibit_manager_v1: advertise it so a fullscreen video/game
+        // can pause the idle countdown while it holds an inhibitor.
+        let idle_inhibit_manager = IdleInhibitManagerState::new::<Self>(&dh);
         let popups = PopupManager::default();
 
         // xdg-system-bell-v1: advertise it so clients defer their bell to us
@@ -509,6 +518,8 @@ impl AtlasState {
             xwayland_client: None,
             loop_handle: event_loop.handle(),
             idle_notifier,
+            idle_inhibit_manager,
+            idle_inhibitors: std::collections::HashSet::new(),
             x11_unmanaged: Vec::new(),
             seat,
 
