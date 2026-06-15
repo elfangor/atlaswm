@@ -135,6 +135,27 @@ impl Viewport {
         }
     }
 
+    /// Pull the view back onto `bbox` after content shrinks (e.g. a window
+    /// closed) so it no longer shows empty plane beyond the content's edges.
+    ///
+    /// On each axis this is the *minimal* move into the band of pans that show
+    /// no avoidable dead space. When the content is larger than the viewport
+    /// that band is `[start, end - visible]` (clamp inside the content); when
+    /// it's smaller it's `[end - visible, start]` (the content stays fully
+    /// visible) — both are `clamp(pan, min(a,b), max(a,b))` with `a = start`,
+    /// `b = end - visible`. Minimal-move means content that's already fully
+    /// visible (e.g. a half-width window with slack on both sides) does NOT
+    /// jump. Pure; the shell calls `scroll_to(focus)` after so the focused
+    /// window is still guaranteed visible. Only meaningful after a
+    /// content-shrinking op — free panning is intentionally never clamped.
+    pub fn settle_to_content(&mut self, bbox: Rect) {
+        let vis = self.visible_size();
+        let (ax, bx) = (bbox.x, bbox.right() - vis.w);
+        self.pan.x = self.pan.x.clamp(ax.min(bx), ax.max(bx));
+        let (ay, by) = (bbox.y, bbox.bottom() - vis.h);
+        self.pan.y = self.pan.y.clamp(ay.min(by), ay.max(by));
+    }
+
     /// Slide the view the minimal distance that makes `target` (a
     /// plane-coord rect, e.g. the focused window) fully visible. Oversized
     /// targets align their top-left. The old `Layout::scroll_to_focus`,
@@ -233,6 +254,58 @@ mod tests {
         assert!(v.at_fit());
         v.zoom_ladder(false, &STEPS, bbox); // fit -> 0.5
         assert_eq!(v.zoom(), 0.5);
+    }
+
+    #[test]
+    fn settle_pulls_back_trailing_dead_space() {
+        // Content 0..1920 (wider than the 1280 viewport); the view is panned to
+        // 1280..2560, so 1920..2560 is empty plane past the content — exactly
+        // the "closed the right-most window" symptom. Settle clamps the pan to
+        // the content's right edge so no dead space shows.
+        let mut v = vp();
+        v.pan(1280, 0);
+        v.settle_to_content(Rect::new(0, 0, 1920, 800));
+        assert_eq!(v.pan_point().x, 640, "1920 - 1280, flush to content right");
+    }
+
+    #[test]
+    fn settle_is_a_noop_when_view_is_within_content() {
+        let mut v = vp();
+        v.pan(320, 0); // visible 320..1600, fully inside content 0..1920
+        v.settle_to_content(Rect::new(0, 0, 1920, 800));
+        assert_eq!(v.pan_point().x, 320, "no move when there's no dead space");
+    }
+
+    #[test]
+    fn settle_brings_offscreen_smaller_content_into_view() {
+        let mut v = vp(); // 1280 wide
+        v.pan(1280, 0); // viewport 1280..2560 — content 0..640 is fully off-screen
+        v.settle_to_content(Rect::new(0, 0, 640, 800));
+        assert_eq!(v.pan_point().x, 0, "minimal move flushes it into view");
+    }
+
+    #[test]
+    fn settle_does_not_jump_already_visible_smaller_content() {
+        let mut v = vp(); // 1280 wide
+        v.pan(-300, 0); // content 0..640 fully visible with slack on both sides
+        v.settle_to_content(Rect::new(0, 0, 640, 800));
+        assert_eq!(v.pan_point().x, -300, "minimal move: no surprising jump");
+    }
+
+    #[test]
+    fn settle_clamps_leading_dead_space() {
+        let mut v = vp();
+        v.pan(-500, 0); // panned left of the content into empty plane
+        v.settle_to_content(Rect::new(0, 0, 1920, 800));
+        assert_eq!(v.pan_point().x, 0, "no empty plane before the content");
+    }
+
+    #[test]
+    fn settle_handles_both_axes() {
+        let mut v = vp(); // 1280x800
+        v.pan(2000, 2000);
+        v.settle_to_content(Rect::new(0, 0, 1920, 1600));
+        assert_eq!(v.pan_point(), Point { x: 640, y: 800 });
     }
 
     #[test]

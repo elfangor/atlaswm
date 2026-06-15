@@ -114,10 +114,19 @@ the real dual-monitor RTX 3080 box. The findings that got there:
   `fullscreen` flag. Common cases (no fullscreen / non-fullscreen single or
   multi output) take the same paths as before. Build+clippy+231 tests; render
   is display-gated → **needs the user's visual confirmation**.
-- **OPEN BUG (deferred by the user 2026-06-14):** closing the left-most or
-  right-most window leaves a big empty space on screen (viewport doesn't
-  re-fill / columns don't repack toward the focus). Diagnosis not started (the
-  user said skip it for now).
+- **Close-edge empty-space bug FIXED (2026-06-15), feel-test-pending:**
+  closing the left/right-most window left a big empty band on screen. Root
+  cause was NOT repacking (the layout already collapses emptied columns and
+  re-accumulates from x=0) — it was the **viewport**: `remove_managed_window`
+  removed + `sync_layout`'d but never re-settled the view, and `scroll_to`
+  only cares whether focus is visible, not whether the view trails into dead
+  plane. Fix: new pure `Viewport::settle_to_content(bbox)` (minimal-move clamp
+  of the pan onto the content bbox on both axes — already-visible content never
+  jumps) + shell `settle_viewport_to_content()` called from
+  `remove_managed_window` ONLY when the closing window was in the active view
+  (a cross-plane/scratchpad close never yanks the active view), before
+  `sync_layout`. 6 new viewport unit tests; atlas-layout 131→137, workspace
+  240. Display-gated → **user confirms the refill feel in daily use.**
 - **OPEN: Discord freeze (2026-06-14), under investigation.** User launched
   Discord → small window stuck loading, then the whole session went
   unresponsive in ~10s freeze/catch-up cycles (input too), and `Super+Shift+E`

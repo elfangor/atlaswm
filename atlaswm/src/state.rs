@@ -700,6 +700,19 @@ impl AtlasState {
         }
     }
 
+    /// After a close (content shrinks/repacks), pull the active output's
+    /// viewport back onto the content so it doesn't show empty plane where the
+    /// window used to be, then keep the focus visible. `scroll_to` alone can't
+    /// do this — it only cares whether focus is visible, not whether the view
+    /// trails off into dead space. No-op on an empty view.
+    pub fn settle_viewport_to_content(&mut self) {
+        let bbox = self.active_layout().content_bbox();
+        if let Some(bbox) = bbox {
+            self.viewport_mut().settle_to_content(bbox);
+        }
+        self.scroll_to_focus();
+    }
+
     fn plane_index(&self, id: PlaneId) -> usize {
         self.planes
             .iter()
@@ -982,6 +995,11 @@ impl AtlasState {
         if !self.windows.iter().any(|(w, _)| *w == id) {
             return;
         }
+        // Is the closing window in the view we're actually looking at? Only then
+        // should the viewport re-settle — a close on a non-active plane (or in a
+        // scratchpad we're not viewing) must not yank the active view around.
+        let in_active_view =
+            self.active_layout().placements().iter().any(|(w, _)| *w == id);
         if self.trace.is_enabled() {
             self.trace.log(&format!("window {id:?} closed"));
         }
@@ -1030,6 +1048,11 @@ impl AtlasState {
             if self.summon.as_ref().is_some_and(|s| s.ids.is_empty()) {
                 self.summon_dismiss();
             }
+        }
+        // Refill the view toward focus so closing an edge window doesn't strand
+        // the viewport over the empty plane the window left behind.
+        if in_active_view {
+            self.settle_viewport_to_content();
         }
         self.sync_layout();
     }
