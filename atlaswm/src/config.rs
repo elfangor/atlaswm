@@ -1319,6 +1319,18 @@ pub(crate) fn parse_action(s: &str, pan_step: i32) -> Result<KeyAction, String> 
             KeyAction::SummonToggle(verb_arg(other, "summon-toggle:")?)
         }
         "overview-toggle" => KeyAction::OverviewToggle,
+        other if other.starts_with("width-set:") => {
+            KeyAction::WidthSet(parse_ratio(&verb_arg(other, "width-set:")?)?)
+        }
+        other if other.starts_with("height-set:") => {
+            KeyAction::HeightSet(parse_ratio(&verb_arg(other, "height-set:")?)?)
+        }
+        other if other.starts_with("width-cycle:") => {
+            KeyAction::WidthCycle(parse_ratio_list(&verb_arg(other, "width-cycle:")?)?)
+        }
+        other if other.starts_with("height-cycle:") => {
+            KeyAction::HeightCycle(parse_ratio_list(&verb_arg(other, "height-cycle:")?)?)
+        }
         other => return Err(format!("unknown action {other:?}")),
     })
 }
@@ -1330,6 +1342,42 @@ fn verb_arg(action: &str, prefix: &str) -> Result<String, String> {
         return Err(format!("{prefix}<name>: name must not be empty"));
     }
     Ok(name.to_string())
+}
+
+/// Parse a size ratio: a fraction `a/b`, a decimal `0.5`, or an integer `1`
+/// (full). Must be > 0. Used by the width/height set + cycle verbs.
+fn parse_ratio(s: &str) -> Result<f32, String> {
+    let s = s.trim();
+    let v = if let Some((num, den)) = s.split_once('/') {
+        let num: f32 = num
+            .trim()
+            .parse()
+            .map_err(|_| format!("ratio {s:?}: bad numerator"))?;
+        let den: f32 = den
+            .trim()
+            .parse()
+            .map_err(|_| format!("ratio {s:?}: bad denominator"))?;
+        if den == 0.0 {
+            return Err(format!("ratio {s:?}: division by zero"));
+        }
+        num / den
+    } else {
+        s.parse()
+            .map_err(|_| format!("ratio {s:?}: expected a number or an a/b fraction"))?
+    };
+    if v <= 0.0 {
+        return Err(format!("ratio {s:?}: must be > 0"));
+    }
+    Ok(v)
+}
+
+/// Parse a comma-separated, non-empty list of ratios (for the cycle verbs).
+fn parse_ratio_list(s: &str) -> Result<Vec<f32>, String> {
+    let ratios = s.split(',').map(parse_ratio).collect::<Result<Vec<f32>, _>>()?;
+    if ratios.is_empty() {
+        return Err("cycle: needs at least one ratio".into());
+    }
+    Ok(ratios)
 }
 
 #[cfg(test)]
@@ -1345,6 +1393,46 @@ mod tests {
         assert!((c[0] - 0.478).abs() < 0.01 && c[3] == 1.0);
         assert!(parse_color("red").is_err());
         assert!(parse_color("#12345").is_err());
+    }
+
+    #[test]
+    fn parse_ratio_accepts_fractions_decimals_ints() {
+        assert!((parse_ratio("1/3").unwrap() - 1.0 / 3.0).abs() < 1e-6);
+        assert_eq!(parse_ratio("0.5").unwrap(), 0.5);
+        assert_eq!(parse_ratio("1").unwrap(), 1.0);
+        assert!((parse_ratio(" 2/3 ").unwrap() - 2.0 / 3.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn parse_ratio_rejects_bad_values() {
+        assert!(parse_ratio("1/0").is_err());
+        assert!(parse_ratio("0").is_err());
+        assert!(parse_ratio("-1").is_err());
+        assert!(parse_ratio("abc").is_err());
+        assert!(parse_ratio("").is_err());
+    }
+
+    #[test]
+    fn parse_ratio_list_splits_and_rejects_empty() {
+        assert_eq!(parse_ratio_list("1/3,2/3,1").unwrap(), vec![1.0 / 3.0, 2.0 / 3.0, 1.0]);
+        assert!(parse_ratio_list(",").is_err()); // all-empty entries
+    }
+
+    #[test]
+    fn parse_action_ratio_verbs() {
+        assert_eq!(parse_action("width-set:1/2", 300).unwrap(), KeyAction::WidthSet(0.5));
+        assert_eq!(parse_action("height-set:1", 300).unwrap(), KeyAction::HeightSet(1.0));
+        assert_eq!(
+            parse_action("width-cycle:1/3,2/3,1", 300).unwrap(),
+            KeyAction::WidthCycle(vec![1.0 / 3.0, 2.0 / 3.0, 1.0])
+        );
+        assert_eq!(
+            parse_action("height-cycle:1/2,1", 300).unwrap(),
+            KeyAction::HeightCycle(vec![0.5, 1.0])
+        );
+        assert!(parse_action("width-set:0", 300).is_err());
+        assert!(parse_action("width-cycle:", 300).is_err()); // empty arg rejected by verb_arg
+        assert!(parse_action("height-set:abc", 300).is_err());
     }
 
     #[test]

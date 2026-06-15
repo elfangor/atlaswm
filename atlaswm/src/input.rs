@@ -78,6 +78,14 @@ pub enum KeyAction {
     Move(Dir),
     Pan(i32, i32),
     CycleWidth(bool),
+    /// Set the focused column width to a fraction of the screen width.
+    WidthSet(f32),
+    /// Set the focused row height to a fraction of the screen height.
+    HeightSet(f32),
+    /// Cycle the focused column width through the given fractions (nearest → next).
+    WidthCycle(Vec<f32>),
+    /// Cycle the focused row height through the given fractions (nearest → next).
+    HeightCycle(Vec<f32>),
     Close,
     Quit,
     ToggleTabs,
@@ -778,6 +786,26 @@ impl AtlasState {
             }
             KeyAction::CycleWidth(forward) => {
                 self.active_layout_mut().cycle_column_width(forward);
+                self.scroll_to_focus();
+                self.sync_layout();
+            }
+            KeyAction::WidthSet(ratio) => {
+                self.active_layout_mut().set_column_width_ratio(ratio);
+                self.scroll_to_focus();
+                self.sync_layout();
+            }
+            KeyAction::HeightSet(ratio) => {
+                self.active_layout_mut().set_row_height_ratio(ratio);
+                self.scroll_to_focus();
+                self.sync_layout();
+            }
+            KeyAction::WidthCycle(ratios) => {
+                self.active_layout_mut().cycle_column_width_ratios(&ratios);
+                self.scroll_to_focus();
+                self.sync_layout();
+            }
+            KeyAction::HeightCycle(ratios) => {
+                self.active_layout_mut().cycle_row_height_ratios(&ratios);
                 self.scroll_to_focus();
                 self.sync_layout();
             }
