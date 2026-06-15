@@ -393,10 +393,13 @@ impl AtlasState {
                                 if raw == Keysym::Escape {
                                     return FilterResult::Intercept(SubmapInput::Exit);
                                 }
-                                if let Some(binds) = state.config.submap(&name) {
-                                    if let Some(action) =
-                                        state.config.lookup_in(binds, modifiers, raw, state.is_session())
-                                    {
+                                if let Some(sm) = state.config.submap(&name) {
+                                    if let Some(action) = state.config.lookup_in(
+                                        &sm.binds,
+                                        modifiers,
+                                        raw,
+                                        state.is_session(),
+                                    ) {
                                         return FilterResult::Intercept(SubmapInput::Action(action));
                                     }
                                 }

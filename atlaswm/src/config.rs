@@ -34,6 +34,14 @@ pub struct Bind {
     pub action: KeyAction,
 }
 
+/// One submap: its key→action table + whether it exits after the first bound
+/// action (`oneshot`; default sticky).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Submap {
+    pub binds: Vec<Bind>,
+    pub oneshot: bool,
+}
+
 /// The compiled-in defaults — also the canonical example for the README.
 pub const DEFAULT_CONFIG: &str = r##"
 // atlaswm configuration. Every value here is the compiled-in default —
@@ -289,7 +297,7 @@ pub struct Config {
     pub label_bg: [f32; 4],
     pub label_keys: String,
     pub binds: Vec<Bind>,
-    pub submaps: Vec<(String, Vec<Bind>)>,
+    pub submaps: Vec<(String, Submap)>,
     pub rules: Vec<crate::rules::Rule>,
     pub anchors: Vec<(String, atlas_layout::Point)>,
     /// Commands to spawn once at session start (a bar, wallpaper, …). Each
@@ -535,7 +543,7 @@ type RawPairs = Vec<(String, String)>;
 type CollectResult = (
     ScalarOverrides,
     RawPairs,
-    Vec<(String, RawPairs)>,
+    Vec<(String, RawPairs, bool)>,
     Vec<crate::rules::Rule>,
     Vec<(String, atlas_layout::Point)>,
 );
@@ -549,7 +557,7 @@ fn collect(text: &str) -> Result<CollectResult, String> {
 
     let mut scalars = ScalarOverrides::empty();
     let mut bind_pairs: RawPairs = Vec::new();
-    let mut submap_pairs: Vec<(String, RawPairs)> = Vec::new();
+    let mut submap_pairs: Vec<(String, RawPairs, bool)> = Vec::new();
     let mut rules: Vec<crate::rules::Rule> = Vec::new();
     let mut anchors: Vec<(String, atlas_layout::Point)> = Vec::new();
 
@@ -881,7 +889,11 @@ fn collect(text: &str) -> Result<CollectResult, String> {
                                 .to_owned();
                         pairs.push((pattern, action));
                     }
-                    submap_pairs.push((submap_name, pairs));
+                    let oneshot = submap_node
+                        .get("oneshot")
+                        .and_then(|v| v.as_bool())
+                        .unwrap_or(false);
+                    submap_pairs.push((submap_name, pairs, oneshot));
                 }
             }
             "rules" => {
@@ -1021,11 +1033,8 @@ impl Config {
         }
     }
 
-    pub fn submap(&self, name: &str) -> Option<&[Bind]> {
-        self.submaps
-            .iter()
-            .find(|(n, _)| n == name)
-            .map(|(_, binds)| binds.as_slice())
+    pub fn submap(&self, name: &str) -> Option<&Submap> {
+        self.submaps.iter().find(|(n, _)| n == name).map(|(_, s)| s)
     }
 
     /// Look a key up in a specific bind table (same matching rules as the
@@ -1102,27 +1111,27 @@ impl Config {
         // Phase 2b: resolve submap bind strings.
         // Default submaps first, then user submaps merge (per-submap, by pattern).
         // User submaps not in defaults are added as new.
-        let mut submaps: Vec<(String, Vec<Bind>)> = Vec::new();
-        for (name, pairs) in &default_submap_pairs {
+        let mut submaps: Vec<(String, Submap)> = Vec::new();
+        for (name, pairs, oneshot) in &default_submap_pairs {
             let mut submap_binds: Vec<Bind> = Vec::new();
             for (key, action) in pairs {
                 let pattern = parse_key_pattern(key)?;
                 let action = parse_action(action, pan_step)?;
                 submap_binds.push(Bind { pattern, action });
             }
-            submaps.push((name.clone(), submap_binds));
+            submaps.push((name.clone(), Submap { binds: submap_binds, oneshot: *oneshot }));
         }
-        for (name, pairs) in &user_submap_pairs {
-            if let Some((_, existing_binds)) = submaps.iter_mut().find(|(n, _)| n == name) {
-                // merge into existing submap
+        for (name, pairs, oneshot) in &user_submap_pairs {
+            if let Some((_, existing)) = submaps.iter_mut().find(|(n, _)| n == name) {
+                // merge into existing submap; a user re-declaration's oneshot wins
+                existing.oneshot = *oneshot;
                 for (key, action) in pairs {
                     let pattern = parse_key_pattern(key)?;
                     let action = parse_action(action, pan_step)?;
-                    if let Some(existing) = existing_binds.iter_mut().find(|b| b.pattern == pattern)
-                    {
-                        existing.action = action;
+                    if let Some(b) = existing.binds.iter_mut().find(|b| b.pattern == pattern) {
+                        b.action = action;
                     } else {
-                        existing_binds.push(Bind { pattern, action });
+                        existing.binds.push(Bind { pattern, action });
                     }
                 }
             } else {
@@ -1133,13 +1142,13 @@ impl Config {
                     let action = parse_action(action, pan_step)?;
                     submap_binds.push(Bind { pattern, action });
                 }
-                submaps.push((name.clone(), submap_binds));
+                submaps.push((name.clone(), Submap { binds: submap_binds, oneshot: *oneshot }));
             }
         }
 
         // Phase 3: validate — every Submap(name) action must reference a known submap.
         let known_names: Vec<&str> = submaps.iter().map(|(n, _)| n.as_str()).collect();
-        let all_binds_iter = binds.iter().chain(submaps.iter().flat_map(|(_, bs)| bs.iter()));
+        let all_binds_iter = binds.iter().chain(submaps.iter().flat_map(|(_, s)| s.binds.iter()));
         for bind in all_binds_iter {
             if let KeyAction::Submap(ref name) = bind.action {
                 if !known_names.contains(&name.as_str()) {
@@ -1835,10 +1844,19 @@ mod tests {
     }
 
     #[test]
+    fn submap_oneshot_parses() {
+        let c = Config::parse("submaps { g oneshot=#true { \"n\" \"plane-next\" } }").unwrap();
+        let g = c.submap("g").unwrap();
+        assert!(g.oneshot);
+        assert_eq!(g.binds.len(), 1);
+        assert!(!c.submap("pan").unwrap().oneshot, "default submaps are sticky");
+    }
+
+    #[test]
     fn submaps_parse_and_default_pan_exists() {
         let c = Config::default();
         let pan = c.submap("pan").expect("default pan submap");
-        assert_eq!(pan.len(), 6);
+        assert_eq!(pan.binds.len(), 6);
         assert!(c
             .binds
             .iter()
@@ -1863,8 +1881,8 @@ mod tests {
         )
         .unwrap();
         // pan: default 6 binds, Escape overridden (same), g added -> 7
-        assert_eq!(c.submap("pan").unwrap().len(), 7);
-        assert_eq!(c.submap("widths").unwrap().len(), 2);
+        assert_eq!(c.submap("pan").unwrap().binds.len(), 7);
+        assert_eq!(c.submap("widths").unwrap().binds.len(), 2);
         assert!(c.submap("nope").is_none());
     }
 
@@ -1920,7 +1938,7 @@ mod tests {
     fn default_has_resize_submap_and_entry_bind() {
         let c = Config::default();
         assert!(c.binds.iter().any(|b| b.action == KeyAction::Submap("resize".into())));
-        let binds = c.submap("resize").expect("resize submap exists");
+        let binds = &c.submap("resize").expect("resize submap exists").binds;
         let find = |sym: Keysym, shift: bool| {
             binds
                 .iter()
@@ -2011,7 +2029,7 @@ mod tests {
         let c = Config::default();
         assert!(c.binds.iter().any(|b| b.action == KeyAction::Submap("planes".into())));
         assert!(c.binds.iter().any(|b| b.action == KeyAction::PlaneNext));
-        let binds = c.submap("planes").expect("planes submap exists");
+        let binds = &c.submap("planes").expect("planes submap exists").binds;
         assert!(binds.iter().any(|b| b.action == KeyAction::PlaneCreate));
     }
 
