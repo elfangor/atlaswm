@@ -112,6 +112,8 @@ pub enum Placement {
     SplitV,
     /// A new column beside the focus (the default).
     Column,
+    /// Start a new disconnected group at this plane-coord origin.
+    NewGroup(atlas_layout::Point),
 }
 
 /// Decide placement from the resolved rule and the per-spawn insert mode.
@@ -123,6 +125,7 @@ pub fn placement_for(resolved: &ResolvedRule, mode: InsertMode) -> Placement {
         return Placement::Float(resolved.size);
     }
     match mode {
+        InsertMode::NewGroup { origin } => Placement::NewGroup(origin),
         InsertMode::Below => Placement::Below,
         InsertMode::SplitH => Placement::SplitH,
         InsertMode::SplitV => Placement::SplitV,

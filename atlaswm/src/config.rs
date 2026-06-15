@@ -1322,6 +1322,7 @@ pub(crate) fn parse_action(s: &str, pan_step: i32) -> Result<KeyAction, String> 
         "spawn-below" => KeyAction::Spawn { mode: InsertMode::Below },
         "spawn-split-h" => KeyAction::Spawn { mode: InsertMode::SplitH },
         "spawn-split-v" => KeyAction::Spawn { mode: InsertMode::SplitV },
+        "spawn-new-group" => KeyAction::SpawnNewGroup,
         // `spawn:<command>` launches an arbitrary command line (via `sh -c`):
         // app launchers, screenshots, lock screen, etc. Everything after the
         // colon is the command (args and quoting allowed).
@@ -1539,6 +1540,11 @@ mod tests {
     #[test]
     fn parse_action_jump_to_window() {
         assert_eq!(parse_action("jump-to-window", 300).unwrap(), KeyAction::JumpToWindow);
+    }
+
+    #[test]
+    fn parse_action_spawn_new_group() {
+        assert_eq!(parse_action("spawn-new-group", 300).unwrap(), KeyAction::SpawnNewGroup);
     }
 
     #[test]

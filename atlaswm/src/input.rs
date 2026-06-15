@@ -70,6 +70,8 @@ type RelDelta = (
 #[derive(Debug, Clone, PartialEq)]
 pub enum KeyAction {
     Spawn { mode: crate::state::InsertMode },
+    /// Spawn a terminal into a NEW disconnected group at the current viewport.
+    SpawnNewGroup,
     /// Launch an arbitrary command line (run via `sh -c`, so args, quoting and
     /// env expansion work). The companion to `spawn-at-startup` for binds —
     /// app launchers (`spawn:wofi --show drun`), screenshots, lock, etc.
@@ -835,6 +837,13 @@ impl AtlasState {
         match action {
             KeyAction::Spawn { mode } => {
                 self.next_insert = mode;
+                let child = spawn_terminal();
+                self.adopt_child(child);
+            }
+            KeyAction::SpawnNewGroup => {
+                // New group anchored at the active output's viewport top-left.
+                let origin = self.viewport().pan_point();
+                self.next_insert = crate::state::InsertMode::NewGroup { origin };
                 let child = spawn_terminal();
                 self.adopt_child(child);
             }

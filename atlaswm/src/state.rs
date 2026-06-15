@@ -945,6 +945,7 @@ impl AtlasState {
             Placement::SplitH => layout.split_spawn(true),
             Placement::SplitV => layout.split_spawn(false),
             Placement::Column => layout.insert_window(),
+            Placement::NewGroup(origin) => layout.add_group(origin),
         };
 
         self.window_plane.insert(id, target);
@@ -2145,4 +2146,7 @@ pub enum InsertMode {
     SplitH,
     /// Split the focused leaf in place, vertically (stacked).
     SplitV,
+    /// Start a NEW disconnected group at this plane-coord origin (the viewport
+    /// top-left at spawn time). `spawn-new-group`.
+    NewGroup { origin: atlas_layout::Point },
 }
