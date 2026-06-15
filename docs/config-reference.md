@@ -150,6 +150,11 @@ binds {
     // (mark-clear:<name> drops a mark.)
     // Jump-to-window: badge every on-screen window, press the letter to focus.
     //   "Mod+slash" "jump-to-window"
+    // Disconnected groups: spawn-new-group starts a fresh tiled cluster at the
+    // viewport top-left; group-next/group-prev switch between clusters. Pairs
+    // well with a one-shot submap, e.g.:
+    //   "Mod+g" "submap:groups"
+    // with: submaps { groups oneshot=#true { "n" "spawn-new-group"; "l" "group-next"; "h" "group-prev" } }
 }
 
 // Modal keybind tables. Enter with the "submap:<name>" action; Escape
