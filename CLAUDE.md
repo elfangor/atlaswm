@@ -949,6 +949,36 @@ The on-screen look is display-gated. Spec/plan: `…/2026-06-15-seam-highlight*`
 + pointer seam/quadrant); the bar/indicator half ships via `atlas-submap`. Further
 interaction-feedback (numeric size readout, etc.) is optional polish.
 
+**Pointer constraints (pointer-lock + confine) SHIPPED (2026-06-15),
+game-test-pending (gaming cluster — first sub-project)** — advertises
+`zwp_pointer_constraints_v1` so games/3D apps get **mouse-look**: a `Locked`
+constraint pins the cursor (no absolute move, no output switch) and delivers
+ONLY the raw relative delta to the surface (`pointer_locked()` gates an
+early-return in `pointer_moved`, reusing `last_pointer_focus`); a `Confined`
+constraint clamps the motion to the window rect (pure `clamp_point`). Activation
+is **lazy** — when the keyboard-focused surface carrying a constraint is hovered
+(in-region). Pairs with the shipped `relative-pointer` (the delta source) +
+XWayland (X11 games speak it too). **Safe escape (verified):** a focus change off
+the locked surface deactivates it (`update_focus` hook — the keyboard is never
+locked, so any focus keybind frees the mouse) AND an `unlock-pointer` verb
+force-releases (commented `Mod+Escape` example; no default bind). The DRM cursor
+is hidden while locked (game draws its own); winit untouched. State:
+`PointerConstraintsState` + `constrained_pointer_surface` +
+`last_pointer_focus`; `handlers/pointer_constraints.rs` (handler + delegate +
+clamp). **The unconstrained motion path is byte-for-byte unchanged**
+(`with_pointer_constraint` is None for normal surfaces) — the safety argument; no
+config knob, no IPC (trace on activate/deactivate). Warp-to-`cursor_position_hint`
+on release was deferred (mapping surface-local→global blind is error-prone; the
+cursor reappears pinned). Built subagent-driven (3 tasks, review each + a final
+whole-feature pass incl. a safety audit of the escape hatch — READY TO SHIP;
+atlaswm 109→112, workspace 290, clippy clean). **Game-gated** — the user verifies
+mouse-look + the escape with a real game (native Wayland or X11 via XWayland).
+Spec/plan: `…/2026-06-15-pointer-constraints*`. **Gaming cluster now has
+relative-pointer + XWayland + pointer-lock;** remaining gaming/screen-share
+sub-projects (idle-inhibit/idle-notify, direct scanout, tearing-control, and the
+big one — screen sharing via pipewire/xdg-desktop-portal) are still open, each its
+own spec.
+
 M3a (KDL config + live reload) shipped (2026-06-11): config at the XDG
 path drives binds, xkb input, and colors; bad config never takes the
 session down (load errors fall back, live reload via 1 Hz mtime poll
