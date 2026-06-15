@@ -18,6 +18,12 @@ impl WindowId {
     pub fn raw(self) -> u64 {
         self.0
     }
+
+    /// Build a `WindowId` from a raw id (the inverse of `raw()`). For the shell
+    /// to turn an IPC/bind window id back into a `WindowId` (focus-window).
+    pub fn from_raw(raw: u64) -> Self {
+        WindowId(raw)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1283,6 +1289,11 @@ impl Layout {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn window_id_from_raw_round_trips() {
+        assert_eq!(WindowId::from_raw(42).raw(), 42);
+    }
 
     fn layout() -> Layout {
         Layout::new(Size { w: 1280, h: 720 })
