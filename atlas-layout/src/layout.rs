@@ -1,6 +1,6 @@
 use crate::geometry::{Point, Rect, Size};
 use crate::node::{mean_w, share_px, visible_leaves, Node, Weighted};
-use crate::resize::MIN_COLUMN_PX;
+use crate::resize::{ResizeTarget, MIN_COLUMN_PX};
 
 /// Opaque handle for a window. Allocated by [`Layout`]; the shell maps it
 /// to its Wayland window object.
@@ -326,6 +326,52 @@ impl Layout {
             .flat_map(|col| col.cells.iter())
             .flat_map(|cell| cell.node.windows())
             .collect()
+    }
+
+    /// The windows in a resize target's structural scope (active group), for
+    /// the resize-target highlight. `RowHeight` → every window in the row;
+    /// `ColumnWidth` → the column's windows; `CellShare` → that cell's windows;
+    /// `SplitShare` → the focused window's whole cell (coarse but unambiguous);
+    /// `Float` → the focused float. Includes hidden tab members.
+    pub fn resize_target_windows(&self, target: &ResizeTarget) -> Vec<WindowId> {
+        let cell_windows = |r: usize, c: usize, i: usize| -> Vec<WindowId> {
+            self.rows
+                .get(r)
+                .and_then(|row| row.columns.get(c))
+                .and_then(|col| col.cells.get(i))
+                .map(|cell| cell.node.windows())
+                .unwrap_or_default()
+        };
+        match target {
+            ResizeTarget::RowHeight { r, .. } => self
+                .rows
+                .get(*r)
+                .map(|row| {
+                    row.columns
+                        .iter()
+                        .flat_map(|col| col.cells.iter())
+                        .flat_map(|cell| cell.node.windows())
+                        .collect()
+                })
+                .unwrap_or_default(),
+            ResizeTarget::ColumnWidth { r, c, .. } => self
+                .rows
+                .get(*r)
+                .and_then(|row| row.columns.get(*c))
+                .map(|col| col.cells.iter().flat_map(|cell| cell.node.windows()).collect())
+                .unwrap_or_default(),
+            ResizeTarget::CellShare { r, c, i } => cell_windows(*r, *c, *i),
+            ResizeTarget::SplitShare { .. } => self
+                .focus
+                .and_then(|f| self.find(f))
+                .map(|(r, c, i)| cell_windows(r, c, i))
+                .unwrap_or_default(),
+            ResizeTarget::Float { .. } => self
+                .focus
+                .filter(|f| self.is_floating(*f))
+                .map(|f| vec![f])
+                .unwrap_or_default(),
+        }
     }
 
     pub fn insert_window(&mut self) -> WindowId {
@@ -1903,6 +1949,57 @@ mod tests {
         let ids = l.active_group_window_ids();
         assert!(ids.contains(&a) && ids.contains(&b) && !ids.contains(&c));
         assert_eq!(ids.len(), 2);
+    }
+
+    #[test]
+    fn resize_target_windows_row_spans_the_whole_row() {
+        // Two columns in one row; RowHeight should span both.
+        let mut l = Layout::new(Size { w: 1000, h: 800 });
+        let a = l.insert_window();
+        let b = l.insert_window(); // [a][b] in row 0
+        let t = ResizeTarget::RowHeight { r: 0, px: 800 };
+        let ws = l.resize_target_windows(&t);
+        assert!(ws.contains(&a) && ws.contains(&b), "row spans both columns");
+        assert_eq!(ws.len(), 2);
+    }
+
+    #[test]
+    fn resize_target_windows_column_and_cell() {
+        let mut l = Layout::new(Size { w: 1000, h: 800 });
+        let a = l.insert_window();
+        let b = l.insert_window_below(); // column 0 has cells [a, b]
+        let _c = l.insert_window(); // column 1 has [c]
+        let col = ResizeTarget::ColumnWidth { r: 0, c: 0, px: 500 };
+        let mut cws = l.resize_target_windows(&col);
+        cws.sort();
+        let mut want = vec![a, b];
+        want.sort();
+        assert_eq!(cws, want, "column scope = its cells");
+        let cell = ResizeTarget::CellShare { r: 0, c: 0, i: 0 };
+        assert_eq!(l.resize_target_windows(&cell), vec![a], "cell scope = that cell");
+    }
+
+    #[test]
+    fn resize_target_windows_split_uses_focused_cell() {
+        // A horizontal split in one cell; focus inside it; SplitShare -> the cell.
+        let mut l = Layout::new(Size { w: 1000, h: 800 });
+        let a = l.insert_window();
+        let b = l.split_spawn(true); // a|b share a cell (h-split), focus b
+        let t = ResizeTarget::SplitShare { horizontal: true, child: 0 };
+        let mut ws = l.resize_target_windows(&t);
+        ws.sort();
+        let mut want = vec![a, b];
+        want.sort();
+        assert_eq!(ws, want, "split scope = the focused window's cell");
+    }
+
+    #[test]
+    fn resize_target_windows_float_is_the_focused_float() {
+        let mut l = Layout::new(Size { w: 1000, h: 800 });
+        let a = l.insert_window();
+        l.toggle_floating(); // a becomes a focused float
+        let t = ResizeTarget::Float { w: 100, h: 100 };
+        assert_eq!(l.resize_target_windows(&t), vec![a]);
     }
 
     #[test]
