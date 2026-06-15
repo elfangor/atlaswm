@@ -66,7 +66,14 @@ trap cleanup EXIT
 # 5. Stop the DM + any stale atlaswm so the GPU is free for a fresh master.
 if [ -n "$DM" ]; then
   echo "▶ Stopping $DM (back on exit) …"
-  sudo systemctl stop "$DM"
+  # Abort if the stop fails — launching atlaswm while the DM still owns DRM
+  # master produces misleading failures. `set -uo pipefail` (no -e) would let a
+  # failed stop fall through, so check it explicitly. The EXIT trap still runs
+  # (it restarts the DM, harmless if it never stopped).
+  if ! sudo systemctl stop "$DM"; then
+    echo "✗ failed to stop $DM — not launching atlaswm (DRM master may still be held)."
+    exit 1
+  fi
 fi
 pkill -x atlaswm 2>/dev/null
 sleep 1

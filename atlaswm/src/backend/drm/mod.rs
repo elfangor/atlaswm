@@ -344,10 +344,17 @@ pub fn init_drm(
                 match opened {
                     Ok(()) => scan_connectors(&mut data.state, node, &handle),
                     Err(err) => {
-                        // The primary failing is fatal for a real session;
-                        // surface it but keep the loop alive so the log is
-                        // useful.
-                        tracing::error!("failed to open the primary DRM device {path:?}: {err}");
+                        // The primary GPU failing to open is fatal for a real
+                        // session: without it there are no outputs, so the
+                        // compositor would run headless while children connect
+                        // to a black/unusable session. Fail loudly so the
+                        // launcher/display-manager reports it instead of
+                        // dropping the user into a broken session (stderr is
+                        // captured to session.log under `--session`).
+                        return Err(format!(
+                            "failed to open the primary DRM device {path:?}: {err}"
+                        )
+                        .into());
                     }
                 }
             }
@@ -1006,6 +1013,20 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
             Some(std::time::Duration::ZERO),
             |_, _| Some(output.clone()),
         );
+    }
+    // The lock surface (ext-session-lock) needs frame callbacks too, or an
+    // animated/feedback locker (clock, password dots, GTK redraws) throttling
+    // on them stalls after its first frame — same class as the layer-shell fix.
+    if state.locked {
+        if let Some(lock) = state.lock_surface_for(&output.name()) {
+            smithay::desktop::utils::send_frames_surface_tree(
+                lock.wl_surface(),
+                &output,
+                now,
+                Some(std::time::Duration::ZERO),
+                |_, _| Some(output.clone()),
+            );
+        }
     }
     state.space.refresh();
     state.popups.cleanup();

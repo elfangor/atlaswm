@@ -1470,8 +1470,20 @@ impl AtlasState {
             None
         };
 
-        // Overlay + top: above windows.
-        if let Some(hit) = layer_hit(&[WlrLayer::Overlay, WlrLayer::Top]) {
+        // When the active output shows a fullscreen window, hit-testing must
+        // match the fullscreen render order (`*_elements`): only OVERLAY is
+        // drawn above the window; top/bottom/background are hidden underneath
+        // it. Including them here would route clicks to an invisible bar/panel
+        // the user can't see. Non-fullscreen takes the normal order below.
+        let fullscreen = self.fullscreen_for_plane(self.active).is_some();
+
+        // Overlay (+ top, unless fullscreen): above windows.
+        let above: &[WlrLayer] = if fullscreen {
+            &[WlrLayer::Overlay]
+        } else {
+            &[WlrLayer::Overlay, WlrLayer::Top]
+        };
+        if let Some(hit) = layer_hit(above) {
             return Some(hit);
         }
         // Windows (the plane).
@@ -1482,7 +1494,11 @@ impl AtlasState {
         }) {
             return Some(hit);
         }
-        // Bottom + background: below windows.
+        // Bottom + background: below windows — never reachable while a
+        // fullscreen window covers the output.
+        if fullscreen {
+            return None;
+        }
         layer_hit(&[WlrLayer::Bottom, WlrLayer::Background])
     }
 

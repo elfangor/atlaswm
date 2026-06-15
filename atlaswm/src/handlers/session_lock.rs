@@ -7,6 +7,7 @@
 //! rendering and focus. VT-switch always works as a last-resort recovery.
 
 use smithay::delegate_session_lock;
+use smithay::input::pointer::MotionEvent;
 use smithay::output::Output;
 use smithay::reexports::wayland_server::protocol::wl_output::WlOutput;
 use smithay::utils::SERIAL_COUNTER;
@@ -29,6 +30,18 @@ impl SessionLockHandler for AtlasState {
         let keyboard = self.seat.get_keyboard().unwrap();
         let serial = SERIAL_COUNTER.next_serial();
         keyboard.set_focus(self, None, serial);
+        // Drop POINTER focus too — keyboard alone isn't enough. ext-session-lock
+        // requires input to reach only lock surfaces; the locked button path
+        // forwards to whatever surface holds pointer focus, and that's still the
+        // previously-focused window until the pointer next moves. A click made
+        // before any motion would leak there. Clearing focus (a leave with no
+        // new target) sends a pre-motion click nowhere; the next motion
+        // retargets to the lock surface.
+        if let Some(pointer) = self.seat.get_pointer() {
+            let location = pointer.current_location();
+            pointer.motion(self, None, &MotionEvent { location, serial, time: 0 });
+            pointer.frame(self);
+        }
         // `locked` already blanks the very next frame, so confirming now is
         // safe; the locker then draws its UI over the blank.
         confirmation.lock();

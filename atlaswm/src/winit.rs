@@ -791,6 +791,22 @@ pub fn init_winit(
                     );
                 }
 
+                // The lock surface (ext-session-lock) needs frame callbacks for
+                // the same reason as layer surfaces: an animated/feedback locker
+                // (clock, password dots, GTK redraws) throttles on them and
+                // otherwise stalls after its first frame.
+                if state.locked {
+                    if let Some(lock) = state.lock_surface_for(&output.name()) {
+                        smithay::desktop::utils::send_frames_surface_tree(
+                            lock.wl_surface(),
+                            &output,
+                            state.start_time.elapsed(),
+                            Some(Duration::ZERO),
+                            |_, _| Some(output.clone()),
+                        );
+                    }
+                }
+
                 state.space.refresh();
                 state.popups.cleanup();
                 let _ = display.flush_clients();
