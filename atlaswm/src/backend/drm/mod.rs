@@ -808,6 +808,35 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
         })
     };
 
+    // Jump-to-window label badges for the active-plane output (normal view).
+    // Rasterized here (state.font), BEFORE the &mut backend borrow, so the
+    // font borrow never overlaps the renderer. Centre each labelled window via
+    // the same plane->screen transform output_elements uses.
+    let labels_here =
+        lock.is_none() && fs_window.is_none() && attached == state.active;
+    let label_bufs = if let Some(mode) = state.labels.as_ref().filter(|_| labels_here) {
+        let sz = state.config.label_size as u32;
+        let fg = crate::winit::rgba_u8(state.config.label_fg);
+        let bg = crate::winit::rgba_u8(state.config.label_bg);
+        let placed: Vec<(char, smithay::utils::Point<i32, smithay::utils::Physical>)> = {
+            let layout = state.active_layout();
+            mode.entries
+                .iter()
+                .filter_map(|e| {
+                    let r = layout.rect_of(e.window)?;
+                    let cx = r.x + r.w / 2;
+                    let cy = r.y + r.h / 2;
+                    let sx = ((cx - pan.x) as f64 * zoom) as i32 + usable_loc.x;
+                    let sy = ((cy - pan.y) as f64 * zoom) as i32 + usable_loc.y;
+                    Some((e.label, smithay::utils::Point::from((sx, sy))))
+                })
+                .collect()
+        };
+        crate::winit::label_badges(&mut state.font, &placed, sz, fg, bg)
+    } else {
+        Vec::new()
+    };
+
     // Extract the loop handle before taking the mutable field-disjoint borrow
     // of backend/device/surface — both live under `state.backend` so a
     // simultaneous `&mut backend` and `&loop_handle` would alias.
@@ -863,6 +892,16 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
                 content_offset,
             ),
         }
+    };
+    // Prepend label badges above content (the cursor is prepended after this,
+    // so it stays topmost).
+    let elements = if label_bufs.is_empty() {
+        elements
+    } else {
+        crate::winit::label_layer_elements(&mut device.renderer, &label_bufs)
+            .into_iter()
+            .chain(elements)
+            .collect()
     };
 
     // Cursor sprite (DRM-only — winit lets the host draw it). It is drawn
@@ -940,7 +979,7 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
                     Kind::Cursor,
                 ) {
                     cursor_elements.push(cursor_layer(RescaleRenderElement::from_element(
-                        AtlasRenderElement::Cursor(elem),
+                        AtlasRenderElement::Mem(elem),
                         origin,
                         1.0,
                     )));

@@ -42,7 +42,10 @@ render_elements! {
     pub AtlasRenderElement<R> where R: ImportAll + ImportMem;
     Window = WaylandSurfaceRenderElement<R>,
     Solid = SolidColorRenderElement,
-    Cursor = MemoryRenderBufferRenderElement<R>,
+    // A memory-buffer element: the DRM cursor sprite AND jump-to-window label
+    // badges. One variant (render_elements! derives a `From` per inner type, so
+    // two variants of the same type would conflict).
+    Mem = MemoryRenderBufferRenderElement<R>,
 }
 
 /// Every element wrapped for zoom: `RescaleRenderElement` scales
@@ -57,6 +60,71 @@ pub type ZoomedElement = RescaleRenderElement<AtlasRenderElement<GlesRenderer>>;
 /// `content_offset = (0, 0)` with no layer surfaces the whole pipeline is
 /// pixel-identical to the pre-layer-shell render.
 pub type LayerElement = RelocateRenderElement<ZoomedElement>;
+
+/// A rasterized label badge: its buffer + final top-left position (physical px).
+pub(crate) type LabelBadge =
+    (smithay::backend::renderer::element::memory::MemoryRenderBuffer, Point<i32, Physical>);
+
+/// Config colour (RGBA 0..1) → packed `[r, g, b, a]` bytes for the rasterizer.
+pub(crate) fn rgba_u8(c: [f32; 4]) -> [u8; 4] {
+    [
+        (c[0] * 255.0) as u8,
+        (c[1] * 255.0) as u8,
+        (c[2] * 255.0) as u8,
+        (c[3] * 255.0) as u8,
+    ]
+}
+
+/// Rasterize each label and centre it on its screen point: returns
+/// `(buffer, top-left physical)` per badge. View-agnostic — the caller computes
+/// the screen centre (normal view via the viewport transform, overview via the
+/// grid). Done BEFORE binding the renderer so `&mut FontRenderer` never overlaps
+/// the renderer borrow (which lives inside `state.backend`).
+pub(crate) fn label_badges(
+    font: &mut crate::text::FontRenderer,
+    placed: &[(char, Point<i32, Physical>)],
+    size: u32,
+    fg: [u8; 4],
+    bg: [u8; 4],
+) -> Vec<LabelBadge> {
+    placed
+        .iter()
+        .map(|(label, center)| {
+            let (buf, w, h) = font.render_label(&label.to_string(), size, fg, bg);
+            (buf, Point::from((center.x - w / 2, center.y - h / 2)))
+        })
+        .collect()
+}
+
+/// Wrap pre-rendered badges into topmost screen-space `LayerElement`s (the
+/// buffer's `loc` is the final position; identity rescale + relocate keep it
+/// pan/zoom-independent). Prepend to the element list (below the cursor).
+pub(crate) fn label_layer_elements(
+    renderer: &mut GlesRenderer,
+    badges: &[LabelBadge],
+) -> Vec<LayerElement> {
+    let origin = Point::<i32, Physical>::from((0, 0));
+    badges
+        .iter()
+        .filter_map(|(buf, loc)| {
+            let elem = MemoryRenderBufferRenderElement::from_buffer(
+                renderer,
+                loc.to_f64(),
+                buf,
+                None,
+                None,
+                None,
+                Kind::Unspecified,
+            )
+            .ok()?;
+            Some(RelocateRenderElement::from_element(
+                RescaleRenderElement::from_element(AtlasRenderElement::Mem(elem), origin, 1.0),
+                origin,
+                Relocate::Relative,
+            ))
+        })
+        .collect()
+}
 
 /// Build the front-to-back render-element list for the non-overview view
 /// of one output: tab strips (above windows, suppressed under a
@@ -525,6 +593,36 @@ pub fn init_winit(
                     let content_offset =
                         Point::<i32, Physical>::from((usable_loc.x, usable_loc.y));
 
+                    // Jump-to-window label badges (normal view): screen-centre
+                    // each labelled window via the viewport transform and
+                    // rasterize them BEFORE the renderer borrow (so &mut
+                    // state.font never overlaps it). Skipped while locked or
+                    // fullscreen (those draw their own element sets).
+                    let label_bufs = if let Some(mode) =
+                        state.labels.as_ref().filter(|_| !state.locked && fs_window.is_none())
+                    {
+                        let sz = state.config.label_size as u32;
+                        let fg = rgba_u8(state.config.label_fg);
+                        let bg = rgba_u8(state.config.label_bg);
+                        let placed: Vec<(char, Point<i32, Physical>)> = {
+                            let layout = state.active_layout();
+                            mode.entries
+                                .iter()
+                                .filter_map(|e| {
+                                    let r = layout.rect_of(e.window)?;
+                                    let cx = r.x + r.w / 2;
+                                    let cy = r.y + r.h / 2;
+                                    let sx = ((cx - vp.x) as f64 * zoom) as i32 + content_offset.x;
+                                    let sy = ((cy - vp.y) as f64 * zoom) as i32 + content_offset.y;
+                                    Some((e.label, Point::<i32, Physical>::from((sx, sy))))
+                                })
+                                .collect()
+                        };
+                        label_badges(&mut state.font, &placed, sz, fg, bg)
+                    } else {
+                        Vec::new()
+                    };
+
                     // Split the borrow: the renderer lives inside
                     // `state.backend`, the element sources (`space`,
                     // `tab_strips`) are disjoint fields. `output_elements`
@@ -553,6 +651,15 @@ pub fn init_winit(
                             &output,
                             content_offset,
                         )
+                    };
+                    // Prepend label badges (topmost) when label mode is active.
+                    let elements = if label_bufs.is_empty() {
+                        elements
+                    } else {
+                        label_layer_elements(renderer, &label_bufs)
+                            .into_iter()
+                            .chain(elements)
+                            .collect()
                     };
                     // age 0 = full redraw every frame, exactly what the
                     // old render_output call passed.

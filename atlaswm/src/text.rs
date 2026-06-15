@@ -19,11 +19,16 @@ static DEFAULT_FONT: &[u8] = include_bytes!("../assets/default-font.ttf");
 /// Padding (px) around the glyphs inside a label chip.
 const PAD: i32 = 6;
 
+/// Cache key: (text, px size, fg, bg).
+type LabelKey = (String, u32, [u8; 4], [u8; 4]);
+/// Cache value: the rasterized buffer + its (width, height) px.
+type CachedLabel = (MemoryRenderBuffer, i32, i32);
+
 /// Rasterizes label strings into cached `MemoryRenderBuffer`s.
 pub struct FontRenderer {
     font: fontdue::Font,
     source: Option<PathBuf>,
-    cache: HashMap<(String, u32, [u8; 4], [u8; 4]), MemoryRenderBuffer>,
+    cache: HashMap<LabelKey, CachedLabel>,
 }
 
 impl FontRenderer {
@@ -97,11 +102,18 @@ impl FontRenderer {
         (w, h, rgba)
     }
 
-    /// Rasterize `text` into a `MemoryRenderBuffer` (cached by the full key).
-    pub fn render_label(&mut self, text: &str, px: u32, fg: [u8; 4], bg: [u8; 4]) -> MemoryRenderBuffer {
+    /// Rasterize `text` into a `MemoryRenderBuffer` plus its `(width, height)`
+    /// px (so the caller can centre it), cached by the full key.
+    pub fn render_label(
+        &mut self,
+        text: &str,
+        px: u32,
+        fg: [u8; 4],
+        bg: [u8; 4],
+    ) -> (MemoryRenderBuffer, i32, i32) {
         let key = (text.to_string(), px, fg, bg);
-        if let Some(buf) = self.cache.get(&key) {
-            return buf.clone();
+        if let Some((buf, w, h)) = self.cache.get(&key) {
+            return (buf.clone(), *w, *h);
         }
         let (w, h, rgba) = self.rasterize_label(text, px, fg, bg);
         let buf = MemoryRenderBuffer::from_slice(
@@ -112,8 +124,8 @@ impl FontRenderer {
             Transform::Normal,
             None,
         );
-        self.cache.insert(key, buf.clone());
-        buf
+        self.cache.insert(key, (buf.clone(), w, h));
+        (buf, w, h)
     }
 
     #[cfg(test)]
