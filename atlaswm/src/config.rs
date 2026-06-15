@@ -150,6 +150,13 @@ binds {
     // Global overview (all planes as a grid). Also reachable by zooming out
     // past fit-plane (Mod+z). e.g.:
     //   "Mod+Tab" "overview-toggle"   // Mod+Tab is tab-next by default
+    // Window marks (vim-style): a lowercase name is local (per-plane), an
+    // UPPERCASE name is global (jumps across planes). No defaults; wire a set
+    // submap + a jump submap, e.g.:
+    //   "Mod+m" "submap:mark"
+    //   "Mod+apostrophe" "submap:jump"
+    // with: submaps { mark { "a" "mark-set:a" }  jump { "a" "mark-jump:a" } }
+    // (mark-clear:<name> drops a mark.)
 }
 
 // Modal keybind tables. Enter with the "submap:<name>" action; Escape

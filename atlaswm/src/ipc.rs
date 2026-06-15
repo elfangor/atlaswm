@@ -7,7 +7,7 @@ use std::collections::VecDeque;
 use std::io::{Read, Write};
 use std::os::unix::net::{UnixListener, UnixStream};
 
-use atlas_ipc::{AnchorInfo, Event, PlaneInfo, Request, Response, TagInfo, WindowInfo};
+use atlas_ipc::{AnchorInfo, Event, MarkInfo, PlaneInfo, Request, Response, TagInfo, WindowInfo};
 use atlas_layout::{Layout, WindowId};
 use smithay::reexports::calloop::{generic::Generic, Interest, LoopHandle, Mode, PostAction};
 
@@ -524,6 +524,18 @@ fn run_query(state: &mut AtlasState, query: &str) -> Response {
                 .map(|r| AnchorInfo { plane: r.plane, name: r.name, x: r.x, y: r.y })
                 .collect();
             serde_json::to_value(infos).expect("AnchorInfo serializes")
+        }
+        "marks" => {
+            let rows = crate::marks::marks_vec(
+                &state.global_marks,
+                state.planes.iter().map(|p| (p.id.0, &p.marks)),
+                |id| state.window_plane.get(&id).map(|p| p.0).unwrap_or(0),
+            );
+            let infos: Vec<MarkInfo> = rows
+                .into_iter()
+                .map(|r| MarkInfo { scope: r.scope, name: r.name, window: r.window, plane: r.plane })
+                .collect();
+            serde_json::to_value(infos).expect("MarkInfo serializes")
         }
         "gather" => serde_json::json!(state.gather.as_ref().map(|g| g.tag.clone())),
         "summon" => serde_json::json!(state.summon.as_ref().map(|s| s.tag.clone())),
