@@ -619,6 +619,42 @@ impl Layout {
         col.width = presets[next];
     }
 
+    /// Set the focused window's column width to `ratio` × the reference width,
+    /// floored at `MIN_COLUMN_PX`. No-op when nothing tiled is focused (a float
+    /// or empty plane is ignored, like `cycle_column_width`). Later columns
+    /// slide over — the plane absorbs the change.
+    pub fn set_column_width_ratio(&mut self, ratio: f32) {
+        let Some((r, c, _)) = self.focus.and_then(|f| self.find(f)) else {
+            return;
+        };
+        self.rows[r].columns[c].width =
+            ((self.reference_size.w as f32 * ratio) as i32).max(MIN_COLUMN_PX);
+    }
+
+    /// Cycle the focused window's column width through `ratios` (each a fraction
+    /// of the reference width): pick the rung nearest the current width, then
+    /// step forward (wrapping). Empty list or no tiled focus → no-op.
+    pub fn cycle_column_width_ratios(&mut self, ratios: &[f32]) {
+        if ratios.is_empty() {
+            return;
+        }
+        let Some((r, c, _)) = self.focus.and_then(|f| self.find(f)) else {
+            return;
+        };
+        let presets: Vec<i32> = ratios
+            .iter()
+            .map(|f| ((self.reference_size.w as f32 * f) as i32).max(MIN_COLUMN_PX))
+            .collect();
+        let col = &mut self.rows[r].columns[c];
+        let mut nearest = 0;
+        for (idx, p) in presets.iter().enumerate() {
+            if (col.width - p).abs() < (col.width - presets[nearest]).abs() {
+                nearest = idx;
+            }
+        }
+        col.width = presets[(nearest + 1) % presets.len()];
+    }
+
     /// Move the focused window one step through the sheet, reflowing it.
     /// Horizontal: a solo window moves its whole column; a stacked window
     /// extracts into its own new column. Vertical: reorder within the
@@ -1432,6 +1468,53 @@ mod tests {
         let mut l = layout();
         l.cycle_column_width(true); // no windows: must not panic
         assert!(l.placements().is_empty());
+    }
+
+    #[test]
+    fn set_column_width_ratio_sets_fraction_of_reference() {
+        let mut l = Layout::new(Size { w: 1200, h: 800 });
+        let _a = l.insert_window();
+        l.set_column_width_ratio(1.0 / 3.0);
+        assert_eq!(l.rect_of(l.focused().unwrap()).unwrap().w, 400);
+        l.set_column_width_ratio(1.0); // full = tiled 100%
+        assert_eq!(l.rect_of(l.focused().unwrap()).unwrap().w, 1200);
+    }
+
+    #[test]
+    fn set_column_width_ratio_floors_at_min() {
+        let mut l = Layout::new(Size { w: 1200, h: 800 });
+        let _a = l.insert_window();
+        l.set_column_width_ratio(0.001); // ~1px -> floored
+        assert_eq!(l.rect_of(l.focused().unwrap()).unwrap().w, MIN_COLUMN_PX);
+    }
+
+    #[test]
+    fn set_column_width_ratio_noop_without_focus() {
+        let mut l = Layout::new(Size { w: 1200, h: 800 });
+        l.set_column_width_ratio(0.5); // empty plane: must not panic
+    }
+
+    #[test]
+    fn cycle_column_width_ratios_steps_and_wraps() {
+        let mut l = Layout::new(Size { w: 1200, h: 800 });
+        let _a = l.insert_window(); // default column width = 600 (1/2)
+        let ratios = [1.0 / 3.0, 2.0 / 3.0, 1.0]; // 400, 800, 1200
+        // nearest to 600 ties 400/800 (|200| each); tie keeps the first (400) -> next 800
+        l.cycle_column_width_ratios(&ratios);
+        assert_eq!(l.rect_of(l.focused().unwrap()).unwrap().w, 800);
+        l.cycle_column_width_ratios(&ratios); // 800 -> next 1200
+        assert_eq!(l.rect_of(l.focused().unwrap()).unwrap().w, 1200);
+        l.cycle_column_width_ratios(&ratios); // 1200 -> wrap 400
+        assert_eq!(l.rect_of(l.focused().unwrap()).unwrap().w, 400);
+    }
+
+    #[test]
+    fn cycle_column_width_ratios_empty_is_noop() {
+        let mut l = Layout::new(Size { w: 1200, h: 800 });
+        let _a = l.insert_window();
+        let before = l.rect_of(l.focused().unwrap()).unwrap().w;
+        l.cycle_column_width_ratios(&[]);
+        assert_eq!(l.rect_of(l.focused().unwrap()).unwrap().w, before);
     }
 
     #[test]
