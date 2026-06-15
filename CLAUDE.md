@@ -244,6 +244,35 @@ cycle_column_width_ratios, cycle_row_height_ratios}`; `parse_ratio`/`_list` +
 4 `KeyAction`s. Legacy `cycle-width` untouched. Commented DEFAULT_CONFIG +
 config-reference examples. Spec/plan: `…/2026-06-15-resize-ratios*`.
 
+**Text rendering + jump-to-window label overlay SHIPPED (2026-06-15),
+feel-test-pending (Spec B of the window-navigation pair)** — atlaswm now has
+TEXT RENDERING (it had none — only solid rects). `atlaswm/src/text.rs`
+`FontRenderer` rasterizes a label string via **fontdue** (pure-Rust dep) into a
+`MemoryRenderBuffer`, from a configurable font (`appearance { font "<path>" }`,
+else a bundled DejaVu Sans Mono at `atlaswm/assets/`, its license kept
+alongside); cached, dims returned for centring; rebuilt on live reload when the
+path changes. Rendered via a single `AtlasRenderElement::Mem` variant (covers
+the cursor sprite AND labels — render_elements! derives one `From` per inner
+type, so two same-type variants conflict). **Jump-to-window** (`jump-to-window`
+bind): label every window VISIBLE IN THE VIEWPORT with a letter badge (centred,
+spatial y,x order), press the letter → `focus_window` (Spec A) it; Escape/any
+other key cancels (input guard before binds, using the same `raw` keysym).
+`atlaswm/src/labels.rs` pure (`assign_labels`/`label_hit`, char→keysym via
+`xkb::utf32_to_keysym`); `AtlasState.labels: Option<LabelMode>`; badges
+rasterized BEFORE the renderer borrow (so `&mut font` never overlaps it) and
+prepended topmost below the cursor, in BOTH backends' normal path. Configurable
+`appearance { font label-size label-fg label-bg label-keys }` (label-keys
+default azerty home row `qsdfghjklm`). **SCOPED to normal view** — overview
+already has click-to-jump and renders via a separate path (DRM has NO overview
+render wired), so `enter_labels` no-ops in overview; **overview keyboard labels
+are a documented follow-up**. Built inline-executed (6 tasks, gated each;
+fontdue+MemoryRenderBuffer+render-element APIs verified live). 263 tests, clippy
+clean; render is display-gated → **needs the user's eyes** (badges appear/centre,
+letter jumps, font/colours/keys, azerty match). Spec/plan:
+`…/2026-06-15-jump-to-window*`. **The window-navigation pair (marks + jump) is
+now complete** (modulo overview-keyboard-labels). The text-rendering capability
+also unblocks the interaction-feedback bar / window titles / submap indicator.
+
 **Window marks SHIPPED (2026-06-15), feel-test-pending (Spec A of the
 window-navigation pair)** — vim-style marks on WINDOWS: `mark-set:<name>` /
 `mark-jump:<name>` / `mark-clear:<name>`, where the name's case picks scope —
