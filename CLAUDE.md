@@ -975,9 +975,40 @@ atlaswm 109→112, workspace 290, clippy clean). **Game-gated** — the user ver
 mouse-look + the escape with a real game (native Wayland or X11 via XWayland).
 Spec/plan: `…/2026-06-15-pointer-constraints*`. **Gaming cluster now has
 relative-pointer + XWayland + pointer-lock;** remaining gaming/screen-share
-sub-projects (idle-inhibit/idle-notify, direct scanout, tearing-control, and the
-big one — screen sharing via pipewire/xdg-desktop-portal) are still open, each its
-own spec.
+sub-projects (direct scanout, tearing-control, and the big one — screen sharing
+via pipewire/xdg-desktop-portal) are still open, each its own spec.
+
+**idle-notify + idle-inhibit SHIPPED (2026-06-15), session-test-pending (gaming
+cluster) — AND the CalloopData→AtlasState refactor that unblocked it.** The
+deferred blocker (`IdleNotifierState::new` wants `LoopHandle<AtlasState>` but the
+loop ran over the `CalloopData` wrapper) is GONE: **`CalloopData` dropped, the
+event loop now runs over `AtlasState` directly** (the wrapper was vestigial — the
+`Display` lives in a calloop `Generic` source; its `display_handle` duplicated
+`AtlasState`'s). `loop_handle` is now `LoopHandle<'static, AtlasState>`, and the
+**xwayland `XwmHandler`/`XWaylandShellHandler` double-impl + forwarding macro
+collapsed** to the AtlasState impls (`client_for_xwayland` moved onto AtlasState).
+That refactor was **behavior-identical** (type/access only; reviewed for
+behaviour-identity; the two winit `DisplayHandle` clones are the
+Arc-shared-display, semantically equal; 290 tests unchanged). On top:
+**ext-idle-notify-v1** via Smithay `IdleNotifierState` (handler in new
+`handlers/idle.rs`; `notify_activity(&seat)` at the top of `process_input_event`
+on every input — so an external `swayidle`/`hypridle` runs idle timeouts);
+**zwp_idle_inhibit** via `IdleInhibitManagerState` + a tracked
+`idle_inhibitors: HashSet<WlSurface>` feeding
+`idle_notifier.set_is_inhibited(!empty)` (count-based — any live inhibitor pauses
+the countdown; Smithay calls `uninhibit` on resource destroy so a crashed client
+can't leave it stuck). No new config/IPC; atlaswm ships no built-in idle policy
+(the user's daemon drives dim/lock/DPMS; DPMS/output-power-management is a
+separate out-of-scope protocol — swayidle can still `spawn:swaylock` on timeout).
+Visibility-aware inhibition (only-when-mapped) is a noted future refinement. Built
+subagent-driven (3 tasks — the refactor reviewed for behaviour-identity, each idle
+task reviewed, + a final whole-feature pass confirming inhibit feeds idle-notify
+and the no-stuck-inhibition property — READY TO SHIP; workspace 290, clippy
+clean). **Session-gated** — the user verifies the compositor still launches +
+XWayland works (the refactor) and `swayidle` idles/resumes + a video suppresses it
+(idle). Spec/plan: `…/2026-06-15-idle-notify-inhibit*`. **idle-notify also
+unblocks built-in auto-lock** (an atlaswm-internal idle timeout → lock) as a
+deferrable follow-up — the external daemon covers it for now.
 
 M3a (KDL config + live reload) shipped (2026-06-11): config at the XDG
 path drives binds, xkb input, and colors; bad config never takes the
