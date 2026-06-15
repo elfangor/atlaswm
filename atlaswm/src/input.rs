@@ -403,6 +403,15 @@ impl AtlasState {
                                         return FilterResult::Intercept(SubmapInput::Action(action));
                                     }
                                 }
+                                // Toggle-exit: the same shortcut that entered
+                                // this submap also leaves it (on top of Escape).
+                                if let Some(KeyAction::Submap(n)) =
+                                    state.config.lookup_bind(modifiers, raw, state.is_session())
+                                {
+                                    if n == name {
+                                        return FilterResult::Intercept(SubmapInput::Exit);
+                                    }
+                                }
                                 // Modal: swallow unbound keys, but let bare
                                 // modifier presses through so xkb state stays
                                 // coherent for the submap's own matching.
@@ -426,9 +435,28 @@ impl AtlasState {
 
                 if let Some(input) = action {
                     match input {
-                        SubmapInput::Action(a) => self.handle_action(a, ActionSource::Key),
+                        SubmapInput::Action(a) => {
+                            // A one-shot submap exits after its first bound
+                            // action (unless the action itself switched/exited
+                            // the submap). Root actions run with no submap
+                            // active, so `oneshot` is None for them — no-op.
+                            let oneshot = self.active_submap.clone().filter(|n| {
+                                self.config.submap(n).map(|s| s.oneshot).unwrap_or(false)
+                            });
+                            self.handle_action(a, ActionSource::Key);
+                            if let Some(name) = oneshot {
+                                if self.active_submap.as_deref() == Some(name.as_str()) {
+                                    self.trace.log("submap exit (oneshot)");
+                                    self.ipc.emit(&atlas_ipc::Event::Submap {
+                                        state: "exit".into(),
+                                        name: None,
+                                    });
+                                    self.active_submap = None;
+                                }
+                            }
+                        }
                         SubmapInput::Exit => {
-                            self.trace.log("submap exit (escape)");
+                            self.trace.log("submap exit");
                             self.ipc.emit(&atlas_ipc::Event::Submap {
                                 state: "exit".into(),
                                 name: None,
