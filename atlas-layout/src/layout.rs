@@ -57,12 +57,32 @@ pub(crate) struct Row {
     pub(crate) columns: Vec<Column>,
 }
 
+/// One disconnected tiled cluster on the plane: a packed grid (`rows`, laid
+/// from `origin`) — the same structure as the active grid, but for an INACTIVE
+/// group. The active group lives directly on `Layout` (`rows`/`active_origin`)
+/// so every existing grid op operates on it unchanged; inactive groups sit in
+/// `Layout.others`. (A remembered per-group focus is added in the group-switch
+/// phase.) See the disconnected-groups spec.
+#[derive(Debug, Clone)]
+pub(crate) struct Group {
+    pub(crate) origin: Point,
+    pub(crate) rows: Vec<Row>,
+}
+
 /// One infinite plane's tiled sheet plus focus.
 /// All coordinates are logical pixels in plane space; the sheet starts at
 /// (0, 0) and grows right/down. The viewport (pan/zoom/at_fit) lives on the
 /// shell's `Viewport` type — `Layout` is pure content + focus.
 pub struct Layout {
+    /// The ACTIVE group's packed grid. Every grid op operates on this; a plane
+    /// with one group (the common case) has this and an empty `others`, so the
+    /// model is byte-identical to the historical single-grid layout.
     pub(crate) rows: Vec<Row>,
+    /// The active group's plane origin (where its grid is laid from). `(0,0)`
+    /// for a fresh/single-group plane.
+    pub(crate) active_origin: Point,
+    /// Inactive disconnected groups on this plane (empty in the common case).
+    pub(crate) others: Vec<Group>,
     pub(crate) focus: Option<WindowId>,
     /// Reference size (output size) used only for content defaults: default
     /// column width, new-row height, and column width presets. NOT a viewport.
@@ -84,6 +104,8 @@ impl Layout {
     pub fn with_id_base(reference_size: Size, base: u64) -> Self {
         Layout {
             rows: Vec::new(),
+            active_origin: Point { x: 0, y: 0 },
+            others: Vec::new(),
             focus: None,
             reference_size,
             next_id: base,
@@ -379,9 +401,30 @@ impl Layout {
     fn layout_geometry(&self) -> GeometryOut {
         let mut out = Vec::new();
         let mut strips = Vec::new();
-        let mut y = 0;
-        for row in &self.rows {
-            let mut x = 0;
+        // Active group first (so its windows/strips come first, as before), then
+        // every inactive group — each laid from its own plane origin. With one
+        // group at (0,0) and no others, this is identical to the old single-grid
+        // accumulation.
+        Self::place_grid(&self.rows, self.active_origin, &mut out, &mut strips);
+        for g in &self.others {
+            Self::place_grid(&g.rows, g.origin, &mut out, &mut strips);
+        }
+        out.extend(self.floating.iter().map(|(w, r)| (*w, *r)));
+        (out, strips)
+    }
+
+    /// Accumulate one group's packed grid (`rows`, laid from `origin`) into the
+    /// placement + tab-strip lists. Rows stack down from `origin.y`, columns run
+    /// right from `origin.x`; a column's cells split its row height by weight.
+    fn place_grid(
+        rows: &[Row],
+        origin: Point,
+        out: &mut Vec<(WindowId, Rect)>,
+        strips: &mut Vec<(Rect, bool)>,
+    ) {
+        let mut y = origin.y;
+        for row in rows {
+            let mut x = origin.x;
             for col in &row.columns {
                 let n = col.cells.len();
                 if n == 0 {
@@ -395,15 +438,13 @@ impl Layout {
                     } else {
                         share_px(row.height, cell.w, total)
                     };
-                    cell.node.place(Rect::new(x, cy, col.width, h), &mut out, &mut strips);
+                    cell.node.place(Rect::new(x, cy, col.width, h), out, strips);
                     cy += h;
                 }
                 x += col.width;
             }
             y += row.height;
         }
-        out.extend(self.floating.iter().map(|(w, r)| (*w, *r)));
-        (out, strips)
     }
 
     /// Every window's rectangle in plane coordinates. Rows stack from
