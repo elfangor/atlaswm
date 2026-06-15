@@ -89,6 +89,9 @@ pub struct Plane {
     pub layout: Layout,
     pub name: Option<String>,
     pub anchors: crate::anchors::AnchorMap,
+    /// Per-plane local window marks (name → window id). Global marks live on
+    /// `AtlasState.global_marks`. See marks.rs / the window-marks spec.
+    pub marks: crate::marks::MarkMap,
 }
 
 /// A live "gather" view: a transient layout that adopts every window
@@ -201,6 +204,8 @@ pub struct AtlasState {
     /// Free-form labels per window (M4b). A window with no tags has no
     /// entry. Independent of planes/geometry — tags ride with the id.
     pub window_tags: crate::tags::TagMap,
+    /// Global window marks (name → window id), shared across all planes.
+    pub global_marks: crate::marks::MarkMap,
     /// Active gather view (M4c): a transient layout adopting a tag's
     /// windows across all planes. `None` = viewing the active plane.
     pub gather: Option<Gather>,
@@ -433,6 +438,7 @@ impl AtlasState {
             layout: Layout::new(LayoutSize { w: 1280, h: 720 }),
             name: None,
             anchors: crate::anchors::AnchorMap::new(),
+            marks: crate::marks::MarkMap::new(),
         };
         crate::anchors::seed_config_anchors(&mut first.anchors, &config.anchors);
 
@@ -478,6 +484,7 @@ impl AtlasState {
             next_plane_ordinal: 1,
             window_plane: std::collections::HashMap::new(),
             window_tags: std::collections::HashMap::new(),
+            global_marks: crate::marks::MarkMap::new(),
             gather: None,
             summon: None,
             overview: false,
@@ -736,6 +743,7 @@ impl AtlasState {
             layout: Layout::with_id_base(size, ordinal << ID_STRIDE_SHIFT),
             name: None,
             anchors: crate::anchors::AnchorMap::new(),
+            marks: crate::marks::MarkMap::new(),
         });
         // Emit here (not at the call site) so autocreate paths —
         // switch_plane_n's fill loop, move_focused_to_plane's neighbor —
@@ -1030,6 +1038,11 @@ impl AtlasState {
         }
         self.window_plane.remove(&id);
         self.window_tags.remove(&id);
+        // Drop any marks pointing at this window (global + every plane's local).
+        self.global_marks.retain(|_, wid| *wid != id);
+        for p in &mut self.planes {
+            p.marks.retain(|_, wid| *wid != id);
+        }
         // Prune the gather view too: a gathered window closing must vanish from
         // the view, not just its home plane (else the transient layout would
         // place a dead window).
@@ -1841,6 +1854,105 @@ impl AtlasState {
         } else if self.trace.is_enabled() {
             // Absent: logged no-op (no event), mirroring anchor_jump's miss.
             self.trace.log(&format!("anchor clear {name} -> not found"));
+        }
+    }
+
+    /// Go to a window by id: leave overview/scratchpads, make its home plane
+    /// active, focus it, and center the viewport on it. The shared "jump to
+    /// this window" primitive (marks now, label overlay later). Unknown id →
+    /// no-op.
+    pub fn focus_window(&mut self, id: WindowId) {
+        let Some(&plane) = self.window_plane.get(&id) else {
+            return;
+        };
+        if self.overview {
+            self.overview_set(false);
+        }
+        self.dismiss_scratchpads();
+        if self.active != plane {
+            self.switch_plane(plane);
+        }
+        self.active_plane_layout_mut().set_focus(id);
+        if let Some(rect) = self.active_plane_layout().rect_of(id) {
+            let center = atlas_layout::Point { x: rect.x + rect.w / 2, y: rect.y + rect.h / 2 };
+            self.viewport_mut().center_on(center);
+        }
+        self.sync_layout();
+    }
+
+    /// Record the focused window under `name` (scope by name case: lowercase =
+    /// local/per-plane, UPPERCASE = global). Overwrites. No-op (logged) with
+    /// nothing focused.
+    pub fn mark_set(&mut self, name: String) {
+        let Some(id) = self.active_layout().focused() else {
+            if self.trace.is_enabled() {
+                self.trace.log(&format!("mark set {name} -> no focus"));
+            }
+            return;
+        };
+        let global = crate::marks::mark_is_global(&name);
+        let scope = if global { "global" } else { "local" };
+        if global {
+            self.global_marks.insert(name.clone(), id);
+        } else {
+            let plane = self.active;
+            if let Some(p) = self.planes.iter_mut().find(|p| p.id == plane) {
+                p.marks.insert(name.clone(), id);
+            }
+        }
+        if self.trace.is_enabled() {
+            self.trace.log(&format!("mark set {scope} {name} -> {}", id.raw()));
+        }
+        self.ipc.emit(&atlas_ipc::Event::Mark { scope: scope.into(), name, change: "set".into() });
+    }
+
+    /// Jump to mark `name` in its scope's table. Missing/stale → logged no-op.
+    pub fn mark_jump(&mut self, name: String) {
+        let global = crate::marks::mark_is_global(&name);
+        let scope = if global { "global" } else { "local" };
+        let id = if global {
+            self.global_marks.get(&name).copied()
+        } else {
+            let plane = self.active;
+            self.planes.iter().find(|p| p.id == plane).and_then(|p| p.marks.get(&name).copied())
+        };
+        match id {
+            Some(id) if self.window_for(id).is_some() => {
+                if self.trace.is_enabled() {
+                    self.trace.log(&format!("mark jump {scope} {name} -> {}", id.raw()));
+                }
+                self.focus_window(id);
+            }
+            _ => {
+                if self.trace.is_enabled() {
+                    self.trace.log(&format!("mark jump {scope} {name} -> miss"));
+                }
+            }
+        }
+    }
+
+    /// Drop mark `name` from its scope's table. Emits `cleared` only if present.
+    pub fn mark_clear(&mut self, name: String) {
+        let global = crate::marks::mark_is_global(&name);
+        let scope = if global { "global" } else { "local" };
+        let removed = if global {
+            self.global_marks.remove(&name).is_some()
+        } else {
+            let plane = self.active;
+            self.planes
+                .iter_mut()
+                .find(|p| p.id == plane)
+                .and_then(|p| p.marks.remove(&name))
+                .is_some()
+        };
+        if removed {
+            if self.trace.is_enabled() {
+                self.trace.log(&format!("mark clear {scope} {name}"));
+            }
+            self.ipc
+                .emit(&atlas_ipc::Event::Mark { scope: scope.into(), name, change: "cleared".into() });
+        } else if self.trace.is_enabled() {
+            self.trace.log(&format!("mark clear {scope} {name} -> not found"));
         }
     }
 
