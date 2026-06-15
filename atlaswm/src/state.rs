@@ -864,6 +864,65 @@ impl AtlasState {
         self.switch_plane(target);
     }
 
+    /// Bulk-move the focused (active) group to the next/previous plane and
+    /// follow it. With only one plane a neighbour is created first. No-op when
+    /// the active group has no tiled window (e.g. only floats).
+    pub fn move_focused_group_to_plane(&mut self, forward: bool) {
+        self.dismiss_scratchpads();
+        if self.active_layout().active_group_window_ids().is_empty() {
+            return;
+        }
+        if self.planes.len() == 1 {
+            self.create_plane();
+        }
+        let n = self.planes.len();
+        let idx = self.plane_index(self.active);
+        let target_idx = if forward { (idx + 1) % n } else { (idx + n - 1) % n };
+        let dest = self.planes[target_idx].id;
+        self.relocate_focused_group_to(dest);
+    }
+
+    /// Bulk-move the focused (active) group to the n-th plane (1-based,
+    /// autocreating the gap) and follow it. No-op when n is the current plane.
+    pub fn move_focused_group_to_plane_n(&mut self, n: usize) {
+        self.dismiss_scratchpads();
+        let dest = self.ensure_plane(n);
+        self.relocate_focused_group_to(dest);
+    }
+
+    /// Detach the active group from the current plane and attach it intact to
+    /// `dest`, just right of `dest`'s existing content (no overlap), then
+    /// follow. Re-homes every moved window in `window_plane`; tags ride along
+    /// (ids unchanged). No-op when `dest` is already active or there is no
+    /// tiled group to move.
+    fn relocate_focused_group_to(&mut self, dest: PlaneId) {
+        if dest == self.active {
+            return;
+        }
+        let from = self.active;
+        let Some(detached) = self.active_layout_mut().detach_active_group() else {
+            return;
+        };
+        let ids = detached.window_ids();
+        if let Some(p) = self.planes.iter_mut().find(|p| p.id == dest) {
+            let origin = p
+                .layout
+                .content_bbox()
+                .map(|b| atlas_layout::Point { x: b.x + b.w, y: b.y })
+                .unwrap_or(atlas_layout::Point { x: 0, y: 0 });
+            p.layout.attach_group(detached, origin);
+        }
+        for id in &ids {
+            self.window_plane.insert(*id, dest);
+        }
+        if self.trace.is_enabled() {
+            let list: Vec<u64> = ids.iter().map(|i| i.raw()).collect();
+            self.trace.log(&format!("group-to-plane {}->{} ids={:?}", from.0, dest.0, list));
+        }
+        self.switch_plane(dest);
+        self.scroll_to_focus();
+    }
+
     /// Move window `id` from plane `from` to plane `to` by id (the
     /// non-following sibling of `move_focused_to_plane`, used by overview
     /// drag). Keeps the id (disjoint id-bases keep it unique); the window's

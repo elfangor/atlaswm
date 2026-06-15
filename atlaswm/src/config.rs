@@ -1378,6 +1378,23 @@ pub(crate) fn parse_action(s: &str, pan_step: i32) -> Result<KeyAction, String> 
         "plane-close" => KeyAction::PlaneClose,
         "window-to-plane-next" => KeyAction::WindowToPlaneNext,
         "window-to-plane-prev" => KeyAction::WindowToPlanePrev,
+        "group-to-plane-next" => KeyAction::GroupToPlaneNext,
+        "group-to-plane-prev" => KeyAction::GroupToPlanePrev,
+        other if other.starts_with("group-to-plane:") => {
+            let n: usize = other["group-to-plane:".len()..]
+                .parse()
+                .map_err(|_| format!("group-to-plane: expected a number, got {other:?}"))?;
+            if n == 0 {
+                return Err("group-to-plane: planes are 1-based (use group-to-plane:1 …)".into());
+            }
+            if n > crate::state::MAX_PLANES {
+                return Err(format!(
+                    "group-to-plane: max plane is {} (got {n})",
+                    crate::state::MAX_PLANES
+                ));
+            }
+            KeyAction::GroupToPlane(n)
+        }
         other if other.starts_with("plane-switch:") => {
             let n: usize = other["plane-switch:".len()..]
                 .parse()
@@ -1552,6 +1569,15 @@ mod tests {
     #[test]
     fn parse_action_spawn_new_group() {
         assert_eq!(parse_action("spawn-new-group", 300).unwrap(), KeyAction::SpawnNewGroup);
+    }
+
+    #[test]
+    fn parse_action_group_to_plane() {
+        assert_eq!(parse_action("group-to-plane-next", 200).unwrap(), KeyAction::GroupToPlaneNext);
+        assert_eq!(parse_action("group-to-plane-prev", 200).unwrap(), KeyAction::GroupToPlanePrev);
+        assert_eq!(parse_action("group-to-plane:2", 200).unwrap(), KeyAction::GroupToPlane(2));
+        assert!(parse_action("group-to-plane:0", 200).is_err()); // 1-based
+        assert!(parse_action("group-to-plane:x", 200).is_err()); // not a number
     }
 
     #[test]

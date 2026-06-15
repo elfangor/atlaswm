@@ -122,6 +122,12 @@ pub enum KeyAction {
     /// Switch focus to the next/previous disconnected group on the active plane.
     GroupNext,
     GroupPrev,
+    /// Bulk-move the focused group to the next/previous plane, following it.
+    GroupToPlaneNext,
+    GroupToPlanePrev,
+    /// Bulk-move the focused group to the n-th plane (1-based, autocreate),
+    /// following it.
+    GroupToPlane(usize),
     /// Switch to the n-th plane (1-based), creating planes up to n.
     PlaneSwitch(usize),
     /// Toggle / set / unset a free-form tag on the focused window.
@@ -1068,6 +1074,18 @@ impl AtlasState {
                 self.active_layout_mut().group_next(false);
                 self.scroll_to_focus();
                 self.sync_layout();
+            }
+            KeyAction::GroupToPlaneNext => {
+                self.move_focused_group_to_plane(true);
+                self.trace_plane("group-to-next");
+            }
+            KeyAction::GroupToPlanePrev => {
+                self.move_focused_group_to_plane(false);
+                self.trace_plane("group-to-prev");
+            }
+            KeyAction::GroupToPlane(n) => {
+                self.move_focused_group_to_plane_n(n);
+                self.trace_plane("group-to-n");
             }
             KeyAction::PlaneNext => {
                 self.step_plane(true);
