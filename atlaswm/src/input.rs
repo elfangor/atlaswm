@@ -174,6 +174,8 @@ pub enum KeyAction {
     /// Enter the jump-to-window label overlay (badge each on-screen window;
     /// press its letter to focus it).
     JumpToWindow,
+    /// Force-release any active pointer lock/confine (escape hatch).
+    UnlockPointer,
 }
 
 /// Who asked for an action — keybind or IPC client. Only the action
@@ -1246,6 +1248,7 @@ impl AtlasState {
             KeyAction::SummonDismiss => self.summon_dismiss(),
             KeyAction::OverviewToggle => self.overview_toggle(),
             KeyAction::JumpToWindow => self.enter_labels(),
+            KeyAction::UnlockPointer => self.unlock_pointer(),
         }
     }
 }

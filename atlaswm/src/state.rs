@@ -724,6 +724,31 @@ impl AtlasState {
         })
     }
 
+    /// Force-deactivate the active pointer constraint (the `unlock-pointer`
+    /// escape hatch). No-op when none is active.
+    pub fn unlock_pointer(&mut self) {
+        self.deactivate_pointer_constraint();
+    }
+
+    /// Deactivate + clear the active pointer constraint, if any. Shared by the
+    /// unlock verb and the focus-change escape hatch.
+    fn deactivate_pointer_constraint(&mut self) {
+        let Some(surface) = self.constrained_pointer_surface.take() else {
+            return;
+        };
+        let Some(pointer) = self.seat.get_pointer() else {
+            return;
+        };
+        smithay::wayland::pointer_constraints::with_pointer_constraint(&surface, &pointer, |c| {
+            if let Some(c) = c {
+                c.deactivate();
+            }
+        });
+        if self.trace.is_enabled() {
+            self.trace.log("pointer lock deactivate");
+        }
+    }
+
     // clippy's `if let Some` rewrite doesn't pass the borrow checker here
     // (the borrow would span the `else` fall-through to a second &mut self
     // method); the is_some/unwrap form is the borrow-checker-friendly one.
@@ -2395,7 +2420,17 @@ impl AtlasState {
         let target = focused
             .as_ref()
             .and_then(|w| w.wl_surface().map(|c| c.into_owned()));
+        // set_focus consumes `target`; keep a copy for the escape-hatch check.
+        let target_for_unlock = target.clone();
         keyboard.set_focus(self, target, serial);
+
+        // Escape hatch: a focus change off the constrained surface frees the
+        // pointer (the keyboard is never locked, so any focus keybind works).
+        if let Some(s) = self.constrained_pointer_surface.clone() {
+            if target_for_unlock.as_ref() != Some(&s) {
+                self.deactivate_pointer_constraint();
+            }
+        }
     }
 }
 

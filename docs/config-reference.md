@@ -127,6 +127,8 @@ binds {
     // args/quoting/pipes work). App launcher, screenshot, lock, etc. — e.g.:
     //   "Mod+d" "spawn:wofi --show drun"
     //   "Mod+Print" "spawn:grim -g \"$(slurp)\" ~/shot.png"
+    // Force-release a game's pointer lock (focus-change also frees it):
+    //   "Mod+Escape" "unlock-pointer"
     // Snap the focused window to a fraction of the screen. width-set sizes the
     // column, height-set the row; "1" = full (still tiled, not the Mod+f
     // overlay). width-cycle/height-cycle step a sequence (nearest -> next):

@@ -768,6 +768,10 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
         None
     };
 
+    // A locked game draws its own cursor; hide the compositor sprite. Computed
+    // before the &mut renderer borrow below to avoid a borrow conflict.
+    let cursor_hidden = state.pointer_locked();
+
     // Phase 3d: the active output shows `state.active` via the Space; a
     // NON-active output whose attached plane differs renders that plane
     // DIRECTLY (its placed windows + tab strips, built here from the plane's
@@ -944,8 +948,9 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
         RelocateRenderElement::from_element(ze, origin, Relocate::Relative)
     };
     let mut cursor_elements: Vec<LayerElement> = Vec::new();
-    // Only the output the pointer is over draws a cursor (others: none).
-    if on_this_output {
+    // Only the output the pointer is over draws a cursor (others: none); a
+    // locked pointer hides the compositor cursor (the game draws its own).
+    if on_this_output && !cursor_hidden {
     match &state.cursor_status {
         CursorImageStatus::Hidden => {}
         CursorImageStatus::Surface(cursor_surface) => {

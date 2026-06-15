@@ -152,6 +152,8 @@ binds {
     // args/quoting/pipes work). App launcher, screenshot, lock, etc. — e.g.:
     //   "Mod+d" "spawn:wofi --show drun"
     //   "Mod+Print" "spawn:grim -g \"$(slurp)\" ~/shot.png"
+    // Force-release a game's pointer lock (focus-change also frees it):
+    //   "Mod+Escape" "unlock-pointer"
     // Snap the focused window to a fraction of the screen. width-set sizes the
     // column, height-set the row; "1" = full (still tiled, not the Mod+f
     // overlay). width-cycle/height-cycle step a sequence (nearest -> next):
@@ -1494,6 +1496,7 @@ pub(crate) fn parse_action(s: &str, pan_step: i32) -> Result<KeyAction, String> 
         }
         "overview-toggle" => KeyAction::OverviewToggle,
         "jump-to-window" => KeyAction::JumpToWindow,
+        "unlock-pointer" => KeyAction::UnlockPointer,
         other if other.starts_with("width-set:") => {
             KeyAction::WidthSet(parse_ratio(&verb_arg(other, "width-set:")?)?)
         }
@@ -1612,6 +1615,11 @@ mod tests {
     #[test]
     fn parse_action_jump_to_window() {
         assert_eq!(parse_action("jump-to-window", 300).unwrap(), KeyAction::JumpToWindow);
+    }
+
+    #[test]
+    fn parse_action_unlock_pointer() {
+        assert_eq!(parse_action("unlock-pointer", 200).unwrap(), KeyAction::UnlockPointer);
     }
 
     #[test]
