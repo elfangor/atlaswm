@@ -216,7 +216,12 @@ impl Layout {
 
     /// Locate the cell holding a window: (row index, column index, cell index).
     pub(crate) fn find(&self, id: WindowId) -> Option<(usize, usize, usize)> {
-        for (r, row) in self.rows.iter().enumerate() {
+        Self::find_in(&self.rows, id)
+    }
+
+    /// (row, col, cell) of `id` within a specific group's rows, if present.
+    fn find_in(rows: &[Row], id: WindowId) -> Option<(usize, usize, usize)> {
+        for (r, row) in rows.iter().enumerate() {
             for (c, col) in row.columns.iter().enumerate() {
                 if let Some(i) = col.cells.iter().position(|c| c.node.contains(id)) {
                     return Some((r, c, i));
@@ -229,6 +234,27 @@ impl Layout {
     /// Open a new column holding one window, to the right of the focused
     /// column (ripple: later columns shift right implicitly, because
     /// positions are computed from widths). Focuses the new window.
+    /// Start a NEW disconnected group at `origin` holding one fresh window, and
+    /// make it the active group (the previously-active group, if any, is stashed
+    /// into `others`). Focuses the new window. The "spawn into empty space" path.
+    pub fn add_group(&mut self, origin: Point) -> WindowId {
+        if !self.rows.is_empty() {
+            let rows = std::mem::take(&mut self.rows);
+            self.others.push(Group { origin: self.active_origin, rows });
+        }
+        let id = self.alloc_id();
+        self.active_origin = origin;
+        self.rows = vec![Row {
+            height: self.reference_size.h,
+            columns: vec![Column {
+                width: self.default_column_width(),
+                cells: vec![Weighted::new(Node::Window(id))],
+            }],
+        }];
+        self.focus = Some(id);
+        id
+    }
+
     pub fn insert_window(&mut self) -> WindowId {
         let id = self.alloc_id();
         let column = Column {
@@ -498,6 +524,8 @@ impl Layout {
             return;
         }
         let Some((r, c, i)) = self.find(id) else {
+            // Not in the active group — it may belong to an inactive group.
+            self.remove_from_others(id);
             return;
         };
         if self.rows[r].columns[c].cells[i].node.remove(id) {
@@ -517,6 +545,38 @@ impl Layout {
                 .and_then(|col| col.cells.get(i.min(col.cells.len().saturating_sub(1))))
                 .map(|c| c.node.visible())
                 .or_else(|| self.window_at_clamped(r, c, i));
+        }
+        // If the active group just emptied but other groups remain, promote one
+        // so the plane isn't "empty" while a group still exists.
+        if self.rows.is_empty() && !self.others.is_empty() {
+            let g = self.others.remove(0);
+            self.active_origin = g.origin;
+            self.rows = g.rows;
+            self.focus = self.placements().first().map(|(w, _)| *w);
+        }
+    }
+
+    /// Remove `id` from whichever INACTIVE group holds it, collapsing emptied
+    /// cells/columns/rows and dropping the group if it empties. (The active
+    /// group is handled inline in `remove_window`.)
+    fn remove_from_others(&mut self, id: WindowId) {
+        let Some(gi) = self.others.iter().position(|g| Self::find_in(&g.rows, id).is_some()) else {
+            return;
+        };
+        if let Some((r, c, i)) = Self::find_in(&self.others[gi].rows, id) {
+            let rows = &mut self.others[gi].rows;
+            if rows[r].columns[c].cells[i].node.remove(id) {
+                rows[r].columns[c].cells.remove(i);
+                if rows[r].columns[c].cells.is_empty() {
+                    rows[r].columns.remove(c);
+                }
+                if rows[r].columns.is_empty() {
+                    rows.remove(r);
+                }
+            }
+        }
+        if self.others[gi].rows.is_empty() {
+            self.others.remove(gi);
         }
     }
 
@@ -1629,6 +1689,39 @@ mod tests {
         assert_eq!(l.rect_of(l.focused().unwrap()).unwrap().h, 450);
         l.cycle_row_height_ratios(&ratios); // 450 (idx0) -> next 900
         assert_eq!(l.rect_of(l.focused().unwrap()).unwrap().h, 900);
+    }
+
+    #[test]
+    fn add_group_places_at_origin_and_focuses() {
+        let mut l = Layout::new(Size { w: 1000, h: 800 });
+        let a = l.insert_window(); // group at (0,0)
+        let b = l.add_group(Point { x: 2000, y: 0 }); // new group at x=2000, active
+        assert_eq!(l.focused(), Some(b));
+        assert_eq!(l.rect_of(a).map(|r| r.x), Some(0));
+        assert_eq!(l.rect_of(b).map(|r| r.x), Some(2000));
+        assert_eq!(l.placements().len(), 2);
+    }
+
+    #[test]
+    fn closing_active_group_promotes_another() {
+        let mut l = Layout::new(Size { w: 1000, h: 800 });
+        let a = l.insert_window();
+        let b = l.add_group(Point { x: 2000, y: 0 }); // b active, a's group in others
+        l.remove_window(b); // active group empties -> promote a's group
+        assert_eq!(l.focused(), Some(a));
+        assert_eq!(l.placements().len(), 1);
+        assert_eq!(l.rect_of(a).map(|r| r.x), Some(0));
+    }
+
+    #[test]
+    fn closing_a_window_in_an_inactive_group_drops_it() {
+        let mut l = Layout::new(Size { w: 1000, h: 800 });
+        let a = l.insert_window(); // a's group
+        let b = l.add_group(Point { x: 2000, y: 0 }); // b active, a's group inactive
+        l.remove_window(a); // a is in an inactive group -> removed, group dropped
+        assert!(l.rect_of(a).is_none());
+        assert_eq!(l.placements().len(), 1);
+        assert_eq!(l.focused(), Some(b), "active focus unchanged");
     }
 
     #[test]
