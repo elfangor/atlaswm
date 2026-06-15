@@ -87,6 +87,9 @@ pub enum Event {
     /// carries the point the anchor had. `plane` is the raw PlaneId
     /// ordinal.
     Anchor { plane: u64, name: String, x: i32, y: i32, change: String },
+    /// A window mark changed. change: "set" | "cleared". `scope` is
+    /// "global" | "local"; `name` is the mark name.
+    Mark { scope: String, name: String, change: String },
 }
 
 /// `query windows` row. Hidden tabs have no on-screen rect → None.
@@ -151,6 +154,17 @@ pub struct AnchorInfo {
     pub name: String,
     pub x: i32,
     pub y: i32,
+}
+
+/// `query marks` row: a window mark. `scope` is "global"|"local"; `window`
+/// is the marked window's raw id; `plane` is the owning plane for a local
+/// mark, or the window's current home plane for a global mark.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct MarkInfo {
+    pub scope: String,
+    pub name: String,
+    pub window: u64,
+    pub plane: u64,
 }
 
 /// The socket path for a session, under the runtime dir.
@@ -364,6 +378,18 @@ mod tests {
         rt(
             &AnchorInfo { plane: 1, name: "code".into(), x: 0, y: 0 },
             r#"{"plane":1,"name":"code","x":0,"y":0}"#,
+        );
+    }
+
+    #[test]
+    fn mark_event_and_info_round_trip() {
+        rt(
+            &Event::Mark { scope: "local".into(), name: "a".into(), change: "set".into() },
+            r#"{"event":"mark","scope":"local","name":"a","change":"set"}"#,
+        );
+        rt(
+            &MarkInfo { scope: "global".into(), name: "A".into(), window: 7, plane: 2 },
+            r#"{"scope":"global","name":"A","window":7,"plane":2}"#,
         );
     }
 
