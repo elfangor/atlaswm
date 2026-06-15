@@ -1365,6 +1365,8 @@ pub(crate) fn parse_action(s: &str, pan_step: i32) -> Result<KeyAction, String> 
         "close" => KeyAction::Close,
         "quit" => KeyAction::Quit,
         "submap-exit" => KeyAction::SubmapExit,
+        "group-next" => KeyAction::GroupNext,
+        "group-prev" => KeyAction::GroupPrev,
         "plane-next" => KeyAction::PlaneNext,
         "plane-prev" => KeyAction::PlanePrev,
         "plane-create" => KeyAction::PlaneCreate,

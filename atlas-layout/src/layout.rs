@@ -61,12 +61,13 @@ pub(crate) struct Row {
 /// from `origin`) — the same structure as the active grid, but for an INACTIVE
 /// group. The active group lives directly on `Layout` (`rows`/`active_origin`)
 /// so every existing grid op operates on it unchanged; inactive groups sit in
-/// `Layout.others`. (A remembered per-group focus is added in the group-switch
-/// phase.) See the disconnected-groups spec.
+/// `Layout.others`. `focus` remembers the group's focused window so switching
+/// back to it restores focus. See the disconnected-groups spec.
 #[derive(Debug, Clone)]
 pub(crate) struct Group {
     pub(crate) origin: Point,
     pub(crate) rows: Vec<Row>,
+    pub(crate) focus: Option<WindowId>,
 }
 
 /// One infinite plane's tiled sheet plus focus.
@@ -240,7 +241,7 @@ impl Layout {
     pub fn add_group(&mut self, origin: Point) -> WindowId {
         if !self.rows.is_empty() {
             let rows = std::mem::take(&mut self.rows);
-            self.others.push(Group { origin: self.active_origin, rows });
+            self.others.push(Group { origin: self.active_origin, rows, focus: self.focus });
         }
         let id = self.alloc_id();
         self.active_origin = origin;
@@ -550,9 +551,41 @@ impl Layout {
         // so the plane isn't "empty" while a group still exists.
         if self.rows.is_empty() && !self.others.is_empty() {
             let g = self.others.remove(0);
-            self.active_origin = g.origin;
-            self.rows = g.rows;
-            self.focus = self.placements().first().map(|(w, _)| *w);
+            self.load_group(g);
+        }
+    }
+
+    /// Make `g` the active group, restoring its remembered focus (or the first
+    /// window if that's stale). Assumes the current active grid was already
+    /// taken/stashed.
+    fn load_group(&mut self, g: Group) {
+        self.active_origin = g.origin;
+        self.rows = g.rows;
+        self.focus = g
+            .focus
+            .filter(|id| self.find(*id).is_some())
+            .or_else(|| self.placements().first().map(|(w, _)| *w));
+    }
+
+    /// Switch the active group to the next/prev disconnected group (creation
+    /// order, wrapping), restoring that group's focus. No-op with 0–1 groups.
+    pub fn group_next(&mut self, forward: bool) {
+        if self.others.is_empty() {
+            return;
+        }
+        let active = Group {
+            origin: self.active_origin,
+            rows: std::mem::take(&mut self.rows),
+            focus: self.focus,
+        };
+        if forward {
+            self.others.push(active);
+            let next = self.others.remove(0);
+            self.load_group(next);
+        } else {
+            let next = self.others.pop().expect("others non-empty");
+            self.others.insert(0, active);
+            self.load_group(next);
         }
     }
 
@@ -1711,6 +1744,22 @@ mod tests {
         assert_eq!(l.focused(), Some(a));
         assert_eq!(l.placements().len(), 1);
         assert_eq!(l.rect_of(a).map(|r| r.x), Some(0));
+    }
+
+    #[test]
+    fn group_next_cycles_and_restores_focus() {
+        let mut l = Layout::new(Size { w: 1000, h: 800 });
+        let a = l.insert_window();
+        let b = l.add_group(Point { x: 2000, y: 0 }); // B active, A in others
+        assert_eq!(l.focused(), Some(b));
+        l.group_next(true); // -> A
+        assert_eq!(l.focused(), Some(a));
+        l.group_next(true); // wrap -> B
+        assert_eq!(l.focused(), Some(b));
+        l.group_next(false); // prev -> A
+        assert_eq!(l.focused(), Some(a));
+        l.group_next(true); // single-cycle sanity: -> B
+        assert_eq!(l.focused(), Some(b));
     }
 
     #[test]
