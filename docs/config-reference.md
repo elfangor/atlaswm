@@ -71,6 +71,14 @@ appearance {
     border-focus "#7aa1f7"
     border-unfocused "#33354a"
     border-float "#545c75"
+    // Jump-to-window label overlay (the "jump-to-window" bind). font "" = the
+    // bundled default; a path loads a TTF/OTF. label-keys = the alphabet
+    // offered to on-screen windows, in order (azerty home row by default).
+    font ""
+    label-size 24
+    label-fg "#1a1b26"
+    label-bg "#7aa1f7"
+    label-keys "qsdfghjklm"
 }
 
 binds {
@@ -140,6 +148,8 @@ binds {
     //   "Mod+apostrophe" "submap:jump"
     // with: submaps { mark { "a" "mark-set:a" }  jump { "a" "mark-jump:a" } }
     // (mark-clear:<name> drops a mark.)
+    // Jump-to-window: badge every on-screen window, press the letter to focus.
+    //   "Mod+slash" "jump-to-window"
 }
 
 // Modal keybind tables. Enter with the "submap:<name>" action; Escape
