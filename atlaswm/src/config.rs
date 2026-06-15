@@ -1398,6 +1398,7 @@ pub(crate) fn parse_action(s: &str, pan_step: i32) -> Result<KeyAction, String> 
             KeyAction::SummonToggle(verb_arg(other, "summon-toggle:")?)
         }
         "overview-toggle" => KeyAction::OverviewToggle,
+        "jump-to-window" => KeyAction::JumpToWindow,
         other if other.starts_with("width-set:") => {
             KeyAction::WidthSet(parse_ratio(&verb_arg(other, "width-set:")?)?)
         }
@@ -1511,6 +1512,11 @@ mod tests {
     fn parse_ratio_list_splits_and_rejects_empty() {
         assert_eq!(parse_ratio_list("1/3,2/3,1").unwrap(), vec![1.0 / 3.0, 2.0 / 3.0, 1.0]);
         assert!(parse_ratio_list(",").is_err()); // all-empty entries
+    }
+
+    #[test]
+    fn parse_action_jump_to_window() {
+        assert_eq!(parse_action("jump-to-window", 300).unwrap(), KeyAction::JumpToWindow);
     }
 
     #[test]

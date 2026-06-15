@@ -153,6 +153,9 @@ pub enum KeyAction {
     /// Toggle the global overview: every plane as a scaled mini-canvas in
     /// a grid. Also reachable by zooming out past fit-plane.
     OverviewToggle,
+    /// Enter the jump-to-window label overlay (badge each on-screen window;
+    /// press its letter to focus it).
+    JumpToWindow,
 }
 
 /// Who asked for an action — keybind or IPC client. Only the action
@@ -171,6 +174,10 @@ enum SubmapInput {
     Exit,
     /// Leave the global overview (Escape with no submap active).
     OverviewExit,
+    /// Jump-to-window label mode: a labelled key was pressed → focus its window.
+    LabelJump(atlas_layout::WindowId),
+    /// Jump-to-window label mode: any non-label key → cancel.
+    LabelCancel,
     /// Swallow the key silently (modal — client receives nothing).
     Swallow,
 }
@@ -368,6 +375,17 @@ impl AtlasState {
                             let raw = handle
                                 .raw_latin_sym_or_raw_current_sym()
                                 .unwrap_or_else(|| handle.modified_sym());
+                            // Jump-to-window label mode swallows every key: a
+                            // labelled key jumps to its window, anything else
+                            // (incl. Escape) cancels. Checked before submaps/binds.
+                            if let Some(mode) = state.labels.as_ref() {
+                                return FilterResult::Intercept(
+                                    match crate::labels::label_hit(&mode.entries, raw) {
+                                        Some(id) => SubmapInput::LabelJump(id),
+                                        None => SubmapInput::LabelCancel,
+                                    },
+                                );
+                            }
                             if let Some(name) = state.active_submap.clone() {
                                 // Anti-lockout: Escape exits UNCONDITIONALLY —
                                 // checked before the table so no config can
@@ -415,6 +433,11 @@ impl AtlasState {
                             self.active_submap = None;
                         }
                         SubmapInput::OverviewExit => self.overview_set(false),
+                        SubmapInput::LabelJump(id) => {
+                            self.exit_labels();
+                            self.focus_window(id);
+                        }
+                        SubmapInput::LabelCancel => self.exit_labels(),
                         SubmapInput::Swallow => {}
                     }
                 }
@@ -774,6 +797,7 @@ impl AtlasState {
                     | KeyAction::Quit
                     | KeyAction::MarkJump(_)
                     | KeyAction::FocusWindow(_)
+                    | KeyAction::JumpToWindow
             )
         {
             return;
@@ -1045,6 +1069,7 @@ impl AtlasState {
             KeyAction::SummonToggle(tag) => self.summon_toggle(tag),
             KeyAction::SummonDismiss => self.summon_dismiss(),
             KeyAction::OverviewToggle => self.overview_toggle(),
+            KeyAction::JumpToWindow => self.enter_labels(),
         }
     }
 }

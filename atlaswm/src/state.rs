@@ -217,6 +217,9 @@ pub struct AtlasState {
     /// plane as a scaled mini-canvas and input is navigation-only. A pure
     /// view — the layout/planes are untouched.
     pub overview: bool,
+    /// Active jump-to-window label overlay (`None` = not labelling). Holds the
+    /// key→window entries the render path badges and the input path matches.
+    pub labels: Option<LabelMode>,
     /// Last RAW pointer position in OUTPUT/SCREEN coords (px, before the
     /// per-plane unzoom/viewport transform). `PointerMotionAbsolute`
     /// stores `event.position_transformed(output)` here; the overview
@@ -496,6 +499,7 @@ impl AtlasState {
             gather: None,
             summon: None,
             overview: false,
+            labels: None,
             last_pointer_screen: Point::from((0.0, 0.0)),
             cursor_status: smithay::input::pointer::CursorImageStatus::default_named(),
             cursor: None,
@@ -1317,6 +1321,49 @@ impl AtlasState {
         self.overview_set(!self.overview);
     }
 
+    /// Enter the jump-to-window label overlay: badge each on-screen window with
+    /// a letter (active-plane windows intersecting the viewport, or every window
+    /// in overview), in spatial (y, then x) order. Press a letter (input guard)
+    /// to `focus_window` it. No-op if there are no label keys or no windows.
+    pub fn enter_labels(&mut self) {
+        let keys: Vec<char> = self.config.label_keys.chars().collect();
+        if keys.is_empty() {
+            return;
+        }
+        let mut wins: Vec<(WindowId, atlas_layout::Rect)> = if self.overview {
+            self.planes.iter().flat_map(|p| p.layout.placements()).collect()
+        } else {
+            let pan = self.viewport().pan_point();
+            let vis = self.viewport().visible_size();
+            let view = atlas_layout::Rect { x: pan.x, y: pan.y, w: vis.w, h: vis.h };
+            self.active_layout()
+                .placements()
+                .into_iter()
+                .filter(|(_, r)| rects_intersect(*r, view))
+                .collect()
+        };
+        // Spatial order: top-to-bottom, then left-to-right.
+        wins.sort_by_key(|(_, r)| (r.y, r.x));
+        let ids: Vec<WindowId> = wins.iter().map(|(id, _)| *id).collect();
+        let entries = crate::labels::assign_labels(&ids, &keys);
+        if entries.len() < ids.len() && self.trace.is_enabled() {
+            self.trace
+                .log(&format!("labels: {} windows > {} keys (surplus unlabelled)", ids.len(), keys.len()));
+        }
+        if entries.is_empty() {
+            return;
+        }
+        self.labels = Some(LabelMode { entries });
+        self.sync_layout();
+    }
+
+    /// Leave label mode (redraws without the badges).
+    pub fn exit_labels(&mut self) {
+        if self.labels.take().is_some() {
+            self.sync_layout();
+        }
+    }
+
     /// Click-to-jump from overview: switch to `plane`, focus the window
     /// at `plane_coord` if any, leave overview. `plane_coord` is in the
     /// TARGET plane's own coordinates (the overview hit-test already
@@ -2049,6 +2096,17 @@ impl AtlasState {
             .and_then(|w| w.wl_surface().map(|c| c.into_owned()));
         keyboard.set_focus(self, target, serial);
     }
+}
+
+/// The active jump-to-window label overlay: the entries the render path badges
+/// and the input path matches a press against.
+pub struct LabelMode {
+    pub entries: Vec<crate::labels::LabelEntry>,
+}
+
+/// Axis-aligned rectangle overlap (touching edges don't count as overlap).
+fn rects_intersect(a: atlas_layout::Rect, b: atlas_layout::Rect) -> bool {
+    a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
 }
 
 #[derive(Default)]
