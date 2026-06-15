@@ -12,7 +12,6 @@ use atlas_layout::{Layout, WindowId};
 use smithay::reexports::calloop::{generic::Generic, Interest, LoopHandle, Mode, PostAction};
 
 use crate::state::AtlasState;
-use crate::CalloopData;
 
 /// Per-subscriber bounded outbox: a bar that stops reading gets
 /// disconnected rather than stalling the compositor.
@@ -177,7 +176,7 @@ pub fn viewport_json(viewport: &atlas_layout::Viewport) -> serde_json::Value {
 
 /// Bind the socket and register the accept source. Failures warn and
 /// leave IPC disabled — never the session's problem.
-pub fn init(state: &mut AtlasState, loop_handle: &LoopHandle<'static, CalloopData>) {
+pub fn init(state: &mut AtlasState, loop_handle: &LoopHandle<'static, AtlasState>) {
     let name = state.socket_name.to_string_lossy().into_owned();
     let Some(path) = atlas_ipc::socket_path(&name) else {
         tracing::warn!("XDG_RUNTIME_DIR unset: IPC disabled");
@@ -225,8 +224,8 @@ pub fn init(state: &mut AtlasState, loop_handle: &LoopHandle<'static, CalloopDat
                             continue;
                         }
                         let _ = stream.set_nonblocking(true);
-                        let id = data.state.ipc.next_client;
-                        data.state.ipc.next_client += 1;
+                        let id = data.ipc.next_client;
+                        data.ipc.next_client += 1;
                         register_client(&handle, stream, id);
                     }
                     Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => break,
@@ -278,7 +277,7 @@ fn peer_uid_ok(stream: &UnixStream) -> bool {
     true
 }
 
-fn register_client(handle: &LoopHandle<'static, CalloopData>, stream: UnixStream, id: u64) {
+fn register_client(handle: &LoopHandle<'static, AtlasState>, stream: UnixStream, id: u64) {
     let mut buf: Vec<u8> = Vec::new(); // the closure owns this client's read buffer
     let mut subscribed = false;
     if handle
@@ -299,11 +298,11 @@ fn register_client(handle: &LoopHandle<'static, CalloopData>, stream: UnixStream
                             let _ = process_lines(
                                 &mut buf,
                                 &mut subscribed,
-                                &mut data.state,
+                                data,
                                 stream,
                                 id,
                             );
-                            data.state.ipc.drop_subscriber(id);
+                            data.ipc.drop_subscriber(id);
                             return Ok(PostAction::Remove);
                         }
                         Ok(n) => {
@@ -312,19 +311,19 @@ fn register_client(handle: &LoopHandle<'static, CalloopData>, stream: UnixStream
                                 let mut writer: &UnixStream = stream;
                                 let _ =
                                     writer.write_all(b"{\"error\":\"request line too long\"}\n");
-                                data.state.ipc.drop_subscriber(id);
+                                data.ipc.drop_subscriber(id);
                                 return Ok(PostAction::Remove);
                             }
                         }
                         Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => break,
                         Err(_) => {
-                            data.state.ipc.drop_subscriber(id);
+                            data.ipc.drop_subscriber(id);
                             return Ok(PostAction::Remove);
                         }
                     }
                 }
-                if !process_lines(&mut buf, &mut subscribed, &mut data.state, stream, id) {
-                    data.state.ipc.drop_subscriber(id);
+                if !process_lines(&mut buf, &mut subscribed, data, stream, id) {
+                    data.ipc.drop_subscriber(id);
                     return Ok(PostAction::Remove);
                 }
                 Ok(PostAction::Continue)

@@ -65,7 +65,7 @@ use smithay::utils::DeviceFd;
 use crate::winit::{
     fullscreen_elements, output_elements, AtlasRenderElement, LayerElement, ZoomedElement,
 };
-use crate::CalloopData;
+use crate::AtlasState;
 
 /// The concrete `DrmCompositor` for this backend: GBM allocator + GBM
 /// framebuffer exporter, no per-frame user-data (`()` — presentation
@@ -95,7 +95,7 @@ pub struct DrmBackend {
     /// frame has no damage (the empty-frame branch). Without this the vblank
     /// chain dies after the first undamaged frame — the spawned terminal
     /// would never appear.
-    pub loop_handle: LoopHandle<'static, CalloopData>,
+    pub loop_handle: LoopHandle<'static, AtlasState>,
     /// The libinput context for this session. Kept here so it outlives the
     /// calloop event source (which holds a clone) and so Task 7 can call
     /// `suspend()`/`resume()` on VT switch.
@@ -168,8 +168,8 @@ impl std::error::Error for DeviceAddError {}
 /// udev + session event sources, and opens the primary device so its
 /// connectors are scanned + logged immediately.
 pub fn init_drm(
-    event_loop: &mut EventLoop<'static, CalloopData>,
-    data: &mut CalloopData,
+    event_loop: &mut EventLoop<'static, AtlasState>,
+    data: &mut AtlasState,
 ) -> Result<(), Box<dyn std::error::Error>> {
     tracing::info!("DRM backend: starting libseat session");
 
@@ -182,14 +182,14 @@ pub fn init_drm(
     let handle = event_loop.handle();
 
     handle
-        .insert_source(notifier, |event, _, data: &mut CalloopData| match event {
+        .insert_source(notifier, |event, _, data: &mut AtlasState| match event {
             SessionEvent::PauseSession => {
                 // VT switch AWAY: stop touching the GPU + input devices.
                 // logind revokes the device fds for the inactive session, so
                 // suspend libinput and mark each DRM device inactive (master
                 // is also dropped when the session is privileged).
                 tracing::info!("DRM session: paused (VT switch away)");
-                if let Some(crate::backend::Backend::Drm(backend)) = data.state.backend.as_mut() {
+                if let Some(crate::backend::Backend::Drm(backend)) = data.backend.as_mut() {
                     backend.libinput.suspend();
                     for device in backend.devices.values_mut() {
                         device.drm.pause();
@@ -204,7 +204,7 @@ pub fn init_drm(
                 // surface to restart the vblank loop.
                 tracing::info!("DRM session: activated (VT switch back)");
                 let mut to_render: Vec<(DrmNode, crtc::Handle)> = Vec::new();
-                if let Some(crate::backend::Backend::Drm(backend)) = data.state.backend.as_mut() {
+                if let Some(crate::backend::Backend::Drm(backend)) = data.backend.as_mut() {
                     if backend.libinput.resume().is_err() {
                         tracing::error!("failed to resume libinput after VT switch");
                     }
@@ -226,7 +226,7 @@ pub fn init_drm(
                 }
                 // The `&mut backend` borrow above has ended; redraw each surface.
                 for (node, crtc) in to_render {
-                    render_surface(&mut data.state, node, crtc);
+                    render_surface(data, node, crtc);
                 }
             }
         })
@@ -263,7 +263,7 @@ pub fn init_drm(
 
     let loop_handle = handle.clone();
     handle
-        .insert_source(udev_backend, move |event, _, data: &mut CalloopData| {
+        .insert_source(udev_backend, move |event, _, data: &mut AtlasState| {
             match event {
                 UdevEvent::Added { device_id, path } => {
                     let node = match DrmNode::from_dev_id(device_id) {
@@ -275,14 +275,14 @@ pub fn init_drm(
                     };
                     // Open the device (short `&mut backend` borrow), then run
                     // the modeset against the whole `&mut state`.
-                    let opened = match data.state.backend.as_mut() {
+                    let opened = match data.backend.as_mut() {
                         Some(crate::backend::Backend::Drm(drm)) => {
                             device_added(drm, node, &path, &loop_handle)
                         }
                         _ => return,
                     };
                     match opened {
-                        Ok(()) => scan_connectors(&mut data.state, node, &loop_handle),
+                        Ok(()) => scan_connectors(data, node, &loop_handle),
                         Err(err) => tracing::error!("skipping DRM device {device_id}: {err}"),
                     }
                 }
@@ -311,8 +311,8 @@ pub fn init_drm(
         .map_err(|_| "failed to assign libinput udev seat")?;
     let libinput_backend = LibinputInputBackend::new(libinput_context.clone());
     handle
-        .insert_source(libinput_backend, move |event, _, data: &mut CalloopData| {
-            data.state.process_input_event(event);
+        .insert_source(libinput_backend, move |event, _, data: &mut AtlasState| {
+            data.process_input_event(event);
         })
         .map_err(|e| format!("failed to insert the libinput event source: {e}"))?;
     tracing::info!("DRM backend: libinput wired (seat {})", session.seat());
@@ -320,7 +320,7 @@ pub fn init_drm(
     // 5. Stash the (empty) backend into the state FIRST, so connector
     //    bring-up (which needs `&mut AtlasState`) can reach it, then open
     //    the primary device + modeset its connectors immediately.
-    data.state.backend = Some(crate::backend::Backend::Drm(DrmBackend {
+    data.backend = Some(crate::backend::Backend::Drm(DrmBackend {
         session,
         primary_gpu,
         devices: HashMap::new(),
@@ -330,19 +330,19 @@ pub fn init_drm(
     // Load the cursor sprite once (no renderer needed — the texture is
     // imported lazily on first render). winit leaves this None (the host
     // draws the cursor); the DRM backend must rasterize its own.
-    data.state.cursor = Some(crate::cursor::load_cursor());
+    data.cursor = Some(crate::cursor::load_cursor());
 
     if let Some((device_id, path)) = primary_device {
         match DrmNode::from_dev_id(device_id) {
             Ok(node) => {
-                let opened = match data.state.backend.as_mut() {
+                let opened = match data.backend.as_mut() {
                     Some(crate::backend::Backend::Drm(drm)) => {
                         device_added(drm, node, &path, &handle)
                     }
                     _ => unreachable!("backend was just set to Drm"),
                 };
                 match opened {
-                    Ok(()) => scan_connectors(&mut data.state, node, &handle),
+                    Ok(()) => scan_connectors(data, node, &handle),
                     Err(err) => {
                         // The primary GPU failing to open is fatal for a real
                         // session: without it there are no outputs, so the
@@ -373,7 +373,7 @@ pub fn init_drm(
     // after this returns) connect to us; winit does the same. There is no
     // input yet (Task 6) — the spawned terminal is purely to prove the
     // modeset shows live client pixels.
-    std::env::set_var("WAYLAND_DISPLAY", &data.state.socket_name);
+    std::env::set_var("WAYLAND_DISPLAY", &data.socket_name);
 
     tracing::info!("DRM backend: session up, connectors modeset — first frames queued");
     Ok(())
@@ -389,7 +389,7 @@ fn device_added(
     backend: &mut DrmBackend,
     node: DrmNode,
     path: &Path,
-    loop_handle: &LoopHandle<'static, CalloopData>,
+    loop_handle: &LoopHandle<'static, AtlasState>,
 ) -> Result<(), DeviceAddError> {
     tracing::info!(?node, ?path, "DRM backend: opening device");
 
@@ -428,10 +428,10 @@ fn device_added(
     // and render the next one (render-on-vblank pacing — a Timer would add
     // throttling but the simple loop suffices for v1). On Error, log.
     let drm_token = loop_handle
-        .insert_source(drm_notifier, move |event, _meta, data: &mut CalloopData| {
+        .insert_source(drm_notifier, move |event, _meta, data: &mut AtlasState| {
             match event {
                 DrmEvent::VBlank(crtc) => {
-                    frame_finished(&mut data.state, node, crtc);
+                    frame_finished(data, node, crtc);
                 }
                 DrmEvent::Error(error) => {
                     tracing::error!(?node, "DRM error: {error}");
@@ -462,7 +462,7 @@ fn device_added(
 fn scan_connectors(
     state: &mut crate::AtlasState,
     node: DrmNode,
-    loop_handle: &LoopHandle<'static, CalloopData>,
+    loop_handle: &LoopHandle<'static, AtlasState>,
 ) {
     // Read the connector → crtc assignment from the device (immutable
     // borrow of the backend) into an owned list, then release the borrow
@@ -548,7 +548,7 @@ fn connector_connected(
     node: DrmNode,
     connector: connector::Info,
     crtc: crtc::Handle,
-    loop_handle: &LoopHandle<'static, CalloopData>,
+    loop_handle: &LoopHandle<'static, AtlasState>,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let name = format!("{}-{}", connector.interface().as_str(), connector.interface_id());
 
@@ -679,7 +679,7 @@ fn connector_connected(
 
     // Kick off the first frame, which starts the vblank cycle.
     loop_handle.insert_idle(move |data| {
-        render_surface(&mut data.state, node, crtc);
+        render_surface(data, node, crtc);
     });
 
     Ok(())
@@ -1036,7 +1036,7 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
                 let _ = loop_handle.insert_source(
                     Timer::from_duration(std::time::Duration::from_millis(16)),
                     move |_, _, data| {
-                        render_surface(&mut data.state, node, crtc);
+                        render_surface(data, node, crtc);
                         TimeoutAction::Drop
                     },
                 );

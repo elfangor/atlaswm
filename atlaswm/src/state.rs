@@ -37,8 +37,6 @@ use smithay::{
     xwayland::X11Wm,
 };
 
-use crate::CalloopData;
-
 /// 2^40 windows per plane before bases could overlap — far beyond any
 /// real session; 2^24 planes fit under u64 with that stride.
 const ID_STRIDE_SHIFT: u64 = 40;
@@ -167,10 +165,8 @@ pub struct AtlasState {
     pub popups: PopupManager,
 
     /// xwayland-shell-v1 protocol state (modern XWayland associates an X11
-    /// window with its wl_surface through it). The global lives on the
-    /// Display, so both `AtlasState` and `CalloopData` impl
-    /// `XWaylandShellHandler` returning THIS state (CalloopData via
-    /// `self.state`). See handlers/xwayland.rs.
+    /// window with its wl_surface through it). `AtlasState` impls
+    /// `XWaylandShellHandler` returning THIS state. See handlers/xwayland.rs.
     pub xwayland_shell_state: XWaylandShellState,
     /// The X11 window manager, present once the XWayland server reports
     /// `Ready` and `X11Wm::start_wm` succeeds. `None` until then (or if
@@ -184,7 +180,7 @@ pub struct AtlasState {
     /// The calloop loop handle, kept so handlers that need to register async
     /// transfers can reach it — notably `X11Wm::send_selection` (clipboard
     /// X11→Wayland), which drives the copy on the event loop.
-    pub loop_handle: smithay::reexports::calloop::LoopHandle<'static, CalloopData>,
+    pub loop_handle: smithay::reexports::calloop::LoopHandle<'static, AtlasState>,
     /// Override-redirect X11 windows (menus, tooltips, popups). NOT tiled and
     /// never toplevel-focusable; mapped into the `Space` at their requested
     /// geometry so the existing render draws them. Kept apart from `windows`
@@ -382,7 +378,7 @@ pub(crate) fn decorate(
 
 impl AtlasState {
     pub fn new(
-        event_loop: &mut EventLoop<'static, CalloopData>,
+        event_loop: &mut EventLoop<'static, AtlasState>,
         display: Display<Self>,
         config: crate::config::Config,
     ) -> Self {
@@ -553,7 +549,7 @@ impl AtlasState {
 
     fn init_wayland_listener(
         display: Display<AtlasState>,
-        event_loop: &mut EventLoop<CalloopData>,
+        event_loop: &mut EventLoop<AtlasState>,
     ) -> OsString {
         let listening_socket = ListeningSocketSource::new_auto().unwrap();
         let socket_name = listening_socket.socket_name().to_os_string();
@@ -574,7 +570,7 @@ impl AtlasState {
                 |_, display, state| {
                     // Safety: we don't drop the display
                     unsafe {
-                        display.get_mut().dispatch_clients(&mut state.state).unwrap();
+                        display.get_mut().dispatch_clients(state).unwrap();
                     }
                     Ok(PostAction::Continue)
                 },

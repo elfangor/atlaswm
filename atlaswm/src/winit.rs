@@ -29,7 +29,7 @@ use smithay::{
     },
 };
 
-use crate::{AtlasState, CalloopData};
+use crate::AtlasState;
 
 // One enum so the space's window/popup elements and our solid-color tab
 // strips share a render-element type — the same composition smithay's
@@ -463,11 +463,11 @@ pub fn lock_elements(
 }
 
 pub fn init_winit(
-    event_loop: &mut EventLoop<CalloopData>,
-    data: &mut CalloopData,
+    event_loop: &mut EventLoop<AtlasState>,
+    state: &mut AtlasState,
 ) -> Result<(), Box<dyn std::error::Error>> {
-    let display_handle = &mut data.display_handle;
-    let state = &mut data.state;
+    let display_handle = state.display_handle.clone();
+    let display_handle = &display_handle;
 
     let (mut backend, winit): (smithay::backend::winit::WinitGraphicsBackend<GlesRenderer>, _) =
         winit::init()?;
@@ -545,9 +545,8 @@ pub fn init_winit(
 
     std::env::set_var("WAYLAND_DISPLAY", &state.socket_name);
 
-    event_loop.handle().insert_source(winit, move |event, _, data| {
-        let display = &mut data.display_handle;
-        let state = &mut data.state;
+    event_loop.handle().insert_source(winit, move |event, _, state| {
+        let mut display = state.display_handle.clone();
 
         match event {
             WinitEvent::Resized { size, .. } => {

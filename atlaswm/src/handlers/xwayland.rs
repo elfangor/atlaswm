@@ -9,16 +9,14 @@
 //! xdg toplevel were made surface-kind-aware (see `state::configure_window`,
 //! `update_focus`, the close paths).
 //!
-//! ## Trait placement (the non-obvious part)
+//! ## Trait placement
 //! `X11Wm::start_wm::<D>` inserts the X11 event source into a
 //! `LoopHandle<'static, D>` and drives `XwmHandler`/`XWaylandShellHandler` on
-//! `D` — and our loop is over `CalloopData`, so **`CalloopData` must impl
-//! both** (its methods forward to `self.state`). Separately, the
-//! xwayland-shell-v1 Wayland global is dispatched through the `Display`
+//! `D` — our loop is over `AtlasState`, which impls both. The
+//! xwayland-shell-v1 Wayland global is also dispatched through the `Display`
 //! (`AtlasState`), and `delegate_xwayland_shell!`'s `Dispatch` bounds require
-//! `AtlasState: XwmHandler + XWaylandShellHandler` too. So BOTH types impl
-//! BOTH traits: the real logic lives on `AtlasState`, and `CalloopData`
-//! forwards. `xwm_state` returns the same `X11Wm` (`AtlasState.xwm`).
+//! `AtlasState: XwmHandler + XWaylandShellHandler` too — the same type, so the
+//! real logic lives in ONE place. `xwm_state` returns `AtlasState.xwm`.
 //!
 //! Phase 2 adds: fullscreen/unfullscreen requests (the shared shell
 //! `set_fullscreen` path, now surface-kind-aware so the X client is told);
@@ -67,7 +65,7 @@ use smithay::{
 
 use atlas_layout::WindowId;
 
-use crate::{state::InsertMode, AtlasState, CalloopData};
+use crate::{state::InsertMode, AtlasState};
 
 impl AtlasState {
     /// Resolve an X11 surface to its managed `WindowId` — by `wl_surface`
@@ -95,7 +93,7 @@ impl AtlasState {
 /// leaves native Wayland untouched. Backend-agnostic: works nested (winit) and
 /// in a real DRM session.
 pub fn start_xwayland(
-    loop_handle: &smithay::reexports::calloop::LoopHandle<'static, CalloopData>,
+    loop_handle: &smithay::reexports::calloop::LoopHandle<'static, AtlasState>,
     state: &mut AtlasState,
 ) {
     let dh = state.display_handle.clone();
@@ -119,7 +117,7 @@ pub fn start_xwayland(
     state.xwayland_client = Some(client);
 
     // Clone the loop handle so the Ready callback can start the X11Wm on it
-    // (start_wm needs a LoopHandle<'static, CalloopData>). One clone moves into
+    // (start_wm needs a LoopHandle<'static, AtlasState>). One clone moves into
     // the closure, one drives insert_source.
     let wm_handle = loop_handle.clone();
     let res = loop_handle.clone().insert_source(xwayland, move |event, _, data| match event {
@@ -127,7 +125,7 @@ pub fn start_xwayland(
             tracing::info!("XWayland ready on :{display_number}");
             match X11Wm::start_wm(wm_handle.clone(), x11_socket, data.client_for_xwayland()) {
                 Ok(wm) => {
-                    data.state.xwm = Some(wm);
+                    data.xwm = Some(wm);
                     // Export DISPLAY so spawned children (binds / startup /
                     // terminal) reach the X server. SAFETY: set once on the
                     // compositor's main thread before any child is spawned that
@@ -150,10 +148,8 @@ pub fn start_xwayland(
 }
 
 // ── XWaylandShellHandler ───────────────────────────────────────────────────
-// The real state lives on AtlasState; CalloopData forwards. Both impls return
-// the SAME XWaylandShellState (CalloopData via self.state) — required because
-// the global dispatches through the Display (AtlasState) while the X11Wm source
-// dispatches through CalloopData.
+// The state lives on AtlasState; the global dispatches through the Display
+// (AtlasState) and the X11Wm source runs over AtlasState — one impl.
 
 impl XWaylandShellHandler for AtlasState {
     fn xwayland_shell_state(&mut self) -> &mut XWaylandShellState {
@@ -161,19 +157,12 @@ impl XWaylandShellHandler for AtlasState {
     }
 }
 
-impl XWaylandShellHandler for CalloopData {
-    fn xwayland_shell_state(&mut self) -> &mut XWaylandShellState {
-        &mut self.state.xwayland_shell_state
-    }
-}
-
 delegate_xwayland_shell!(AtlasState);
 
 // ── XwmHandler ─────────────────────────────────────────────────────────────
 // Real logic on AtlasState (so it can reuse map_window / sync_layout / the
-// state helpers directly); CalloopData forwards every method to self.state.
-// The X11Wm event source drives the CalloopData impl; the AtlasState impl
-// exists to satisfy delegate_xwayland_shell!'s Dispatch bounds.
+// state helpers directly). The X11Wm event source runs over AtlasState, which
+// also satisfies delegate_xwayland_shell!'s Dispatch bounds.
 
 impl XwmHandlerImpl for AtlasState {
     fn xwm(&mut self) -> &mut X11Wm {
@@ -518,11 +507,9 @@ impl XwmHandlerImpl for AtlasState {
 
 /// A trimmed mirror of smithay's `XwmHandler` whose methods drop the `XwmId`
 /// (we run a single XWayland instance) — implemented on `AtlasState` for the
-/// real logic. The blanket `XwmHandler for CalloopData` below forwards to it
-/// via `self.state`, and the `XwmHandler for AtlasState` impl (needed by the
-/// delegate macro's bounds) forwards to it on `self` directly. This keeps the
-/// window-management code in ONE place while satisfying the two trait
-/// placements smithay forces (see the module doc).
+/// real logic. The `XwmHandler for AtlasState` impl below (generated by
+/// `impl_xwm_handler!`) forwards each `XwmId`-carrying method to it. This keeps
+/// the window-management code clear of the protocol-id boilerplate.
 pub trait XwmHandlerImpl {
     fn xwm(&mut self) -> &mut X11Wm;
     fn new_window(&mut self, window: X11Surface);
@@ -559,10 +546,10 @@ pub trait XwmHandlerImpl {
 
 use smithay::xwayland::XwmHandler;
 
-/// The smithay-facing `XwmHandler`, implemented on BOTH types. AtlasState's
-/// forwards to its own `XwmHandlerImpl` logic; CalloopData's forwards to
-/// `self.state`'s. `configure_notify`'s `above: Option<X11Window>` is reduced
-/// to `Option<u32>` (the protocol id) before forwarding — we don't act on
+/// The smithay-facing `XwmHandler` for `AtlasState`: each method drops the
+/// `XwmId` (single XWayland instance) and forwards to the `XwmHandlerImpl`
+/// logic. `configure_notify`'s `above: Option<X11Window>` is reduced to
+/// `Option<u32>` (the protocol id) before forwarding — we don't act on
 /// stacking yet (Phase 2).
 macro_rules! impl_xwm_handler {
     ($ty:ty, $get:ident) => {
@@ -662,21 +649,14 @@ macro_rules! self_ {
         $s
     };
 }
-macro_rules! self_state {
-    ($s:ident) => {
-        &mut $s.state
-    };
-}
 
 impl_xwm_handler!(AtlasState, self_);
-impl_xwm_handler!(CalloopData, self_state);
 
-impl CalloopData {
+impl AtlasState {
     /// The XWayland `Client` (captured at spawn), needed by
     /// `X11Wm::start_wm` on the `Ready` event.
     fn client_for_xwayland(&self) -> smithay::reexports::wayland_server::Client {
-        self.state
-            .xwayland_client
+        self.xwayland_client
             .clone()
             .expect("XWayland client present once spawned")
     }

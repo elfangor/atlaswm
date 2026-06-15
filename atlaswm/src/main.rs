@@ -21,16 +21,8 @@ mod text;
 mod trace;
 mod winit;
 
-use smithay::reexports::{
-    calloop::EventLoop,
-    wayland_server::{Display, DisplayHandle},
-};
+use smithay::reexports::{calloop::EventLoop, wayland_server::Display};
 pub use state::AtlasState;
-
-pub struct CalloopData {
-    state: AtlasState,
-    display_handle: DisplayHandle,
-}
 
 /// Point stderr (fd 2) at `$XDG_STATE_HOME/atlaswm/session.log` so a session's
 /// logs/panics survive (the display manager throws stderr away). The previous
@@ -74,25 +66,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         tracing_subscriber::fmt().init();
     }
 
-    let mut event_loop: EventLoop<CalloopData> = EventLoop::try_new()?;
+    let mut event_loop: EventLoop<AtlasState> = EventLoop::try_new()?;
 
     let display: Display<AtlasState> = Display::new()?;
-    let display_handle = display.handle();
 
     let (config, config_error) = config::Config::load_from(&config::Config::path());
     if let Some(e) = &config_error {
         tracing::error!("config error, using defaults: {e}");
     }
 
-    let state = AtlasState::new(&mut event_loop, display, config);
-
-    let mut data = CalloopData {
-        state,
-        display_handle,
-    };
+    let mut state = AtlasState::new(&mut event_loop, display, config);
 
     let handle = event_loop.handle();
-    ipc::init(&mut data.state, &handle);
+    ipc::init(&mut state, &handle);
 
     // DRM (real session) when launched from a TTY (no nesting host) or
     // forced with `--session`; winit (nested dev) otherwise.
@@ -100,9 +86,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let nested = std::env::var_os("WAYLAND_DISPLAY").is_some()
         || std::env::var_os("DISPLAY").is_some();
     if force_session || !nested {
-        crate::backend::drm::init_drm(&mut event_loop, &mut data)?;
+        crate::backend::drm::init_drm(&mut event_loop, &mut state)?;
     } else {
-        crate::winit::init_winit(&mut event_loop, &mut data)?;
+        crate::winit::init_winit(&mut event_loop, &mut state)?;
     }
 
     // Embed an XWayland server so X11 apps (Discord, Steam, games, …) run.
@@ -110,9 +96,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // (it sets DISPLAY=:N once ready, for spawned children). Backend-agnostic
     // — works nested (winit) and in a real DRM session. Never the session's
     // problem: a failure just disables X11.
-    crate::handlers::xwayland::start_xwayland(&event_loop.handle(), &mut data.state);
+    crate::handlers::xwayland::start_xwayland(&event_loop.handle(), &mut state);
 
-    data.state.config_mtime = std::fs::metadata(config::Config::path())
+    state.config_mtime = std::fs::metadata(config::Config::path())
         .and_then(|m| m.modified())
         .ok();
     let timer = smithay::reexports::calloop::timer::Timer::from_duration(
@@ -121,7 +107,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     event_loop
         .handle()
         .insert_source(timer, |_, _, data| {
-            data.state.maybe_reload_config();
+            data.maybe_reload_config();
             smithay::reexports::calloop::timer::TimeoutAction::ToDuration(
                 std::time::Duration::from_secs(1),
             )
@@ -129,17 +115,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .map_err(|e| format!("failed to set up the config reload timer: {e}"))?;
 
     let child = input::spawn_terminal();
-    data.state.adopt_child(child);
+    state.adopt_child(child);
 
     // `spawn-at-startup` commands (a bar, wallpaper, …) — once, after init.
     // NOT re-run on live reload (the timer above only reloads config values).
-    let startup = data.state.config.startup.clone();
+    let startup = state.config.startup.clone();
     for argv in &startup {
         let child = input::spawn_command(argv);
-        data.state.adopt_child(child);
+        state.adopt_child(child);
     }
 
-    event_loop.run(None, &mut data, move |_| {
+    event_loop.run(None, &mut state, move |_| {
         // atlaswm is running
     })?;
 
