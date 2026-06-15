@@ -9,6 +9,7 @@ mod grabs;
 mod handlers;
 mod input;
 mod ipc;
+mod marks;
 mod overview;
 mod rules;
 mod state;
