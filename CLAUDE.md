@@ -142,6 +142,26 @@ the real dual-monitor RTX 3080 box. The findings that got there:
   dmabuf import / EGL stall on a buffer Discord submits. **Next: user rebuilds,
   reproduces, sends `session.log`.** Likely points to XWayland (the durable fix
   for Discord/Steam) and/or a render-path guard against a blocking GL call.
+- **XWayland Phase 2 SHIPPED (2026-06-15), gated / HARDWARE-PENDING:** X11
+  window-op polish. Most of it was already there — focus/activation is Phase 0
+  (`update_focus` surface-kind-aware), and window rules already match X11
+  app-id/title at map time (Phase 1). Phase 2 adds: **fullscreen/unfullscreen
+  requests** routed through the shared `set_fullscreen`, now surface-kind-aware
+  (`X11Surface::set_fullscreen(true/false)` tells the X client; the dedicated
+  fullscreen render path sizes it) — the high-value piece for **Steam games /
+  Discord video**; **move/resize requests** → pointer grabs for FLOATING X11
+  windows only (tiled ignore client move/resize like Wayland; grab built from
+  the current pointer, no client serial — the Mod+drag pattern); **best-effort
+  X-server stacking** (`X11Wm::raise_window` on the focused X11 window in
+  `update_focus`); **live X11 titles** (`toplevel_meta` reads
+  `X11Surface::title()`/`class()`, class = app-id; `query windows` shows them).
+  **maximize/minimize are intentionally trait-default no-ops** — a tiled window
+  already fills its slot, so that's the correct deny (and smithay has no
+  `set_minimized`). No `property_notify` title event (Wayland emits none either
+  — titles are polled, kept at parity). Shared `x11_window_id` helper dedups id
+  resolution. Build+clippy+240 tests green; **needs the user's hardware run**
+  (Discord/Steam display + move/resize/fullscreen + `query windows` titles).
+  Phase 3 (clipboard/primary selection bridging X11↔Wayland) is the remainder.
 - **XWayland Phase 0+1 SHIPPED + NESTED-CONFIRMED (2ad481b + 2cd1e31 +
   14e4839, 2026-06-14):** `echo $DISPLAY` → `:0` and **xterm tiles + takes
   input** nested under Hyprland — the full pipeline works (spawn → X11Wm →

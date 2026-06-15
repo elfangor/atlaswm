@@ -108,17 +108,25 @@ then log out and back into the atlaswm session.
       Note whether the freeze is gone vs the native-Wayland path. Menus
       (right-click) are best-effort in Phase 1 — they may be mispositioned when
       the plane is panned/zoomed (known compromise, fixed in a later phase).
-- [ ] **Steam / a game.** Launches and displays. Move/resize/fullscreen window
-      ops are **Phase 2** — don't expect those to work yet; just that it shows
-      and takes input.
+- [ ] **Steam / a game.** Launches, displays, takes input.
+- [ ] **(Phase 2) Fullscreen an X11 app / game.** A Steam game (or Discord
+      video) going fullscreen covers its whole monitor (and a Wayland bar);
+      exiting fullscreen returns it to its tiled slot.
+- [ ] **(Phase 2) X11 titles in IPC.** `atlasctl query windows | jq '.[]|{app_id,title}'`
+      shows real values for an X11 app (e.g. Discord), not null.
+- [ ] **(Phase 2) Float move/resize.** Float an X11 window (a `float #true`
+      rule, or toggle-float), then drag its titlebar / resize edge → it moves /
+      resizes. Tiled X11 windows still **ignore** client move/resize (same as
+      Wayland — the layout owns tiled geometry); maximize/minimize buttons are
+      no-ops (tiling).
 - [ ] **Window rules on X11.** A `rules { rule { match app-id="..." } }` using
       the X11 WM_CLASS matches (app-id/title come from the X11 class/title).
 - [ ] **No Wayland regression.** Native Wayland apps (kitty, waybar, wofi,
       Firefox-Wayland) behave exactly as before.
 
-> Phase 1 scope: map / tile / input / close. NOT yet: X11 resize/move/maximize
-> window-manager ops (Phase 2), clipboard copy/paste between X11 and Wayland
-> (Phase 3), X11 titles in `atlasctl query windows`.
+> Phase 1+2 scope: map / tile / input / close / focus / fullscreen / float
+> move+resize / X11 titles / rules. NOT yet: clipboard copy/paste between X11
+> and Wayland (Phase 3).
 
 ---
 

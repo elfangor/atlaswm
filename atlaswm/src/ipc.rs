@@ -149,6 +149,13 @@ pub fn windows_json(
 pub(crate) fn toplevel_meta(window: &smithay::desktop::Window) -> (Option<String>, Option<String>) {
     use smithay::wayland::compositor;
     use smithay::wayland::shell::xdg::XdgToplevelSurfaceData;
+    // X11 windows have no xdg toplevel — read their title + WM_CLASS directly so
+    // `query windows` reports them. The WM_CLASS class is the app-id analogue
+    // (window rules match against it). Empty strings (unset) become None.
+    if let Some(x11) = window.x11_surface() {
+        let non_empty = |s: String| (!s.is_empty()).then_some(s);
+        return (non_empty(x11.title()), non_empty(x11.class()));
+    }
     let Some(toplevel) = window.toplevel() else {
         return (None, None);
     };

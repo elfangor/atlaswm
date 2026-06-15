@@ -1408,6 +1408,11 @@ impl AtlasState {
                         s.states.unset(XdgState::Fullscreen);
                     });
                     Self::configure_if_mapped(toplevel);
+                } else if let Some(x11) = window.x11_surface() {
+                    // Tell the X client it's no longer fullscreen (clears
+                    // _NET_WM_STATE_FULLSCREEN); the slot configure rides
+                    // sync_layout below.
+                    let _ = x11.set_fullscreen(false);
                 }
             }
             self.ipc.emit(&atlas_ipc::Event::Window {
@@ -1422,6 +1427,11 @@ impl AtlasState {
                         s.states.set(XdgState::Fullscreen);
                     });
                     Self::configure_if_mapped(toplevel);
+                } else if let Some(x11) = window.x11_surface() {
+                    // Confirm fullscreen to the X client; the actual full-output
+                    // sizing/positioning is the fullscreen render path + the
+                    // slot configure on sync_layout.
+                    let _ = x11.set_fullscreen(true);
                 }
                 self.fullscreen = Some(id);
                 self.active_layout_mut().set_focus(id);
@@ -1883,6 +1893,14 @@ impl AtlasState {
         }
         if let Some(window) = &focused {
             self.space.raise_element(window, true);
+            // Also raise it in the X server's stacking order so X11 clients
+            // (and any X-side stacking assumptions) agree with what we render
+            // on top. Best-effort: no-op for Wayland windows / before XWayland.
+            if let Some(x11) = window.x11_surface() {
+                if let Some(xwm) = self.xwm.as_mut() {
+                    let _ = xwm.raise_window(x11);
+                }
+            }
         }
 
         let keyboard = self.seat.get_keyboard().unwrap();

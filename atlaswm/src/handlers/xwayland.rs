@@ -20,11 +20,18 @@
 //! BOTH traits: the real logic lives on `AtlasState`, and `CalloopData`
 //! forwards. `xwm_state` returns the same `X11Wm` (`AtlasState.xwm`).
 //!
-//! Stubbed in Phase 1 (rely on trait defaults or trivial bodies):
-//! maximize/unmaximize, fullscreen/unfullscreen, minimize/unminimize,
-//! resize_request, move_request, property_notify, and ALL selection methods
-//! (clipboard/primary bridging is Phase 3). Override-redirect is best-effort
-//! (see `mapped_override_redirect_window`).
+//! Phase 2 adds: fullscreen/unfullscreen requests (the shared shell
+//! `set_fullscreen` path, now surface-kind-aware so the X client is told);
+//! move/resize requests for FLOATING windows (pointer grabs built from the
+//! current pointer, mirroring the xdg CSD path; tiled windows ignore them);
+//! best-effort X-server stacking (`raise_window` on focus); and live X11
+//! titles/class in `toplevel_meta` (so `query windows` reports them and rules
+//! match). Maximize/minimize stay trait-default no-ops on purpose — a tiled
+//! window already fills its slot, so that IS the correct "deny".
+//!
+//! Still Phase 3: clipboard / primary selection bridging (the selection
+//! methods below stay defaulted). Override-redirect is best-effort (see
+//! `mapped_override_redirect_window`).
 
 use std::os::unix::io::OwnedFd;
 
@@ -42,7 +49,27 @@ use smithay::{
     },
 };
 
+use atlas_layout::WindowId;
+
 use crate::{state::InsertMode, AtlasState, CalloopData};
+
+impl AtlasState {
+    /// Resolve an X11 surface to its managed `WindowId` — by `wl_surface`
+    /// first, then by matching the `X11Surface` itself (an unmapping window may
+    /// have already dropped its wl_surface). Shared by the XWayland request
+    /// handlers.
+    fn x11_window_id(&self, surface: &X11Surface) -> Option<WindowId> {
+        surface
+            .wl_surface()
+            .and_then(|wl| self.id_for_surface(&wl))
+            .or_else(|| {
+                self.windows
+                    .iter()
+                    .find(|(_, w)| w.x11_surface() == Some(surface))
+                    .map(|(id, _)| *id)
+            })
+    }
+}
 
 /// Spawn the XWayland server and insert its calloop source. On
 /// `XWaylandEvent::Ready` it starts the `X11Wm` (stored on `AtlasState.xwm`)
@@ -250,15 +277,7 @@ impl XwmHandlerImpl for AtlasState {
         // A tiled X11 window doesn't get to size itself — reply with its slot
         // geometry (the layout's truth) so it stops asking. A float (or any
         // window not in a known slot) gets its requested size honoured.
-        let id = surface
-            .wl_surface()
-            .and_then(|wl| self.id_for_surface(&wl))
-            .or_else(|| {
-                self.windows
-                    .iter()
-                    .find(|(_, win)| win.x11_surface() == Some(&surface))
-                    .map(|(id, _)| *id)
-            });
+        let id = self.x11_window_id(&surface);
         if let Some(id) = id {
             // Find the window's tiled slot. Prefer the active view (so a
             // gathered/summoned window is configured to where it's actually
@@ -325,13 +344,88 @@ impl XwmHandlerImpl for AtlasState {
         }
     }
 
-    // ── Stubs (Phase 1): minimal / no-op. ─────────────────────────────────
-    fn resize_request(&mut self, _surface: X11Surface, _button: u32, _edges: ResizeEdge) {
-        // Pointer resize grabs for X11 are Phase 2.
+    fn fullscreen_request(&mut self, surface: X11Surface) {
+        // Route through the shared shell fullscreen path (same as the xdg
+        // request); set_fullscreen confirms the state to the X client and the
+        // dedicated fullscreen render path sizes it to its output.
+        if let Some(id) = self.x11_window_id(&surface) {
+            self.set_fullscreen(Some(id));
+        }
     }
 
-    fn move_request(&mut self, _surface: X11Surface, _button: u32) {
-        // Pointer move grabs for X11 are Phase 2.
+    fn unfullscreen_request(&mut self, surface: X11Surface) {
+        if self.x11_window_id(&surface).is_some_and(|id| self.fullscreen == Some(id)) {
+            self.set_fullscreen(None);
+        }
+    }
+
+    // maximize / minimize requests are intentionally NOT handled: in a tiling
+    // model a managed window already fills its slot, so the trait-default no-op
+    // (which never sets _NET_WM_STATE_MAXIMIZED/_HIDDEN) is the correct "deny".
+
+    fn resize_request(&mut self, surface: X11Surface, button: u32, edges: ResizeEdge) {
+        // Mirror the xdg CSD resize: only a FLOATING window resizes by client
+        // request (tiled geometry is the layout's). No client serial here, so
+        // build the grab from the current pointer (like the Mod+drag path).
+        let Some(id) = self.x11_window_id(&surface).filter(|id| self.active_layout().is_floating(*id))
+        else {
+            return;
+        };
+        let Some(rect) = self.active_layout().float_rect(id) else {
+            return;
+        };
+        let (edge_x, edge_y) = match edges {
+            ResizeEdge::Left => (-1, 0),
+            ResizeEdge::Right => (1, 0),
+            ResizeEdge::Top => (0, -1),
+            ResizeEdge::Bottom => (0, 1),
+            ResizeEdge::TopLeft => (-1, -1),
+            ResizeEdge::TopRight => (1, -1),
+            ResizeEdge::BottomLeft => (-1, 1),
+            ResizeEdge::BottomRight => (1, 1),
+        };
+        let Some(pointer) = self.seat.get_pointer() else {
+            return;
+        };
+        let serial = smithay::utils::SERIAL_COUNTER.next_serial();
+        let loc = pointer.current_location();
+        if self.trace.is_enabled() {
+            self.trace
+                .log(&format!("grab resize-float (x11 request) id={id:?} edges=({edge_x},{edge_y})"));
+        }
+        let grab = crate::grabs::PlaneDragGrab {
+            start_data: smithay::input::pointer::GrabStartData { focus: None, button, location: loc },
+            mode: crate::grabs::DragMode::ResizeFloat { id, initial: rect, edge_x, edge_y },
+        };
+        pointer.set_grab(self, grab, serial, smithay::input::pointer::Focus::Clear);
+    }
+
+    fn move_request(&mut self, surface: X11Surface, button: u32) {
+        // Mirror the xdg CSD move: only a FLOATING window moves by client
+        // request. Build the grab from the current pointer (no client serial).
+        let Some(id) = self.x11_window_id(&surface).filter(|id| self.active_layout().is_floating(*id))
+        else {
+            return;
+        };
+        let Some(rect) = self.active_layout().float_rect(id) else {
+            return;
+        };
+        let Some(pointer) = self.seat.get_pointer() else {
+            return;
+        };
+        let serial = smithay::utils::SERIAL_COUNTER.next_serial();
+        let loc = pointer.current_location();
+        if self.trace.is_enabled() {
+            self.trace.log(&format!("grab move-float (x11 request) id={id:?}"));
+        }
+        let grab = crate::grabs::PlaneDragGrab {
+            start_data: smithay::input::pointer::GrabStartData { focus: None, button, location: loc },
+            mode: crate::grabs::DragMode::MoveFloat {
+                id,
+                initial: atlas_layout::Point { x: rect.x, y: rect.y },
+            },
+        };
+        pointer.set_grab(self, grab, serial, smithay::input::pointer::Focus::Clear);
     }
 }
 
@@ -366,6 +460,8 @@ pub trait XwmHandlerImpl {
         geometry: Rectangle<i32, Logical>,
         above: Option<u32>,
     );
+    fn fullscreen_request(&mut self, window: X11Surface);
+    fn unfullscreen_request(&mut self, window: X11Surface);
     fn resize_request(&mut self, window: X11Surface, button: u32, edges: ResizeEdge);
     fn move_request(&mut self, window: X11Surface, button: u32);
 }
@@ -422,6 +518,12 @@ macro_rules! impl_xwm_handler {
                 above: Option<smithay::xwayland::xwm::X11Window>,
             ) {
                 XwmHandlerImpl::configure_notify($get!(self), window, geometry, above)
+            }
+            fn fullscreen_request(&mut self, _xwm: XwmId, window: X11Surface) {
+                XwmHandlerImpl::fullscreen_request($get!(self), window)
+            }
+            fn unfullscreen_request(&mut self, _xwm: XwmId, window: X11Surface) {
+                XwmHandlerImpl::unfullscreen_request($get!(self), window)
             }
             fn resize_request(
                 &mut self,
