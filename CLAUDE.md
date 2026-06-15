@@ -897,6 +897,34 @@ display-gated. Spec/plan: `…/2026-06-15-group-move-tag*`. **OUT OF SCOPE
 repositioning a group, geometric cross-group focus, a group-drag in the global
 overview. **The window-navigation / group ideas (#1–#5) are now all shipped.**
 
+**Resize-target highlight SHIPPED (2026-06-15), feel-test-pending (interaction-
+feedback — the in-compositor VISUAL half)** — while the resize submap is active,
+the region a resize will affect is outlined on screen, fixing the confirmed pain
+(growing a row to 2179px because `grow-y` on a solo column fell through to the
+whole ROW with no cue). **Reactive:** on entering the resize submap the focused
+window is outlined; after each resize press the affected region (column / cell /
+row / split / float) is outlined — so the row fall-through shows on the FIRST
+press. Driven by the `ResizeTarget` the resize verbs already return. Pure
+`Layout::resize_target_windows(target)` (atlas-layout, 4 tests) maps a target to
+its windows; the shell unions their rects and draws **4 plane-space
+`SolidColorBuffer` edges** via the existing `tab_strips` pipeline (above windows,
+zoom/pan with content), **active output only** (the DRM divergent arm is
+untouched). State: `AtlasState.resize_highlight: Option<ResizeTarget>` (None
+while a resize submap is active = highlight the focused window), gated at render
+by `is_resize_submap_active()` (detects a resize verb in the active submap's
+binds — robust to renaming, never the pan/planes submaps); reset on submap entry,
+set from each resize arm, **no explicit clear needed** (the render gate handles
+exit; strips recomputed each frame, never cached). Config `appearance {
+resize-highlight "#e0af68"  resize-highlight-width 4 }` (0 width = off). No IPC.
+Built subagent-driven (3 tasks, review each + a final whole-feature pass — READY
+TO SHIP; atlas-layout 155→159, atlaswm 108→109, workspace 282, clippy clean).
+The on-screen look (colour/width, the row-fall-through reveal, plane-space
+tracking) is display-gated. Spec/plan: `…/2026-06-15-resize-target-highlight*`.
+**The interaction-feedback roadmap item's BAR half already ships** (`contrib/
+waybar/atlas-submap` via `atlasctl subscribe`); this is its visual half. Remaining
+interaction-feedback follow-up: the **Mod+RightClick seam/quadrant hover
+highlight** (pointer-driven — deliberately deferred).
+
 M3a (KDL config + live reload) shipped (2026-06-11): config at the XDG
 path drives binds, xkb input, and colors; bad config never takes the
 session down (load errors fall back, live reload via 1 Hz mtime poll
