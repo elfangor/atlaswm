@@ -3,10 +3,10 @@
 //! has no helper, so the two globals are hand-wired here (the pattern
 //! `system_bell.rs` uses). Frames are serviced in the DRM render path.
 
-use smithay::backend::allocator::{Buffer as AllocBuffer, Fourcc};
+use smithay::backend::allocator::{Buffer as _, Fourcc};
 use smithay::backend::renderer::damage::OutputDamageTracker;
 use smithay::backend::renderer::gles::{GlesRenderer, GlesTexture};
-use smithay::backend::renderer::{buffer_type, Bind, BufferType, ExportMem, Offscreen};
+use smithay::backend::renderer::{buffer_type, Bind, BufferType, ExportMem, Offscreen, Renderer};
 use smithay::output::Output;
 use smithay::reexports::wayland_server::protocol::{wl_buffer::WlBuffer, wl_shm};
 use smithay::reexports::wayland_server::{
@@ -292,6 +292,51 @@ pub fn service_screencopy(
 }
 
 fn copy_one(
+    renderer: &mut GlesRenderer,
+    output: &Output,
+    elements: &[crate::winit::LayerElement],
+    p: &PendingScreencopy,
+) -> Result<(), String> {
+    match p.kind {
+        CaptureKind::Shm => copy_one_shm(renderer, output, elements, p),
+        CaptureKind::Dmabuf => copy_one_dmabuf(renderer, output, elements, p),
+    }
+}
+
+/// Zero-copy: render the composited `elements` directly into the client's
+/// dmabuf, wait for the GPU, then `ready`. No `YInvert` — a direct render is
+/// upright (unlike the shm `glReadPixels` path).
+fn copy_one_dmabuf(
+    renderer: &mut GlesRenderer,
+    output: &Output,
+    elements: &[crate::winit::LayerElement],
+    p: &PendingScreencopy,
+) -> Result<(), String> {
+    // Own the dmabuf for the duration of the render+wait (Arc-cheap clone).
+    let mut dmabuf = smithay::wayland::dmabuf::get_dmabuf(&p.buffer)
+        .map_err(|e| format!("get_dmabuf: {e:?}"))?
+        .clone();
+    // Render into it; extract the owned SyncPoint before the framebuffer/tracker
+    // borrows end.
+    let sync = {
+        let mut fb = renderer
+            .bind(&mut dmabuf)
+            .map_err(|e| format!("bind dmabuf: {e}"))?;
+        let mut dt = OutputDamageTracker::from_output(output);
+        dt.render_output(renderer, &mut fb, 0, elements, [0.0, 0.0, 0.0, 1.0])
+            .map_err(|e| format!("render_output: {e:?}"))?
+            .sync
+    };
+    // The client reads the dmabuf after `ready`; make sure the GPU is done.
+    renderer.wait(&sync).map_err(|e| format!("wait: {e}"))?;
+    let (hi, lo, nsec) = monotonic_now();
+    p.frame.ready(hi, lo, nsec);
+    Ok(())
+}
+
+/// Fallback: render into an offscreen texture, read it back via ExportMem into
+/// the client's shm buffer (with `YInvert`, since GL readback is bottom-up).
+fn copy_one_shm(
     renderer: &mut GlesRenderer,
     output: &Output,
     elements: &[crate::winit::LayerElement],
