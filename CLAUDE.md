@@ -1083,6 +1083,33 @@ full-output) and relogin, then share a monitor via OBS "Screen Capture
 (PipeWire)" / `wf-recorder` / a Meet "Share screen" → the monitor (bars included)
 appears. Spec/plan: `…/2026-06-16-screencast-wlr-screencopy*`.
 
+**Screen sharing #2 — wlr-screencopy dmabuf zero-copy SHIPPED (2026-06-16),
+session-test-pending** — the perf upgrade over #1's shm CPU readback (#2 of 4).
+`capture_output` now advertises a `linux_dmabuf(Xrgb8888)` frame event ALONGSIDE
+the shm `buffer` (both offered; client picks); `copy` branches on
+`smithay::backend::renderer::buffer_type` into `CaptureKind::{Shm, Dmabuf}` (pure
+`dmabuf_dims_ok(w,h,fourcc,…)` validates a dmabuf, 3 unit tests) and parks the
+kind; `copy_one` dispatches → **`copy_one_dmabuf`** binds the CLIENT'S dmabuf as
+the render target (`GlesRenderer: Bind<Dmabuf>` via `get_dmabuf`), renders the
+output's elements **straight into it** (GPU→GPU, no `glReadPixels`), `Renderer::
+wait`s the render `SyncPoint` BEFORE `ready` (so the client never reads a
+half-drawn buffer), and sends **NO `y_invert`** — a direct render is upright,
+unlike the shm readback's bottom-up flip (THE one display-gated behaviour). The
+**shm path is byte-identical** (`copy_one_shm` = the old `copy_one` verbatim,
+confirmed by diff) so a shm/non-dmabuf client behaves exactly as #1. **Fallback by
+construction:** a dmabuf get/bind/render/wait error → `failed()` → the client
+retries with shm (single-GPU box; an unsupported client modifier just falls back).
+No config/IPC. Built subagent-driven (4 tasks, reviewed each + an opus
+whole-feature pass confirming shm-unchanged, the dmabuf lifetime/borrow/sync —
+wait-before-ready, full failed() coverage, no double-ready, and the principled
+no-y_invert; READY TO SHIP; workspace 309, clippy clean). **Session-gated** — with
+xdpw installed, a screen share (OBS PipeWire / Meet) typically negotiates
+**dmabuf** on the GPU; verify the capture is correct (esp. orientation — if a
+dmabuf capture is vertically flipped, the fix is a one-line `Flags::YInvert` on the
+dmabuf path) and CPU is lower than #1's readback. Spec/plan:
+`…/2026-06-16-screencast-dmabuf*`. **Remaining: #3 cursor-exclusion/region/damage,
+#4 NixOS xdpw wiring + docs.**
+
 M3a (KDL config + live reload) shipped (2026-06-11): config at the XDG
 path drives binds, xkb input, and colors; bad config never takes the
 session down (load errors fall back, live reload via 1 Hz mtime poll
