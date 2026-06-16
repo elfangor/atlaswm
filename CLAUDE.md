@@ -1007,8 +1007,38 @@ and the no-stuck-inhibition property — READY TO SHIP; workspace 290, clippy
 clean). **Session-gated** — the user verifies the compositor still launches +
 XWayland works (the refactor) and `swayidle` idles/resumes + a video suppresses it
 (idle). Spec/plan: `…/2026-06-15-idle-notify-inhibit*`. **idle-notify also
-unblocks built-in auto-lock** (an atlaswm-internal idle timeout → lock) as a
-deferrable follow-up — the external daemon covers it for now.
+unblocked built-in auto-lock** (below).
+
+**Built-in auto-lock SHIPPED (2026-06-16), session-test-pending** — an
+in-compositor idle→lock so the user no longer strictly needs an external
+`swayidle` just to lock. `ext-session-lock-v1` has no built-in password UI (a
+locker *client* must request the lock + own the unlock), so auto-lock **spawns
+the configured locker on idle** — the same thing a `spawn:swaylock` bind does,
+but on a timer. New top-level config block `idle { timeout <secs>  command
+"<cmd>" }` (off by default — absent block / `timeout 0` / empty command =
+disabled; `single_arg`+`parse_non_negative` guards; mirrors the `input` block;
+commented DEFAULT_CONFIG + config-reference example, drift test green). A general
+one-rule idle hook (`command` runs via `sh -c` like `spawn:`), **not** a full
+idle daemon (no resume/multi-stage dim→lock — use swayidle for those). Mechanism:
+`AtlasState.last_activity: Instant` reset at the single input choke point (top of
+`process_input_event`, beside `notify_activity`) + `autolock_fired` re-arm guard;
+checked on the **existing 1 Hz reload tick** via `maybe_autolock` (no new timer —
+a lock timeout is minutes-scale, 1 s granularity is moot); on fire →
+`spawn_command(["sh","-c",cmd])` + `adopt_child`. Idle-inhibit (a playing
+video/game) **holds the clock fresh** each tick, so it's suppressed AND you get
+the **full timeout again after it ends** (no lock-the-instant-it-stops). Guards:
+`!self.locked` (no second locker over a manual/auto lock), `autolock_fired` (no
+per-tick re-spawn in the sub-second before the locker grabs the session), reset
+on any input + on `unlock` (clean re-arm, no stale `elapsed()` re-fire). Pure
+`crate::autolock::should_autolock(elapsed,timeout,locked,fired,no_command)` gate
+(6 unit tests); the disabled path is byte-for-byte unchanged (the safety
+argument). No IPC. Built subagent-driven (4 tasks, reviewed — incl. an opus
+whole-wiring pass tracing the inhibitor full-timeout-after, no-double-spawn,
+re-arm, borrow safety, and live-reload; READY TO SHIP; workspace 301, clippy
+clean). **Session-gated** — the user sets `idle { timeout 5  command "swaylock"
+}`: leave input idle → swaylock appears; move the mouse first → no lock; play a
+video → suppressed, full timeout after. Spec/plan: `…/2026-06-16-auto-lock*`.
+**This is the auto-lock follow-up idle-notify unblocked.**
 
 M3a (KDL config + live reload) shipped (2026-06-11): config at the XDG
 path drives binds, xkb input, and colors; bad config never takes the
