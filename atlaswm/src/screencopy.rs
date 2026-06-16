@@ -3,15 +3,20 @@
 //! has no helper, so the two globals are hand-wired here (the pattern
 //! `system_bell.rs` uses). Frames are serviced in the DRM render path.
 
+use smithay::backend::allocator::Fourcc;
+use smithay::backend::renderer::damage::OutputDamageTracker;
+use smithay::backend::renderer::gles::{GlesRenderer, GlesTexture};
+use smithay::backend::renderer::{Bind, ExportMem, Offscreen};
 use smithay::output::Output;
 use smithay::reexports::wayland_server::protocol::{wl_buffer::WlBuffer, wl_shm};
 use smithay::reexports::wayland_server::{
-    Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New,
+    Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource,
 };
 use smithay::reexports::wayland_protocols_wlr::screencopy::v1::server::{
     zwlr_screencopy_frame_v1::{self, ZwlrScreencopyFrameV1},
     zwlr_screencopy_manager_v1::{self, ZwlrScreencopyManagerV1},
 };
+use smithay::utils::{Buffer as BufferCoord, Rectangle, Size};
 
 use crate::AtlasState;
 
@@ -165,6 +170,10 @@ impl Dispatch<ZwlrScreencopyFrameV1, ScreencopyFrameData> for AtlasState {
                     resource.failed();
                     return;
                 }
+                if state.screencopy_pending.iter().any(|p| p.frame == *resource) {
+                    resource.failed();
+                    return;
+                }
                 state.screencopy_pending.push(PendingScreencopy {
                     frame: resource.clone(),
                     output: out,
@@ -177,6 +186,114 @@ impl Dispatch<ZwlrScreencopyFrameV1, ScreencopyFrameData> for AtlasState {
             _ => {}
         }
     }
+}
+
+/// CLOCK_MONOTONIC now, split for `zwlr_screencopy_frame_v1.ready`.
+fn monotonic_now() -> (u32, u32, u32) {
+    let mut ts = libc::timespec { tv_sec: 0, tv_nsec: 0 };
+    // SAFETY: clock_gettime with a valid clock id + our stack timespec.
+    unsafe { libc::clock_gettime(libc::CLOCK_MONOTONIC, &mut ts) };
+    let secs = ts.tv_sec as u64;
+    (((secs >> 32) as u32), (secs as u32), ts.tv_nsec as u32)
+}
+
+/// Service every parked capture whose output is `output`: re-render the
+/// just-composited `elements` into an offscreen, read back via ExportMem into
+/// the client's shm buffer, send flags + ready. Drains serviced frames.
+/// `pending` is `&mut state.screencopy_pending` (disjoint from the renderer).
+pub fn service_screencopy(
+    renderer: &mut GlesRenderer,
+    output: &Output,
+    elements: &[crate::winit::LayerElement],
+    pending: &mut Vec<PendingScreencopy>,
+) {
+    // Take only the frames for THIS output; leave others parked. Compare by
+    // connector name (name is the stable key used elsewhere, e.g. lock_surface_for).
+    let out_name = output.name();
+    let mut i = 0;
+    while i < pending.len() {
+        if pending[i].output.name() != out_name {
+            i += 1;
+            continue;
+        }
+        let p = pending.remove(i);
+        if !p.frame.is_alive() {
+            continue;
+        }
+        match copy_one(renderer, output, elements, &p) {
+            Ok(()) => {}
+            Err(e) => {
+                tracing::warn!("screencopy capture failed: {e}");
+                p.frame.failed();
+            }
+        }
+    }
+}
+
+fn copy_one(
+    renderer: &mut GlesRenderer,
+    output: &Output,
+    elements: &[crate::winit::LayerElement],
+    p: &PendingScreencopy,
+) -> Result<(), String> {
+    let mode = output.current_mode().ok_or("output has no mode")?;
+    let (w, h) = (mode.size.w, mode.size.h);
+    let size: Size<i32, BufferCoord> = Size::from((w, h));
+    let fourcc = Fourcc::Xrgb8888;
+
+    // Offscreen target + render the composited elements into it. Annotate the
+    // target as GlesTexture: GlesRenderer impls Offscreen/Bind for several
+    // targets, so inference otherwise defaults to `()` (the plan's untyped
+    // `let mut texture` relied on inference that fails here — algorithm is
+    // unchanged; this is the documented "adapt minimally" type pin).
+    let mut texture: GlesTexture = renderer
+        .create_buffer(fourcc, size)
+        .map_err(|e| format!("create_buffer: {e}"))?;
+    let flipped;
+    let mapping;
+    {
+        let mut fb = renderer.bind(&mut texture).map_err(|e| format!("bind: {e}"))?;
+        let mut dt = OutputDamageTracker::from_output(output);
+        dt.render_output(renderer, &mut fb, 0, elements, [0.0, 0.0, 0.0, 1.0])
+            .map_err(|e| format!("render_output: {e:?}"))?;
+        let m = renderer
+            .copy_framebuffer(&fb, Rectangle::from_size(size), fourcc)
+            .map_err(|e| format!("copy_framebuffer: {e}"))?;
+        flipped = smithay::backend::renderer::TextureMapping::flipped(&m);
+        mapping = m;
+    }
+    let pixels = renderer
+        .map_texture(&mapping)
+        .map_err(|e| format!("map_texture: {e}"))?;
+
+    // Copy into the client's shm buffer, honoring its stride.
+    let src_stride = (w * 4) as usize;
+    let copied = smithay::wayland::shm::with_buffer_contents_mut(&p.buffer, |ptr, len, spec| {
+        let dst_stride = spec.stride as usize;
+        let base = spec.offset as usize;
+        // SAFETY: `ptr`/`len` describe the shm pool mapping for this buffer.
+        let dst = unsafe { std::slice::from_raw_parts_mut(ptr, len) };
+        for row in 0..h as usize {
+            let s = row * src_stride;
+            let d = base + row * dst_stride;
+            if s + src_stride > pixels.len() || d + src_stride > dst.len() {
+                return false;
+            }
+            dst[d..d + src_stride].copy_from_slice(&pixels[s..s + src_stride]);
+        }
+        true
+    })
+    .map_err(|e| format!("shm access: {e}"))?;
+    if !copied {
+        return Err("buffer too small for copy".into());
+    }
+
+    if flipped {
+        p.frame.flags(zwlr_screencopy_frame_v1::Flags::YInvert);
+    }
+    let (hi, lo, nsec) = monotonic_now();
+    p.frame.ready(hi, lo, nsec);
+    Ok(())
 }
 
 #[cfg(test)]

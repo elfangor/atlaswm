@@ -1047,6 +1047,19 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
         }
     }
 
+    // wlr-screencopy: fill any parked captures for THIS output from the frame
+    // we just composited. `state.screencopy_pending` is field-disjoint from
+    // `state.backend` (which roots `device.renderer`), so both borrow at once
+    // (same pattern as state.space/tab_strips above). `elements` and `output`
+    // are locals still in scope.
+    crate::screencopy::service_screencopy(
+        &mut device.renderer,
+        &output,
+        &elements,
+        &mut state.screencopy_pending,
+    );
+    let _ = state.display_handle.flush_clients();
+
     // Frame callbacks so clients keep drawing. Send to EVERY window, not just
     // the active plane's (state.space), so a non-active output's directly-
     // rendered plane (Phase 3d) stays live too. (Cheap: clients throttle to
