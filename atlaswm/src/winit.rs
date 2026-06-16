@@ -523,10 +523,18 @@ pub fn init_winit(
     let dmabuf_global = match render_node {
         Ok(Some(node)) => {
             let formats = backend.renderer().dmabuf_formats();
-            let feedback = DmabufFeedbackBuilder::new(node.dev_id(), formats)
-                .build()
-                .unwrap();
-            dmabuf_state.create_global_with_default_feedback::<AtlasState>(display_handle, &feedback)
+            // build() creates a sealed tmpfile for the format table and can fail
+            // on a resource-constrained host; fall back to the v3 global rather
+            // than panicking startup (matches the Ok(None)/Err arms below).
+            match DmabufFeedbackBuilder::new(node.dev_id(), formats).build() {
+                Ok(feedback) => dmabuf_state
+                    .create_global_with_default_feedback::<AtlasState>(display_handle, &feedback),
+                Err(err) => {
+                    tracing::warn!(?err, "dmabuf feedback build failed; creating dmabuf v3 global without feedback");
+                    dmabuf_state
+                        .create_global::<AtlasState>(display_handle, backend.renderer().dmabuf_formats())
+                }
+            }
         }
         Ok(None) => {
             tracing::warn!("no render node; creating dmabuf v3 global without feedback");
