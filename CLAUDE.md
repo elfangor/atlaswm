@@ -1288,6 +1288,32 @@ cursor-hidden removes the cursor from the shared frame; embedded keeps it. Spec/
 `…/2026-06-16-screencast-cursor-exclusion*`. **Only #4 (NixOS xdpw wiring — config
 already applied — + user docs) remains.**
 
+**Screencast #4 — portal activation-environment fix SHIPPED (2026-06-16, commit
+934c14d), session-test-pending** — the FIRST real screen-share attempt (Google
+Meet in Firefox) failed: **"Meet must be authorized to share your screen" even
+after allowing it.** Diagnosed live in-session (Claude has Bash in the running
+atlaswm session): the whole wlr-screencopy capture path was already correct — the
+break was **session integration**. `xdg-desktop-portal` is started by D-Bus/
+systemd activation with its OWN environment, which did **NOT** contain
+`XDG_CURRENT_DESKTOP=atlaswm` (`systemctl --user show-environment` lacked it;
+`atlaswm-portals.conf` exists + correctly maps `ScreenCast=wlr`, but the portal
+keys config-matching on `XDG_CURRENT_DESKTOP`). So the portal never matched the
+config, never routed ScreenCast to the wlr backend (`wlr.portal`'s `UseIn` list
+also lacks `atlaswm`), and **never even exposed the ScreenCast interface** on
+`org.freedesktop.portal.Desktop` → `getDisplayMedia` got nothing. PROVEN: after
+`dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP
+…` + a portal restart, `busctl --user introspect …` showed ScreenCast appear.
+**Fix (main.rs `update_activation_environment`):** in a real session (DRM), after
+backend init sets `WAYLAND_DISPLAY`, run `dbus-update-activation-environment
+--systemd` for `WAYLAND_DISPLAY`/`XDG_CURRENT_DESKTOP`/`XDG_SESSION_TYPE`/
+`XDG_SESSION_DESKTOP` — exactly what sway/Hyprland sessions do; nested winit skips
+it (must not clobber the host's activation env); best-effort (logged on failure).
+Build+clippy+tests green. **The running session was hand-fixed (ephemeral); the
+committed fix needs rebuild+relogin.** **Likely NEXT blocker (2 monitors):** xdpw
+needs an output **chooser** — `slurp` is NOT installed (only `wofi`); if the
+picker fails, add `slurp` (or set xdpw `chooser_type`/`chooser_cmd`). xdpw docs
+for #4 still pending.
+
 **Screencopy version-gating + region capture SHIPPED (2026-06-16),
 HARDWARE-FOUND + grim-CONFIRMED** — two real bugs surfaced the FIRST time
 the user ran a wlr-screencopy client in-session (WAYLAND_DEBUG traces of `grim` +
