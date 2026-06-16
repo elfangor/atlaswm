@@ -80,6 +80,14 @@ resize {
     step-share 0.05
 }
 
+// Animations. enable #false (or duration-ms 0) = instant. curve is one of
+// linear, ease-out-cubic, ease-in-out-cubic.
+animations {
+    enable #true
+    duration-ms 150
+    curve "ease-out-cubic"
+}
+
 // Diagnostics: when on, every action and its resolved target is
 // appended to $XDG_STATE_HOME/atlaswm/trace.log (fresh per session).
 debug {
@@ -352,6 +360,13 @@ pub struct Config {
     /// `idle { timeout  command }` block.
     pub idle_timeout: i32,
     pub idle_command: String,
+    /// Animations. `animations_enable` false (or `animation_duration` 0) =
+    /// instant (byte-identical to no animations). `animation_duration` is the
+    /// glide length; `animation_easing` the curve. Set by `animations { enable
+    /// duration-ms curve }`.
+    pub animations_enable: bool,
+    pub animation_duration: std::time::Duration,
+    pub animation_easing: atlas_layout::Easing,
 }
 
 /// Per-output configuration (`outputs { "<name>" x=.. y=.. plane=N }`).
@@ -401,6 +416,9 @@ struct ScalarOverrides {
     outputs: Option<Vec<OutputCfg>>,
     idle_timeout: Option<i32>,
     idle_command: Option<String>,
+    animations_enable: Option<bool>,
+    animation_duration: Option<std::time::Duration>,
+    animation_easing: Option<atlas_layout::Easing>,
 }
 
 impl ScalarOverrides {
@@ -435,6 +453,9 @@ impl ScalarOverrides {
             outputs: None,
             idle_timeout: None,
             idle_command: None,
+            animations_enable: None,
+            animation_duration: None,
+            animation_easing: None,
         }
     }
 
@@ -472,6 +493,9 @@ impl ScalarOverrides {
             outputs: other.outputs.or(self.outputs),
             idle_timeout: other.idle_timeout.or(self.idle_timeout),
             idle_command: other.idle_command.or(self.idle_command),
+            animations_enable: other.animations_enable.or(self.animations_enable),
+            animation_duration: other.animation_duration.or(self.animation_duration),
+            animation_easing: other.animation_easing.or(self.animation_easing),
         }
     }
 
@@ -514,6 +538,11 @@ impl ScalarOverrides {
             outputs: self.outputs.unwrap_or_default(),
             idle_timeout: self.idle_timeout.unwrap_or(0),
             idle_command: self.idle_command.unwrap_or_default(),
+            animations_enable: self.animations_enable.unwrap_or(true),
+            animation_duration: self
+                .animation_duration
+                .unwrap_or(std::time::Duration::from_millis(150)),
+            animation_easing: self.animation_easing.unwrap_or(atlas_layout::Easing::EaseOutCubic),
         }
     }
 }
@@ -709,6 +738,39 @@ fn collect(text: &str) -> Result<CollectResult, String> {
                         }
                         other => {
                             return Err(format!("idle: unknown key {other:?}"));
+                        }
+                    }
+                }
+            }
+            "animations" => {
+                no_entries(node, "animations")?;
+                let children = node
+                    .children()
+                    .ok_or("animations: expected a children block")?;
+                for child in children.nodes() {
+                    let cname = child.name().value();
+                    match cname {
+                        "enable" => {
+                            let val = single_arg(child, "animations enable")?;
+                            let b = val
+                                .as_bool()
+                                .ok_or("animations enable: expected a boolean (#true / #false)")?;
+                            scalars.animations_enable = Some(b);
+                        }
+                        "duration-ms" => {
+                            let val = single_arg(child, "animations duration-ms")?;
+                            let v = parse_non_negative("animations duration-ms", val)?;
+                            scalars.animation_duration =
+                                Some(std::time::Duration::from_millis(v as u64));
+                        }
+                        "curve" => {
+                            let s = single_arg(child, "animations curve")?
+                                .as_string()
+                                .ok_or("animations curve: expected a string value")?;
+                            scalars.animation_easing = Some(parse_easing(s)?);
+                        }
+                        other => {
+                            return Err(format!("animations: unknown key {other:?}"));
                         }
                     }
                 }
@@ -1357,6 +1419,18 @@ fn parse_rule(node: &kdl::KdlNode) -> Result<crate::rules::Rule, String> {
     }
     let matcher = matcher.ok_or("rule: needs a match node")?;
     Ok(Rule { matcher, actions })
+}
+
+/// Parse an easing-curve name into an `atlas_layout::Easing`.
+fn parse_easing(s: &str) -> Result<atlas_layout::Easing, String> {
+    match s {
+        "linear" => Ok(atlas_layout::Easing::Linear),
+        "ease-out-cubic" => Ok(atlas_layout::Easing::EaseOutCubic),
+        "ease-in-out-cubic" => Ok(atlas_layout::Easing::EaseInOutCubic),
+        other => Err(format!(
+            "animations curve: unknown curve {other:?} (expected linear, ease-out-cubic, or ease-in-out-cubic)"
+        )),
+    }
 }
 
 pub(crate) fn parse_color(s: &str) -> Result<[f32; 4], String> {

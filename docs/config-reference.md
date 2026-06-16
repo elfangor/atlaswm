@@ -55,6 +55,14 @@ resize {
     step-share 0.05
 }
 
+// Animations. enable #false (or duration-ms 0) = instant. curve is one of
+// linear, ease-out-cubic, ease-in-out-cubic.
+animations {
+    enable #true
+    duration-ms 150
+    curve "ease-out-cubic"
+}
+
 // Diagnostics: when on, every action and its resolved target is
 // appended to $XDG_STATE_HOME/atlaswm/trace.log (fresh per session).
 debug {
