@@ -166,15 +166,15 @@ impl AtlasState {
         };
         let (w, h) = (mode.size.w, mode.size.h);
         let stride = w * 4;
-        // Advertise a single shm format equal to the readback format.
+        // shm buffer (event 0) is valid at every version.
         frame.buffer(wl_shm::Format::Xrgb8888, w as u32, h as u32, stride as u32);
-        // Also offer a dmabuf of the same format (zero-copy path, #2). Xrgb8888
-        // is the linux-dmabuf baseline this renderer already advertises to
-        // clients, so the client can allocate it and we can bind it; if a
-        // specific dmabuf bind fails at copy time we `failed()` (the client
-        // falls back to shm).
-        frame.linux_dmabuf(Fourcc::Xrgb8888 as u32, w as u32, h as u32);
-        frame.buffer_done();
+        // linux_dmabuf (event 5) + buffer_done (event 6) are v3-only — sending
+        // them to a v1/v2 client (e.g. grim binds v1) is a protocol error
+        // ("no event 5"). Gate on the negotiated frame version.
+        if frame.version() >= 3 {
+            frame.linux_dmabuf(Fourcc::Xrgb8888 as u32, w as u32, h as u32);
+            frame.buffer_done();
+        }
     }
 }
 
