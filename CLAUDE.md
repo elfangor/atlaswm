@@ -1040,6 +1040,49 @@ clean). **Session-gated** — the user sets `idle { timeout 5  command "swaylock
 video → suppressed, full timeout after. Spec/plan: `…/2026-06-16-auto-lock*`.
 **This is the auto-lock follow-up idle-notify unblocked.**
 
+**Screen sharing #1 — wlr-screencopy output capture (shm) SHIPPED (2026-06-16),
+session-test-pending** — the first of FOUR screen-share sub-projects (Route A:
+atlaswm speaks `wlr-screencopy`, the external **xdg-desktop-portal-wlr (xdpw)**
+does the D-Bus portal + picker + pipewire). This MVP lets xdpw capture a whole
+monitor → Meet/Discord/OBS screen share works (CPU-readback path). Smithay 0.7
+has **no screencopy helper**, so the two globals are **hand-wired** in
+`atlaswm/src/screencopy.rs` (the `system_bell.rs` pattern) using the
+`wayland-protocols-wlr` bindings Smithay already re-exports (`smithay::reexports::
+wayland_protocols_wlr` — **no new dep**, version-matched). Flow: `capture_output`
+advertises an `Xrgb8888` shm buffer (output mode size, stride w*4) + `buffer_done`;
+`copy`/`copy_with_damage` validate the client buffer (format + pure
+`shm_dims_ok(w,h,stride,…)`, 5 unit tests) and park a `PendingScreencopy{frame,
+output,buffer}` on `AtlasState.screencopy_pending`; the **DRM render path**
+(`render_surface`), right after `render_frame` composites an output, calls
+`screencopy::service_screencopy` which re-renders that output's SAME composited
+`elements` into a **separate offscreen `GlesTexture`** (`Offscreen::create_buffer`
+→ `Bind::bind` → `OutputDamageTracker::render_output(age 0)`), reads it back via
+**`ExportMem`** (`copy_framebuffer` → `map_texture`) and row-copies (stride/offset
+honored, bounds-checked) into the client shm buffer, then sends `flags(YInvert)`
+(GLES readback is bottom-up) + `ready`. **`failed()` on every reject** (nested
+winit / locked / region / unresolved output / bad buffer / render error) so xdpw
+never hangs. **Safety:** the offscreen render is fully independent of scanout — with
+no screencast client `service_screencopy` sees an empty Vec and does nothing, so a
+plain session is byte-for-byte unchanged; a lock engaged after a copy is parked
+captures the **locker** (the render path's `elements` are lock-only when locked),
+never the desktop. Cursor follows the composited frame (xdpw embeds it by default);
+the `overlay_cursor`-exclusion, region capture, dmabuf zero-copy, and
+`copy_with_damage` damage events are the **later sub-projects** (#2 dmabuf, #3
+cursor/region/damage, #4 NixOS xdpw wiring). **Known limitations** (deferred): a
+parked frame for a hot-unplugged output lingers until the client destroys it
+(hotplug gap); `already_used` not enforced for a non-conformant client's
+post-service re-`copy`; the synchronous per-frame readback may want a perf pass
+(cache the offscreen / cap fps) under sustained 1080p60 capture. Built
+subagent-driven (4 tasks, reviewed each + an opus whole-feature pass confirming
+disabled-path inertness, the borrow ordering, the age-0 full-render — black-frame
+risk LOW, no-double-ready, and the lock-no-leak property; READY TO SHIP; workspace
+306, clippy clean). **Session-gated** — the user must install xdpw (NixOS:
+`xdg.portal.wlr.enable = true` + `config.atlaswm."org.freedesktop.impl.portal.
+ScreenCast" = ["wlr"]`; chooser `dmenu`/wofi picks a WHOLE monitor since #1 is
+full-output) and relogin, then share a monitor via OBS "Screen Capture
+(PipeWire)" / `wf-recorder` / a Meet "Share screen" → the monitor (bars included)
+appears. Spec/plan: `…/2026-06-16-screencast-wlr-screencopy*`.
+
 M3a (KDL config + live reload) shipped (2026-06-11): config at the XDG
 path drives binds, xkb input, and colors; bad config never takes the
 session down (load errors fall back, live reload via 1 Hz mtime poll
