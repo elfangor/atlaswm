@@ -313,6 +313,9 @@ pub struct AtlasState {
     /// wlr-screencopy captures awaiting the next render of their output.
     /// Serviced + drained in the DRM render path. See `crate::screencopy`.
     pub screencopy_pending: Vec<crate::screencopy::PendingScreencopy>,
+    /// GPU-hang resilience tracker (DRM only; inert under winit). When rendering
+    /// fails continuously the compositor exits cleanly to greetd.
+    pub gpu_health: crate::backend::drm::GpuHealth,
 }
 
 /// A plane's placed windows (gap-inset) plus the decoration strip buffers
@@ -585,6 +588,7 @@ impl AtlasState {
             active_submap: None,
             resize_highlight: None,
             screencopy_pending: Vec::new(),
+            gpu_health: crate::backend::drm::GpuHealth::new(),
         }
     }
 

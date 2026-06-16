@@ -27,6 +27,7 @@ use std::path::Path;
 
 mod render_state;
 mod gpu_health;
+pub(crate) use gpu_health::GpuHealth;
 
 use smithay::backend::{
     allocator::gbm::{GbmAllocator, GbmBufferFlags, GbmDevice},
@@ -87,6 +88,12 @@ pub type AtlasDrmCompositor = DrmCompositor<
 /// even with no windows mapped (a dark slate, distinct from a black/blank
 /// screen so the hardware gate is unambiguous).
 const CLEAR_COLOR: [f32; 4] = [0.1, 0.1, 0.12, 1.0];
+
+/// How long rendering may fail continuously (no successful present anywhere)
+/// before atlaswm concludes the GPU is unrecoverable and exits to greetd. Long
+/// enough to ride out a transient (mode-set / hotplug / VT round-trip), short
+/// enough that a real wedge ends the opaque freeze fast.
+const GPU_GIVE_UP: std::time::Duration = std::time::Duration::from_secs(5);
 
 /// The DRM session backend state. Single GPU, single renderer — no
 /// `GpuManager`/multi-GPU (anvil's complexity is deferred; see the
@@ -228,8 +235,10 @@ pub fn init_drm(
                         }
                     }
                 }
-                // The `&mut backend` borrow above has ended; reschedule every
-                // surface (restarts the render loop after the VT switch).
+                // The `&mut backend` borrow above has ended; forget any
+                // failure streak that accrued while the device was paused, then
+                // reschedule every surface (restarts the render loop).
+                data.gpu_health.reset();
                 data.schedule_render();
             }
         })
@@ -1049,7 +1058,7 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
     let cursor_count = cursor_elements.len();
     let elements: Vec<LayerElement> = cursor_elements.into_iter().chain(elements).collect();
 
-    let presented = match surface.compositor.render_frame(
+    let (presented, render_ok) = match surface.compositor.render_frame(
         &mut device.renderer,
         &elements,
         CLEAR_COLOR,
@@ -1063,22 +1072,23 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
                 // A failed queue means no flip and no vblank, so treat it as
                 // not-presented → `Idle` and let a later `schedule_render` retry.
                 match surface.compositor.queue_frame(()) {
-                    Ok(()) => true,
+                    Ok(()) => (true, true),
                     Err(err) => {
                         tracing::warn!(?node, ?crtc, "queue_frame failed: {err}");
-                        false
+                        (false, false)
                     }
                 }
             } else {
                 // Empty (no damage): nothing queued, no vblank will fire. Go
                 // Idle; the next `schedule_render` re-arms a single render. This
-                // deletes the old ~60 Hz idle Timer re-arm (#22).
-                false
+                // deletes the old ~60 Hz idle Timer re-arm (#22). The GPU
+                // rendered fine, so this is a SUCCESS for health purposes.
+                (false, true)
             }
         }
         Err(err) => {
             tracing::warn!(?node, ?crtc, "render_frame failed: {err}");
-            false
+            (false, false)
         }
     };
     surface.render_state.on_present(presented);
@@ -1152,4 +1162,30 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
     state.space.refresh();
     state.popups.cleanup();
     let _ = state.display_handle.flush_clients();
+
+    // GPU-hang resilience: an errored render (or a failed queue) is a failure;
+    // an empty or presented frame is a success. If rendering has failed
+    // continuously past the window the GPU is wedged (e.g. an nvidia Xid fault)
+    // — staying up just yields an opaque frozen session, so exit cleanly to
+    // greetd (releases DRM master + logs the cause). This does NOT recover the
+    // GPU; a reboot is still needed.
+    if render_ok {
+        state.gpu_health.record_success();
+    } else if state
+        .gpu_health
+        .record_failure(state.start_time.elapsed(), GPU_GIVE_UP)
+    {
+        tracing::error!(
+            "GPU appears unrecoverable: rendering has failed continuously for over {}s \
+             — exiting to the login manager. Most likely an nvidia Xid GPU fault (check \
+             `journalctl -k` for 'Xid'); the GPU needs a reboot.",
+            GPU_GIVE_UP.as_secs()
+        );
+        // On a GPU-wide wedge every output's surface fails in the same calloop
+        // dispatch, so each failing surface reaches this branch before the loop
+        // checks the stop flag — `shutdown()` runs more than once. That is
+        // harmless: it is idempotent (children already drained, ipc path taken,
+        // loop_signal.stop() set again), and nothing runs after it here.
+        state.shutdown();
+    }
 }

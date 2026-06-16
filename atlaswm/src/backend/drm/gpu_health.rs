@@ -13,9 +13,6 @@
 //! Transitions are pure (time in, bool out), so they are unit-tested here; the
 //! call site only turns the returned bool into a `shutdown()`.
 
-// Removed in Task 2 once the tracker is wired into the render loop.
-#![allow(dead_code)]
-
 use std::time::Duration;
 
 /// Render-health tracker. `failing_since` holds the elapsed-time stamp of the
@@ -38,6 +35,8 @@ impl GpuHealth {
     /// Forget any failure streak (used on VT-resume, where a stray render on a
     /// paused device may have failed). Same effect as a success.
     pub fn reset(&mut self) {
+        // Intentionally identical to record_success; the distinct name documents
+        // the different call site (VT-resume vs a normal successful render).
         self.failing_since = None;
     }
 
@@ -85,6 +84,14 @@ mod tests {
         let mut h = GpuHealth::new();
         assert!(!h.record_failure(s(100), GIVE_UP)); // clock starts at 100
         assert!(h.record_failure(s(106), GIVE_UP), "6s > 5s window -> give up");
+    }
+
+    #[test]
+    fn failure_exactly_at_boundary_does_not_give_up() {
+        let mut h = GpuHealth::new();
+        assert!(!h.record_failure(s(100), GIVE_UP)); // clock starts at 100
+        assert!(!h.record_failure(s(105), GIVE_UP), "5s == window, not yet exceeded");
+        assert!(h.record_failure(s(106), GIVE_UP), "6s > window -> give up");
     }
 
     #[test]
