@@ -1,0 +1,158 @@
+//! Pure animation primitives: easing curves + a normalized timeline.
+//!
+//! Time-based and stateless w.r.t. frame delta — each frame computes the value
+//! from the absolute `now` (a `Duration` against a shared monotonic clock, i.e.
+//! `AtlasState.start_time.elapsed()`). No accumulation, no per-frame `dt`.
+
+use std::time::Duration;
+
+use crate::geometry::Point;
+
+/// Easing curve: maps normalized time t∈[0,1] to eased t'∈[0,1] (f(0)=0, f(1)=1).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Easing {
+    Linear,
+    #[default]
+    EaseOutCubic,
+    EaseInOutCubic,
+}
+
+impl Easing {
+    pub fn apply(self, t: f32) -> f32 {
+        let t = t.clamp(0.0, 1.0);
+        match self {
+            Easing::Linear => t,
+            Easing::EaseOutCubic => 1.0 - (1.0 - t).powi(3),
+            Easing::EaseInOutCubic => {
+                if t < 0.5 {
+                    4.0 * t * t * t
+                } else {
+                    1.0 - (-2.0 * t + 2.0).powi(3) / 2.0
+                }
+            }
+        }
+    }
+}
+
+/// A normalized animation timeline: `start` + `duration` against the shared clock.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct AnimClock {
+    start: Duration,
+    duration: Duration,
+}
+
+impl AnimClock {
+    pub fn new(start: Duration, duration: Duration) -> Self {
+        Self { start, duration }
+    }
+
+    /// Linear progress 0..1, clamped. A zero duration is instant (always 1.0);
+    /// `now` before `start` is 0.0; at/after `start+duration` is 1.0.
+    pub fn progress(&self, now: Duration) -> f32 {
+        if self.duration.is_zero() {
+            return 1.0;
+        }
+        let Some(elapsed) = now.checked_sub(self.start) else {
+            return 0.0;
+        };
+        (elapsed.as_secs_f32() / self.duration.as_secs_f32()).clamp(0.0, 1.0)
+    }
+
+    pub fn eased(&self, now: Duration, easing: Easing) -> f32 {
+        easing.apply(self.progress(now))
+    }
+
+    pub fn finished(&self, now: Duration) -> bool {
+        if self.duration.is_zero() {
+            return true;
+        }
+        now >= self.start + self.duration
+    }
+}
+
+/// Integer-point interpolation (rounded): `from` at t=0, `to` at t=1.
+pub fn lerp_point(from: Point, to: Point, t: f32) -> Point {
+    Point {
+        x: (from.x as f32 + (to.x as f32 - from.x as f32) * t).round() as i32,
+        y: (from.y as f32 + (to.y as f32 - from.y as f32) * t).round() as i32,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::Duration;
+
+    fn ms(n: u64) -> Duration {
+        Duration::from_millis(n)
+    }
+
+    #[test]
+    fn easing_endpoints_are_zero_and_one() {
+        for e in [Easing::Linear, Easing::EaseOutCubic, Easing::EaseInOutCubic] {
+            assert!((e.apply(0.0) - 0.0).abs() < 1e-6, "{e:?} f(0)");
+            assert!((e.apply(1.0) - 1.0).abs() < 1e-6, "{e:?} f(1)");
+        }
+    }
+
+    #[test]
+    fn easing_clamps_outside_unit_interval() {
+        assert_eq!(Easing::Linear.apply(-1.0), 0.0);
+        assert_eq!(Easing::Linear.apply(2.0), 1.0);
+    }
+
+    #[test]
+    fn easing_midpoints() {
+        assert!((Easing::Linear.apply(0.5) - 0.5).abs() < 1e-6);
+        // ease-out-cubic is past halfway at t=0.5 (fast start): 1-(0.5)^3 = 0.875
+        assert!((Easing::EaseOutCubic.apply(0.5) - 0.875).abs() < 1e-6);
+        // ease-in-out-cubic is symmetric: 0.5 at t=0.5
+        assert!((Easing::EaseInOutCubic.apply(0.5) - 0.5).abs() < 1e-6);
+        // ease-in-out-cubic strictly below 0.5 (the t<0.5 branch): 4*0.25^3 = 0.0625
+        assert!((Easing::EaseInOutCubic.apply(0.25) - 0.0625).abs() < 1e-6);
+    }
+
+    #[test]
+    fn default_easing_is_ease_out_cubic() {
+        assert_eq!(Easing::default(), Easing::EaseOutCubic);
+    }
+
+    #[test]
+    fn clock_progress_endpoints_and_mid() {
+        let c = AnimClock::new(ms(100), ms(200)); // 100..300
+        assert_eq!(c.progress(ms(50)), 0.0, "before start");
+        assert_eq!(c.progress(ms(100)), 0.0, "at start");
+        assert!((c.progress(ms(200)) - 0.5).abs() < 1e-6, "mid");
+        assert_eq!(c.progress(ms(300)), 1.0, "at end");
+        assert_eq!(c.progress(ms(500)), 1.0, "past end");
+    }
+
+    #[test]
+    fn clock_zero_duration_is_instant() {
+        let c = AnimClock::new(ms(100), ms(0));
+        assert_eq!(c.progress(ms(100)), 1.0);
+        assert!(c.finished(ms(100)), "0-duration finishes immediately");
+    }
+
+    #[test]
+    fn clock_finished_boundary() {
+        let c = AnimClock::new(ms(100), ms(200));
+        assert!(!c.finished(ms(299)));
+        assert!(c.finished(ms(300)), "finished at exactly start+duration");
+    }
+
+    #[test]
+    fn lerp_point_endpoints_and_mid() {
+        let a = Point { x: 0, y: 100 };
+        let b = Point { x: 200, y: 300 };
+        assert_eq!(lerp_point(a, b, 0.0), a);
+        assert_eq!(lerp_point(a, b, 1.0), b);
+        assert_eq!(lerp_point(a, b, 0.5), Point { x: 100, y: 200 });
+        // negative deltas
+        let c = Point { x: 200, y: 0 };
+        let d = Point { x: 0, y: -100 };
+        assert_eq!(lerp_point(c, d, 0.0), c);
+        assert_eq!(lerp_point(c, d, 1.0), d);
+        assert_eq!(lerp_point(c, d, 0.5), Point { x: 100, y: -50 });
+    }
+}
