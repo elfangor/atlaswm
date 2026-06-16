@@ -140,6 +140,7 @@ pub fn output_elements(
     renderer: &mut GlesRenderer,
     space: &smithay::desktop::Space<Window>,
     tab_strips: &[(atlas_layout::Point, SolidColorBuffer)],
+    override_redirect: &[(Window, Point<i32, Logical>)],
     pan: atlas_layout::Point,
     zoom: f64,
     size: smithay::utils::Size<i32, Physical>,
@@ -257,10 +258,17 @@ pub fn output_elements(
             .collect()
     };
 
+    // OR menus/tooltips: above normal windows, below the overlay/top layer
+    // surfaces and the cursor. Plane-space (pan+zoom), NOT screen-space — see
+    // `override_redirect_elements`. No-op (empty Vec) when there are none, so
+    // the common case is byte-identical.
+    let or_elements = override_redirect_elements(renderer, override_redirect, pan, zoom, content_offset);
+
     let mut elements: Vec<LayerElement> = Vec::new();
     for (layer, loc) in &above {
         elements.extend(layer_relocate(layer, *loc, renderer));
     }
+    elements.extend(or_elements);
     elements.extend(content);
     for (layer, loc) in &below {
         elements.extend(layer_relocate(layer, *loc, renderer));
@@ -394,6 +402,61 @@ pub fn output_elements_for_plane(
     elements.extend(content);
     for (layer, loc) in &below {
         elements.extend(layer_relocate(layer, *loc, renderer));
+    }
+    elements
+}
+
+/// Render XWayland override-redirect (OR) windows — menus, tooltips, popups —
+/// in PLANE space, i.e. with the SAME pan+zoom+`content_offset` transform as
+/// normal plane windows. This is the correct transform (NOT screen-space):
+/// XWayland is rootless with a single flat X11 screen, and atlaswm configures
+/// managed X11 windows to their PLANE-coordinate slot (`state::configure_window`
+/// → `X11Surface::configure`), so the X server reports OR geometry in that same
+/// plane space (the menu is positioned relative to its parent, which lives at
+/// plane coords). Drawing them here — as a dedicated topmost-of-content pass
+/// rather than as ordinary `Space` elements — guarantees a menu sits ABOVE
+/// normal windows (the `Space` would interleave them by stack order) while the
+/// caller keeps them below the overlay/top layer surfaces and the cursor.
+///
+/// `windows` carries each OR window paired with its plane-space top-left
+/// (`X11Surface::geometry().loc`). Empty `windows` → empty Vec, so a session
+/// with no OR windows is byte-identical to one without this pass.
+pub fn override_redirect_elements(
+    renderer: &mut GlesRenderer,
+    windows: &[(Window, Point<i32, Logical>)],
+    pan: atlas_layout::Point,
+    zoom: f64,
+    content_offset: Point<i32, Physical>,
+) -> Vec<LayerElement> {
+    let origin = Point::<i32, Physical>::from((0, 0));
+    let content_relocate =
+        |ze: ZoomedElement| RelocateRenderElement::from_element(ze, content_offset, Relocate::Relative);
+
+    let mut elements: Vec<LayerElement> = Vec::new();
+    for (window, geo_loc) in windows {
+        // Match the Space's `render_location` (= mapped_loc - geometry().loc):
+        // a window MAPPED at `geo_loc` has its *geometry* land there. Subtract
+        // the window's own geometry().loc so a (rare) CSD-margin X11 surface
+        // lands identically to the Space path; for a plain OR window this is
+        // (0,0). Then express viewport-relative (minus pan) like the strips.
+        let win_geo = window.geometry().loc;
+        let loc = Point::<i32, Physical>::from((
+            geo_loc.x - win_geo.x - pan.x,
+            geo_loc.y - win_geo.y - pan.y,
+        ));
+        let win_elems: Vec<WaylandSurfaceRenderElement<GlesRenderer>> = window.render_elements(
+            renderer,
+            loc,
+            Scale::from(1.0),
+            1.0,
+        );
+        elements.extend(win_elems.into_iter().map(|elem| {
+            content_relocate(RescaleRenderElement::from_element(
+                AtlasRenderElement::Window(elem),
+                origin,
+                zoom,
+            ))
+        }));
     }
     elements
 }

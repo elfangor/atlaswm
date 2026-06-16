@@ -845,6 +845,10 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
     // the &mut backend borrow. Never shown on a divergent output.
     let highlight = state.active_highlight_strips();
     let seam = state.active_seam_strips();
+    // XWayland override-redirect menus/tooltips: owned (Arc) clones with their
+    // plane-space geometry, captured before the &mut backend borrow. Drawn only
+    // on the Space (active-plane) path below; empty without X11 menus.
+    let override_redirect = state.override_redirect_windows();
 
     // Extract the loop handle before taking the mutable field-disjoint borrow
     // of backend/device/surface — both live under `state.backend` so a
@@ -892,6 +896,7 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
                     &mut device.renderer,
                     &state.space,
                     &strips,
+                    &override_redirect,
                     pan,
                     zoom,
                     size,
@@ -1078,6 +1083,17 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
         // non-active output's directly-rendered plane (Phase 3d) stays live too.
         let now = state.start_time.elapsed();
         state.windows.iter().for_each(|(_, window)| {
+            window.send_frame(
+                &output,
+                now,
+                Some(std::time::Duration::ZERO),
+                |_, _| Some(output.clone()),
+            )
+        });
+        // XWayland override-redirect menus/tooltips live in `x11_unmanaged`, not
+        // `state.windows`, so they need frame callbacks here too (issue #20) or a
+        // menu that throttles on them would stall after its first frame.
+        state.x11_unmanaged.iter().for_each(|window| {
             window.send_frame(
                 &output,
                 now,

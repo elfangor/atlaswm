@@ -192,9 +192,12 @@ pub struct AtlasState {
     /// Surfaces currently holding an idle inhibitor; any present suppresses idle.
     pub idle_inhibitors: std::collections::HashSet<WlSurface>,
     /// Override-redirect X11 windows (menus, tooltips, popups). NOT tiled and
-    /// never toplevel-focusable; mapped into the `Space` at their requested
-    /// geometry so the existing render draws them. Kept apart from `windows`
-    /// (the managed/tiled list) so the layout never sees them.
+    /// never toplevel-focusable. Kept OUT of the `Space` (issue #20): a
+    /// dedicated render pass (`render::override_redirect_elements`) draws them
+    /// in PLANE space (pan+zoom) above normal windows, and `surface_under`
+    /// hit-tests them before the Space — both re-deriving the position from the
+    /// X11 surface geometry each frame. Kept apart from `windows` (the
+    /// managed/tiled list) so the layout never sees them.
     pub x11_unmanaged: Vec<Window>,
 
     pub seat: Seat<Self>,
@@ -1953,6 +1956,24 @@ impl AtlasState {
         if let Some(hit) = layer_hit(above) {
             return Some(hit);
         }
+        // XWayland override-redirect menus/tooltips: above normal windows (the
+        // render draws them topmost-of-content), below the overlay/top layers
+        // checked above. They live in PLANE space (not the Space — issue #20),
+        // so hit-test with `pos` (plane coords), the same space the Space path
+        // uses. Iterate last-mapped first (topmost). `render_location` mirrors
+        // the Space: the surface tree origin is `geo.loc - geometry().loc`.
+        for window in self.x11_unmanaged.iter().rev() {
+            let Some(x11) = window.x11_surface() else {
+                continue;
+            };
+            let location = x11.geometry().loc - window.geometry().loc;
+            if let Some(hit) = window
+                .surface_under(pos - location.to_f64(), WindowSurfaceType::ALL)
+                .map(|(s, p)| (s, (p + location).to_f64()))
+            {
+                return Some(hit);
+            }
+        }
         // Windows (the plane).
         if let Some(hit) = self.space.element_under(pos).and_then(|(window, location)| {
             window
@@ -1967,6 +1988,19 @@ impl AtlasState {
             return None;
         }
         layer_hit(&[WlrLayer::Bottom, WlrLayer::Background])
+    }
+
+    /// XWayland override-redirect windows paired with their PLANE-space
+    /// top-left (`X11Surface::geometry().loc`). Cloned (Window is Arc-backed)
+    /// so the caller can hold it across a `&mut backend` borrow. The render
+    /// pass (`render::override_redirect_elements`) draws each with the plane
+    /// pan+zoom transform; the list is empty in a session without X11 menus,
+    /// keeping that case byte-identical.
+    pub fn override_redirect_windows(&self) -> Vec<(Window, Point<i32, Logical>)> {
+        self.x11_unmanaged
+            .iter()
+            .filter_map(|w| w.x11_surface().map(|x| (w.clone(), x.geometry().loc)))
+            .collect()
     }
 
     pub fn window_for(&self, id: WindowId) -> Option<&Window> {

@@ -35,7 +35,9 @@
 //! handlers/mod.rs forwards seat selection changes to `X11Wm::new_selection`
 //! and pumps a Wayland-app paste of an X selection via `X11Wm::send_selection`.
 //!
-//! Override-redirect is best-effort (see `mapped_override_redirect_window`).
+//! Override-redirect windows (menus/tooltips) are tracked in `x11_unmanaged`
+//! and drawn + hit-tested in PLANE space by a dedicated path (issue #20), not
+//! the `Space` — see `mapped_override_redirect_window`.
 
 use std::os::unix::io::OwnedFd;
 
@@ -203,19 +205,25 @@ impl XwmHandlerImpl for AtlasState {
 
     fn mapped_override_redirect_window(&mut self, surface: X11Surface) {
         // Menus / tooltips / popups: never tiled, never toplevel-focusable.
-        // Map into the Space at the geometry X set so the existing render draws
-        // it. NOTE (Phase 1 compromise): the Space content is panned by the
-        // viewport, but X11 OR geometry is absolute screen coords — so an OR
-        // window is offset by the current pan and unzoomed-positioned. Good
-        // enough to not crash and usually right at pan (0,0)/zoom 1.0; a
-        // screen-space OR pass is left for a later phase.
-        let geo = surface.geometry();
+        // Tracked in `x11_unmanaged` (NOT the Space) and drawn by a dedicated
+        // screen-of-content render pass (`render::override_redirect_elements`,
+        // prepended above normal windows below the overlay layer + cursor),
+        // re-deriving the position from the X11 surface geometry each frame.
+        //
+        // Coordinate note: an OR window's `geometry().loc` is in PLANE space
+        // (XWayland is rootless / single flat screen, and atlaswm configures
+        // managed X11 windows to plane-coordinate slots — so X positions the
+        // menu relative to its parent in that same space). The OR pass applies
+        // the plane pan+zoom transform, NOT a fixed screen-space one: a menu
+        // tracks its parent through pan/zoom. Keeping OR windows out of the
+        // `Space` (where they'd interleave with managed windows by stack order
+        // and risk rendering under a later-raised window) guarantees they stay
+        // above content. Issue #20.
         let window = Window::new_x11_window(surface);
         // Avoid duplicates if X re-maps the same OR window.
         if !self.x11_unmanaged.contains(&window) {
-            self.x11_unmanaged.push(window.clone());
+            self.x11_unmanaged.push(window);
         }
-        self.space.map_element(window, geo.loc, true);
     }
 
     fn unmapped_window(&mut self, surface: X11Surface) {
@@ -332,21 +340,15 @@ impl XwmHandlerImpl for AtlasState {
 
     fn configure_notify(
         &mut self,
-        surface: X11Surface,
-        geometry: Rectangle<i32, Logical>,
+        _surface: X11Surface,
+        _geometry: Rectangle<i32, Logical>,
         _above: Option<u32>,
     ) {
-        // Keep the Space element position in sync for an override-redirect
-        // window that moved/resized itself (managed windows are positioned by
-        // sync_layout, not here).
-        if let Some(window) = self
-            .x11_unmanaged
-            .iter()
-            .find(|w| w.x11_surface() == Some(&surface))
-            .cloned()
-        {
-            self.space.map_element(window, geometry.loc, true);
-        }
+        // An override-redirect window moved/resized itself. Nothing to do: it's
+        // not in the `Space` (issue #20) — the OR render pass re-reads
+        // `X11Surface::geometry()` for the new position every frame, so the move
+        // is picked up automatically. Managed windows are positioned by
+        // sync_layout, not here.
     }
 
     fn fullscreen_request(&mut self, surface: X11Surface) {

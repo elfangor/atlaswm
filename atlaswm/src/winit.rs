@@ -212,6 +212,10 @@ pub fn init_winit(
                     // computed before the &mut backend borrow.
                     let highlight = state.active_highlight_strips();
                     let seam = state.active_seam_strips();
+                    // XWayland override-redirect menus/tooltips: owned (Arc)
+                    // clones with their plane-space geometry, captured before
+                    // the &mut backend borrow. Empty without X11 menus.
+                    let override_redirect = state.override_redirect_windows();
                     let backend = state.backend.as_mut().unwrap().winit_mut();
                     let (renderer, mut framebuffer) = backend.bind().unwrap();
                     let elements = if let Some(lock) = lock {
@@ -230,6 +234,7 @@ pub fn init_winit(
                             renderer,
                             &state.space,
                             &strips,
+                            &override_redirect,
                             vp,
                             zoom,
                             size,
@@ -468,6 +473,18 @@ pub fn init_winit(
                             |_, _| Some(output.clone()),
                         )
                     });
+                }
+
+                // XWayland override-redirect menus/tooltips: not in the Space
+                // (issue #20), so they need frame callbacks here or a menu that
+                // throttles on them would stall after its first frame.
+                for window in &state.x11_unmanaged {
+                    window.send_frame(
+                        &output,
+                        state.start_time.elapsed(),
+                        Some(Duration::ZERO),
+                        |_, _| Some(output.clone()),
+                    );
                 }
 
                 // Layer-shell clients (bars/panels) need frame callbacks too,
