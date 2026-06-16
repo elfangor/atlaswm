@@ -78,6 +78,11 @@ pub fn lerp_point(from: Point, to: Point, t: f32) -> Point {
     }
 }
 
+/// Scalar interpolation: `from` at t=0, `to` at t=1.
+pub fn lerp_f32(from: f32, to: f32, t: f32) -> f32 {
+    from + (to - from) * t
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -154,5 +159,12 @@ mod tests {
         assert_eq!(lerp_point(c, d, 0.0), c);
         assert_eq!(lerp_point(c, d, 1.0), d);
         assert_eq!(lerp_point(c, d, 0.5), Point { x: 100, y: -50 });
+    }
+
+    #[test]
+    fn lerp_f32_endpoints_and_mid() {
+        assert_eq!(lerp_f32(1.0, 0.5, 0.0), 1.0);
+        assert_eq!(lerp_f32(1.0, 0.5, 1.0), 0.5);
+        assert!((lerp_f32(1.0, 0.5, 0.5) - 0.75).abs() < 1e-6);
     }
 }

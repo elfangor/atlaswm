@@ -7,17 +7,19 @@
 
 use std::time::Duration;
 
-use crate::anim::{lerp_point, AnimClock, Easing};
+use crate::anim::{lerp_f32, lerp_point, AnimClock, Easing};
 use crate::geometry::{Point, Rect, Size};
 
 /// Margin around the fit-plane bounding box, plane px each side.
 const FIT_MARGIN: i32 = 32;
 
-/// An in-flight glide of the *displayed* pan from `from` to the viewport's
-/// current settled pan. `Copy` so `Viewport` stays `Copy`.
+/// An in-flight glide of the *displayed* VIEW (pan + zoom) from `from_pan`/
+/// `from_zoom` to the viewport's current settled pan/zoom. `Copy` so `Viewport`
+/// stays `Copy`.
 #[derive(Debug, Clone, Copy, PartialEq)]
-struct PanAnim {
-    from: Point,
+struct ViewAnim {
+    from_pan: Point,
+    from_zoom: f32,
     clock: AnimClock,
     easing: Easing,
 }
@@ -29,13 +31,13 @@ pub struct Viewport {
     at_fit: bool,
     /// The output's pixel size — the visible extent at zoom 1.
     size: Size,
-    /// An in-flight pan glide (scroll-to-focus easing), or `None` (settled).
-    pan_anim: Option<PanAnim>,
+    /// An in-flight view glide (scroll-to-focus + zoom easing), or `None`.
+    view_anim: Option<ViewAnim>,
 }
 
 impl Viewport {
     pub fn new(size: Size) -> Self {
-        Viewport { pan: Point { x: 0, y: 0 }, zoom: 1.0, at_fit: false, size, pan_anim: None }
+        Viewport { pan: Point { x: 0, y: 0 }, zoom: 1.0, at_fit: false, size, view_anim: None }
     }
 
     pub fn pan_point(&self) -> Point {
@@ -192,33 +194,60 @@ impl Viewport {
         }
     }
 
-    /// Begin gliding the displayed pan from `from` to the current settled pan
-    /// (the scroll-to-focus easing). `now`/`duration` are against the shared clock.
-    pub fn start_pan_anim(&mut self, from: Point, now: Duration, duration: Duration, easing: Easing) {
-        self.pan_anim = Some(PanAnim { from, clock: AnimClock::new(now, duration), easing });
+    /// Begin gliding the displayed view from `from_pan`/`from_zoom` to the
+    /// current settled pan/zoom (scroll-to-focus + zoom easing). `now`/`duration`
+    /// are against the shared clock. Pass the currently-displayed pan/zoom
+    /// (`animated_pan(now)` / `animated_zoom(now)`) so a mid-glide re-trigger is
+    /// smooth.
+    pub fn start_view_anim(
+        &mut self,
+        from_pan: Point,
+        from_zoom: f32,
+        now: Duration,
+        duration: Duration,
+        easing: Easing,
+    ) {
+        self.view_anim = Some(ViewAnim {
+            from_pan,
+            from_zoom,
+            clock: AnimClock::new(now, duration),
+            easing,
+        });
     }
 
     /// The pan to RENDER at `now`: the eased value while a glide is in flight,
     /// else the settled pan. (`pan_point()` always returns the settled pan, for
     /// logic / hit-testing.)
     pub fn animated_pan(&self, now: Duration) -> Point {
-        match &self.pan_anim {
+        match &self.view_anim {
             Some(a) if !a.clock.finished(now) => {
-                lerp_point(a.from, self.pan, a.clock.eased(now, a.easing))
+                lerp_point(a.from_pan, self.pan, a.clock.eased(now, a.easing))
             }
             _ => self.pan,
         }
     }
 
-    /// Is a pan glide still in flight at `now`?
-    pub fn is_pan_animating(&self, now: Duration) -> bool {
-        self.pan_anim.as_ref().is_some_and(|a| !a.clock.finished(now))
+    /// The zoom to RENDER at `now`: the eased value while a glide is in flight,
+    /// else the settled zoom. (`zoom()` always returns the settled zoom, for
+    /// logic / hit-testing.)
+    pub fn animated_zoom(&self, now: Duration) -> f32 {
+        match &self.view_anim {
+            Some(a) if !a.clock.finished(now) => {
+                lerp_f32(a.from_zoom, self.zoom, a.clock.eased(now, a.easing))
+            }
+            _ => self.zoom,
+        }
+    }
+
+    /// Is a view glide still in flight at `now`?
+    pub fn is_view_animating(&self, now: Duration) -> bool {
+        self.view_anim.as_ref().is_some_and(|a| !a.clock.finished(now))
     }
 
     /// Drop a finished glide (called once per frame by the shell).
-    pub fn advance_pan(&mut self, now: Duration) {
-        if self.pan_anim.as_ref().is_some_and(|a| a.clock.finished(now)) {
-            self.pan_anim = None;
+    pub fn advance_view(&mut self, now: Duration) {
+        if self.view_anim.as_ref().is_some_and(|a| a.clock.finished(now)) {
+            self.view_anim = None;
         }
     }
 }
@@ -368,7 +397,7 @@ mod tests {
         v.scroll_to(Rect::new(2000, 0, 640, 800)); // settled pan.x = 1360
         let settled = v.pan_point();
         let from = Point { x: 0, y: 0 };
-        v.start_pan_anim(from, Duration::from_millis(0), Duration::from_millis(200), Easing::Linear);
+        v.start_view_anim(from, 1.0, Duration::from_millis(0), Duration::from_millis(200), Easing::Linear);
         // At start: displayed == from
         assert_eq!(v.animated_pan(Duration::from_millis(0)), from);
         // Mid (linear, 100/200 = 0.5): halfway
@@ -383,25 +412,25 @@ mod tests {
     }
 
     #[test]
-    fn is_pan_animating_tracks_the_window() {
+    fn is_view_animating_tracks_the_window() {
         use std::time::Duration;
         let mut v = vp();
-        assert!(!v.is_pan_animating(Duration::from_millis(0)), "none -> not animating");
-        v.start_pan_anim(Point { x: 0, y: 0 }, Duration::from_millis(0), Duration::from_millis(200), Easing::Linear);
-        assert!(v.is_pan_animating(Duration::from_millis(100)), "mid -> animating");
-        assert!(!v.is_pan_animating(Duration::from_millis(200)), "at end -> done");
-        assert!(!v.is_pan_animating(Duration::from_millis(500)), "past end -> done");
+        assert!(!v.is_view_animating(Duration::from_millis(0)), "none -> not animating");
+        v.start_view_anim(Point { x: 0, y: 0 }, 1.0, Duration::from_millis(0), Duration::from_millis(200), Easing::Linear);
+        assert!(v.is_view_animating(Duration::from_millis(100)), "mid -> animating");
+        assert!(!v.is_view_animating(Duration::from_millis(200)), "at end -> done");
+        assert!(!v.is_view_animating(Duration::from_millis(500)), "past end -> done");
     }
 
     #[test]
-    fn advance_pan_clears_a_finished_glide_only() {
+    fn advance_view_clears_a_finished_glide_only() {
         use std::time::Duration;
         let mut v = vp();
-        v.start_pan_anim(Point { x: 0, y: 0 }, Duration::from_millis(0), Duration::from_millis(200), Easing::Linear);
-        v.advance_pan(Duration::from_millis(100)); // not finished -> kept
-        assert!(v.is_pan_animating(Duration::from_millis(150)));
-        v.advance_pan(Duration::from_millis(300)); // finished -> cleared
-        assert!(!v.is_pan_animating(Duration::from_millis(300)));
+        v.start_view_anim(Point { x: 0, y: 0 }, 1.0, Duration::from_millis(0), Duration::from_millis(200), Easing::Linear);
+        v.advance_view(Duration::from_millis(100)); // not finished -> kept
+        assert!(v.is_view_animating(Duration::from_millis(150)));
+        v.advance_view(Duration::from_millis(300)); // finished -> cleared
+        assert!(!v.is_view_animating(Duration::from_millis(300)));
         assert_eq!(v.animated_pan(Duration::from_millis(300)), v.pan_point());
     }
 
@@ -411,5 +440,20 @@ mod tests {
         let mut v = vp();
         v.pan(50, 60);
         assert_eq!(v.animated_pan(Duration::from_millis(999)), v.pan_point());
+    }
+
+    #[test]
+    fn animated_zoom_glides_from_old_to_settled() {
+        use std::time::Duration;
+        let mut v = vp(); // zoom 1.0
+        v.zoom_set(0.5); // settled zoom = 0.5
+        let p = v.pan_point();
+        v.start_view_anim(p, 1.0, Duration::from_millis(0), Duration::from_millis(200), Easing::Linear);
+        assert_eq!(v.animated_zoom(Duration::from_millis(0)), 1.0, "from");
+        assert!((v.animated_zoom(Duration::from_millis(100)) - 0.75).abs() < 1e-6, "mid (linear)");
+        assert_eq!(v.animated_zoom(Duration::from_millis(200)), 0.5, "settled");
+        assert_eq!(v.animated_zoom(Duration::from_millis(500)), 0.5, "past end");
+        v.advance_view(Duration::from_millis(500));
+        assert_eq!(v.animated_zoom(Duration::from_millis(600)), v.zoom(), "no anim -> settled zoom");
     }
 }
