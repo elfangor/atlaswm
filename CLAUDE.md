@@ -38,6 +38,38 @@ M1 plan: `docs/superpowers/plans/2026-06-11-m1-nested-compositor.md`.
 
 ## Next step
 
+**Window position slide SHIPPED (2026-06-16), feel-test-pending** — animation
+sub-project **3a** (the user chose "all position changes" + "also animate size";
+that combined feature was split: 3a = position slide, **3b = size scale is the
+remaining follow-on**). Tiled windows now **slide** to their new position on
+move/swap/eject AND reflow (a window closes / a column resizes → neighbours
+slide to repack) instead of jumping. Pure `atlas_layout::PointAnim` (a
+self-contained from→to point glide; the viewport's `ViewAnim` reads its target
+off the Viewport, a window has none, so PointAnim stores both ends; +1 test).
+Shell: `AtlasState.window_anims: HashMap<WindowId, PointAnim>`; `sync_layout`
+detects a tiled window whose position changed (from = its currently-displayed
+Space position via `space.element_location`, captured BEFORE the remap so a
+mid-slide re-trigger continues smoothly) and records a glide; the render driver's
+new `apply_window_anims(now)` re-maps each animating window at the eased position
+**at the top of the render, before the Space is read** (winit Redraw start; DRM
+`render_surface` after `out_state`'s last use, before `output_elements`) — so
+render AND pointer hit-testing track the sliding window; the existing
+`is_animating`/`advance_animations` loop (extended to cover `window_anims`) drives
++ stops it. Cleanup on close (`remove_managed_window`), hidden-tab unmap, and the
+fullscreen-skip. **Excluded:** floats (drag = direct manipulation, via the
+`floating` set) and the fullscreen window; and — a review-caught fix — glide
+capture is gated on `self.drag_resize.is_none()` so a `Mod+RightClick` seam drag
+(which calls `sync_layout` per motion event) doesn't rubber-band the resized
+neighbours (they track the seam instantly). Active-output Space path only (a
+non-active divergent plane renders raw, no slide — consistent with pan/zoom
+scope). `enable #false` / `duration-ms 0` = byte-identical instant. Built
+subagent-driven (2 tasks — pure PointAnim, then integration — two-stage review
+each incl. an opus integration pass that caught the seam-drag rubber-band + a
+final whole-feature pass; READY TO MERGE; workspace 349, clippy clean). **Feel
+display-gated** — the user judges the slide look + that drags/fast-moves stay
+smooth. **Next: 3b (window size scale)** — per-axis `RescaleRenderElement` buffer
+scaling on top of `window_anims`. Spec/plan: `…/2026-06-16-window-move-slide*`.
+
 **Zoom easing SHIPPED (2026-06-16), feel-test-pending** — the SECOND animation
 sub-project, completing the viewport pan/zoom easing pair. The zoom ladder / fit
 / reset (`Mod+z`, `Mod+scroll`, `zoom-fit`, `zoom-reset`) now **glide** instead
