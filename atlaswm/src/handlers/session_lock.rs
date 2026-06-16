@@ -51,6 +51,10 @@ impl SessionLockHandler for AtlasState {
     fn unlock(&mut self) {
         self.locked = false;
         self.lock_surfaces.clear();
+        // Restart the auto-lock idle clock so the countdown begins fresh after
+        // an unlock, rather than a stale elapsed() re-firing immediately.
+        self.last_activity = std::time::Instant::now();
+        self.autolock_fired = false;
         self.trace.log("session unlocked");
         // Restore window focus + normal rendering.
         self.sync_layout();

@@ -283,6 +283,15 @@ pub struct AtlasState {
     pub config: crate::config::Config,
     pub config_mtime: Option<std::time::SystemTime>,
 
+    /// Built-in auto-lock idle clock: wall-clock of the last input activity.
+    /// Reset on every input event and on unlock; pushed forward each tick
+    /// while an idle inhibitor is held. See `crate::autolock`.
+    pub last_activity: std::time::Instant,
+    /// True once auto-lock fired for the current idle stretch, so the 1 Hz
+    /// tick doesn't re-spawn the locker each second before it grabs the
+    /// session. Cleared on any activity and on unlock.
+    pub autolock_fired: bool,
+
     /// Per-session action trace (no-op unless `debug { trace #true }`).
     pub trace: crate::trace::Trace,
 
@@ -556,6 +565,8 @@ impl AtlasState {
 
             config,
             config_mtime: None,
+            last_activity: std::time::Instant::now(),
+            autolock_fired: false,
 
             trace,
 
@@ -2182,6 +2193,35 @@ impl AtlasState {
                     self.trace.log(&format!("config error, kept last-good: {e}"));
                 }
             },
+        }
+    }
+
+    /// 1 Hz tick: spawn the configured idle command (`idle { command }`) after
+    /// `idle { timeout }` seconds with no input. A held idle inhibitor (a
+    /// playing video/game) keeps the clock fresh so the full timeout applies
+    /// again once it ends. The fire decision is `crate::autolock::should_autolock`.
+    pub fn maybe_autolock(&mut self) {
+        // A held inhibitor pauses the countdown by keeping the clock fresh —
+        // so when the video ends you get the full timeout again, rather than
+        // locking the instant it stops.
+        if !self.idle_inhibitors.is_empty() {
+            self.last_activity = std::time::Instant::now();
+            self.autolock_fired = false;
+            return;
+        }
+        let cmd = self.config.idle_command.trim().to_string();
+        let elapsed = self.last_activity.elapsed().as_secs();
+        if crate::autolock::should_autolock(
+            elapsed,
+            self.config.idle_timeout,
+            self.locked,
+            self.autolock_fired,
+            cmd.is_empty(),
+        ) {
+            let child = crate::input::spawn_command(&["sh".into(), "-c".into(), cmd]);
+            self.adopt_child(child);
+            self.autolock_fired = true;
+            self.trace.log("auto-lock fired");
         }
     }
 

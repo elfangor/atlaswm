@@ -458,6 +458,10 @@ impl AtlasState {
         // borrowing self twice.
         let seat = self.seat.clone();
         self.idle_notifier.notify_activity(&seat);
+        // Built-in auto-lock: any input is activity — restart the idle clock
+        // and re-arm so a future idle stretch can fire again.
+        self.last_activity = std::time::Instant::now();
+        self.autolock_fired = false;
         match event {
             InputEvent::Keyboard { event, .. } => {
                 let serial = SERIAL_COUNTER.next_serial();
