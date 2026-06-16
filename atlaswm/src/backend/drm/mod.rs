@@ -1013,7 +1013,7 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
     let cursor_count = cursor_elements.len();
     let elements: Vec<LayerElement> = cursor_elements.into_iter().chain(elements).collect();
 
-    match surface
+    let frame_presented = match surface
         .compositor
         .render_frame(&mut device.renderer, &elements, CLEAR_COLOR, FrameFlags::DEFAULT)
     {
@@ -1025,6 +1025,7 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
                 if let Err(err) = surface.compositor.queue_frame(()) {
                     tracing::warn!(?node, ?crtc, "queue_frame failed: {err}");
                 }
+                true
             } else {
                 // Empty (no damage): no page-flip was queued, so no vblank
                 // event will fire — re-arm via a refresh-interval Timer so
@@ -1043,12 +1044,14 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
                         TimeoutAction::Drop
                     },
                 );
+                false
             }
         }
         Err(err) => {
             tracing::warn!(?node, ?crtc, "render_frame failed: {err}");
+            false
         }
-    }
+    };
 
     // wlr-screencopy: fill any parked captures for THIS output from the frame
     // we just composited. `state.screencopy_pending` is field-disjoint from
@@ -1064,43 +1067,46 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
     );
     let _ = state.display_handle.flush_clients();
 
-    // Frame callbacks so clients keep drawing. Send to EVERY window, not just
-    // the active plane's (state.space), so a non-active output's directly-
-    // rendered plane (Phase 3d) stays live too. (Cheap: clients throttle to
-    // their own rate; hidden windows just keep producing buffers.)
-    let now = state.start_time.elapsed();
-    state.windows.iter().for_each(|(_, window)| {
-        window.send_frame(
-            &output,
-            now,
-            Some(std::time::Duration::ZERO),
-            |_, _| Some(output.clone()),
-        )
-    });
-    // Layer-shell clients (bars / panels) need frame callbacks too, or a
-    // GTK bar like waybar paints once on map and never redraws — async
-    // modules (a custom script, the clock) then stay frozen at their first
-    // value. Send to every layer surface on this output.
-    for layer in smithay::desktop::layer_map_for_output(&output).layers() {
-        layer.send_frame(
-            &output,
-            now,
-            Some(std::time::Duration::ZERO),
-            |_, _| Some(output.clone()),
-        );
-    }
-    // The lock surface (ext-session-lock) needs frame callbacks too, or an
-    // animated/feedback locker (clock, password dots, GTK redraws) throttling
-    // on them stalls after its first frame — same class as the layer-shell fix.
-    if state.locked {
-        if let Some(lock) = state.lock_surface_for(&output.name()) {
-            smithay::desktop::utils::send_frames_surface_tree(
-                lock.wl_surface(),
+    // Frame callbacks ONLY after a frame we actually presented (had damage).
+    // On an idle/empty frame nothing was displayed, so a wl_surface.frame
+    // callback is semantically wrong and just stimulates clients to redraw
+    // needlessly (#22). A client gets its callback on the next non-empty render
+    // of its own commit. (The compositor's idle 60Hz re-arm above is a separate
+    // concern — full commit-driven scheduling, deferred.)
+    if frame_presented {
+        // Send to EVERY window, not just the active plane's (state.space), so a
+        // non-active output's directly-rendered plane (Phase 3d) stays live too.
+        let now = state.start_time.elapsed();
+        state.windows.iter().for_each(|(_, window)| {
+            window.send_frame(
+                &output,
+                now,
+                Some(std::time::Duration::ZERO),
+                |_, _| Some(output.clone()),
+            )
+        });
+        // Layer-shell clients (bars / panels) need frame callbacks too, or a
+        // GTK bar like waybar paints once on map and never redraws.
+        for layer in smithay::desktop::layer_map_for_output(&output).layers() {
+            layer.send_frame(
                 &output,
                 now,
                 Some(std::time::Duration::ZERO),
                 |_, _| Some(output.clone()),
             );
+        }
+        // The lock surface (ext-session-lock) needs frame callbacks too, or an
+        // animated/feedback locker stalls after its first frame.
+        if state.locked {
+            if let Some(lock) = state.lock_surface_for(&output.name()) {
+                smithay::desktop::utils::send_frames_surface_tree(
+                    lock.wl_surface(),
+                    &output,
+                    now,
+                    Some(std::time::Duration::ZERO),
+                    |_, _| Some(output.clone()),
+                );
+            }
         }
     }
     state.space.refresh();
