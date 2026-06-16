@@ -955,44 +955,64 @@ impl AtlasState {
             .layout
     }
 
-    /// Scroll the (single, for now) output viewport so the active view's
-    /// focused window is in view. Call after a focus- or geometry-changing
-    /// op on the active output. No-op when nothing is focused.
-    pub fn scroll_to_focus(&mut self) {
+    /// Settle the active output's pan so the focused window is visible — the
+    /// non-animating part of `scroll_to_focus`, so the zoom verbs can reuse it
+    /// without starting a second glide. No-op when nothing is focused.
+    pub fn settle_pan_to_focus(&mut self) {
         let rect = {
             let layout = self.active_layout();
             layout.focused().and_then(|id| layout.rect_of(id))
         };
         if let Some(rect) = rect {
-            // Capture the currently-DISPLAYED pan (the eased value if a glide is
-            // already in flight) so a re-trigger mid-glide continues smoothly
-            // from where the view actually is, instead of jumping.
-            let now = self.start_time.elapsed();
-            let old = self.viewport().animated_pan(now);
             self.viewport_mut().scroll_to(rect);
-            // Ease the active output's view to the new settled pan (scroll-to-
-            // focus glide). Disabled / 0-duration → no glide → instant (as before).
-            if self.config.animations_enable {
-                let new = self.viewport().pan_point();
-                if new != old {
-                    let duration = self.config.animation_duration;
-                    let easing = self.config.animation_easing;
-                    self.viewport_mut().start_pan_anim(old, now, duration, easing);
-                }
-            }
         }
+    }
+
+    /// Start a view glide from a captured (displayed) pan/zoom to the current
+    /// settled view, if animations are enabled and the view actually moved.
+    /// Callers capture `old_*` via `animated_pan(now)`/`animated_zoom(now)`
+    /// BEFORE mutating the viewport, so a mid-glide re-trigger stays smooth.
+    pub(crate) fn animate_view_from(
+        &mut self,
+        old_pan: atlas_layout::Point,
+        old_zoom: f32,
+        now: std::time::Duration,
+    ) {
+        if !self.config.animations_enable {
+            return;
+        }
+        let (sp, sz) = {
+            let vp = self.viewport();
+            (vp.pan_point(), vp.zoom())
+        };
+        if old_pan == sp && old_zoom == sz {
+            return; // nothing moved → no glide
+        }
+        let duration = self.config.animation_duration;
+        let easing = self.config.animation_easing;
+        self.viewport_mut().start_view_anim(old_pan, old_zoom, now, duration, easing);
+    }
+
+    /// Scroll the active output so the focused window is visible, easing the pan
+    /// (focus travel). Zoom is unchanged here, so only the pan glides.
+    pub fn scroll_to_focus(&mut self) {
+        let now = self.start_time.elapsed();
+        let old_pan = self.viewport().animated_pan(now);
+        let old_zoom = self.viewport().animated_zoom(now);
+        self.settle_pan_to_focus();
+        self.animate_view_from(old_pan, old_zoom, now);
     }
 
     /// Is any output's viewport mid-glide at `now`? Drives the render loop's
     /// "keep rendering while animating" continuation.
     pub fn is_animating(&self, now: std::time::Duration) -> bool {
-        self.outputs.iter().any(|o| o.viewport.is_pan_animating(now))
+        self.outputs.iter().any(|o| o.viewport.is_view_animating(now))
     }
 
     /// Drop finished glides (called once per frame by each backend's render).
     pub fn advance_animations(&mut self, now: std::time::Duration) {
         for o in self.outputs.iter_mut() {
-            o.viewport.advance_pan(now);
+            o.viewport.advance_view(now);
         }
     }
 

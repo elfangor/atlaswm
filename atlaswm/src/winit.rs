@@ -159,7 +159,7 @@ pub fn init_winit(
                     // capture into locals before the later `backend` mutable
                     // borrow off state.
                     let vp = state.viewport().animated_pan(now);
-                    let zoom = state.viewport().zoom() as f64;
+                    let zoom = state.viewport().animated_zoom(now) as f64;
                     // A fullscreen window covering this output (single output
                     // nested, so its plane is the active plane) takes the
                     // dedicated screen-space, full-output path.

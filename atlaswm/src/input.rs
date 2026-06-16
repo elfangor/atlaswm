@@ -1153,12 +1153,17 @@ impl AtlasState {
                 // The fit rung needs the active view's content bbox.
                 let steps = self.config.zoom_steps.clone();
                 let bbox = self.active_layout().content_bbox();
+                // Capture the displayed view before the op so the zoom (and the
+                // pan that moves with it) glide together from where it is now.
+                let now = self.start_time.elapsed();
+                let old_pan = self.viewport().animated_pan(now);
+                let old_zoom = self.viewport().animated_zoom(now);
                 let f = self.viewport_mut().zoom_ladder(forward, &steps, bbox);
-                // Old behavior: zoom_set (the step rungs) scrolled to focus,
-                // zoom_fit did not. Scroll only when it landed on a step.
+                // Step rungs scroll to focus; the fit rung centers on the bbox.
                 if !self.viewport().at_fit() {
-                    self.scroll_to_focus();
+                    self.settle_pan_to_focus();
                 }
+                self.animate_view_from(old_pan, old_zoom, now);
                 if self.trace.is_enabled() {
                     let fit = if self.viewport().at_fit() { " (fit)" } else { "" };
                     self.trace.log(&format!("  -> zoom {f:.2}{fit}"));
@@ -1168,15 +1173,23 @@ impl AtlasState {
             KeyAction::ZoomFit => {
                 // fit centers on the content bbox — no scroll-to-focus.
                 let bbox = self.active_layout().content_bbox();
+                let now = self.start_time.elapsed();
+                let old_pan = self.viewport().animated_pan(now);
+                let old_zoom = self.viewport().animated_zoom(now);
                 let f = self.viewport_mut().zoom_fit(bbox);
+                self.animate_view_from(old_pan, old_zoom, now);
                 if self.trace.is_enabled() {
                     self.trace.log(&format!("  -> zoom fit {f:.2}"));
                 }
                 self.sync_layout();
             }
             KeyAction::ZoomReset => {
+                let now = self.start_time.elapsed();
+                let old_pan = self.viewport().animated_pan(now);
+                let old_zoom = self.viewport().animated_zoom(now);
                 self.viewport_mut().zoom_reset();
-                self.scroll_to_focus();
+                self.settle_pan_to_focus();
+                self.animate_view_from(old_pan, old_zoom, now);
                 if self.trace.is_enabled() {
                     self.trace.log("  -> zoom 1.00");
                 }

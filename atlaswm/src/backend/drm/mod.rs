@@ -786,7 +786,7 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
     let output = out_state.output.clone();
     let now = state.start_time.elapsed();
     let pan = out_state.viewport.animated_pan(now);
-    let zoom = out_state.viewport.zoom() as f64;
+    let zoom = out_state.viewport.animated_zoom(now) as f64;
     // Screen-space content offset: the usable rect's origin (exclusive-zone
     // bars shift content). (0,0) with no exclusive zone.
     let usable_loc = out_state.usable.loc;
