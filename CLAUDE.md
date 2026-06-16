@@ -1107,8 +1107,34 @@ xdpw installed, a screen share (OBS PipeWire / Meet) typically negotiates
 **dmabuf** on the GPU; verify the capture is correct (esp. orientation — if a
 dmabuf capture is vertically flipped, the fix is a one-line `Flags::YInvert` on the
 dmabuf path) and CPU is lower than #1's readback. Spec/plan:
-`…/2026-06-16-screencast-dmabuf*`. **Remaining: #3 cursor-exclusion/region/damage,
-#4 NixOS xdpw wiring + docs.**
+`…/2026-06-16-screencast-dmabuf*`. **Remaining: #3 cursor-exclusion, #4 NixOS
+xdpw wiring + docs.**
+
+**Screen sharing #3 — wlr-screencopy cursor-exclusion SHIPPED (2026-06-16),
+session-test-pending** — honor `overlay_cursor=false` (the ScreenCast portal's
+hidden-cursor mode): exclude the cursor from a capture; `true` keeps it (today's
+behaviour). #3 of 4. **Scoped to cursor-exclusion only** — region capture
+(`capture_output_region`, still `failed()`) and `copy_with_damage` damage events
+were deliberately DROPPED (region isn't requested by the whole-output xdpw chooser;
+damage is an optimization clients work without). Mechanism: re-store the
+`overlay_cursor` flag on `ScreencopyFrameData`/`PendingScreencopy` (#1 had parsed
++ dropped it); since **`LayerElement` is NOT `Clone`** (`Rescale`/
+`RelocateRenderElement` derive only `Debug`) the cursor can't be recombined per
+frame — instead exploit that the render path builds the combined list
+**cursor-first**, record `cursor_count = cursor_elements.len()`, and
+`service_screencopy` **slices**: `overlay_cursor ? elements : &elements[cursor_count..]`
+before `copy_one`. So **both shm + dmabuf inherit it for free** (the slice is above
+`copy_one`), `render_frame`/scanout is byte-unchanged, `overlay_cursor=true` is
+byte-identical to before, and the slice is provably panic-free (`cursor_count <=
+elements.len()`; a non-pointed output has `cursor_count==0`). No clone, no config,
+no IPC, no new tests (a stored bool + a sub-slice). Built subagent-driven (3 tasks,
+reviewed — incl. a whole-feature pass confirming all seven properties; a
+review-caught design fix: the original clone-based split was replaced with slicing
+when `LayerElement` turned out not to be `Clone`; READY TO SHIP; workspace 309,
+clippy clean). **Session-gated** — with a share active, an app/portal requesting
+cursor-hidden removes the cursor from the shared frame; embedded keeps it. Spec/plan:
+`…/2026-06-16-screencast-cursor-exclusion*`. **Only #4 (NixOS xdpw wiring — config
+already applied — + user docs) remains.**
 
 M3a (KDL config + live reload) shipped (2026-06-11): config at the XDG
 path drives binds, xkb input, and colors; bad config never takes the
