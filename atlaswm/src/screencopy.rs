@@ -49,6 +49,20 @@ pub fn shm_dims_ok(buf_w: i32, buf_h: i32, buf_stride: i32, out_w: i32, out_h: i
     out_w > 0 && out_h > 0 && buf_w == out_w && buf_h == out_h && buf_stride >= out_w * 4
 }
 
+/// Which buffer kind a parked capture targets — decided at `copy` time from
+/// `buffer_type`, dispatched in `copy_one`.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum CaptureKind {
+    Shm,
+    Dmabuf,
+}
+
+/// Whether a client's dmabuf matches the advertised capture: exact output size
+/// and the advertised `Xrgb8888` fourcc.
+pub fn dmabuf_dims_ok(buf_w: i32, buf_h: i32, buf_fourcc: Fourcc, out_w: i32, out_h: i32) -> bool {
+    out_w > 0 && out_h > 0 && buf_w == out_w && buf_h == out_h && buf_fourcc == Fourcc::Xrgb8888
+}
+
 impl GlobalDispatch<ZwlrScreencopyManagerV1, ()> for AtlasState {
     fn bind(
         _state: &mut Self,
@@ -324,5 +338,21 @@ mod tests {
     #[test]
     fn zero_output_rejected() {
         assert!(!shm_dims_ok(0, 0, 0, 0, 0));
+    }
+
+    #[test]
+    fn dmabuf_matching_ok() {
+        assert!(dmabuf_dims_ok(1920, 1080, Fourcc::Xrgb8888, 1920, 1080));
+    }
+
+    #[test]
+    fn dmabuf_wrong_format_rejected() {
+        assert!(!dmabuf_dims_ok(1920, 1080, Fourcc::Argb8888, 1920, 1080));
+    }
+
+    #[test]
+    fn dmabuf_wrong_size_rejected() {
+        assert!(!dmabuf_dims_ok(1280, 1080, Fourcc::Xrgb8888, 1920, 1080));
+        assert!(!dmabuf_dims_ok(1920, 720, Fourcc::Xrgb8888, 1920, 1080));
     }
 }
