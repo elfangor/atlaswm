@@ -784,7 +784,8 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
         return;
     };
     let output = out_state.output.clone();
-    let pan = out_state.viewport.pan_point();
+    let now = state.start_time.elapsed();
+    let pan = out_state.viewport.animated_pan(now);
     let zoom = out_state.viewport.zoom() as f64;
     // Screen-space content offset: the usable rect's origin (exclusive-zone
     // bars shift content). (0,0) with no exclusive zone.
@@ -1115,7 +1116,8 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
     if presented {
         // Send to EVERY window, not just the active plane's (state.space), so a
         // non-active output's directly-rendered plane (Phase 3d) stays live too.
-        let now = state.start_time.elapsed();
+        // Reuse the `now` captured at the top of render_surface (microseconds
+        // difference from re-querying, and avoids a shadowing warning).
         state.windows.iter().for_each(|(_, window)| {
             window.send_frame(
                 &output,
@@ -1162,6 +1164,15 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
     state.space.refresh();
     state.popups.cleanup();
     let _ = state.display_handle.flush_clients();
+
+    // Animation driver: drop finished glides; if anything is still animating,
+    // schedule the next frame. On a presented frame the surface is
+    // WaitingForVblank, so this sets `pending` and the vblank re-renders →
+    // vblank-paced glide. Stops when the glide ends → back to idle.
+    state.advance_animations(now);
+    if state.is_animating(now) {
+        state.schedule_render();
+    }
 
     // GPU-hang resilience: an errored render (or a failed queue) is a failure;
     // an empty or presented frame is a success. If rendering has failed

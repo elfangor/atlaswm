@@ -964,7 +964,35 @@ impl AtlasState {
             layout.focused().and_then(|id| layout.rect_of(id))
         };
         if let Some(rect) = rect {
+            // Capture the currently-DISPLAYED pan (the eased value if a glide is
+            // already in flight) so a re-trigger mid-glide continues smoothly
+            // from where the view actually is, instead of jumping.
+            let now = self.start_time.elapsed();
+            let old = self.viewport().animated_pan(now);
             self.viewport_mut().scroll_to(rect);
+            // Ease the active output's view to the new settled pan (scroll-to-
+            // focus glide). Disabled / 0-duration → no glide → instant (as before).
+            if self.config.animations_enable {
+                let new = self.viewport().pan_point();
+                if new != old {
+                    let duration = self.config.animation_duration;
+                    let easing = self.config.animation_easing;
+                    self.viewport_mut().start_pan_anim(old, now, duration, easing);
+                }
+            }
+        }
+    }
+
+    /// Is any output's viewport mid-glide at `now`? Drives the render loop's
+    /// "keep rendering while animating" continuation.
+    pub fn is_animating(&self, now: std::time::Duration) -> bool {
+        self.outputs.iter().any(|o| o.viewport.is_pan_animating(now))
+    }
+
+    /// Drop finished glides (called once per frame by each backend's render).
+    pub fn advance_animations(&mut self, now: std::time::Duration) {
+        for o in self.outputs.iter_mut() {
+            o.viewport.advance_pan(now);
         }
     }
 

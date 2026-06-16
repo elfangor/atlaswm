@@ -152,12 +152,13 @@ pub fn init_winit(
             WinitEvent::Redraw => {
                 let size = state.backend.as_ref().unwrap().winit().window_size();
                 let damage = Rectangle::from_size(size);
+                let now = state.start_time.elapsed();
 
                 if !state.overview {
                     // Read the output's view (viewport + zoom) up front:
                     // capture into locals before the later `backend` mutable
                     // borrow off state.
-                    let vp = state.viewport().pan_point();
+                    let vp = state.viewport().animated_pan(now);
                     let zoom = state.viewport().zoom() as f64;
                     // A fullscreen window covering this output (single output
                     // nested, so its plane is the active plane) takes the
@@ -522,6 +523,14 @@ pub fn init_winit(
                 state.space.refresh();
                 state.popups.cleanup();
                 let _ = display.flush_clients();
+
+                // Animation driver: drop finished glides; if anything is still
+                // animating, ask for the next frame (winit coalesces). Stops
+                // self-scheduling when the glide ends → back to on-demand idle.
+                state.advance_animations(now);
+                if state.is_animating(now) {
+                    state.schedule_render();
+                }
 
                 // No unconditional re-request: rendering is commit-driven now
                 // (#23). The next frame comes from `schedule_render` (→
