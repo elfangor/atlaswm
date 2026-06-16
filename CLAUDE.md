@@ -38,6 +38,35 @@ M1 plan: `docs/superpowers/plans/2026-06-11-m1-nested-compositor.md`.
 
 ## Next step
 
+**Render scheduling (#22 + #23) SHIPPED (2026-06-16), session-test-pending** —
+render only when on-screen pixels change. A single `AtlasState::schedule_render`
+("the screen may have changed; ensure a render happens") replaces BOTH the DRM
+backend's ~60 Hz idle-poll Timer (#22) and winit's unconditional per-frame
+`request_redraw` (#23). DRM gets a pure per-crtc `RenderState{Idle, Queued,
+WaitingForVblank{pending}}` machine (`backend/drm/render_state.rs`, 11 unit
+tests): `schedule_render` arms an immediate calloop timer when `Idle`, records
+`pending` while a flip is in flight (never a `render_frame` mid-flip), and empty
+frames go `Idle` (the poll is deleted); a vblank re-renders only if a schedule
+arrived mid-flight. winit's `schedule_render` is just `request_redraw` (winit
+coalesces), with one initial schedule so the first frame paints (+ a `Focus(true)`
+repaint). The correctness crux is the TRIGGER AUDIT — pixels change iff a client
+commits (`commit`), the layout/decoration changes (`sync_layout`), input has an
+effect (`process_input_event` / `handle_action` / `cursor_image`), or a capture
+is requested (screencopy `copy` — which now keeps a screen-share live on a static
+desktop). VT-resume resets each surface to `Idle` and reschedules. The startup
+`insert_idle` kick + the orphaned `DrmBackend.loop_handle`/`connector_connected`/
+`scan_connectors` plumbing are gone. Out of scope: damage-region / `age`-0 partial
+repaint, and per-output precision (v1 schedules all outputs). Also the foundation
+a future animation milestone needs (a real frame clock). Built subagent-driven
+(pure state machine unit-tested, two-stage review per task incl. an opus pass that
+cleared the double-queue invariant, re-entrancy, stuck-state, and trigger
+completeness); workspace 325 tests, clippy clean. "Everything still updates AND
+idle wakeups drop" is **display/session-gated** — the user verifies in-session
+(type/move/resize/close, cursor follows, planes/overview/gather/summon/fullscreen,
+jump-to-window labels, an animated locker, a live screen-share on a static desktop,
+config live-reload) AND that an idle session no longer wakes ~60×/s per monitor
+(`powertop`/wakeups). Spec/plan: `…/2026-06-16-render-scheduling*`.
+
 **🎉 GREETER SESSION LIVE — M5 END GOAL HIT (2026-06-14):** atlaswm runs as
 the user's real **greetd-selected Wayland session** on the RTX 3080 (pick it
 via tuigreet F3; `start-atlaswm` launcher → DRM backend). HARDWARE-CONFIRMED
