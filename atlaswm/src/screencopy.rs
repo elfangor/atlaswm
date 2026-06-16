@@ -3,10 +3,10 @@
 //! has no helper, so the two globals are hand-wired here (the pattern
 //! `system_bell.rs` uses). Frames are serviced in the DRM render path.
 
-use smithay::backend::allocator::Fourcc;
+use smithay::backend::allocator::{Buffer as AllocBuffer, Fourcc};
 use smithay::backend::renderer::damage::OutputDamageTracker;
 use smithay::backend::renderer::gles::{GlesRenderer, GlesTexture};
-use smithay::backend::renderer::{Bind, ExportMem, Offscreen};
+use smithay::backend::renderer::{buffer_type, Bind, BufferType, ExportMem, Offscreen};
 use smithay::output::Output;
 use smithay::reexports::wayland_server::protocol::{wl_buffer::WlBuffer, wl_shm};
 use smithay::reexports::wayland_server::{
@@ -35,6 +35,7 @@ pub struct PendingScreencopy {
     pub frame: ZwlrScreencopyFrameV1,
     pub output: Output,
     pub buffer: WlBuffer,
+    pub kind: CaptureKind,
 }
 
 /// Create + advertise the manager global (version 3). No per-session state.
@@ -147,6 +148,12 @@ impl AtlasState {
         let stride = w * 4;
         // Advertise a single shm format equal to the readback format.
         frame.buffer(wl_shm::Format::Xrgb8888, w as u32, h as u32, stride as u32);
+        // Also offer a dmabuf of the same format (zero-copy path, #2). Xrgb8888
+        // is the linux-dmabuf baseline this renderer already advertises to
+        // clients, so the client can allocate it and we can bind it; if a
+        // specific dmabuf bind fails at copy time we `failed()` (the client
+        // falls back to shm).
+        frame.linux_dmabuf(Fourcc::Xrgb8888 as u32, w as u32, h as u32);
         frame.buffer_done();
     }
 }
@@ -164,26 +171,65 @@ impl Dispatch<ZwlrScreencopyFrameV1, ScreencopyFrameData> for AtlasState {
         match request {
             zwlr_screencopy_frame_v1::Request::Copy { buffer }
             | zwlr_screencopy_frame_v1::Request::CopyWithDamage { buffer } => {
-                // Output must have resolved + still be capturable, and the shm
-                // buffer must match the output geometry/format.
+                // Output must have resolved + still be capturable.
                 let Some(out) = data.output.clone() else {
                     resource.failed();
                     return;
                 };
-                let ok = out
-                    .current_mode()
-                    .map(|m| {
-                        smithay::wayland::shm::with_buffer_contents(&buffer, |_ptr, _len, spec| {
-                            spec.format == wl_shm::Format::Xrgb8888
-                                && shm_dims_ok(spec.width, spec.height, spec.stride, m.size.w, m.size.h)
-                        })
-                        .unwrap_or(false)
-                    })
-                    .unwrap_or(false);
-                if !ok || !state.is_session() || state.locked {
+                let Some(mode) = out.current_mode() else {
+                    resource.failed();
+                    return;
+                };
+                if !state.is_session() || state.locked {
                     resource.failed();
                     return;
                 }
+                // Validate by buffer kind: dmabuf (zero-copy) or shm (fallback).
+                let kind = match buffer_type(&buffer) {
+                    Some(BufferType::Dma) => {
+                        let valid = smithay::wayland::dmabuf::get_dmabuf(&buffer)
+                            .map(|d| {
+                                dmabuf_dims_ok(
+                                    d.width() as i32,
+                                    d.height() as i32,
+                                    d.format().code,
+                                    mode.size.w,
+                                    mode.size.h,
+                                )
+                            })
+                            .unwrap_or(false);
+                        if !valid {
+                            resource.failed();
+                            return;
+                        }
+                        CaptureKind::Dmabuf
+                    }
+                    Some(BufferType::Shm) => {
+                        let valid = smithay::wayland::shm::with_buffer_contents(
+                            &buffer,
+                            |_ptr, _len, spec| {
+                                spec.format == wl_shm::Format::Xrgb8888
+                                    && shm_dims_ok(
+                                        spec.width,
+                                        spec.height,
+                                        spec.stride,
+                                        mode.size.w,
+                                        mode.size.h,
+                                    )
+                            },
+                        )
+                        .unwrap_or(false);
+                        if !valid {
+                            resource.failed();
+                            return;
+                        }
+                        CaptureKind::Shm
+                    }
+                    _ => {
+                        resource.failed();
+                        return;
+                    }
+                };
                 if state.screencopy_pending.iter().any(|p| p.frame == *resource) {
                     resource.failed();
                     return;
@@ -192,6 +238,7 @@ impl Dispatch<ZwlrScreencopyFrameV1, ScreencopyFrameData> for AtlasState {
                     frame: resource.clone(),
                     output: out,
                     buffer,
+                    kind,
                 });
             }
             zwlr_screencopy_frame_v1::Request::Destroy => {
