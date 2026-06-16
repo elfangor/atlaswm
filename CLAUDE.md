@@ -1289,7 +1289,7 @@ cursor-hidden removes the cursor from the shared frame; embedded keeps it. Spec/
 already applied — + user docs) remains.**
 
 **Screencopy version-gating + region capture SHIPPED (2026-06-16),
-HARDWARE-FOUND, session-test-pending** — two real bugs surfaced the FIRST time
+HARDWARE-FOUND + grim-CONFIRMED** — two real bugs surfaced the FIRST time
 the user ran a wlr-screencopy client in-session (WAYLAND_DEBUG traces of `grim` +
 `wf-recorder` on the RTX 3080), after a reboot got the new binary live (a stale
 pre-screencopy compositor was the long red herring — `nixos-rebuild switch` +
@@ -1316,11 +1316,28 @@ confirming the version-gate, the no-regression full-output path, the dmabuf
 restriction, bounds-safety, and intact cursor-exclusion; READY TO SHIP; workspace
 314, clippy clean). **LESSON: my #3 "region is never requested" YAGNI call was
 wrong — only hardware testing caught it.** Spec/plan:
-`…/2026-06-16-screencast-region-and-version-gate*`. **Session-gated (now
-testable):** `grim` screenshot (v1 + capture_output — also the first real exercise
-of the shm readback), `grim -g` sub-region, `wf-recorder` recording (v3 + region),
-and xdpw screen-share all work after a reboot into the new build (confirm
-`wayland-info` lists `zwlr_screencopy_manager_v1`).
+`…/2026-06-16-screencast-region-and-version-gate*`. **CONFIRMED in-session
+2026-06-16 (Claude drove `grim` via `nix run nixpkgs#grim` from inside the live
+atlaswm session, then visually inspected the PNGs):** full-output `grim`
+(v1 + capture_output + **shm readback**) is **correctly oriented** (no
+vertical flip — the `YInvert` flag is right; waybar top, wallpaper sky-up,
+readable text); `grim -g "200,150 640x400"` (capture_output_region — the
+previously-`failed()` path) returns a **clean upright sub-rect**; `grim -o DP-1`
+captures that one monitor. Bonus: v1 grim ran with **no `"has no event 5"`
+protocol crash** (version-gate works) and **no cursor in any capture** (grim
+defaults `overlay_cursor=false` → cursor-exclusion #3 honored). **`wf-recorder`
+also confirmed (v3 path):** a 4 s DP-1 recording (`nix run nixpkgs#grim` was
+shm; `wf-recorder` exercises `copy_with_damage` + full-output
+`capture_output_region`) extracted to an **upright** frame via `nix shell
+nixpkgs#ffmpeg` — and `WAYLAND_DEBUG` showed atlaswm correctly **advertises BOTH**
+`buffer` (shm) and `linux_dmabuf` frame events while wf-recorder picked **shm**
+(software libx264 reads back to CPU). **Still user-gated — the dmabuf zero-copy
+path (#2):** every self-drivable client used shm (grim is shm-only; wf-recorder
+software→shm; forcing `-c h264_nvenc` failed with `Cannot create hw frames
+context` headless), so the dmabuf **direct-render orientation** (no `y_invert`,
+unlike shm's `YInvert`) is UNVERIFIED. It's exercised by a real dmabuf-negotiating
+client — **xdpw/OBS/Meet** screen-share. If that capture is vertically flipped,
+the fix is the one-line `Flags::YInvert` on the dmabuf path.
 
 M3a (KDL config + live reload) shipped (2026-06-11): config at the XDG
 path drives binds, xkb input, and colors; bad config never takes the
