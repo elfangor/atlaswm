@@ -36,7 +36,7 @@ use smithay::backend::{
         exporter::gbm::GbmFramebufferExporter,
         DrmDevice, DrmDeviceFd, DrmEvent, DrmNode, DrmSurface,
     },
-    egl::{EGLContext, EGLDisplay},
+    egl::{EGLContext, EGLDevice, EGLDisplay},
     libinput::{LibinputInputBackend, LibinputSessionInterface},
     renderer::{
         element::{
@@ -54,6 +54,7 @@ use smithay::backend::{
 };
 use smithay::input::pointer::{CursorImageStatus, CursorImageSurfaceData};
 use smithay::wayland::compositor::with_states;
+use smithay::wayland::dmabuf::{DmabufFeedbackBuilder, DmabufState};
 use smithay::reexports::input::Libinput;
 use smithay::output::{Mode as WlMode, Output, PhysicalProperties, Subpixel};
 use smithay::reexports::{
@@ -386,8 +387,77 @@ pub fn init_drm(
     // modeset shows live client pixels.
     std::env::set_var("WAYLAND_DISPLAY", &data.socket_name);
 
+    // Advertise linux-dmabuf now that the primary renderer is up (#8). Without
+    // this the DRM session never exposed `zwp_linux_dmabuf_v1`, so Mesa clients
+    // fell back to slow software paths AND xdg-desktop-portal-wlr refused to
+    // start (it needs BOTH wlr-screencopy AND linux-dmabuf), breaking
+    // screen-sharing. winit already did this; the DRM backend never had.
+    create_drm_dmabuf_global(data);
+
     tracing::info!("DRM backend: session up, connectors modeset — first frames queued");
     Ok(())
+}
+
+/// Create the `zwp_linux_dmabuf_v1` global from the primary GPU's renderer (#8),
+/// mirroring `winit.rs`: v4 with default feedback when the render node is known
+/// (lets Mesa clients pick the right GPU), v3 otherwise. Additive — clients that
+/// don't use dmabuf are unaffected, and a per-buffer import failure still falls
+/// back to shm (see `dmabuf_imported`). Best-effort: if the primary renderer is
+/// not up yet (e.g. the primary GPU arrives via a later hotplug) the global is
+/// skipped and dmabuf clients / screen-sharing won't work until then.
+fn create_drm_dmabuf_global(state: &mut AtlasState) {
+    if state.dmabuf_state.is_some() {
+        return; // already created (idempotent)
+    }
+    // Pull the render node + supported formats out of the primary renderer, then
+    // drop the `&state` borrow before mutating `state.dmabuf_state` below.
+    let (render_node, formats) = {
+        let Some(crate::backend::Backend::Drm(backend)) = state.backend.as_ref() else {
+            return;
+        };
+        let Some(device) = backend.devices.get(&backend.primary_gpu) else {
+            tracing::warn!(
+                "no primary renderer yet; skipping the linux-dmabuf global \
+                 (dmabuf clients + screen-sharing won't work until the primary GPU is up)"
+            );
+            return;
+        };
+        let renderer = &device.renderer;
+        let render_node = EGLDevice::device_for_display(renderer.egl_context().display())
+            .and_then(|d| d.try_get_render_node());
+        (render_node, renderer.dmabuf_formats())
+    };
+
+    let dh = state.display_handle.clone();
+    let mut dmabuf_state = DmabufState::new();
+    let dmabuf_global = match render_node {
+        Ok(Some(node)) => {
+            // build() seals a tmpfile for the format table and can fail on a
+            // resource-constrained host; fall back to the v3 global rather than
+            // aborting the session (matches the Ok(None)/Err arms + winit).
+            match DmabufFeedbackBuilder::new(node.dev_id(), formats.clone()).build() {
+                Ok(feedback) => {
+                    dmabuf_state.create_global_with_default_feedback::<AtlasState>(&dh, &feedback)
+                }
+                Err(err) => {
+                    tracing::warn!(?err, "dmabuf feedback build failed; creating dmabuf v3 global without feedback");
+                    dmabuf_state.create_global::<AtlasState>(&dh, formats)
+                }
+            }
+        }
+        Ok(None) => {
+            tracing::warn!("no render node; creating dmabuf v3 global without feedback");
+            dmabuf_state.create_global::<AtlasState>(&dh, formats)
+        }
+        Err(err) => {
+            tracing::warn!(?err, "no EGL device; creating dmabuf v3 global without feedback");
+            dmabuf_state.create_global::<AtlasState>(&dh, formats)
+        }
+    };
+    state.dmabuf_state = Some((dmabuf_state, dmabuf_global));
+    tracing::info!(
+        "DRM backend: linux-dmabuf global created (hardware-accelerated clients + screen-share enabled)"
+    );
 }
 
 /// Open a single DRM device: session-open the fd, build the
