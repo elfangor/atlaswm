@@ -38,6 +38,31 @@ M1 plan: `docs/superpowers/plans/2026-06-11-m1-nested-compositor.md`.
 
 ## Next step
 
+**GPU-hang resilience SHIPPED (2026-06-16), session-test-pending** — when the
+GPU stops rendering (sustained `render_frame`/`queue_frame` failure, as after an
+nvidia Xid firmware fault), atlaswm now **exits cleanly to greetd** instead of
+holding a silently-broken frozen session (the user's 2026-06-16 freeze sat opaque
+for ~1.5 h before a hard reboot; see the `gpu-xid62-freeze` memory). A pure,
+unit-tested **global** `GpuHealth` failure-streak tracker
+(`backend/drm/gpu_health.rs`, 8 tests): `render_surface` feeds it success (an
+empty/no-damage OR presented frame) or failure (`render_frame`/`queue_frame`
+error); after **>5 s** (`GPU_GIVE_UP`) of continuous failure with NO successful
+present on ANY output (a GPU-wide wedge), it logs the cause and calls the existing
+`shutdown()` (the `Mod+Shift+E` clean-exit path — releases DRM master, points at
+`journalctl -k`). Global so a single failing connector never trips it (any
+output's success clears the streak); resets on VT-resume. **Honest scope:** does
+NOT un-wedge the GPU (an Xid 62 still needs a reboot) — recovery, not prevention;
+the durable *prevention* is driver-level (the `gpu-xid62-freeze` memory: the open
+module can't disable GSP). The `presented` value still drives the render-state
+machine unchanged; the disabled/winit paths are untouched (winit never feeds the
+tracker). Built subagent-driven (pure tracker unit-tested; two-stage review incl.
+an opus integration pass that cleared borrow-safety, the multi-surface
+shutdown-idempotency, and the global no-false-exit semantics); workspace 333
+tests, clippy clean. **Session-gated** only in the sense that a real GPU hang
+can't be simulated — the next Xid fault should drop to greetd within ~5 s with a
+clear `session.log` error instead of an opaque freeze. Spec/plan:
+`…/2026-06-16-gpu-hang-resilience*`.
+
 **Render scheduling (#22 + #23) SHIPPED (2026-06-16), session-test-pending** —
 render only when on-screen pixels change. A single `AtlasState::schedule_render`
 ("the screen may have changed; ensure a render happens") replaces BOTH the DRM
