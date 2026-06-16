@@ -65,22 +65,12 @@
             # Hyprland's start-hyprland it needs no nixGL — libglvnd (wrapped
             # above) dispatches to the system NVIDIA driver at
             # /run/opengl-driver, the same path the dev-shell hardware test used.
-            #
-            # The two __*_VENDOR vars pin glvnd to NVIDIA for every client the
-            # session spawns (they inherit this env). Without them, glvnd probes
-            # Mesa first, fails on this pure-NVIDIA box (`libEGL warning: ... fd
-            # -1` / `MESA-LOADER: failed`), then falls back to NVIDIA — ~300 ms
-            # of wasted EGL init per GL client (measured: warm kitty 0.6s→0.3s).
-            # NVIDIA-only is correct here (no iGPU); it disables any Mesa/llvmpipe
-            # EGL fallback, which this box never wants.
             makeWrapper "$out/bin/atlaswm" "$out/bin/start-atlaswm" \
               --add-flags "--session" \
               --set XDG_CURRENT_DESKTOP atlaswm \
               --set XDG_SESSION_TYPE wayland \
               --set XDG_SESSION_DESKTOP atlaswm \
-              --set RUST_BACKTRACE 1 \
-              --set __EGL_VENDOR_LIBRARY_FILENAMES /run/opengl-driver/share/glvnd/egl_vendor.d/10_nvidia.json \
-              --set __GLX_VENDOR_LIBRARY_NAME nvidia
+              --set RUST_BACKTRACE 1
             # Point the session entry at the ABSOLUTE launcher path: greeters
             # run the .desktop Exec without sessionPackages on PATH (Hyprland's
             # entry does the same with start-hyprland).
