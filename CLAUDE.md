@@ -38,6 +38,37 @@ M1 plan: `docs/superpowers/plans/2026-06-11-m1-nested-compositor.md`.
 
 ## Next step
 
+**Zoom easing SHIPPED (2026-06-16), feel-test-pending** — the SECOND animation
+sub-project, completing the viewport pan/zoom easing pair. The zoom ladder / fit
+/ reset (`Mod+z`, `Mod+scroll`, `zoom-fit`, `zoom-reset`) now **glide** instead
+of snapping, with the pan that moves with the zoom gliding in lockstep. Design
+crux: the shipped pan glide was **unified into one `ViewAnim` covering pan + zoom
+under a single `AnimClock`** (so they're always perfectly synchronized) rather
+than two parallel anims — `PanAnim`→`ViewAnim{from_pan, from_zoom}`,
+`start_pan_anim`→`start_view_anim`, `is_pan_animating`→`is_view_animating`,
+`advance_pan`→`advance_view`, plus a new `animated_zoom(now)` + `lerp_f32`
+(atlas-layout, pure, +2 tests). `scroll_to_focus` split into
+`settle_pan_to_focus` (no anim) + `animate_view_from` (starts the glide iff
+enabled AND the view moved) + the thin `scroll_to_focus`; the three zoom verbs
+capture the **displayed** (pan, zoom) via `animated_*(now)` before the op, apply
+it, settle focus (ladder/reset; fit centers on the bbox), then start ONE combined
+glide; both backends render `animated_zoom(now)`. The ladder logic still reads the
+**settled** `zoom`/`at_fit` (the glide is purely visual), so spamming `Mod+z`
+steps the settled rung and re-eases from the current displayed view — smooth +
+convergent. Reuses the `animations { enable duration-ms curve }` config (one set
+of knobs for all viewport animations); `enable #false`/`duration-ms 0` =
+byte-identical instant snapping (the `animate_view_from` enable+no-move guard +
+instant `AnimClock`). Overview entry/exit unaffected (the ZoomLadder overview
+early-returns fire before the glide capture). Built subagent-driven (2 tasks —
+pure ViewAnim unify, then shell+verbs+render — two-stage review each incl. an opus
+integration pass that cleared the borrow, the no-op guard, the ~15 non-zoom
+`scroll_to_focus` callers' byte-identity, settle-before-animate ordering, and the
+ladder/glide convergence; + a final whole-feature pass — READY TO MERGE;
+workspace 348, clippy clean). **Feel display-gated** — the user judges the glide
+look + that fast re-triggers stay smooth. **Next animation sub-projects:** window
+open/close, window move/swap/eject reflow (each rides the enabler). Spec/plan:
+`…/2026-06-16-zoom-easing*`.
+
 **Animation enabler + viewport pan easing SHIPPED (2026-06-16),
 feel-test-pending** — the FIRST animation milestone sub-project, built on render
 scheduling (which made rendering on-demand; this adds the opposite — driving
@@ -47,8 +78,10 @@ EaseInOutCubic} + `AnimClock{start,duration}` giving eased 0..1 progress +
 `lerp_point`, 8 unit tests, time-based/stateless — each frame computes from the
 absolute `now = start_time.elapsed()`, no per-frame dt). `Viewport` gains a pan
 glide (4 tests): the settled `pan` stays the target + logic/hit-test value
-(`pan_point()`), while an optional `PanAnim` eases the **displayed** pan
-(`animated_pan(now)`); `is_pan_animating`/`advance_pan`. First visible animation
+(`pan_point()`), while an optional view glide eases the **displayed** pan
+(`animated_pan(now)`). (The glide type was `PanAnim`/`is_pan_animating`; the
+zoom-easing sub-project below renamed it to `ViewAnim`/`is_view_animating`/
+`advance_view` to also cover zoom.) First visible animation
 = **scroll-to-focus pan easing**: `scroll_to_focus` captures the currently-
 displayed pan (`animated_pan(now)`, so a mid-glide re-trigger continues smoothly,
 no jump) and starts a glide to the new focus; both backends render
