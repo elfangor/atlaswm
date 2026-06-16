@@ -1794,6 +1794,24 @@ mod tests {
     }
 
     #[test]
+    fn animations_config_parses_overrides_defaults_and_rejects_bad_curve() {
+        let c = Config::parse("animations { enable #false; duration-ms 80; curve \"linear\" }")
+            .unwrap();
+        assert!(!c.animations_enable);
+        assert_eq!(c.animation_duration, std::time::Duration::from_millis(80));
+        assert_eq!(c.animation_easing, atlas_layout::Easing::Linear);
+        // defaults when unset
+        let d = Config::default();
+        assert!(d.animations_enable);
+        assert_eq!(d.animation_duration, std::time::Duration::from_millis(150));
+        assert_eq!(d.animation_easing, atlas_layout::Easing::EaseOutCubic);
+        // parse_easing maps every curve name; an unknown one is a config error.
+        assert_eq!(parse_easing("ease-in-out-cubic").unwrap(), atlas_layout::Easing::EaseInOutCubic);
+        assert!(parse_easing("bogus").is_err());
+        assert!(Config::parse("animations { curve \"bogus\" }").is_err());
+    }
+
+    #[test]
     fn parse_action_ratio_verbs() {
         assert_eq!(parse_action("width-set:1/2", 300).unwrap(), KeyAction::WidthSet(0.5));
         assert_eq!(parse_action("height-set:1", 300).unwrap(), KeyAction::HeightSet(1.0));

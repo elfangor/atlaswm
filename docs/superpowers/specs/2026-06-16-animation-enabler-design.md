@@ -182,12 +182,12 @@ DEFAULT_CONFIG + config-reference (the `include_str!` drift test stays green).
 ## Edge cases
 
 - **Animation interrupted mid-glide** (focus moves again before the first glide
-  ends): `scroll_to_focus` re-captures `old = current settled pan` (not the
-  animated displayed pan) and starts a fresh glide to the new target. The
-  displayed pan jumps from the eased position to the new `from`=settled — but
-  since `old` is the *settled* pan and the previous glide was heading there, the
-  visible discontinuity is small. (A "retarget from the current displayed pan"
-  refinement is a noted follow-up; out of scope here.)
+  ends): `scroll_to_focus` re-captures `old = self.viewport().animated_pan(now)`
+  — the currently-*displayed* (eased) position — and starts a fresh glide from
+  there to the new target. So a re-trigger continues smoothly with no jump.
+  (This is the "retarget from the displayed pan" refinement; it was originally
+  scoped as a follow-up but shipped in the implementation as a one-line change —
+  a code review flagged that passing the settled pan would jump.)
 - **VT-resume / output changes:** a glide is just `Option<PanAnim>` on the
   viewport; it finishes by wall-clock `now` and clears on the next
   `advance_pan`. Nothing special needed.
@@ -221,7 +221,6 @@ DEFAULT_CONFIG + config-reference (the `include_str!` drift test stays green).
 - Any animation other than scroll-to-focus pan (window open/close, move/reflow,
   zoom easing — later sub-projects).
 - Animating manual pan keybinds or zoom verbs (direct manipulation stays instant).
-- Retarget-from-displayed-pan on interrupt (noted follow-up).
 - Hit-testing at the eased pan.
 - Per-output animation precision beyond what falls out (only the active output's
   viewport animates here).
