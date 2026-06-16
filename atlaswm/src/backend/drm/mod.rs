@@ -25,6 +25,8 @@
 use std::collections::HashMap;
 use std::path::Path;
 
+mod render_state;
+
 use smithay::backend::{
     allocator::gbm::{GbmAllocator, GbmBufferFlags, GbmDevice},
     drm::{
