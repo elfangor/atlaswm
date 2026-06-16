@@ -38,6 +38,39 @@ M1 plan: `docs/superpowers/plans/2026-06-11-m1-nested-compositor.md`.
 
 ## Next step
 
+**Animation enabler + viewport pan easing SHIPPED (2026-06-16),
+feel-test-pending** — the FIRST animation milestone sub-project, built on render
+scheduling (which made rendering on-demand; this adds the opposite — driving
+renders for an animation's duration, then idling). A pure
+`atlas-layout::anim` core (`Easing` {Linear, EaseOutCubic (default),
+EaseInOutCubic} + `AnimClock{start,duration}` giving eased 0..1 progress +
+`lerp_point`, 8 unit tests, time-based/stateless — each frame computes from the
+absolute `now = start_time.elapsed()`, no per-frame dt). `Viewport` gains a pan
+glide (4 tests): the settled `pan` stays the target + logic/hit-test value
+(`pan_point()`), while an optional `PanAnim` eases the **displayed** pan
+(`animated_pan(now)`); `is_pan_animating`/`advance_pan`. First visible animation
+= **scroll-to-focus pan easing**: `scroll_to_focus` captures the currently-
+displayed pan (`animated_pan(now)`, so a mid-glide re-trigger continues smoothly,
+no jump) and starts a glide to the new focus; both backends render
+`animated_pan(now)` and, after each frame, `advance_animations` + (if
+`is_animating`) `schedule_render` again → a self-sustaining vblank-paced loop
+(DRM: present→WaitingForVblank, schedule sets `pending`, vblank re-renders) that
+renders the final settled frame then idles. Config `animations { enable
+duration-ms curve }` (default ON / 150ms / ease-out-cubic; `enable #false` or
+`duration-ms 0` = instant, **byte-identical** to before — the safety argument;
+DEFAULT_CONFIG + config-reference, drift test green). Built subagent-driven (4
+tasks, two-stage review each + an opus integration pass that traced the loop has
+no stall/busy-loop/skipped-final-frame and a final whole-feature pass — READY TO
+MERGE; workspace 346, clippy clean). **The FEEL is display-gated** — the user
+judges: does the view glide (not jump) to focus at 150ms ease-out; do
+`duration-ms`/`curve`/`enable` tune it; is a fast Tab-through-windows re-trigger
+smooth; and after a glide ends does the idle-wakeup rate drop (a second exercise
+of the render-scheduling idle path — still pending its own kill-Claude wakeups
+test, `~/atlas-idle-wakeups.sh`).
+**Out of scope (next sub-projects):** window open/close, move/swap/eject reflow,
+zoom easing — each rides this enabler. Spec/plan:
+`…/2026-06-16-animation-enabler*`.
+
 **GPU-hang resilience SHIPPED (2026-06-16), session-test-pending** — when the
 GPU stops rendering (sustained `render_frame`/`queue_frame` failure, as after an
 nvidia Xid firmware fault), atlaswm now **exits cleanly to greetd** instead of
