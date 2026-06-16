@@ -263,18 +263,19 @@ fn monotonic_now() -> (u32, u32, u32) {
     (((secs >> 32) as u32), (secs as u32), ts.tv_nsec as u32)
 }
 
-/// Service every parked capture whose output is `output`: re-render the
-/// just-composited `elements` into an offscreen, read back via ExportMem into
-/// the client's shm buffer, send flags + ready. Drains serviced frames.
+/// Service every parked capture whose output is `output`. `elements` is the
+/// composited list, built cursor-first (the first `cursor_count` are the cursor,
+/// the rest content). Per frame, `overlay_cursor` selects the full slice (cursor
+/// + content) or just the content tail — no clone (`LayerElement` isn't Clone).
+///
 /// `pending` is `&mut state.screencopy_pending` (disjoint from the renderer).
 pub fn service_screencopy(
     renderer: &mut GlesRenderer,
     output: &Output,
     elements: &[crate::winit::LayerElement],
+    cursor_count: usize,
     pending: &mut Vec<PendingScreencopy>,
 ) {
-    // Take only the frames for THIS output; leave others parked. Compare by
-    // connector name (name is the stable key used elsewhere, e.g. lock_surface_for).
     let out_name = output.name();
     let mut i = 0;
     while i < pending.len() {
@@ -286,7 +287,16 @@ pub fn service_screencopy(
         if !p.frame.is_alive() {
             continue;
         }
-        match copy_one(renderer, output, elements, &p) {
+        // Honor the per-capture overlay_cursor: the cursor is the first
+        // `cursor_count` elements (topmost). Drop them when not wanted. On a
+        // non-pointed output `cursor_count == 0`, so both cases are the full
+        // slice (no cursor there anyway).
+        let frame_elements: &[crate::winit::LayerElement] = if p.overlay_cursor {
+            elements
+        } else {
+            &elements[cursor_count..]
+        };
+        match copy_one(renderer, output, frame_elements, &p) {
             Ok(()) => {}
             Err(e) => {
                 tracing::warn!("screencopy capture failed: {e}");

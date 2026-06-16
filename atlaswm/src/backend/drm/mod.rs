@@ -1007,7 +1007,10 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
         }
     }
     }
-    // Cursor is topmost: prepend.
+    // Cursor is topmost: prepend. Record how many cursor elements lead the
+    // combined list so screencopy can slice them off for an overlay_cursor=false
+    // capture (LayerElement isn't Clone, so we slice rather than recombine).
+    let cursor_count = cursor_elements.len();
     let elements: Vec<LayerElement> = cursor_elements.into_iter().chain(elements).collect();
 
     match surface
@@ -1056,6 +1059,7 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
         &mut device.renderer,
         &output,
         &elements,
+        cursor_count,
         &mut state.screencopy_pending,
     );
     let _ = state.display_handle.flush_clients();
