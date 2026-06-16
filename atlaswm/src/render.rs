@@ -302,9 +302,29 @@ pub fn output_elements_for_plane(
 
     // Windows: each rendered at its plane rect minus pan (viewport-relative),
     // the same origin the strips use; the rescale below applies the zoom.
+    //
+    // Subtract the window's `geometry().loc` to match how the active output's
+    // Space path places it. `Space::render_elements_for_region` draws a mapped
+    // element at `render_location() = mapped_loc - geometry().loc` (smithay
+    // space/mod.rs), so a window MAPPED at `rect` has its *geometry* (not its
+    // raw buffer/bbox) land at `rect`. `Window::render_elements(loc)` here draws
+    // the buffer tree at `loc` literally (no geometry subtraction), so without
+    // this term a CSD client with a non-zero geometry offset (e.g. Firefox's
+    // shadow/decoration margin) would render shifted by `geometry().loc`
+    // (down-and-right) relative to the active path — the divergent path's window
+    // jumping inside its column when the active monitor flips (issue #26). The
+    // tab-strip/border decorations are computed in plane coords (geometry-
+    // agnostic) and render identically on both paths, so the window shifting
+    // alone exposed wallpaper at the tile's top-left. With this term the
+    // divergent path is geometry-equivalent to the Space path; for an X11 or a
+    // zero-margin window `geometry().loc` is (0,0) → byte-for-byte unchanged.
     let mut win_elems: Vec<WaylandSurfaceRenderElement<GlesRenderer>> = Vec::new();
     for (window, rect) in placements {
-        let loc = Point::<i32, Physical>::from((rect.x - pan.x, rect.y - pan.y));
+        let geo_loc = window.geometry().loc;
+        let loc = Point::<i32, Physical>::from((
+            rect.x - geo_loc.x - pan.x,
+            rect.y - geo_loc.y - pan.y,
+        ));
         win_elems.extend(window.render_elements::<WaylandSurfaceRenderElement<GlesRenderer>>(
             renderer,
             loc,
