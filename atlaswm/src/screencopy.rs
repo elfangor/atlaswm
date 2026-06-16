@@ -20,12 +20,13 @@ use smithay::utils::{Buffer as BufferCoord, Rectangle, Size};
 
 use crate::AtlasState;
 
-/// Per-frame resource data: which output to capture. `Option` because a
-/// capture for an unresolvable wl_output still must init the new_id, then
-/// `failed()`. (`overlay_cursor` is intentionally NOT stored in #1 — the
-/// composited frame already includes the cursor; #3 adds exclusion.)
+/// Per-frame resource data: which output to capture, and whether the client
+/// requested the cursor be composited into the capture. `Option<Output>`
+/// because a capture for an unresolvable wl_output still must init the
+/// new_id, then `failed()`.
 pub struct ScreencopyFrameData {
     pub output: Option<Output>,
+    pub overlay_cursor: bool,
 }
 
 /// A capture awaiting service: the client has called `copy` with a valid
@@ -36,6 +37,7 @@ pub struct PendingScreencopy {
     pub output: Output,
     pub buffer: WlBuffer,
     pub kind: CaptureKind,
+    pub overlay_cursor: bool,
 }
 
 /// Create + advertise the manager global (version 3). No per-session state.
@@ -93,21 +95,22 @@ impl Dispatch<ZwlrScreencopyManagerV1, ()> for AtlasState {
                 overlay_cursor,
                 output,
             } => {
-                // overlay_cursor ignored in #1 (composited frame includes the
-                // cursor); #3 wires exclusion.
-                let _ = overlay_cursor;
-                state.begin_screencopy(frame, output, data_init);
+                state.begin_screencopy(frame, overlay_cursor != 0, output, data_init);
             }
             zwlr_screencopy_manager_v1::Request::CaptureOutputRegion {
                 frame,
+                overlay_cursor,
                 output,
                 ..
             } => {
-                // Region capture is sub-project #3: init the frame (a new_id
-                // must be initialized) with the resolved output, then fail it.
+                // Region capture is out of scope (whole-output only); init the
+                // frame (a new_id must be initialized), then fail it.
                 let frame = data_init.init(
                     frame,
-                    ScreencopyFrameData { output: Output::from_resource(&output) },
+                    ScreencopyFrameData {
+                        output: Output::from_resource(&output),
+                        overlay_cursor: overlay_cursor != 0,
+                    },
                 );
                 frame.failed();
             }
@@ -125,11 +128,12 @@ impl AtlasState {
     pub fn begin_screencopy(
         &mut self,
         frame: New<ZwlrScreencopyFrameV1>,
+        overlay_cursor: bool,
         output: smithay::reexports::wayland_server::protocol::wl_output::WlOutput,
         data_init: &mut DataInit<'_, Self>,
     ) {
         let resolved = Output::from_resource(&output);
-        let frame = data_init.init(frame, ScreencopyFrameData { output: resolved.clone() });
+        let frame = data_init.init(frame, ScreencopyFrameData { output: resolved.clone(), overlay_cursor });
         // Reject: unresolved output, nested winit (no service path → would hang
         // xdpw), or a locked session (best-effort; see spec edge cases).
         let Some(out) = resolved else {
@@ -239,6 +243,7 @@ impl Dispatch<ZwlrScreencopyFrameV1, ScreencopyFrameData> for AtlasState {
                     output: out,
                     buffer,
                     kind,
+                    overlay_cursor: data.overlay_cursor,
                 });
             }
             zwlr_screencopy_frame_v1::Request::Destroy => {
