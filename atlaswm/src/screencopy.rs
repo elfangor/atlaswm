@@ -66,6 +66,22 @@ pub fn dmabuf_dims_ok(buf_w: i32, buf_h: i32, buf_fourcc: Fourcc, out_w: i32, ou
     out_w > 0 && out_h > 0 && buf_w == out_w && buf_h == out_h && buf_fourcc == Fourcc::Xrgb8888
 }
 
+/// Whether a requested capture region is non-empty and fully within the output.
+pub fn region_in_output(region: Rectangle<i32, BufferCoord>, out_w: i32, out_h: i32) -> bool {
+    region.size.w > 0
+        && region.size.h > 0
+        && region.loc.x >= 0
+        && region.loc.y >= 0
+        && region.loc.x + region.size.w <= out_w
+        && region.loc.y + region.size.h <= out_h
+}
+
+/// Whether the region covers the entire output (the only region a dmabuf capture
+/// supports — a sub-region dmabuf falls back to shm).
+pub fn is_full_output(region: Rectangle<i32, BufferCoord>, out_w: i32, out_h: i32) -> bool {
+    region.loc.x == 0 && region.loc.y == 0 && region.size.w == out_w && region.size.h == out_h
+}
+
 impl GlobalDispatch<ZwlrScreencopyManagerV1, ()> for AtlasState {
     fn bind(
         _state: &mut Self,
@@ -420,6 +436,7 @@ fn copy_one_shm(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use smithay::utils::Point;
 
     #[test]
     fn matching_buffer_ok() {
@@ -461,5 +478,37 @@ mod tests {
     fn dmabuf_wrong_size_rejected() {
         assert!(!dmabuf_dims_ok(1280, 1080, Fourcc::Xrgb8888, 1920, 1080));
         assert!(!dmabuf_dims_ok(1920, 720, Fourcc::Xrgb8888, 1920, 1080));
+    }
+
+    #[test]
+    fn region_within_output_ok() {
+        let r = Rectangle::new(Point::from((100, 50)), Size::from((200, 100)));
+        assert!(region_in_output(r, 1920, 1080));
+    }
+
+    #[test]
+    fn full_region_ok() {
+        let r = Rectangle::new(Point::from((0, 0)), Size::from((1920, 1080)));
+        assert!(region_in_output(r, 1920, 1080));
+        assert!(is_full_output(r, 1920, 1080));
+    }
+
+    #[test]
+    fn region_out_of_bounds_rejected() {
+        assert!(!region_in_output(Rectangle::new(Point::from((0, 0)), Size::from((2000, 1080))), 1920, 1080));
+        assert!(!region_in_output(Rectangle::new(Point::from((-1, 0)), Size::from((100, 100))), 1920, 1080));
+        assert!(!region_in_output(Rectangle::new(Point::from((1900, 0)), Size::from((100, 100))), 1920, 1080));
+    }
+
+    #[test]
+    fn empty_region_rejected() {
+        assert!(!region_in_output(Rectangle::new(Point::from((0, 0)), Size::from((0, 1080))), 1920, 1080));
+        assert!(!region_in_output(Rectangle::new(Point::from((0, 0)), Size::from((1920, 0))), 1920, 1080));
+    }
+
+    #[test]
+    fn sub_region_is_not_full_output() {
+        assert!(!is_full_output(Rectangle::new(Point::from((10, 0)), Size::from((1910, 1080))), 1920, 1080));
+        assert!(!is_full_output(Rectangle::new(Point::from((0, 0)), Size::from((1280, 720))), 1920, 1080));
     }
 }
