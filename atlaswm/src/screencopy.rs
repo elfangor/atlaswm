@@ -313,7 +313,7 @@ fn monotonic_now() -> (u32, u32, u32) {
 pub fn service_screencopy(
     renderer: &mut GlesRenderer,
     output: &Output,
-    elements: &[crate::winit::LayerElement],
+    elements: &[crate::render::LayerElement],
     cursor_count: usize,
     pending: &mut Vec<PendingScreencopy>,
 ) {
@@ -332,7 +332,7 @@ pub fn service_screencopy(
         // `cursor_count` elements (topmost). Drop them when not wanted. On a
         // non-pointed output `cursor_count == 0`, so both cases are the full
         // slice (no cursor there anyway).
-        let frame_elements: &[crate::winit::LayerElement] = if p.overlay_cursor {
+        let frame_elements: &[crate::render::LayerElement] = if p.overlay_cursor {
             elements
         } else {
             &elements[cursor_count..]
@@ -350,7 +350,7 @@ pub fn service_screencopy(
 fn copy_one(
     renderer: &mut GlesRenderer,
     output: &Output,
-    elements: &[crate::winit::LayerElement],
+    elements: &[crate::render::LayerElement],
     p: &PendingScreencopy,
 ) -> Result<(), String> {
     match p.kind {
@@ -365,7 +365,7 @@ fn copy_one(
 fn copy_one_dmabuf(
     renderer: &mut GlesRenderer,
     output: &Output,
-    elements: &[crate::winit::LayerElement],
+    elements: &[crate::render::LayerElement],
     p: &PendingScreencopy,
 ) -> Result<(), String> {
     // Own the dmabuf for the duration of the render+wait (Arc-cheap clone).
@@ -395,7 +395,7 @@ fn copy_one_dmabuf(
 fn copy_one_shm(
     renderer: &mut GlesRenderer,
     output: &Output,
-    elements: &[crate::winit::LayerElement],
+    elements: &[crate::render::LayerElement],
     p: &PendingScreencopy,
 ) -> Result<(), String> {
     let mode = output.current_mode().ok_or("output has no mode")?;

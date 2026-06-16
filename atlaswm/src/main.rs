@@ -13,6 +13,7 @@ mod ipc;
 mod labels;
 mod marks;
 mod overview;
+mod render;
 mod rules;
 mod screencopy;
 mod state;

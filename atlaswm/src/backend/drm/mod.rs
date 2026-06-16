@@ -62,7 +62,7 @@ use smithay::reexports::{
 };
 use smithay::utils::DeviceFd;
 
-use crate::winit::{
+use crate::render::{
     fullscreen_elements, output_elements, AtlasRenderElement, LayerElement, ZoomedElement,
 };
 use crate::AtlasState;
@@ -820,8 +820,8 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
         lock.is_none() && fs_window.is_none() && attached == state.active;
     let label_bufs = if let Some(mode) = state.labels.as_ref().filter(|_| labels_here) {
         let sz = state.config.label_size as u32;
-        let fg = crate::winit::rgba_u8(state.config.label_fg);
-        let bg = crate::winit::rgba_u8(state.config.label_bg);
+        let fg = crate::render::rgba_u8(state.config.label_fg);
+        let bg = crate::render::rgba_u8(state.config.label_bg);
         let placed: Vec<(char, smithay::utils::Point<i32, smithay::utils::Physical>)> = {
             let layout = state.active_layout();
             mode.entries
@@ -836,7 +836,7 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
                 })
                 .collect()
         };
-        crate::winit::label_badges(&mut state.font, &placed, sz, fg, bg)
+        crate::render::label_badges(&mut state.font, &placed, sz, fg, bg)
     } else {
         Vec::new()
     };
@@ -872,7 +872,7 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
         smithay::utils::Point::<i32, smithay::utils::Physical>::from((usable_loc.x, usable_loc.y));
     let elements: Vec<LayerElement> = if let Some(lock) = lock {
         // Session locked: only the lock surface (or black).
-        crate::winit::lock_elements(&mut device.renderer, lock.as_ref())
+        crate::render::lock_elements(&mut device.renderer, lock.as_ref())
     } else if let Some(ref w) = fs_window {
         // Fullscreen window owns this output: screen-space, full-output,
         // above the bar.
@@ -900,7 +900,7 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
                 )
             }
             // Non-active output on its own plane: render that plane directly.
-            Some((placements, strips)) => crate::winit::output_elements_for_plane(
+            Some((placements, strips)) => crate::render::output_elements_for_plane(
                 &mut device.renderer,
                 placements,
                 strips,
@@ -916,7 +916,7 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
     let elements = if label_bufs.is_empty() {
         elements
     } else {
-        crate::winit::label_layer_elements(&mut device.renderer, &label_bufs)
+        crate::render::label_layer_elements(&mut device.renderer, &label_bufs)
             .into_iter()
             .chain(elements)
             .collect()
