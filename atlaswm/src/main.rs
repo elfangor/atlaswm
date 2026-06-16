@@ -14,6 +14,7 @@ mod labels;
 mod marks;
 mod overview;
 mod rules;
+mod screencopy;
 mod state;
 mod summon;
 mod system_bell;
