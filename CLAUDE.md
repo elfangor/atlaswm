@@ -1330,11 +1330,23 @@ handles both), and `dmabuf_imported` (handlers/dmabuf.rs) now routes to whicheve
 backend is active (was winit-only). Additive (non-dmabuf clients unaffected;
 per-buffer import failure falls back to shm). Also should quiet the `libEGL fd -1`
 warnings + give Mesa clients hardware accel. Build+clippy+tests green.
-**Both fixes (934c14d env + 365aa9a dmabuf) need rebuild + relogin; then
-hardware-gated** (NVIDIA dmabuf import). **Likely NEXT blocker (2 monitors):**
-xdpw needs an output **chooser** — `slurp` is NOT installed (only `wofi`); if the
-picker fails, add `slurp` (or set xdpw `chooser_type`/`chooser_cmd`). xdpw docs
-for #4 still pending.
+
+**🔴 #8 (365aa9a) REVERTED (955a19a) — it BROKE nvidia EGL on the real session.**
+After rebuild+reboot, GL clients failed `EGL: Failed to get EGL display: EGL
+failed to allocate resources for the requested operation` (session.log) — **kitty
+wouldn't spawn**, apps slower; the user had to VT back to Hyprland. The prior run
+(no dmabuf global) had only benign MESA-LOADER warnings and WORKED. So advertising
+linux-dmabuf flipped nvidia clients onto an EGL path that fails "allocate
+resources" on this RTX 3080. Root cause within #8 NOT pinned (feedback
+main_device / modifier table / GBM-vs-EGLStream) — needs IN-SESSION iteration. The
+**glvnd nvidia-pin (d518538) was ALSO reverted (cd4b3f1)** precautionarily (same
+rebuild; removes the Mesa fallback). **KEPT: the env push (934c14d)** — harmless
+(apps spawned in the log; doesn't touch EGL). **LESSON: never ship a blind
+GPU/EGL change the user can only test via a full rebuild+relogin — a failed one
+locks them out. Next time iterate on a TTY with `scripts/test-drm.sh`, ONE change
+at a time, reading session.log, before any session rebuild.** #8 is still the
+right screen-share fix; it needs an nvidia-correct, in-session-tested
+implementation. (The 2-monitor `slurp` chooser is still a later step too.)
 
 **Screencopy version-gating + region capture SHIPPED (2026-06-16),
 HARDWARE-FOUND + grim-CONFIRMED** — two real bugs surfaced the FIRST time
