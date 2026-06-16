@@ -64,40 +64,42 @@ All in `atlaswm/src/screencopy.rs` plus one edit in `backend/drm/mod.rs`.
 - The `copy`/`copy_with_damage` handler copies `data.overlay_cursor` into the
   pushed `PendingScreencopy`.
 
-### 2. Split content/cursor at the render→service handoff
-In `render_surface`, where it currently does
-`let elements = cursor_elements.into_iter().chain(elements).collect()` and then
-uses `elements` for both `render_frame` and `service_screencopy`:
-- Keep the content list (`elements`, pre-cursor) and `cursor_elements` as two
-  separate Vecs.
-- Build a `scanout: Vec<LayerElement> = cursor_elements.iter().cloned()
-  .chain(content.iter().cloned()).collect()` for `render_frame` (one small
-  element-list clone per frame — negligible vs the render).
-- Pass BOTH `&content` and `&cursor_elements` to `service_screencopy`.
-- Keep `service_screencopy` AFTER `render_frame` (unchanged ordering from #1).
+### 2. Record the cursor count at the render→service handoff
+**`LayerElement` is NOT `Clone`** (`Rescale`/`RelocateRenderElement` derive only
+`Debug`), so the cursor and content cannot be cloned/recombined per frame.
+Instead we exploit the existing layout: the combined list is built
+**cursor-first** (`cursor_elements ++ content`), so the cursor occupies a known
+prefix. In `render_surface`, capture `cursor_count = cursor_elements.len()`
+BEFORE the existing `let elements = cursor_elements.into_iter().chain(elements)
+.collect()` (which is otherwise unchanged — `render_frame(&elements)` stays
+exactly as today, no clone, no new `scanout` var). Pass `&elements` +
+`cursor_count` to `service_screencopy`, AFTER `render_frame` (unchanged ordering).
 
-### 3. Assemble per-frame in `service_screencopy`
+### 3. Slice the cursor prefix per-frame in `service_screencopy`
 New signature:
 ```rust
 pub fn service_screencopy(
     renderer: &mut GlesRenderer,
     output: &Output,
-    content: &[crate::winit::LayerElement],
-    cursor: &[crate::winit::LayerElement],
+    elements: &[crate::winit::LayerElement],
+    cursor_count: usize,
     pending: &mut Vec<PendingScreencopy>,
 )
 ```
-For each parked frame on this output (after the `is_alive` check):
+For each parked frame on this output (after the `is_alive` check), select a
+sub-slice (no allocation, no clone):
 ```rust
-let frame_elements: Vec<LayerElement> = if p.overlay_cursor {
-    cursor.iter().cloned().chain(content.iter().cloned()).collect()
+let frame_elements: &[crate::winit::LayerElement] = if p.overlay_cursor {
+    elements                       // cursor (prefix) + content
 } else {
-    content.to_vec()
+    &elements[cursor_count..]      // content only
 };
-match copy_one(renderer, output, &frame_elements, &p) { … }
+match copy_one(renderer, output, frame_elements, &p) { … }
 ```
-`copy_one` / `copy_one_shm` / `copy_one_dmabuf` are unchanged — they take
-`elements: &[LayerElement]` and now receive the per-frame assembled list.
+`cursor_count <= elements.len()` always (the cursor is a prefix of the combined
+list), so the slice is always valid. `copy_one` / `copy_one_shm` /
+`copy_one_dmabuf` are unchanged — they take `elements: &[LayerElement]` and now
+receive the per-frame sub-slice.
 
 ## Why correct everywhere
 
