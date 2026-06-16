@@ -7,7 +7,7 @@ mod node;
 mod resize;
 pub mod viewport;
 
-pub use anim::{AnimClock, Easing};
+pub use anim::{AnimClock, Easing, PointAnim};
 pub use geometry::{Point, Rect, Size};
 pub use layout::{Dir, Layout, WindowId};
 pub use resize::{

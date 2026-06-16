@@ -83,6 +83,36 @@ pub fn lerp_f32(from: f32, to: f32, t: f32) -> f32 {
     from + (to - from) * t
 }
 
+/// A glide of a point from `from` to `to` over `clock`. Self-contained (unlike
+/// the viewport's `ViewAnim`, which reads its settled target off the `Viewport`)
+/// — a window has no such holder, so both ends live here. `Copy`.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PointAnim {
+    from: Point,
+    to: Point,
+    clock: AnimClock,
+    easing: Easing,
+}
+
+impl PointAnim {
+    pub fn new(from: Point, to: Point, now: Duration, duration: Duration, easing: Easing) -> Self {
+        Self { from, to, clock: AnimClock::new(now, duration), easing }
+    }
+
+    /// The eased point at `now` (settles to `to` once finished).
+    pub fn current(&self, now: Duration) -> Point {
+        if self.clock.finished(now) {
+            self.to
+        } else {
+            lerp_point(self.from, self.to, self.clock.eased(now, self.easing))
+        }
+    }
+
+    pub fn finished(&self, now: Duration) -> bool {
+        self.clock.finished(now)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -166,5 +196,22 @@ mod tests {
         assert_eq!(lerp_f32(1.0, 0.5, 0.0), 1.0);
         assert_eq!(lerp_f32(1.0, 0.5, 1.0), 0.5);
         assert!((lerp_f32(1.0, 0.5, 0.5) - 0.75).abs() < 1e-6);
+    }
+
+    #[test]
+    fn point_anim_current_from_eased_to() {
+        let a = PointAnim::new(
+            Point { x: 0, y: 0 },
+            Point { x: 200, y: 100 },
+            ms(0),
+            ms(200),
+            Easing::Linear,
+        );
+        assert_eq!(a.current(ms(0)), Point { x: 0, y: 0 }, "from at start");
+        assert_eq!(a.current(ms(100)), Point { x: 100, y: 50 }, "eased mid");
+        assert_eq!(a.current(ms(200)), Point { x: 200, y: 100 }, "to at end");
+        assert_eq!(a.current(ms(500)), Point { x: 200, y: 100 }, "to past end");
+        assert!(!a.finished(ms(100)));
+        assert!(a.finished(ms(200)));
     }
 }
