@@ -281,6 +281,17 @@ submaps {
 //     "DP-1"     x=0    y=0 plane=1
 //     "HDMI-A-1" x=1920 y=0 plane=2
 // }
+
+// Built-in auto-lock: after `timeout` seconds with no input, run `command`
+// (via sh -c, like spawn:). Point it at your locker (swaylock/hyprlock); it
+// drives the ext-session-lock screen. Omit the block or timeout 0 = disabled.
+// A playing video (idle-inhibit) suppresses it; the full timeout applies
+// again after it ends.
+//
+// idle {
+//     timeout 300
+//     command "swaylock"
+// }
 "##;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -335,6 +346,12 @@ pub struct Config {
     /// default). Lets you set which monitor is left/right, and (Phase 3d) the
     /// plane each monitor starts on.
     pub outputs: Vec<OutputCfg>,
+    /// Built-in auto-lock: after `idle_timeout` seconds of no input, run
+    /// `idle_command` (via `sh -c`, like `spawn:`). `idle_timeout` 0 (the
+    /// default) or an empty `idle_command` = disabled. Set by the
+    /// `idle { timeout  command }` block.
+    pub idle_timeout: i32,
+    pub idle_command: String,
 }
 
 /// Per-output configuration (`outputs { "<name>" x=.. y=.. plane=N }`).
@@ -382,6 +399,8 @@ struct ScalarOverrides {
     label_keys: Option<String>,
     startup: Option<Vec<Vec<String>>>,
     outputs: Option<Vec<OutputCfg>>,
+    idle_timeout: Option<i32>,
+    idle_command: Option<String>,
 }
 
 impl ScalarOverrides {
@@ -414,6 +433,8 @@ impl ScalarOverrides {
             label_keys: None,
             startup: None,
             outputs: None,
+            idle_timeout: None,
+            idle_command: None,
         }
     }
 
@@ -449,6 +470,8 @@ impl ScalarOverrides {
             label_keys: other.label_keys.or(self.label_keys),
             startup: other.startup.or(self.startup),
             outputs: other.outputs.or(self.outputs),
+            idle_timeout: other.idle_timeout.or(self.idle_timeout),
+            idle_command: other.idle_command.or(self.idle_command),
         }
     }
 
@@ -489,6 +512,8 @@ impl ScalarOverrides {
             anchors: Vec::new(),
             startup: self.startup.unwrap_or_default(),
             outputs: self.outputs.unwrap_or_default(),
+            idle_timeout: self.idle_timeout.unwrap_or(0),
+            idle_command: self.idle_command.unwrap_or_default(),
         }
     }
 }
@@ -658,6 +683,32 @@ fn collect(text: &str) -> Result<CollectResult, String> {
                         }
                         other => {
                             return Err(format!("input: unknown key {other:?}"));
+                        }
+                    }
+                }
+            }
+            "idle" => {
+                no_entries(node, "idle")?;
+                let children = node
+                    .children()
+                    .ok_or("idle: expected a children block")?;
+                for child in children.nodes() {
+                    let cname = child.name().value();
+                    match cname {
+                        "timeout" => {
+                            let val = single_arg(child, "timeout")?;
+                            scalars.idle_timeout = Some(parse_non_negative("timeout", val)?);
+                        }
+                        "command" => {
+                            scalars.idle_command = Some(
+                                single_arg(child, "command")?
+                                    .as_string()
+                                    .ok_or("command: expected a string value")?
+                                    .to_owned(),
+                            );
+                        }
+                        other => {
+                            return Err(format!("idle: unknown key {other:?}"));
                         }
                     }
                 }
@@ -1958,6 +2009,35 @@ mod tests {
         // The valid block forms still parse.
         assert!(Config::parse("input { repeat-delay 200 }").is_ok());
         assert!(Config::parse("appearance { border-width 2 }").is_ok());
+    }
+
+    #[test]
+    fn idle_block_parses() {
+        let cfg = Config::parse("idle { timeout 300; command \"swaylock\" }").unwrap();
+        assert_eq!(cfg.idle_timeout, 300);
+        assert_eq!(cfg.idle_command, "swaylock");
+    }
+
+    #[test]
+    fn idle_defaults_disabled() {
+        let cfg = Config::parse("").unwrap();
+        assert_eq!(cfg.idle_timeout, 0);
+        assert_eq!(cfg.idle_command, "");
+    }
+
+    #[test]
+    fn idle_rejects_negative_timeout() {
+        assert!(Config::parse("idle { timeout -5 }").is_err());
+    }
+
+    #[test]
+    fn idle_rejects_extra_args() {
+        assert!(Config::parse("idle { timeout 300 999 }").is_err());
+    }
+
+    #[test]
+    fn idle_rejects_unknown_key() {
+        assert!(Config::parse("idle { nope 1 }").is_err());
     }
 
     #[test]

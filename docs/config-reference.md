@@ -256,4 +256,15 @@ submaps {
 //     "DP-1"     x=0    y=0 plane=1
 //     "HDMI-A-1" x=1920 y=0 plane=2
 // }
+
+// Built-in auto-lock: after `timeout` seconds with no input, run `command`
+// (via sh -c, like spawn:). Point it at your locker (swaylock/hyprlock); it
+// drives the ext-session-lock screen. Omit the block or timeout 0 = disabled.
+// A playing video (idle-inhibit) suppresses it; the full timeout applies
+// again after it ends.
+//
+// idle {
+//     timeout 300
+//     command "swaylock"
+// }
 ```
