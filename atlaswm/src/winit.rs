@@ -153,6 +153,7 @@ pub fn init_winit(
                 let size = state.backend.as_ref().unwrap().winit().window_size();
                 let damage = Rectangle::from_size(size);
                 let now = state.start_time.elapsed();
+                state.apply_window_anims(now);
 
                 if !state.overview {
                     // Read the output's view (viewport + zoom) up front:

@@ -221,6 +221,10 @@ pub struct AtlasState {
     /// Free-form labels per window (M4b). A window with no tags has no
     /// entry. Independent of planes/geometry — tags ride with the id.
     pub window_tags: crate::tags::TagMap,
+    /// In-flight per-window position slides (move/swap/eject/reflow easing),
+    /// keyed by window id. Detected in `sync_layout`, applied each frame by
+    /// `apply_window_anims`, dropped on finish / close / unmap.
+    pub window_anims: std::collections::HashMap<WindowId, atlas_layout::PointAnim>,
     /// Global window marks (name → window id), shared across all planes.
     pub global_marks: crate::marks::MarkMap,
     /// Active gather view (M4c): a transient layout adopting a tag's
@@ -555,6 +559,7 @@ impl AtlasState {
             next_plane_ordinal: 1,
             window_plane: std::collections::HashMap::new(),
             window_tags: std::collections::HashMap::new(),
+            window_anims: std::collections::HashMap::new(),
             global_marks: crate::marks::MarkMap::new(),
             gather: None,
             summon: None,
@@ -1007,12 +1012,29 @@ impl AtlasState {
     /// "keep rendering while animating" continuation.
     pub fn is_animating(&self, now: std::time::Duration) -> bool {
         self.outputs.iter().any(|o| o.viewport.is_view_animating(now))
+            || self.window_anims.values().any(|a| !a.finished(now))
     }
 
     /// Drop finished glides (called once per frame by each backend's render).
     pub fn advance_animations(&mut self, now: std::time::Duration) {
         for o in self.outputs.iter_mut() {
             o.viewport.advance_view(now);
+        }
+        self.window_anims.retain(|_, a| !a.finished(now));
+    }
+
+    /// Map each animating window to its eased position for this frame. Call at
+    /// the top of the render, BEFORE the Space is read — so the render and
+    /// pointer hit-testing both track the sliding window. (Collect first: the
+    /// window lookup borrows `self.windows`, the remap borrows `self.space`.)
+    pub fn apply_window_anims(&mut self, now: std::time::Duration) {
+        let moves: Vec<(Window, atlas_layout::Point)> = self
+            .window_anims
+            .iter()
+            .filter_map(|(id, a)| self.window_for(*id).cloned().map(|w| (w, a.current(now))))
+            .collect();
+        for (w, p) in moves {
+            self.space.map_element(w, (p.x, p.y), false);
         }
     }
 
@@ -1402,6 +1424,7 @@ impl AtlasState {
         }
         self.window_plane.remove(&id);
         self.window_tags.remove(&id);
+        self.window_anims.remove(&id);
         // Drop any marks pointing at this window (global + every plane's local).
         self.global_marks.retain(|_, wid| *wid != id);
         for p in &mut self.planes {
@@ -2108,24 +2131,68 @@ impl AtlasState {
             self.config.tab_active,
             self.config.tab_inactive,
         );
+        // Window-slide setup (captured before the mutating loop so the
+        // per-window `is_floating`/config reads don't fight the space/
+        // window_anims mutations below). `anim` is None when disabled.
+        // No glide-capture during an interactive resize drag (Mod+RightClick
+        // seam): that calls sync_layout per motion event, which would re-capture
+        // a fresh slide each frame and make the resized neighbors rubber-band the
+        // seam. Direct manipulation should track instantly. (Floats are already
+        // excluded via the `floating` set below.)
+        let anim = (self.config.animations_enable && self.drag_resize.is_none()).then(|| {
+            (
+                self.config.animation_duration,
+                self.config.animation_easing,
+                self.start_time.elapsed(),
+            )
+        });
+        let floating: std::collections::HashSet<WindowId> = if anim.is_some() {
+            placements
+                .iter()
+                .map(|(id, _)| *id)
+                .filter(|id| self.active_layout().is_floating(*id))
+                .collect()
+        } else {
+            std::collections::HashSet::new()
+        };
         for (id, rect) in &placements {
             // The fullscreen window's slot stays reserved, but configuring
             // it to the slot size here would flap against the fullscreen
             // override below on every sync.
             if self.fullscreen == Some(*id) {
+                self.window_anims.remove(id);
                 continue;
             }
             let Some(window) = self.window_for(*id).cloned() else {
                 continue;
             };
             Self::configure_window(&window, rect.x, rect.y, rect.w, rect.h);
+            // Tiled window slide: glide from where it's displayed now to the new
+            // position. Floats (drag = direct manipulation) are excluded; a
+            // not-yet-mapped window (`None`) just appears at the target.
+            if let Some((duration, easing, now)) = anim {
+                if !floating.contains(id) {
+                    if let Some(old) = self.space.element_location(&window) {
+                        let old = atlas_layout::Point { x: old.x, y: old.y };
+                        let target = atlas_layout::Point { x: rect.x, y: rect.y };
+                        if old != target {
+                            self.window_anims.insert(
+                                *id,
+                                atlas_layout::PointAnim::new(old, target, now, duration, easing),
+                            );
+                        }
+                    }
+                }
+            }
             self.space.map_element(window, (rect.x, rect.y), false);
         }
 
-        // Hidden tabs have no placement: unmap them.
+        // Hidden tabs have no placement: unmap them (and drop any in-flight
+        // slide so it isn't re-mapped while hidden).
         for (id, window) in &self.windows {
             if !placements.iter().any(|(p, _)| p == id) {
                 self.space.unmap_elem(window);
+                self.window_anims.remove(id);
             }
         }
 

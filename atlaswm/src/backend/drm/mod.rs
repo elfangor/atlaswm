@@ -802,6 +802,9 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
         mode_size.h,
     ));
     let attached = out_state.attached;
+    // Re-map sliding windows to their eased positions before the Space is read
+    // by `output_elements` below. (out_state's borrow has ended.)
+    state.apply_window_anims(now);
 
     // A fullscreen window whose home plane is the one THIS output shows
     // covers the whole output via the dedicated screen-space path — regardless
