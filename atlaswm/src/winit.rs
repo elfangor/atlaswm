@@ -142,6 +142,9 @@ pub fn init_winit(
                 state.sync_layout();
             }
             WinitEvent::Input(event) => state.process_input_event(event),
+            // Regaining host focus may have left us with stale pixels (no
+            // self-perpetuating redraw anymore) — repaint once.
+            WinitEvent::Focus(true) => state.schedule_render(),
             // The host delivers key releases to whichever window is focused,
             // so any key still down when we lose focus would stay stuck in
             // our xkb state. Release everything on focus-out.
@@ -520,21 +523,22 @@ pub fn init_winit(
                 state.popups.cleanup();
                 let _ = display.flush_clients();
 
-                // Ask for redraw to schedule new frame.
-                state
-                    .backend
-                    .as_mut()
-                    .unwrap()
-                    .winit_mut()
-                    .window()
-                    .request_redraw();
+                // No unconditional re-request: rendering is commit-driven now
+                // (#23). The next frame comes from `schedule_render` (→
+                // request_redraw), driven by a client commit, input, layout
+                // change, etc. WinitEvent::Redraw still fires on host-driven
+                // resize/expose and renders then.
             }
             WinitEvent::CloseRequested => {
                 state.shutdown();
             }
-            _ => (),
         };
     })?;
+
+    // Paint the first frame (clear color) before any client commits — without
+    // the old self-perpetuating redraw loop, nothing else would until the
+    // first scheduled render.
+    state.schedule_render();
 
     Ok(())
 }
