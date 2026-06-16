@@ -1309,8 +1309,30 @@ backend init sets `WAYLAND_DISPLAY`, run `dbus-update-activation-environment
 `XDG_SESSION_DESKTOP` — exactly what sway/Hyprland sessions do; nested winit skips
 it (must not clobber the host's activation env); best-effort (logged on failure).
 Build+clippy+tests green. **The running session was hand-fixed (ephemeral); the
-committed fix needs rebuild+relogin.** **Likely NEXT blocker (2 monitors):** xdpw
-needs an output **chooser** — `slurp` is NOT installed (only `wofi`); if the
+committed fix needs rebuild+relogin.**
+
+**…but the env fix was NECESSARY, not SUFFICIENT — second blocker found + fixed:
+the DRM backend never advertised `zwp_linux_dmabuf_v1` (#8).** After the env fix
+ScreenCast correctly routed to wlr, but xdpw then died: `Compositor supports
+neither ext_image_copy_capture or wlr_screencopy!` (+ systemd `start-limit-hit`
+from retries — clear with `systemctl --user reset-failed
+xdg-desktop-portal-wlr`). Diagnosed by running `xdg-desktop-portal-wlr -l TRACE`
+manually against atlaswm: it binds `zwlr_screencopy_manager_v1 (Version 3)` but
+its global list has **no `zwp_linux_dmabuf_v1`**. xdpw 0.8.2 source
+(`wlr_screencast.c`) requires BOTH: `else if (ctx->screencopy_manager &&
+ctx->linux_dmabuf)`. atlaswm's dmabuf global existed ONLY in `winit.rs` — the M2a
+dmabuf was winit-only; the M5 DRM backend never wired it (= roadmap #8, deferred
+as "not blocking" — it BLOCKS screen-share). **#8 SHIPPED (commit 365aa9a):**
+`create_drm_dmabuf_global` (backend/drm/mod.rs) creates the global from the
+primary GPU's `GlesRenderer` at the end of `init_drm` (v4 + default feedback when
+the render node is known via `EGLDevice::try_get_render_node`; v3 fallback — xdpw
+handles both), and `dmabuf_imported` (handlers/dmabuf.rs) now routes to whichever
+backend is active (was winit-only). Additive (non-dmabuf clients unaffected;
+per-buffer import failure falls back to shm). Also should quiet the `libEGL fd -1`
+warnings + give Mesa clients hardware accel. Build+clippy+tests green.
+**Both fixes (934c14d env + 365aa9a dmabuf) need rebuild + relogin; then
+hardware-gated** (NVIDIA dmabuf import). **Likely NEXT blocker (2 monitors):**
+xdpw needs an output **chooser** — `slurp` is NOT installed (only `wofi`); if the
 picker fails, add `slurp` (or set xdpw `chooser_type`/`chooser_cmd`). xdpw docs
 for #4 still pending.
 
