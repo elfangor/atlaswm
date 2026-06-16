@@ -53,6 +53,38 @@ fn redirect_session_log() {
     }
 }
 
+/// Push the session identity (`WAYLAND_DISPLAY`, `XDG_CURRENT_DESKTOP`, …) into
+/// the D-Bus + systemd-user activation environment, so services started later by
+/// D-Bus/systemd activation — notably `xdg-desktop-portal` — inherit them.
+///
+/// The portal does NOT inherit our process env (it is activated separately). If
+/// it starts with an empty `XDG_CURRENT_DESKTOP` it can't match
+/// `atlaswm-portals.conf`, so it never routes `ScreenCast` to the wlr backend and
+/// never even exposes the ScreenCast interface — screen-sharing (Meet/OBS/…)
+/// silently fails ("must be authorized to share your screen"). This is what sway
+/// / Hyprland sessions do at startup. Best-effort: a failure is logged and the
+/// session continues (screen-share just stays broken). `--systemd` updates both
+/// the D-Bus activation env and the systemd user manager env.
+fn update_activation_environment() {
+    let status = std::process::Command::new("dbus-update-activation-environment")
+        .arg("--systemd")
+        .args([
+            "WAYLAND_DISPLAY",
+            "XDG_CURRENT_DESKTOP",
+            "XDG_SESSION_TYPE",
+            "XDG_SESSION_DESKTOP",
+        ])
+        .status();
+    match status {
+        Ok(s) if s.success() => {
+            tracing::info!("pushed session env to the D-Bus/systemd activation environment")
+        }
+        Ok(s) => tracing::warn!("dbus-update-activation-environment exited with {s}"),
+        Err(e) => tracing::warn!("could not run dbus-update-activation-environment ({e}); \
+            D-Bus-activated portals may be misconfigured (screen-sharing may fail)"),
+    }
+}
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     // In a real session (DRM) the display manager discards our stderr, so any
     // warning/error/panic is lost. Redirect stderr to a log file FIRST, before
@@ -88,10 +120,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let force_session = std::env::args().any(|a| a == "--session");
     let nested = std::env::var_os("WAYLAND_DISPLAY").is_some()
         || std::env::var_os("DISPLAY").is_some();
-    if force_session || !nested {
+    let is_session = force_session || !nested;
+    if is_session {
         crate::backend::drm::init_drm(&mut event_loop, &mut state)?;
     } else {
         crate::winit::init_winit(&mut event_loop, &mut state)?;
+    }
+
+    // Real session only, AFTER backend init (which sets WAYLAND_DISPLAY): hand
+    // our session env to the D-Bus/systemd activation environment so the portal
+    // matches `atlaswm-portals.conf` and screen-sharing works. Nested dev (winit)
+    // must NOT clobber the host session's activation environment.
+    if is_session {
+        update_activation_environment();
     }
 
     // Embed an XWayland server so X11 apps (Discord, Steam, games, …) run.
