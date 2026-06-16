@@ -1136,6 +1136,40 @@ cursor-hidden removes the cursor from the shared frame; embedded keeps it. Spec/
 `…/2026-06-16-screencast-cursor-exclusion*`. **Only #4 (NixOS xdpw wiring — config
 already applied — + user docs) remains.**
 
+**Screencopy version-gating + region capture SHIPPED (2026-06-16),
+HARDWARE-FOUND, session-test-pending** — two real bugs surfaced the FIRST time
+the user ran a wlr-screencopy client in-session (WAYLAND_DEBUG traces of `grim` +
+`wf-recorder` on the RTX 3080), after a reboot got the new binary live (a stale
+pre-screencopy compositor was the long red herring — `nixos-rebuild switch` +
+relogin didn't kill the running one; reboot did). (A) **version-gating:**
+`begin_screencopy` sent the **v3-only** frame events `linux_dmabuf` (event 5) +
+`buffer_done` (event 6) unconditionally → a v1 client (grim binds v1) hit
+"zwlr_screencopy_frame_v1 has no event 5" → protocol error/crash. Fixed: gate both
+behind `if frame.version() >= 3` (the `buffer` event 0 is all-versions). (B)
+**region capture:** `capture_output_region` was `failed()` (#3 wrongly deferred
+it on the assumption "region is never requested") — but **wf-recorder uses
+`capture_output_region` even for a whole monitor** (full rect, over shm). Fixed:
+store a `region: Rectangle` on the frame (`capture_output` = full output via
+`region_req=None`; `capture_output_region` = the given rect), advertise+validate
+at the **region** size, and `copy_one_shm` reads back the sub-rect via
+`copy_framebuffer(region)` from a full-output offscreen. **dmabuf is
+full-output-only** — a sub-region dmabuf → `failed()` → client falls back to shm
+(decided: nothing the user runs hits dmabuf+sub-region; full-output dmabuf keeps
+#2's zero-copy direct render, byte-unchanged). The **full-output `capture_output`
+path is provably byte-equivalent** to before (region == whole output →
+`copy_framebuffer(full rect)`), so xdpw/OBS/Meet (v3 + `capture_output`) are
+unaffected. New pure helpers `region_in_output`/`is_full_output` (5 unit tests).
+Built subagent-driven (4 tasks, reviewed — incl. an opus whole-feature pass
+confirming the version-gate, the no-regression full-output path, the dmabuf
+restriction, bounds-safety, and intact cursor-exclusion; READY TO SHIP; workspace
+314, clippy clean). **LESSON: my #3 "region is never requested" YAGNI call was
+wrong — only hardware testing caught it.** Spec/plan:
+`…/2026-06-16-screencast-region-and-version-gate*`. **Session-gated (now
+testable):** `grim` screenshot (v1 + capture_output — also the first real exercise
+of the shm readback), `grim -g` sub-region, `wf-recorder` recording (v3 + region),
+and xdpw screen-share all work after a reboot into the new build (confirm
+`wayland-info` lists `zwlr_screencopy_manager_v1`).
+
 M3a (KDL config + live reload) shipped (2026-06-11): config at the XDG
 path drives binds, xkb input, and colors; bad config never takes the
 session down (load errors fall back, live reload via 1 Hz mtime poll
