@@ -409,18 +409,15 @@ fn copy_one_shm(
     let mut texture: GlesTexture = renderer
         .create_buffer(fourcc, full_size)
         .map_err(|e| format!("create_buffer: {e}"))?;
-    let flipped;
     let mapping;
     {
         let mut fb = renderer.bind(&mut texture).map_err(|e| format!("bind: {e}"))?;
         let mut dt = OutputDamageTracker::from_output(output);
         dt.render_output(renderer, &mut fb, 0, elements, [0.0, 0.0, 0.0, 1.0])
             .map_err(|e| format!("render_output: {e:?}"))?;
-        let m = renderer
+        mapping = renderer
             .copy_framebuffer(&fb, region, fourcc)
             .map_err(|e| format!("copy_framebuffer: {e}"))?;
-        flipped = smithay::backend::renderer::TextureMapping::flipped(&m);
-        mapping = m;
     }
     let pixels = renderer
         .map_texture(&mapping)
@@ -448,9 +445,12 @@ fn copy_one_shm(
         return Err("buffer too small for copy".into());
     }
 
-    if flipped {
-        p.frame.flags(zwlr_screencopy_frame_v1::Flags::YInvert);
-    }
+    // No YInvert: `render_output` produces an upright framebuffer and the
+    // `copy_framebuffer` readback preserves that orientation here, so the buffer
+    // we filled is already upright. (Hardware-verified: `GlesMapping::flipped()`
+    // hardcodes `true`, but sending YInvert flipped grim's screenshot
+    // upside-down — grim flips on the flag, and flip(upright) = upside-down.)
+    // This matches the dmabuf path, which also sends no YInvert.
     let (hi, lo, nsec) = monotonic_now();
     p.frame.ready(hi, lo, nsec);
     Ok(())
