@@ -1,6 +1,7 @@
 #![allow(irrefutable_let_patterns)]
 
 mod anchors;
+mod autolock;
 mod backend;
 mod config;
 mod cursor;
