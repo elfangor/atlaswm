@@ -3,11 +3,180 @@
 //! has no helper, so the two globals are hand-wired here (the pattern
 //! `system_bell.rs` uses). Frames are serviced in the DRM render path.
 
+use smithay::output::Output;
+use smithay::reexports::wayland_server::protocol::{wl_buffer::WlBuffer, wl_shm};
+use smithay::reexports::wayland_server::{
+    Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New,
+};
+use smithay::reexports::wayland_protocols_wlr::screencopy::v1::server::{
+    zwlr_screencopy_frame_v1::{self, ZwlrScreencopyFrameV1},
+    zwlr_screencopy_manager_v1::{self, ZwlrScreencopyManagerV1},
+};
+
+use crate::AtlasState;
+
+/// Per-frame resource data: which output to capture. `Option` because a
+/// capture for an unresolvable wl_output still must init the new_id, then
+/// `failed()`. (`overlay_cursor` is intentionally NOT stored in #1 — the
+/// composited frame already includes the cursor; #3 adds exclusion.)
+pub struct ScreencopyFrameData {
+    pub output: Option<Output>,
+}
+
+/// A capture awaiting service: the client has called `copy` with a valid
+/// buffer; the next render of `output` fills it and sends `ready`. Only
+/// created when the output resolved (so `output` is concrete here).
+pub struct PendingScreencopy {
+    pub frame: ZwlrScreencopyFrameV1,
+    pub output: Output,
+    pub buffer: WlBuffer,
+}
+
+/// Create + advertise the manager global (version 3). No per-session state.
+pub fn init(dh: &DisplayHandle) {
+    dh.create_global::<AtlasState, ZwlrScreencopyManagerV1, ()>(3, ());
+}
+
 /// Whether a client's shm buffer geometry matches the advertised capture
 /// (the output's full size). Stride may be padded (>=). Format equality is
 /// checked separately by the caller against the advertised wl_shm format.
 pub fn shm_dims_ok(buf_w: i32, buf_h: i32, buf_stride: i32, out_w: i32, out_h: i32) -> bool {
     out_w > 0 && out_h > 0 && buf_w == out_w && buf_h == out_h && buf_stride >= out_w * 4
+}
+
+impl GlobalDispatch<ZwlrScreencopyManagerV1, ()> for AtlasState {
+    fn bind(
+        _state: &mut Self,
+        _handle: &DisplayHandle,
+        _client: &Client,
+        resource: New<ZwlrScreencopyManagerV1>,
+        _global_data: &(),
+        data_init: &mut DataInit<'_, Self>,
+    ) {
+        data_init.init(resource, ());
+    }
+}
+
+impl Dispatch<ZwlrScreencopyManagerV1, ()> for AtlasState {
+    fn request(
+        state: &mut Self,
+        _client: &Client,
+        _resource: &ZwlrScreencopyManagerV1,
+        request: zwlr_screencopy_manager_v1::Request,
+        _data: &(),
+        _dh: &DisplayHandle,
+        data_init: &mut DataInit<'_, Self>,
+    ) {
+        match request {
+            zwlr_screencopy_manager_v1::Request::CaptureOutput {
+                frame,
+                overlay_cursor,
+                output,
+            } => {
+                // overlay_cursor ignored in #1 (composited frame includes the
+                // cursor); #3 wires exclusion.
+                let _ = overlay_cursor;
+                state.begin_screencopy(frame, output, data_init);
+            }
+            zwlr_screencopy_manager_v1::Request::CaptureOutputRegion {
+                frame,
+                output,
+                ..
+            } => {
+                // Region capture is sub-project #3: init the frame (a new_id
+                // must be initialized) with the resolved output, then fail it.
+                let frame = data_init.init(
+                    frame,
+                    ScreencopyFrameData { output: Output::from_resource(&output) },
+                );
+                frame.failed();
+            }
+            zwlr_screencopy_manager_v1::Request::Destroy => {}
+            _ => {}
+        }
+    }
+}
+
+impl AtlasState {
+    /// Handle `capture_output`: resolve the output, init the frame, and either
+    /// advertise the shm buffer (+ buffer_done) or fail it (unresolved output /
+    /// winit / locked / no mode). `ScreencopyFrameData.output` is `Option`, so
+    /// the new_id is always initialized and we never need a dummy Output.
+    pub fn begin_screencopy(
+        &mut self,
+        frame: New<ZwlrScreencopyFrameV1>,
+        output: smithay::reexports::wayland_server::protocol::wl_output::WlOutput,
+        data_init: &mut DataInit<'_, Self>,
+    ) {
+        let resolved = Output::from_resource(&output);
+        let frame = data_init.init(frame, ScreencopyFrameData { output: resolved.clone() });
+        // Reject: unresolved output, nested winit (no service path → would hang
+        // xdpw), or a locked session (best-effort; see spec edge cases).
+        let Some(out) = resolved else {
+            frame.failed();
+            return;
+        };
+        if !self.is_session() || self.locked {
+            frame.failed();
+            return;
+        }
+        let Some(mode) = out.current_mode() else {
+            frame.failed();
+            return;
+        };
+        let (w, h) = (mode.size.w, mode.size.h);
+        let stride = w * 4;
+        // Advertise a single shm format equal to the readback format.
+        frame.buffer(wl_shm::Format::Xrgb8888, w as u32, h as u32, stride as u32);
+        frame.buffer_done();
+    }
+}
+
+impl Dispatch<ZwlrScreencopyFrameV1, ScreencopyFrameData> for AtlasState {
+    fn request(
+        state: &mut Self,
+        _client: &Client,
+        resource: &ZwlrScreencopyFrameV1,
+        request: zwlr_screencopy_frame_v1::Request,
+        data: &ScreencopyFrameData,
+        _dh: &DisplayHandle,
+        _data_init: &mut DataInit<'_, Self>,
+    ) {
+        match request {
+            zwlr_screencopy_frame_v1::Request::Copy { buffer }
+            | zwlr_screencopy_frame_v1::Request::CopyWithDamage { buffer } => {
+                // Output must have resolved + still be capturable, and the shm
+                // buffer must match the output geometry/format.
+                let Some(out) = data.output.clone() else {
+                    resource.failed();
+                    return;
+                };
+                let ok = out
+                    .current_mode()
+                    .map(|m| {
+                        smithay::wayland::shm::with_buffer_contents(&buffer, |_ptr, _len, spec| {
+                            spec.format == wl_shm::Format::Xrgb8888
+                                && shm_dims_ok(spec.width, spec.height, spec.stride, m.size.w, m.size.h)
+                        })
+                        .unwrap_or(false)
+                    })
+                    .unwrap_or(false);
+                if !ok || !state.is_session() || state.locked {
+                    resource.failed();
+                    return;
+                }
+                state.screencopy_pending.push(PendingScreencopy {
+                    frame: resource.clone(),
+                    output: out,
+                    buffer,
+                });
+            }
+            zwlr_screencopy_frame_v1::Request::Destroy => {
+                state.screencopy_pending.retain(|p| p.frame != *resource);
+            }
+            _ => {}
+        }
+    }
 }
 
 #[cfg(test)]

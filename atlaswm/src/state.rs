@@ -306,6 +306,10 @@ pub struct AtlasState {
     /// state); `Some(t)` = highlight the region of the last resize. Rendered
     /// only when `is_resize_submap_active()` (see `active_highlight_strips`).
     pub resize_highlight: Option<atlas_layout::ResizeTarget>,
+
+    /// wlr-screencopy captures awaiting the next render of their output.
+    /// Serviced + drained in the DRM render path. See `crate::screencopy`.
+    pub screencopy_pending: Vec<crate::screencopy::PendingScreencopy>,
 }
 
 /// A plane's placed windows (gap-inset) plus the decoration strip buffers
@@ -448,6 +452,9 @@ impl AtlasState {
         // xdg-system-bell-v1: advertise it so clients defer their bell to us
         // (stops kitty's audible double-bell). Hand-wired in `system_bell`.
         crate::system_bell::init(&dh);
+        // zwlr_screencopy_manager_v1: screen capture for xdg-desktop-portal-wlr.
+        // Hand-wired (no Smithay helper); frames serviced in the DRM render path.
+        crate::screencopy::init(&dh);
 
         let mut seat: Seat<Self> = seat_state.new_wl_seat(&dh, "winit");
         let xkb = smithay::input::keyboard::XkbConfig {
@@ -574,6 +581,7 @@ impl AtlasState {
 
             active_submap: None,
             resize_highlight: None,
+            screencopy_pending: Vec::new(),
         }
     }
 
