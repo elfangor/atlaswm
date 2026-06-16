@@ -2097,19 +2097,30 @@ impl AtlasState {
                 // Size to the full mode of the output that SHOWS this plane
                 // (its home), not the active output — so a fullscreen window on
                 // a non-active monitor is still sized to cover that monitor.
-                let home_size = self
-                    .outputs
-                    .iter()
-                    .find(|o| Some(o.attached) == fs_plane)
-                    .or_else(|| self.outputs.get(self.active_output))
-                    .and_then(|o| o.output.current_mode())
-                    .map(|m| (m.size.w, m.size.h));
-                if let Some((w, h)) = home_size {
+                // Size AND position from the output that SHOWS this plane (its
+                // home), not the active output. When the window's plane is the
+                // active one, the home IS the active output (byte-identical to
+                // before). When it's on a NON-active plane (Phase 3d), use the
+                // output showing it — so it's sized to and configured at THAT
+                // monitor's viewport origin, not the active one's.
+                let home = if fs_plane == Some(self.active) {
+                    self.outputs.get(self.active_output)
+                } else {
+                    self.outputs
+                        .iter()
+                        .find(|o| Some(o.attached) == fs_plane)
+                        .or_else(|| self.outputs.get(self.active_output))
+                };
+                let home_geo = home.and_then(|o| {
+                    o.output
+                        .current_mode()
+                        .map(|m| ((m.size.w, m.size.h), o.viewport.pan_point()))
+                });
+                if let Some(((w, h), vp)) = home_geo {
                     // X11 needs a position to configure to (it lives at plane
-                    // coords); use the viewport origin of whichever output
-                    // shows this plane — its top-left. Identical full-output
-                    // size for both kinds; the Wayland arm only uses the size.
-                    let vp = self.viewport().pan_point();
+                    // coords); use the HOME output's viewport origin. Identical
+                    // full-output size for both kinds; the Wayland arm only uses
+                    // the size.
                     Self::configure_window(&window, vp.x, vp.y, w, h);
                 }
                 // On the active plane, map it at the viewport origin at full
