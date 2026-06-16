@@ -915,6 +915,10 @@ impl AtlasState {
             }
             _ => {}
         }
+
+        // Any input may have moved the cursor (DRM sprite), panned/zoomed, or
+        // had a layout effect — render once (commit-driven).
+        self.schedule_render();
     }
 
     pub(crate) fn handle_action(&mut self, action: KeyAction, source: ActionSource) {
@@ -1259,5 +1263,10 @@ impl AtlasState {
             KeyAction::JumpToWindow => self.enter_labels(),
             KeyAction::UnlockPointer => self.unlock_pointer(),
         }
+
+        // Covers IPC-dispatched actions (and is a harmless, coalesced second
+        // schedule for key-dispatched ones) — incl. viewport pans/zooms that
+        // change pixels without `sync_layout`.
+        self.schedule_render();
     }
 }

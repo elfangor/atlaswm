@@ -2017,6 +2017,25 @@ impl AtlasState {
             .map(|(id, _)| *id)
     }
 
+    /// "The screen may have changed; ensure a render happens." The single
+    /// commit-driven render entry point. winit: request one redraw (winit
+    /// coalesces). DRM: arm an immediate render of every crtc that is idle
+    /// (coalesced + flip-aware via the per-crtc `RenderState`). No-op before a
+    /// backend exists. Replaces the winit continuous redraw (#23) and the DRM
+    /// idle poll (#22).
+    pub fn schedule_render(&mut self) {
+        if matches!(self.backend, Some(crate::backend::Backend::Winit(_))) {
+            self.backend
+                .as_mut()
+                .unwrap()
+                .winit_mut()
+                .window()
+                .request_redraw();
+        } else if matches!(self.backend, Some(crate::backend::Backend::Drm(_))) {
+            crate::backend::drm::schedule_render(self);
+        }
+    }
+
     /// Push the layout's current truth into the Wayland world: window
     /// sizes/positions, viewport (= output position in the Space), focus
     /// and activation. The single choke point called after every action.
@@ -2161,6 +2180,9 @@ impl AtlasState {
             self.ipc.last_focus = Some(focus_now);
             self.ipc.emit(&atlas_ipc::Event::Focus { id: focus_now.map(|w| w.raw()) });
         }
+
+        // Layout / decoration / focus changed — render once (commit-driven).
+        self.schedule_render();
     }
 
     /// Swap in a new config at runtime: binds take effect immediately

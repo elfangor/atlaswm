@@ -48,6 +48,8 @@ impl SeatHandler for AtlasState {
         image: smithay::input::pointer::CursorImageStatus,
     ) {
         self.cursor_status = image;
+        // A client set a new cursor image — redraw the sprite (DRM draws it).
+        self.schedule_render();
     }
 
     fn focus_changed(&mut self, seat: &Seat<Self>, focused: Option<&WlSurface>) {

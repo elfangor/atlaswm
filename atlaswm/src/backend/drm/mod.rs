@@ -68,6 +68,7 @@ use crate::render::{
     fullscreen_elements, output_elements, AtlasRenderElement, LayerElement, ZoomedElement,
 };
 use crate::AtlasState;
+use render_state::RenderState;
 
 /// The concrete `DrmCompositor` for this backend: GBM allocator + GBM
 /// framebuffer exporter, no per-frame user-data (`()` — presentation
@@ -93,11 +94,6 @@ pub struct DrmBackend {
     pub session: LibSeatSession,
     pub primary_gpu: DrmNode,
     pub devices: HashMap<DrmNode, DeviceData>,
-    /// Loop handle kept here so `render_surface` can re-arm a Timer when a
-    /// frame has no damage (the empty-frame branch). Without this the vblank
-    /// chain dies after the first undamaged frame — the spawned terminal
-    /// would never appear.
-    pub loop_handle: LoopHandle<'static, AtlasState>,
     /// The libinput context for this session. Kept here so it outlives the
     /// calloop event source (which holds a clone) and so Task 7 can call
     /// `suspend()`/`resume()` on VT switch.
@@ -136,6 +132,10 @@ pub struct DeviceData {
 pub struct SurfaceData {
     pub compositor: AtlasDrmCompositor,
     pub output_idx: usize,
+    /// Commit-driven render scheduling for this crtc (replaces the old idle
+    /// poll). Starts `Idle`; the first frame is armed by the `sync_layout`
+    /// in `connector_connected` (which calls `schedule_render`).
+    pub render_state: RenderState,
 }
 
 /// Errors that can abort opening a single DRM device. Logged and skipped
@@ -205,7 +205,6 @@ pub fn init_drm(
                 // render_frame to actually draw), then kick a redraw of every
                 // surface to restart the vblank loop.
                 tracing::info!("DRM session: activated (VT switch back)");
-                let mut to_render: Vec<(DrmNode, crtc::Handle)> = Vec::new();
                 if let Some(crate::backend::Backend::Drm(backend)) = data.backend.as_mut() {
                     if backend.libinput.resume().is_err() {
                         tracing::error!("failed to resume libinput after VT switch");
@@ -222,14 +221,15 @@ pub fn init_drm(
                                     "compositor reset_state failed after VT switch: {err}"
                                 );
                             }
-                            to_render.push((*node, *crtc));
+                            // Clean slate after the reset; `schedule_render`
+                            // below re-arms a fresh render for every surface.
+                            surface.render_state = RenderState::Idle;
                         }
                     }
                 }
-                // The `&mut backend` borrow above has ended; redraw each surface.
-                for (node, crtc) in to_render {
-                    render_surface(data, node, crtc);
-                }
+                // The `&mut backend` borrow above has ended; reschedule every
+                // surface (restarts the render loop after the VT switch).
+                data.schedule_render();
             }
         })
         .map_err(|e| format!("failed to insert the session notifier source: {e}"))?;
@@ -284,7 +284,7 @@ pub fn init_drm(
                         _ => return,
                     };
                     match opened {
-                        Ok(()) => scan_connectors(data, node, &loop_handle),
+                        Ok(()) => scan_connectors(data, node),
                         Err(err) => tracing::error!("skipping DRM device {device_id}: {err}"),
                     }
                 }
@@ -326,7 +326,6 @@ pub fn init_drm(
         session,
         primary_gpu,
         devices: HashMap::new(),
-        loop_handle: handle.clone(),
         libinput: libinput_context,
     }));
     // Load the cursor sprite once (no renderer needed — the texture is
@@ -344,7 +343,7 @@ pub fn init_drm(
                     _ => unreachable!("backend was just set to Drm"),
                 };
                 match opened {
-                    Ok(()) => scan_connectors(data, node, &handle),
+                    Ok(()) => scan_connectors(data, node),
                     Err(err) => {
                         // The primary GPU failing to open is fatal for a real
                         // session: without it there are no outputs, so the
@@ -461,11 +460,7 @@ fn device_added(
 /// as an `Output` + `DrmCompositor` (see `connector_connected`). Runs
 /// AFTER the device is stored in `state.backend` (it needs `&mut
 /// AtlasState` to push outputs + map them into the space).
-fn scan_connectors(
-    state: &mut crate::AtlasState,
-    node: DrmNode,
-    loop_handle: &LoopHandle<'static, AtlasState>,
-) {
+fn scan_connectors(state: &mut crate::AtlasState, node: DrmNode) {
     // Read the connector → crtc assignment from the device (immutable
     // borrow of the backend) into an owned list, then release the borrow
     // before `connector_connected` takes a fresh `&mut state`.
@@ -480,7 +475,7 @@ fn scan_connectors(
     };
 
     for (connector, crtc) in assignment {
-        if let Err(err) = connector_connected(state, node, connector, crtc, loop_handle) {
+        if let Err(err) = connector_connected(state, node, connector, crtc) {
             tracing::error!(?node, ?crtc, "failed to bring up connector: {err}");
         }
     }
@@ -550,7 +545,6 @@ fn connector_connected(
     node: DrmNode,
     connector: connector::Info,
     crtc: crtc::Handle,
-    loop_handle: &LoopHandle<'static, AtlasState>,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let name = format!("{}-{}", connector.interface().as_str(), connector.interface_id());
 
@@ -669,29 +663,64 @@ fn connector_connected(
                 SurfaceData {
                     compositor,
                     output_idx,
+                    render_state: RenderState::Idle,
                 },
             );
         }
     }
 
     // Map the active plane's windows into the space (so the first frame has
-    // something to draw) and scroll the new output to focus.
+    // something to draw) and scroll the new output to focus. `sync_layout`
+    // ends in `schedule_render`, which arms this new surface's first frame.
     state.sync_layout();
     state.scroll_to_focus();
 
-    // Kick off the first frame, which starts the vblank cycle.
-    loop_handle.insert_idle(move |data| {
-        render_surface(data, node, crtc);
-    });
-
     Ok(())
+}
+
+/// Ensure each crtc surface renders once for a pixel-changing event. For every
+/// surface currently `Idle`, transition to `Queued` and arm an immediate
+/// calloop timer that runs `render_surface`; a flip already in flight just
+/// records `pending` (the next vblank re-renders). Repeated calls in one loop
+/// iteration coalesce to a single render per surface (the `on_schedule` edge).
+///
+/// Called via `AtlasState::schedule_render` from the pixel-changing choke
+/// points (sync_layout / commit / input / cursor image / screencopy).
+pub(crate) fn schedule_render(state: &mut AtlasState) {
+    // Collect the surfaces to arm under a short backend borrow, then arm their
+    // timers with `state.loop_handle` after the borrow ends (both live under
+    // `state`, so they cannot be borrowed mutably at once).
+    let mut to_arm: Vec<(DrmNode, crtc::Handle)> = Vec::new();
+    {
+        let Some(crate::backend::Backend::Drm(drm)) = state.backend.as_mut() else {
+            return;
+        };
+        for (node, device) in drm.devices.iter_mut() {
+            for (crtc, surface) in device.surfaces.iter_mut() {
+                if surface.render_state.on_schedule() {
+                    to_arm.push((*node, *crtc));
+                }
+            }
+        }
+    }
+    for (node, crtc) in to_arm {
+        if let Err(err) = state.loop_handle.insert_source(
+            Timer::immediate(),
+            move |_, _, data: &mut AtlasState| {
+                render_surface(data, node, crtc);
+                TimeoutAction::Drop
+            },
+        ) {
+            tracing::warn!(?node, ?crtc, "failed to arm render timer: {err}");
+        }
+    }
 }
 
 /// VBlank handler: mark the just-presented frame submitted, then render
 /// the next one (render-on-vblank). Tolerant of a missing device/surface
 /// (teardown races).
 fn frame_finished(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Handle) {
-    {
+    let should_render = {
         let Some(crate::backend::Backend::Drm(backend)) = state.backend.as_mut() else {
             return;
         };
@@ -704,8 +733,17 @@ fn frame_finished(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
         if let Err(err) = surface.compositor.frame_submitted() {
             tracing::warn!(?node, ?crtc, "frame_submitted failed: {err}");
         }
+        // Re-render only if a schedule arrived while this flip was in flight
+        // (else go Idle — no unconditional render-on-vblank poll). Note: if the
+        // vblank never arrives (driver stall without a VT switch) the surface
+        // stays WaitingForVblank; the VT-resume path (`SessionEvent::Activate`
+        // → `reset_state` → `Idle`) is the only recovery — a watchdog timeout
+        // is a possible future hardening but is out of scope.
+        surface.render_state.on_vblank()
+    };
+    if should_render {
+        render_surface(state, node, crtc);
     }
-    render_surface(state, node, crtc);
 }
 
 /// Render + queue one frame for a surface. Builds the active plane's
@@ -851,16 +889,6 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
     // plane-space geometry, captured before the &mut backend borrow. Drawn only
     // on the Space (active-plane) path below; empty without X11 menus.
     let override_redirect = state.override_redirect_windows();
-
-    // Extract the loop handle before taking the mutable field-disjoint borrow
-    // of backend/device/surface — both live under `state.backend` so a
-    // simultaneous `&mut backend` and `&loop_handle` would alias.
-    let loop_handle = {
-        let Some(crate::backend::Backend::Drm(backend)) = state.backend.as_ref() else {
-            return;
-        };
-        backend.loop_handle.clone()
-    };
 
     // Field-disjoint borrows: the renderer/surface live under
     // `state.backend`; `state.space`/`state.tab_strips` are sibling fields.
@@ -1020,37 +1048,30 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
     let cursor_count = cursor_elements.len();
     let elements: Vec<LayerElement> = cursor_elements.into_iter().chain(elements).collect();
 
-    let frame_presented = match surface
-        .compositor
-        .render_frame(&mut device.renderer, &elements, CLEAR_COLOR, FrameFlags::DEFAULT)
-    {
+    let presented = match surface.compositor.render_frame(
+        &mut device.renderer,
+        &elements,
+        CLEAR_COLOR,
+        FrameFlags::DEFAULT,
+    ) {
         Ok(render_result) => {
             if !render_result.is_empty {
-                // Non-empty: queue the frame for scan-out; the vblank event
-                // from `DrmEvent::VBlank` drives the next `render_surface`
-                // call via `frame_finished`.
-                if let Err(err) = surface.compositor.queue_frame(()) {
-                    tracing::warn!(?node, ?crtc, "queue_frame failed: {err}");
+                // Non-empty: queue the frame for scan-out. The `DrmEvent::VBlank`
+                // → `frame_finished` re-renders only if something was scheduled
+                // mid-flight (the state machine), so there is no idle poll (#22).
+                // A failed queue means no flip and no vblank, so treat it as
+                // not-presented → `Idle` and let a later `schedule_render` retry.
+                match surface.compositor.queue_frame(()) {
+                    Ok(()) => true,
+                    Err(err) => {
+                        tracing::warn!(?node, ?crtc, "queue_frame failed: {err}");
+                        false
+                    }
                 }
-                true
             } else {
-                // Empty (no damage): no page-flip was queued, so no vblank
-                // event will fire — re-arm via a refresh-interval Timer so
-                // the loop doesn't die. When the next window maps or a client
-                // redraws, the Timer's `render_surface` call picks up the
-                // damage and queues it.
-                //
-                // NOTE: a commit-driven schedule (anvil's `schedule_render`
-                // approach, where a new commit/damage event arms a single
-                // render rather than polling at ~60 Hz) is cleaner but more
-                // complex — deferred as a later polish.
-                let _ = loop_handle.insert_source(
-                    Timer::from_duration(std::time::Duration::from_millis(16)),
-                    move |_, _, data| {
-                        render_surface(data, node, crtc);
-                        TimeoutAction::Drop
-                    },
-                );
+                // Empty (no damage): nothing queued, no vblank will fire. Go
+                // Idle; the next `schedule_render` re-arms a single render. This
+                // deletes the old ~60 Hz idle Timer re-arm (#22).
                 false
             }
         }
@@ -1059,6 +1080,7 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
             false
         }
     };
+    surface.render_state.on_present(presented);
 
     // wlr-screencopy: fill any parked captures for THIS output from the frame
     // we just composited. `state.screencopy_pending` is field-disjoint from
@@ -1078,9 +1100,8 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
     // On an idle/empty frame nothing was displayed, so a wl_surface.frame
     // callback is semantically wrong and just stimulates clients to redraw
     // needlessly (#22). A client gets its callback on the next non-empty render
-    // of its own commit. (The compositor's idle 60Hz re-arm above is a separate
-    // concern — full commit-driven scheduling, deferred.)
-    if frame_presented {
+    // of its own commit.
+    if presented {
         // Send to EVERY window, not just the active plane's (state.space), so a
         // non-active output's directly-rendered plane (Phase 3d) stays live too.
         let now = state.start_time.elapsed();

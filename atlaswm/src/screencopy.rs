@@ -286,6 +286,10 @@ impl Dispatch<ZwlrScreencopyFrameV1, ScreencopyFrameData> for AtlasState {
                     overlay_cursor: data.overlay_cursor,
                     region,
                 });
+                // Drive a render so the parked capture is serviced even on a
+                // static desktop (keeps a screen-share live now that the idle
+                // poll is gone). The client's next `copy` drives the next frame.
+                state.schedule_render();
             }
             zwlr_screencopy_frame_v1::Request::Destroy => {
                 state.screencopy_pending.retain(|p| p.frame != *resource);

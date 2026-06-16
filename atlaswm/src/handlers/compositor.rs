@@ -65,6 +65,10 @@ impl CompositorHandler for AtlasState {
         }
 
         xdg_shell::handle_commit(self, surface);
+
+        // A client attached/updated a buffer (window, layer, lock, popup) —
+        // render once (commit-driven). Coalesced + flip-aware per output.
+        self.schedule_render();
     }
 }
 

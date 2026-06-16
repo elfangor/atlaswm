@@ -11,8 +11,6 @@
 //! `render_surface` / `frame_finished` / `schedule_render` call sites in
 //! `mod.rs` only translate the returned booleans into calloop/DRM calls.
 
-// Removed in Task 2 once the machine is wired into the render loop.
-#![allow(dead_code)]
 
 /// The render lifecycle of one crtc surface.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
