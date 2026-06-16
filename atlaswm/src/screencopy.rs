@@ -1,7 +1,9 @@
-//! wlr-screencopy-unstable-v1 (shm, full-output): lets a wlroots-style
-//! screencast client (xdg-desktop-portal-wlr) capture a monitor. Smithay 0.7
-//! has no helper, so the two globals are hand-wired here (the pattern
-//! `system_bell.rs` uses). Frames are serviced in the DRM render path.
+//! wlr-screencopy-unstable-v1: lets a wlroots-style screencast client
+//! (xdg-desktop-portal-wlr, wf-recorder, grim) capture a monitor — whole
+//! output or a sub-region (shm). Smithay 0.7 has no helper, so the two globals
+//! are hand-wired here (the pattern `system_bell.rs` uses). Frames are serviced
+//! in the DRM render path. dmabuf zero-copy is full-output only; a sub-region
+//! dmabuf falls back to shm.
 
 use smithay::backend::allocator::{Buffer as _, Fourcc};
 use smithay::backend::renderer::damage::OutputDamageTracker;
@@ -16,7 +18,7 @@ use smithay::reexports::wayland_protocols_wlr::screencopy::v1::server::{
     zwlr_screencopy_frame_v1::{self, ZwlrScreencopyFrameV1},
     zwlr_screencopy_manager_v1::{self, ZwlrScreencopyManagerV1},
 };
-use smithay::utils::{Buffer as BufferCoord, Rectangle, Size};
+use smithay::utils::{Buffer as BufferCoord, Point, Rectangle, Size};
 
 use crate::AtlasState;
 
@@ -27,6 +29,7 @@ use crate::AtlasState;
 pub struct ScreencopyFrameData {
     pub output: Option<Output>,
     pub overlay_cursor: bool,
+    pub region: Rectangle<i32, BufferCoord>,
 }
 
 /// A capture awaiting service: the client has called `copy` with a valid
@@ -38,6 +41,7 @@ pub struct PendingScreencopy {
     pub buffer: WlBuffer,
     pub kind: CaptureKind,
     pub overlay_cursor: bool,
+    pub region: Rectangle<i32, BufferCoord>,
 }
 
 /// Create + advertise the manager global (version 3). No per-session state.
@@ -111,24 +115,19 @@ impl Dispatch<ZwlrScreencopyManagerV1, ()> for AtlasState {
                 overlay_cursor,
                 output,
             } => {
-                state.begin_screencopy(frame, overlay_cursor != 0, output, data_init);
+                state.begin_screencopy(frame, overlay_cursor != 0, output, None, data_init);
             }
             zwlr_screencopy_manager_v1::Request::CaptureOutputRegion {
                 frame,
                 overlay_cursor,
                 output,
-                ..
+                x,
+                y,
+                width,
+                height,
             } => {
-                // Region capture is out of scope (whole-output only); init the
-                // frame (a new_id must be initialized), then fail it.
-                let frame = data_init.init(
-                    frame,
-                    ScreencopyFrameData {
-                        output: Output::from_resource(&output),
-                        overlay_cursor: overlay_cursor != 0,
-                    },
-                );
-                frame.failed();
+                let region = Rectangle::new(Point::from((x, y)), Size::from((width, height)));
+                state.begin_screencopy(frame, overlay_cursor != 0, output, Some(region), data_init);
             }
             zwlr_screencopy_manager_v1::Request::Destroy => {}
             _ => {}
@@ -146,10 +145,23 @@ impl AtlasState {
         frame: New<ZwlrScreencopyFrameV1>,
         overlay_cursor: bool,
         output: smithay::reexports::wayland_server::protocol::wl_output::WlOutput,
+        region_req: Option<Rectangle<i32, BufferCoord>>,
         data_init: &mut DataInit<'_, Self>,
     ) {
         let resolved = Output::from_resource(&output);
-        let frame = data_init.init(frame, ScreencopyFrameData { output: resolved.clone(), overlay_cursor });
+        // Region defaults to the whole output (capture_output); a request
+        // (capture_output_region) overrides it. Needs the mode for the full
+        // case; with no mode we still init the frame, then fail below.
+        let full = resolved
+            .as_ref()
+            .and_then(|o| o.current_mode())
+            .map(|m| Rectangle::new(Point::from((0, 0)), Size::from((m.size.w, m.size.h))))
+            .unwrap_or_else(|| Rectangle::new(Point::from((0, 0)), Size::from((0, 0))));
+        let region = region_req.unwrap_or(full);
+        let frame = data_init.init(
+            frame,
+            ScreencopyFrameData { output: resolved.clone(), overlay_cursor, region },
+        );
         // Reject: unresolved output, nested winit (no service path → would hang
         // xdpw), or a locked session (best-effort; see spec edge cases).
         let Some(out) = resolved else {
@@ -164,9 +176,14 @@ impl AtlasState {
             frame.failed();
             return;
         };
-        let (w, h) = (mode.size.w, mode.size.h);
+        if !region_in_output(region, mode.size.w, mode.size.h) {
+            frame.failed();
+            return;
+        }
+        let (w, h) = (region.size.w, region.size.h);
         let stride = w * 4;
-        // shm buffer (event 0) is valid at every version.
+        // shm buffer (event 0) is valid at every version. Advertise at the
+        // REGION size.
         frame.buffer(wl_shm::Format::Xrgb8888, w as u32, h as u32, stride as u32);
         // linux_dmabuf (event 5) + buffer_done (event 6) are v3-only — sending
         // them to a v1/v2 client (e.g. grim binds v1) is a protocol error
@@ -204,17 +221,24 @@ impl Dispatch<ZwlrScreencopyFrameV1, ScreencopyFrameData> for AtlasState {
                     resource.failed();
                     return;
                 }
-                // Validate by buffer kind: dmabuf (zero-copy) or shm (fallback).
+                // Validate by buffer kind, against the capture REGION size.
+                let region = data.region;
                 let kind = match buffer_type(&buffer) {
                     Some(BufferType::Dma) => {
+                        // dmabuf only for a full-output capture; a sub-region
+                        // dmabuf falls back to shm.
+                        if !is_full_output(region, mode.size.w, mode.size.h) {
+                            resource.failed();
+                            return;
+                        }
                         let valid = smithay::wayland::dmabuf::get_dmabuf(&buffer)
                             .map(|d| {
                                 dmabuf_dims_ok(
                                     d.width() as i32,
                                     d.height() as i32,
                                     d.format().code,
-                                    mode.size.w,
-                                    mode.size.h,
+                                    region.size.w,
+                                    region.size.h,
                                 )
                             })
                             .unwrap_or(false);
@@ -233,8 +257,8 @@ impl Dispatch<ZwlrScreencopyFrameV1, ScreencopyFrameData> for AtlasState {
                                         spec.width,
                                         spec.height,
                                         spec.stride,
-                                        mode.size.w,
-                                        mode.size.h,
+                                        region.size.w,
+                                        region.size.h,
                                     )
                             },
                         )
@@ -260,6 +284,7 @@ impl Dispatch<ZwlrScreencopyFrameV1, ScreencopyFrameData> for AtlasState {
                     buffer,
                     kind,
                     overlay_cursor: data.overlay_cursor,
+                    region,
                 });
             }
             zwlr_screencopy_frame_v1::Request::Destroy => {
@@ -374,17 +399,15 @@ fn copy_one_shm(
     p: &PendingScreencopy,
 ) -> Result<(), String> {
     let mode = output.current_mode().ok_or("output has no mode")?;
-    let (w, h) = (mode.size.w, mode.size.h);
-    let size: Size<i32, BufferCoord> = Size::from((w, h));
+    let full_size: Size<i32, BufferCoord> = Size::from((mode.size.w, mode.size.h));
     let fourcc = Fourcc::Xrgb8888;
+    let region = p.region;
+    let (rw, rh) = (region.size.w, region.size.h);
 
-    // Offscreen target + render the composited elements into it. Annotate the
-    // target as GlesTexture: GlesRenderer impls Offscreen/Bind for several
-    // targets, so inference otherwise defaults to `()` (the plan's untyped
-    // `let mut texture` relied on inference that fails here — algorithm is
-    // unchanged; this is the documented "adapt minimally" type pin).
+    // Offscreen sized to the FULL output; render the full frame, then read back
+    // only the requested region.
     let mut texture: GlesTexture = renderer
-        .create_buffer(fourcc, size)
+        .create_buffer(fourcc, full_size)
         .map_err(|e| format!("create_buffer: {e}"))?;
     let flipped;
     let mapping;
@@ -394,7 +417,7 @@ fn copy_one_shm(
         dt.render_output(renderer, &mut fb, 0, elements, [0.0, 0.0, 0.0, 1.0])
             .map_err(|e| format!("render_output: {e:?}"))?;
         let m = renderer
-            .copy_framebuffer(&fb, Rectangle::from_size(size), fourcc)
+            .copy_framebuffer(&fb, region, fourcc)
             .map_err(|e| format!("copy_framebuffer: {e}"))?;
         flipped = smithay::backend::renderer::TextureMapping::flipped(&m);
         mapping = m;
@@ -403,14 +426,14 @@ fn copy_one_shm(
         .map_texture(&mapping)
         .map_err(|e| format!("map_texture: {e}"))?;
 
-    // Copy into the client's shm buffer, honoring its stride.
-    let src_stride = (w * 4) as usize;
+    // Copy the region into the client's (region-sized) shm buffer, honoring stride.
+    let src_stride = (rw * 4) as usize;
     let copied = smithay::wayland::shm::with_buffer_contents_mut(&p.buffer, |ptr, len, spec| {
         let dst_stride = spec.stride as usize;
         let base = spec.offset as usize;
         // SAFETY: `ptr`/`len` describe the shm pool mapping for this buffer.
         let dst = unsafe { std::slice::from_raw_parts_mut(ptr, len) };
-        for row in 0..h as usize {
+        for row in 0..rh as usize {
             let s = row * src_stride;
             let d = base + row * dst_stride;
             if s + src_stride > pixels.len() || d + src_stride > dst.len() {
@@ -436,7 +459,6 @@ fn copy_one_shm(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use smithay::utils::Point;
 
     #[test]
     fn matching_buffer_ok() {
