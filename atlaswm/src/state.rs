@@ -19,6 +19,7 @@ use smithay::{
     wayland::{
         compositor::{CompositorClientState, CompositorState},
         dmabuf::{DmabufGlobal, DmabufState},
+        drm_syncobj::DrmSyncobjState,
         idle_inhibit::IdleInhibitManagerState,
         idle_notify::IdleNotifierState,
         output::OutputManagerState,
@@ -270,6 +271,12 @@ pub struct AtlasState {
     pub unmapped: Vec<(Window, InsertMode, PlaneId)>,
     pub backend: Option<crate::backend::Backend>,
     pub dmabuf_state: Option<(DmabufState, DmabufGlobal)>,
+    /// Explicit-sync (`linux-drm-syncobj-v1`). Required ALONGSIDE the dmabuf
+    /// global on NVIDIA — nvidia's egl-wayland reads its device from
+    /// linux-dmabuf and then uses the dmabuf + explicit-sync path; advertising
+    /// dmabuf WITHOUT this makes nvidia client EGL init fail (EGL_BAD_ALLOC).
+    /// Created on the DRM backend only when the device supports syncobj eventfd.
+    pub syncobj_state: Option<DrmSyncobjState>,
     pub next_insert: InsertMode,
     pub children: Vec<std::process::Child>,
     /// Compositor-drawn solids (tab strips, float borders) in plane
@@ -574,6 +581,7 @@ impl AtlasState {
             unmapped: Vec::new(),
             backend: None,
             dmabuf_state: None,
+            syncobj_state: None,
             next_insert: InsertMode::default(),
             children: Vec::new(),
             tab_strips: Vec::new(),
