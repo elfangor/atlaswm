@@ -1348,6 +1348,26 @@ at a time, reading session.log, before any session rebuild.** #8 is still the
 right screen-share fix; it needs an nvidia-correct, in-session-tested
 implementation. (The 2-monitor `slurp` chooser is still a later step too.)
 
+**✅ #8 RE-SHIPPED + TTY-VALIDATED (2026-06-17, commit e02e68f): the dmabuf
+global was missing its REQUIRED companion — explicit sync.** Dug into WHY the
+dmabuf global broke nvidia EGL: NVIDIA's egl-wayland reads its render device from
+`zwp_linux_dmabuf_v1` and then uses the dmabuf + **explicit-sync** path;
+advertising linux-dmabuf WITHOUT `wp_linux_drm_syncobj_manager_v1` made nvidia
+client EGL init fail (`EGL_BAD_ALLOC` / "failed to allocate resources") → kitty
+wouldn't spawn. Pinned it by comparing against **Hyprland on this same RTX 3080**
+(`wayland-info`): Hyprland advertises `zwp_linux_dmabuf_v1` v5 + **`wp_linux_drm_syncobj_manager_v1`
+v1** + `wl_drm` v2 and screen-share works. Fix: re-add the dmabuf global AND add
+smithay's explicit sync (`DrmSyncobjState`, created when `supports_syncobj_eventfd`
+— a new `handlers/syncobj.rs` + `state.syncobj_state` + `create_drm_syncobj_global`
+in init_drm). **VALIDATED on a TTY** via `scripts/test-drm.sh` (the lesson
+applied — NOT a blind rebuild): both globals log "created", both monitors modeset,
+waybar+clients connect, XWayland ready, **kitty RENDERS**, ZERO EGL
+allocate-resources errors. winit path unaffected (syncobj is DRM-only). The glvnd
+nvidia-pin stays reverted (separate, re-introducible later, test alone).
+**NEXT: Phase 3 — rebuild+relogin to test the real Meet screen-share** (xdpw will
+now start); the 2-monitor `slurp` chooser may be the last hop. Optional follow-up:
+the acquire-fence `DrmSyncPointBlocker` (correctness, only if tearing shows).
+
 **Screencopy version-gating + region capture SHIPPED (2026-06-16),
 HARDWARE-FOUND + grim-CONFIRMED** — two real bugs surfaced the FIRST time
 the user ran a wlr-screencopy client in-session (WAYLAND_DEBUG traces of `grim` +
