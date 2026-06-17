@@ -19,6 +19,8 @@ l'installation et le lancement d'atlaswm, et les primitives — plans, étiquett
 ardoises, groupes, ancres, zoom/aperçu, raccourcis, sous-modes et règles de
 fenêtres — que vous composez en le flux que vous voulez.
 
-> **Phase 1.** Seule la page « modèle mental » ci-dessous est écrite pour
-> l'instant. La référence complète (installation, premier lancement,
-> configuration, raccourcis, concepts et recettes de flux) arrive en phase 2.
+New here? Read the [mental model](@/docs/mental-model.md) (the vocabulary that
+makes everything obvious), then [install it](@/docs/installation.md) and try the
+[first run](@/docs/first-run.md). When you're ready to shape it, the
+[workflow recipes](@/docs/recipe-niri-like.md) are copy-paste configs for niri-,
+driftwm-, i3/sway-like and spatial setups.

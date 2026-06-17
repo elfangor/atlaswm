@@ -16,6 +16,8 @@ and running atlaswm, and the primitives — planes, tags, scratchpads, groups,
 anchors, zoom/overview, binds, submaps and window rules — that you compose into the
 workflow you want.
 
-> **Phase 1.** Only the mental-model page below is written so far. The full
-> reference (installation, first run, configuration, keybindings, concepts and
-> workflow recipes) lands in Phase 2.
+New here? Read the [mental model](@/docs/mental-model.md) (the vocabulary that
+makes everything obvious), then [install it](@/docs/installation.md) and try the
+[first run](@/docs/first-run.md). When you're ready to shape it, the
+[workflow recipes](@/docs/recipe-niri-like.md) are copy-paste configs for niri-,
+driftwm-, i3/sway-like and spatial setups.

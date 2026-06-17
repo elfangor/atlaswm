@@ -52,9 +52,11 @@
         <p class="recipe__uses">{{ trans(key="wf_uses", lang=lang) }}: <span class="mono">planes · columns · pan-x</span></p>
         <pre><code><span class="tok-c"># One row, scroll columns along X.</span>
 <span class="tok-k">mod</span> <span class="tok-s">&quot;super&quot;</span>
-<span class="tok-k">bind</span> <span class="tok-s">&quot;Mod+h&quot;</span> focus-left
-<span class="tok-k">bind</span> <span class="tok-s">&quot;Mod+l&quot;</span> focus-right
-<span class="tok-k">bind</span> <span class="tok-s">&quot;Mod+Shift+h&quot;</span> move-left</code></pre>
+<span class="tok-k">binds</span> {
+  <span class="tok-s">&quot;Mod+h&quot;</span> <span class="tok-s">&quot;focus-left&quot;</span>
+  <span class="tok-s">&quot;Mod+l&quot;</span> <span class="tok-s">&quot;focus-right&quot;</span>
+  <span class="tok-s">&quot;Mod+Shift+h&quot;</span> <span class="tok-s">&quot;move-left&quot;</span>
+}</code></pre>
         <div class="recipe__media">
           <figure class="viewport-frame" style="margin:0">
             <figcaption class="viewport-frame__tab">{{ trans(key="wf_gif", lang=lang) }}</figcaption>
@@ -71,10 +73,12 @@
         <p class="recipe__one">{{ trans(key="wf_drift_one", lang=lang) }}</p>
         <p class="recipe__uses">{{ trans(key="wf_uses", lang=lang) }}: <span class="mono">groups · overview · zoom</span></p>
         <pre><code><span class="tok-c"># Disconnected clusters; zoom out to roam.</span>
-<span class="tok-k">bind</span> <span class="tok-s">&quot;Mod+n&quot;</span> spawn-new-group
-<span class="tok-k">bind</span> <span class="tok-s">&quot;Mod+Tab&quot;</span> group-next
-<span class="tok-k">bind</span> <span class="tok-s">&quot;Mod+z&quot;</span> zoom-out
-<span class="tok-k">bind</span> <span class="tok-s">&quot;Mod+o&quot;</span> overview-toggle</code></pre>
+<span class="tok-k">binds</span> {
+  <span class="tok-s">&quot;Mod+n&quot;</span> <span class="tok-s">&quot;spawn-new-group&quot;</span>
+  <span class="tok-s">&quot;Mod+Tab&quot;</span> <span class="tok-s">&quot;group-next&quot;</span>
+  <span class="tok-s">&quot;Mod+z&quot;</span> <span class="tok-s">&quot;zoom-out&quot;</span>
+  <span class="tok-s">&quot;Mod+o&quot;</span> <span class="tok-s">&quot;overview-toggle&quot;</span>
+}</code></pre>
         <div class="recipe__media">
           <figure class="viewport-frame" style="margin:0">
             <figcaption class="viewport-frame__tab">{{ trans(key="wf_gif", lang=lang) }}</figcaption>
@@ -91,10 +95,12 @@
         <p class="recipe__one">{{ trans(key="wf_i3_one", lang=lang) }}</p>
         <p class="recipe__uses">{{ trans(key="wf_uses", lang=lang) }}: <span class="mono">planes · splits · tabs</span></p>
         <pre><code><span class="tok-c"># Planes as workspaces, splits + tabs.</span>
-<span class="tok-k">bind</span> <span class="tok-s">&quot;Mod+1&quot;</span> plane-switch:1
-<span class="tok-k">bind</span> <span class="tok-s">&quot;Mod+2&quot;</span> plane-switch:2
-<span class="tok-k">bind</span> <span class="tok-s">&quot;Mod+v&quot;</span> split-v
-<span class="tok-k">bind</span> <span class="tok-s">&quot;Mod+t&quot;</span> toggle-tabbed</code></pre>
+<span class="tok-k">binds</span> {
+  <span class="tok-s">&quot;Mod+1&quot;</span> <span class="tok-s">&quot;plane-switch:1&quot;</span>
+  <span class="tok-s">&quot;Mod+2&quot;</span> <span class="tok-s">&quot;plane-switch:2&quot;</span>
+  <span class="tok-s">&quot;Mod+v&quot;</span> <span class="tok-s">&quot;spawn-split-v&quot;</span>
+  <span class="tok-s">&quot;Mod+t&quot;</span> <span class="tok-s">&quot;toggle-tabs&quot;</span>
+}</code></pre>
         <div class="recipe__media">
           <figure class="viewport-frame" style="margin:0">
             <figcaption class="viewport-frame__tab">{{ trans(key="wf_gif", lang=lang) }}</figcaption>
@@ -115,7 +121,7 @@
   <span class="tok-s">&quot;hub&quot;</span>  x=<span class="tok-n">0</span>    y=<span class="tok-n">0</span>
   <span class="tok-s">&quot;mail&quot;</span> x=<span class="tok-n">4000</span> y=<span class="tok-n">0</span>
 }
-<span class="tok-k">bind</span> <span class="tok-s">&quot;Mod+a&quot;</span> anchor-jump:hub</code></pre>
+<span class="tok-k">binds</span> { <span class="tok-s">&quot;Mod+a&quot;</span> <span class="tok-s">&quot;anchor-jump:hub&quot;</span> }</code></pre>
         <div class="recipe__media">
           <figure class="viewport-frame" style="margin:0">
             <figcaption class="viewport-frame__tab">{{ trans(key="wf_gif", lang=lang) }}</figcaption>

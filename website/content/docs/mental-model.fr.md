@@ -94,6 +94,8 @@ rassemblent temporairement les fenêtres étiquetées, des **groupes** déconnec
 plan comme une mini-toile en direct. Ce sont les primitives que vous composez en
 votre flux de travail.
 
-> Le reste de la documentation — installation, premier lancement, référence de
-> configuration complète, raccourcis et plongée dans chaque concept — arrive en
-> phase 2.
+Next: [install atlaswm](@/docs/installation.md) and walk through the
+[first run](@/docs/first-run.md). The deeper model — planes, tags, scratchpads,
+anchors, marks, groups — lives in [Concepts](@/docs/concepts.md), and the
+[workflow recipes](@/docs/recipe-niri-like.md) compose these primitives into
+ready-to-use configs.

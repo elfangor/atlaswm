@@ -20,6 +20,12 @@ generate_feeds = false
 
 taxonomies = []
 
+# Link checking (`zola check`). The GitHub repo is private, so its links 404 for
+# the unauthenticated checker even though they resolve fine for real users —
+# skip that prefix so `zola check` stays green on internal/anchor links.
+[link_checker]
+skip_prefixes = ["https://github.com/elfangor/atlaswm"]
+
 [markdown]
 smart_punctuation = false
 # NOTE: this Zola build (0.22.1 from nixpkgs) ships without bundled syntax

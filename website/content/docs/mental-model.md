@@ -87,6 +87,8 @@ disconnected **groups** (clusters of tiles you can move and tag as a unit),
 every plane as a live mini-canvas. These are the primitives you compose into your
 workflow.
 
-> The rest of the documentation — installation, first run, the full
-> configuration reference, keybindings and a deep dive on each concept — lands in
-> Phase 2.
+Next: [install atlaswm](@/docs/installation.md) and walk through the
+[first run](@/docs/first-run.md). The deeper model — planes, tags, scratchpads,
+anchors, marks, groups — lives in [Concepts](@/docs/concepts.md), and the
+[workflow recipes](@/docs/recipe-niri-like.md) compose these primitives into
+ready-to-use configs.

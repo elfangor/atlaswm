@@ -92,6 +92,8 @@ mover y etiquetar como una unidad), **anclas** (marcadores de vista con nombre),
 una **vista general** global que muestra cada plano como un mini-lienzo en vivo.
 Estas son las primitivas que compones en tu flujo de trabajo.
 
-> El resto de la documentación — instalación, primer arranque, referencia de
-> configuración completa, atajos y una inmersión en cada concepto — llega en la
-> fase 2.
+Next: [install atlaswm](@/docs/installation.md) and walk through the
+[first run](@/docs/first-run.md). The deeper model — planes, tags, scratchpads,
+anchors, marks, groups — lives in [Concepts](@/docs/concepts.md), and the
+[workflow recipes](@/docs/recipe-niri-like.md) compose these primitives into
+ready-to-use configs.
