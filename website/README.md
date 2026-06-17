@@ -110,27 +110,39 @@ The final image is just nginx + the static files (a few MB). nginx is configured
 (`nginx.conf`) for gzip, long-lived cache headers on fonts/images, clean URLs,
 and a custom 404.
 
-## Deploy to OVH
+## Deploy to OVH (live: https://atlaswm.elfangor.fr)
 
-The site is a container serving static files; deployment is "run the image,
-front it with TLS." On the OVH server:
+Deployed as an isolated nginx container on the server's existing **`caddy_net`**
+network; the shared **Caddy** reverse proxy routes the domain to it (automatic
+Let's Encrypt TLS). No host ports, so it can't collide with the other services.
 
-1. **Build & push** (or build on the server):
-   ```sh
-   docker build -t atlaswm-web website/
-   # optionally: docker tag / docker push to your registry
+**Prerequisite — DNS:** `atlaswm.elfangor.fr` resolves to the server
+(`<server-ip>`) via a CNAME → `elfangor.fr`.
+
+**First deploy (what was done):**
+1. Sync the site to the server: `rsync -az --exclude public/ website/ ovh:atlaswm-web/`
+2. Build + run on `caddy_net`: `ssh ovh 'cd atlaswm-web && docker compose up -d --build'`
+   (`docker-compose.yml` joins the external `caddy_net`, container name `atlaswm-web`).
+3. Add the Caddy route — append to `<caddy-dir>/Caddyfile`:
    ```
-2. **Run** the container, e.g. behind the existing reverse proxy:
-   ```sh
-   docker run -d --restart=unless-stopped --name atlaswm-web -p 127.0.0.1:8080:80 atlaswm-web
+   atlaswm.elfangor.fr {
+       reverse_proxy atlaswm-web:80
+   }
    ```
-3. **Reverse proxy + TLS** — point your front (nginx / Caddy / Traefik on the
-   OVH box) at `127.0.0.1:8080`, terminate TLS there (Let's Encrypt), and set the
-   real domain. Then update `base_url` in `config.toml` and rebuild so absolute
-   URLs (sitemap, social tags) are correct.
+   then validate + reload (atomic; a bad config keeps the old one running):
+   ```sh
+   docker exec <caddy-container> caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+   docker exec <caddy-container> caddy reload   --config /etc/caddy/Caddyfile --adapter caddyfile
+   ```
 
-To redeploy after content changes: rebuild the image and restart the container.
-(CI auto-deploy is a later step — manual first.)
+**Update after content/site changes** (one command, route + cert persist):
+```sh
+rsync -az --exclude public/ website/ ovh:atlaswm-web/ && \
+  ssh ovh 'cd atlaswm-web && docker compose up -d --build'
+```
+(`ovh` = the SSH alias for `<user>@<server>`.) If you change `base_url` or
+add languages, rebuild so absolute URLs (sitemap, social tags, the lang switcher)
+stay correct. CI auto-deploy is a later step.
 
 ## Phase status
 
