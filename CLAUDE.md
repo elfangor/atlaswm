@@ -67,8 +67,29 @@ subagent-driven (2 tasks — pure PointAnim, then integration — two-stage revi
 each incl. an opus integration pass that caught the seam-drag rubber-band + a
 final whole-feature pass; READY TO MERGE; workspace 349, clippy clean). **Feel
 display-gated** — the user judges the slide look + that drags/fast-moves stay
-smooth. **Next: 3b (window size scale)** — per-axis `RescaleRenderElement` buffer
-scaling on top of `window_anims`. Spec/plan: `…/2026-06-16-window-move-slide*`.
+smooth. Spec/plan: `…/2026-06-16-window-move-slide*`.
+
+**Window size scale (3b) SHIPPED (2026-06-17), feel-test-pending** — the size
+half of the window-move animation, completing the set. A tiled window whose slot
+SIZE changes (resize ratio verbs, column resize, reflow) now scales its content
+smoothly old→new, composing with 3a's position slide. Pure `atlas_layout::SizeAnim`
+(sibling of `PointAnim`, clamps dims ≥1, +3 tests); `AtlasState.window_size_anims`
+captured in `sync_layout` (old size via `element_geometry` BEFORE configure, same
+gate + float/fullscreen exclusions as 3a); `window_size_scales(now)`. Render: new
+`AtlasRenderElement::ScaledWindow` variant; `output_elements` is **byte-identical
+(the original flat Space batch) when no window is size-animating** (the safety
+property) and only switches to a per-window path (z-order via
+`space.elements().rev()`, matching the flat path) during a size-anim burst;
+`output_elements_for_plane` applies it too. **Robustness over the spec:** scale =
+eased / **current** `element_geometry` (not the fixed target) ⇒ displayed size =
+`geometry × (eased/geometry) = eased` ALWAYS, immune to the client's resize-ack
+timing (no buffer-timing transient). Built subagent-driven (one implementer +
+my full hunk-by-hunk review + gate); atlas-layout 182, atlaswm 156, clippy clean;
+byte-identical when no resize / animations disabled. **Feel display-gated** — the
+user judges the scale look + composition with the slide. Spec:
+`…/2026-06-17-window-size-scale-3b-design.md`. **The window-move animation set
+(3a position + 3b size) is now complete;** remaining animation sub-projects:
+window open/close, move/swap/eject reflow (rides the enabler).
 
 **Zoom easing SHIPPED (2026-06-16), feel-test-pending** — the SECOND animation
 sub-project, completing the viewport pan/zoom easing pair. The zoom ladder / fit
