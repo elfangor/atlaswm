@@ -1237,12 +1237,19 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
     );
     let _ = state.display_handle.flush_clients();
 
-    // Frame callbacks ONLY after a frame we actually presented (had damage).
-    // On an idle/empty frame nothing was displayed, so a wl_surface.frame
-    // callback is semantically wrong and just stimulates clients to redraw
-    // needlessly (#22). A client gets its callback on the next non-empty render
-    // of its own commit.
-    if presented {
+    // Frame callbacks after any SUCCESSFUL composite (`render_ok`), not only a
+    // damaged/presented one. A zero-damage frame means every committed buffer is
+    // already on screen unchanged, so a client that committed and is waiting on
+    // its wl_surface.frame callback is OWED it now. The old `presented`-only gate
+    // withheld it, stranding frame-callback-driven clients until the next damaged
+    // frame — typically a cursor move ("open a window, move the mouse, it
+    // appears"). `send_frame` only fires callbacks a client actually REQUESTED,
+    // so a truly idle client (no pending request) still gets nothing and the #22
+    // idle-wakeup win holds (an idle desktop schedules no render at all). Skipped
+    // only when the GPU composite FAILED (`render_ok == false`: render_frame
+    // error or queue_frame failure) — then on-screen content is not current, so
+    // no callback is owed.
+    if render_ok {
         // Send to EVERY window, not just the active plane's (state.space), so a
         // non-active output's directly-rendered plane (Phase 3d) stays live too.
         // Reuse the `now` captured at the top of render_surface (microseconds
