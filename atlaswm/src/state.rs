@@ -616,7 +616,16 @@ impl AtlasState {
         display: Display<AtlasState>,
         event_loop: &mut EventLoop<AtlasState>,
     ) -> OsString {
-        let listening_socket = ListeningSocketSource::new_auto().unwrap();
+        let listening_socket = ListeningSocketSource::new_auto().unwrap_or_else(|err| {
+            eprintln!(
+                "atlaswm: cannot create the Wayland socket: {err}.\n\
+                 XDG_RUNTIME_DIR is likely unset (no logind session — common over SSH, \
+                 `su`, or in a VM/container). Point it at a writable, user-owned dir and retry:\n\
+                 \texport XDG_RUNTIME_DIR=/run/user/$(id -u)\n\
+                 (or `export XDG_RUNTIME_DIR=$(mktemp -d)` if that path doesn't exist)."
+            );
+            std::process::exit(1);
+        });
         let socket_name = listening_socket.socket_name().to_os_string();
         let loop_handle = event_loop.handle();
 
