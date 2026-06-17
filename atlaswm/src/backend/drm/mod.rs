@@ -910,18 +910,20 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
     // This output's origin in the combined screen space (Phase 3): the cursor
     // only draws here when the global pointer is over this output.
     let global_pos = out_state.global_pos;
-    let mode_size = output
-        .current_mode()
-        .map(|m| m.size)
-        .unwrap_or_else(|| (0, 0).into());
-    let size = smithay::utils::Size::<i32, smithay::utils::Physical>::from((
-        mode_size.w,
-        mode_size.h,
-    ));
     let attached = out_state.attached;
     // Re-map sliding windows to their eased positions before the Space is read
     // by `output_elements` below. (out_state's borrow has ended.)
     state.apply_window_anims(now);
+    // Logical (transform-aware) size of this output: H×W for a 90/270 panel.
+    // Replaces the raw mode size for the cursor hit-test and region extent.
+    // CAUTION (Task 6): whether the region extent should be logical or physical
+    // on a rotated output is confirmed on hardware — logical matches the content
+    // layout space.
+    let logical_size = state.output_size(output_idx);
+    let size = smithay::utils::Size::<i32, smithay::utils::Physical>::from((
+        logical_size.w,
+        logical_size.h,
+    ));
 
     // A fullscreen window whose home plane is the one THIS output shows
     // covers the whole output via the dedicated screen-space path — regardless
@@ -1109,8 +1111,8 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
     let global = state.last_pointer_screen;
     let on_this_output = global.x >= global_pos.x as f64
         && global.y >= global_pos.y as f64
-        && global.x < (global_pos.x + mode_size.w) as f64
-        && global.y < (global_pos.y + mode_size.h) as f64;
+        && global.x < (global_pos.x + logical_size.w) as f64
+        && global.y < (global_pos.y + logical_size.h) as f64;
     let cur = smithay::utils::Point::<f64, smithay::utils::Logical>::from((
         global.x - global_pos.x as f64,
         global.y - global_pos.y as f64,

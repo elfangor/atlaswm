@@ -18,7 +18,7 @@ use smithay::reexports::wayland_protocols_wlr::screencopy::v1::server::{
     zwlr_screencopy_frame_v1::{self, ZwlrScreencopyFrameV1},
     zwlr_screencopy_manager_v1::{self, ZwlrScreencopyManagerV1},
 };
-use smithay::utils::{Buffer as BufferCoord, Point, Rectangle, Size};
+use smithay::utils::{Buffer as BufferCoord, Logical, Point, Rectangle, Size};
 
 use crate::AtlasState;
 
@@ -84,6 +84,17 @@ pub fn region_in_output(region: Rectangle<i32, BufferCoord>, out_w: i32, out_h: 
 /// supports — a sub-region dmabuf falls back to shm).
 pub fn is_full_output(region: Rectangle<i32, BufferCoord>, out_w: i32, out_h: i32) -> bool {
     region.loc.x == 0 && region.loc.y == 0 && region.size.w == out_w && region.size.h == out_h
+}
+
+/// The output's capture buffer size: the raw mode rotated by the output
+/// transform (a 90/270 panel captures H×W). `OutputDamageTracker::from_output`
+/// renders at exactly this size, so the advertised + allocated buffers must
+/// match it. Normal/180 = the raw mode.
+fn capture_size(output: &Output) -> Option<Size<i32, BufferCoord>> {
+    let mode = output.current_mode()?;
+    let t = output.current_transform();
+    let s = t.transform_size(Size::<i32, Logical>::from((mode.size.w, mode.size.h)));
+    Some(Size::from((s.w, s.h)))
 }
 
 impl GlobalDispatch<ZwlrScreencopyManagerV1, ()> for AtlasState {
@@ -154,8 +165,8 @@ impl AtlasState {
         // case; with no mode we still init the frame, then fail below.
         let full = resolved
             .as_ref()
-            .and_then(|o| o.current_mode())
-            .map(|m| Rectangle::new(Point::from((0, 0)), Size::from((m.size.w, m.size.h))))
+            .and_then(capture_size)
+            .map(|s| Rectangle::new(Point::from((0, 0)), s))
             .unwrap_or_else(|| Rectangle::new(Point::from((0, 0)), Size::from((0, 0))));
         let region = region_req.unwrap_or(full);
         let frame = data_init.init(
@@ -172,11 +183,11 @@ impl AtlasState {
             frame.failed();
             return;
         }
-        let Some(mode) = out.current_mode() else {
+        let Some(cap) = capture_size(&out) else {
             frame.failed();
             return;
         };
-        if !region_in_output(region, mode.size.w, mode.size.h) {
+        if !region_in_output(region, cap.w, cap.h) {
             frame.failed();
             return;
         }
@@ -213,7 +224,7 @@ impl Dispatch<ZwlrScreencopyFrameV1, ScreencopyFrameData> for AtlasState {
                     resource.failed();
                     return;
                 };
-                let Some(mode) = out.current_mode() else {
+                let Some(cap) = capture_size(&out) else {
                     resource.failed();
                     return;
                 };
@@ -227,7 +238,7 @@ impl Dispatch<ZwlrScreencopyFrameV1, ScreencopyFrameData> for AtlasState {
                     Some(BufferType::Dma) => {
                         // dmabuf only for a full-output capture; a sub-region
                         // dmabuf falls back to shm.
-                        if !is_full_output(region, mode.size.w, mode.size.h) {
+                        if !is_full_output(region, cap.w, cap.h) {
                             resource.failed();
                             return;
                         }
@@ -402,8 +413,8 @@ fn copy_one_shm(
     elements: &[crate::render::LayerElement],
     p: &PendingScreencopy,
 ) -> Result<(), String> {
-    let mode = output.current_mode().ok_or("output has no mode")?;
-    let full_size: Size<i32, BufferCoord> = Size::from((mode.size.w, mode.size.h));
+    let full_size: Size<i32, BufferCoord> =
+        capture_size(output).ok_or("output has no mode")?;
     let fourcc = Fourcc::Xrgb8888;
     let region = p.region;
     let (rw, rh) = (region.size.w, region.size.h);
