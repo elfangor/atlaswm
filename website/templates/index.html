@@ -23,7 +23,15 @@
       <span class="pill"><b>✓</b> {{ trans(key="hero_pill_license", lang=lang) }}</span>
     </div>
 
-    {% include "partials/hero_svg.html" %}
+    <figure class="viewport-frame hero__media">
+      <figcaption class="viewport-frame__tab">atlaswm — live</figcaption>
+      <div class="viewport-frame__inner">
+        <video class="media-vid" autoplay loop muted playsinline preload="metadata">
+          <source src="{{ get_url(path='video/hero.webm') }}" type="video/webm">
+          <source src="{{ get_url(path='video/hero.mp4') }}" type="video/mp4">
+        </video>
+      </div>
+    </figure>
   </div>
 </section>
 
@@ -61,7 +69,7 @@
           <figure class="viewport-frame" style="margin:0">
             <figcaption class="viewport-frame__tab">{{ trans(key="wf_gif", lang=lang) }}</figcaption>
             <div class="viewport-frame__inner">
-              <div class="media-slot" role="img" aria-label="{{ trans(key='wf_niri_gif_alt', lang=lang) }}"><span><b>{{ trans(key="wf_gif", lang=lang) }}</b>{{ trans(key="wf_niri_gif_alt", lang=lang) }}</span></div>
+              <video class="media-vid" autoplay loop muted playsinline preload="metadata" aria-label="{{ trans(key='wf_niri_gif_alt', lang=lang) }}"><source src="{{ get_url(path='video/recipe-niri.mp4') }}" type="video/mp4"></video>
             </div>
           </figure>
         </div>
@@ -83,7 +91,7 @@
           <figure class="viewport-frame" style="margin:0">
             <figcaption class="viewport-frame__tab">{{ trans(key="wf_gif", lang=lang) }}</figcaption>
             <div class="viewport-frame__inner">
-              <div class="media-slot" role="img" aria-label="{{ trans(key='wf_drift_gif_alt', lang=lang) }}"><span><b>{{ trans(key="wf_gif", lang=lang) }}</b>{{ trans(key="wf_drift_gif_alt", lang=lang) }}</span></div>
+              <video class="media-vid" autoplay loop muted playsinline preload="metadata" aria-label="{{ trans(key='wf_drift_gif_alt', lang=lang) }}"><source src="{{ get_url(path='video/recipe-driftwm.mp4') }}" type="video/mp4"></video>
             </div>
           </figure>
         </div>
@@ -105,7 +113,7 @@
           <figure class="viewport-frame" style="margin:0">
             <figcaption class="viewport-frame__tab">{{ trans(key="wf_gif", lang=lang) }}</figcaption>
             <div class="viewport-frame__inner">
-              <div class="media-slot" role="img" aria-label="{{ trans(key='wf_i3_gif_alt', lang=lang) }}"><span><b>{{ trans(key="wf_gif", lang=lang) }}</b>{{ trans(key="wf_i3_gif_alt", lang=lang) }}</span></div>
+              <video class="media-vid" autoplay loop muted playsinline preload="metadata" aria-label="{{ trans(key='wf_i3_gif_alt', lang=lang) }}"><source src="{{ get_url(path='video/recipe-i3.mp4') }}" type="video/mp4"></video>
             </div>
           </figure>
         </div>
@@ -126,7 +134,7 @@
           <figure class="viewport-frame" style="margin:0">
             <figcaption class="viewport-frame__tab">{{ trans(key="wf_gif", lang=lang) }}</figcaption>
             <div class="viewport-frame__inner">
-              <div class="media-slot" role="img" aria-label="{{ trans(key='wf_hub_gif_alt', lang=lang) }}"><span><b>{{ trans(key="wf_gif", lang=lang) }}</b>{{ trans(key="wf_hub_gif_alt", lang=lang) }}</span></div>
+              <video class="media-vid" autoplay loop muted playsinline preload="metadata" aria-label="{{ trans(key='wf_hub_gif_alt', lang=lang) }}"><source src="{{ get_url(path='video/recipe-spatial.mp4') }}" type="video/mp4"></video>
             </div>
           </figure>
         </div>
@@ -164,19 +172,15 @@
     <p class="section__sub reveal">{{ trans(key="demos_sub", lang=lang) }}</p>
     <div class="demos">
       <figure class="viewport-frame reveal" style="margin:0">
-        <figcaption class="viewport-frame__tab">GIF</figcaption>
+        <figcaption class="viewport-frame__tab">slide · scale</figcaption>
         <div class="viewport-frame__inner">
-          <div class="media-slot" style="min-height:240px" role="img" aria-label="{{ trans(key='demos_gif_alt', lang=lang) }}">
-            <span><b>GIF</b>{{ trans(key="demos_gif_alt", lang=lang) }}</span>
-          </div>
+          <video class="media-vid" autoplay loop muted playsinline preload="metadata" aria-label="{{ trans(key='demos_gif_alt', lang=lang) }}"><source src="{{ get_url(path='video/animation.mp4') }}" type="video/mp4"></video>
         </div>
       </figure>
       <figure class="viewport-frame reveal" style="margin:0">
-        <figcaption class="viewport-frame__tab">PNG</figcaption>
+        <figcaption class="viewport-frame__tab">scratchpad</figcaption>
         <div class="viewport-frame__inner">
-          <div class="media-slot" style="min-height:240px" role="img" aria-label="{{ trans(key='demos_shot_alt', lang=lang) }}">
-            <span><b>PNG</b>{{ trans(key="demos_shot_alt", lang=lang) }}</span>
-          </div>
+          <video class="media-vid" autoplay loop muted playsinline preload="metadata" aria-label="{{ trans(key='demos_shot_alt', lang=lang) }}"><source src="{{ get_url(path='video/recipe-scratchpad.mp4') }}" type="video/mp4"></video>
         </div>
       </figure>
     </div>

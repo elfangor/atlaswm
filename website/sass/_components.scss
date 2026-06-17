@@ -309,6 +309,22 @@ pre code {
   margin-bottom: 4px;
 }
 
+// Real captured demo clips (mp4/webm) — fill the viewport-frame, 16:9.
+.media-vid {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  background: var(--base);
+}
+
+// Hero demo clip — prominent but bounded + centered.
+.hero__media {
+  max-width: 900px;
+  margin: 28px auto 0;
+}
+
 // ---------------------------------------------------------------------------
 // Section scaffolding
 // ---------------------------------------------------------------------------
