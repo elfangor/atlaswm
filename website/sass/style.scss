@@ -1,0 +1,10 @@
+// atlaswm website — main stylesheet entry.
+// Design system per docs/superpowers/specs/2026-06-17-website-design-guidelines.md
+// Dark-only Catppuccin Mocha. Self-hosted fonts. Subtle, ease-out motion.
+
+@import "fonts";
+@import "tokens";
+@import "base";
+@import "components";
+@import "landing";
+@import "docs";

@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+{%- set lang = lang | default(value=section.lang | default(value=page.lang | default(value=lang_iso6391 | default(value="en")))) -%}
+<html lang="{{ lang }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}{{ config.title }}{% endblock title %}</title>
+  <meta name="description" content="{% block description %}{{ config.description }}{% endblock description %}">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#1e1e2e">
+
+  <link rel="icon" href="{{ get_url(path='img/favicon.svg') }}" type="image/svg+xml">
+
+  {# Preload the most-used fonts to avoid a flash. #}
+  <link rel="preload" href="/fonts/Inter-Regular.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/fonts/SpaceGrotesk-Bold.woff2" as="font" type="font/woff2" crossorigin>
+
+  <link rel="stylesheet" href="{{ get_url(path='style.css', cachebust=true) }}">
+
+  {# Open Graph / social #}
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="{% block og_title %}{{ config.title }}{% endblock og_title %}">
+  <meta property="og:description" content="{% block og_description %}{{ config.description }}{% endblock og_description %}">
+  {% block head_extra %}{% endblock head_extra %}
+</head>
+<body>
+  <a class="skip-link" href="#main">{{ trans(key="skip_to_content", lang=lang) }}</a>
+
+  {% include "partials/nav.html" %}
+
+  <main id="main">
+    {% block content %}{% endblock content %}
+  </main>
+
+  {% include "partials/footer.html" %}
+
+  {# Tiny, reduced-motion-safe vanilla JS: mobile menu + scroll-reveal. #}
+  <script src="{{ get_url(path='js/main.js') }}" defer></script>
+</body>
+</html>

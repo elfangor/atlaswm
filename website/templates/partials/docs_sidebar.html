@@ -1,0 +1,20 @@
+{%- set lang = lang | default(value="en") -%}
+{# Docs sidebar — lists pages in the docs section, ordered by their `weight`.
+   `docs_section` is passed in by the caller; `current_path` marks the active link. #}
+<aside class="docs-sidebar">
+  <h2>{{ trans(key="docs_in_this_section", lang=lang) }}</h2>
+  <ul class="docs-nav">
+    <li>
+      <a href="{{ docs_section.permalink }}"{% if current_path == docs_section.path %} aria-current="page"{% endif %}>
+        {{ trans(key="docs_index_title", lang=lang) }}
+      </a>
+    </li>
+    {% for p in docs_section.pages %}
+    <li>
+      <a href="{{ p.permalink }}"{% if current_path == p.path %} aria-current="page"{% endif %}>
+        {{ p.title }}
+      </a>
+    </li>
+    {% endfor %}
+  </ul>
+</aside>

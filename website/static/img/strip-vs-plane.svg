@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- atlaswm concept SVG: 1D scrollable strip vs 2D infinite plane.
+     Standalone copy (also rendered in templates/partials/compare_svg.html). -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 160" width="880" height="160" role="img" aria-label="A 1D scrollable strip compared with a 2D infinite plane">
+  <defs>
+    <pattern id="g" width="30" height="30" patternUnits="userSpaceOnUse">
+      <path d="M30 0H0V30" fill="none" stroke="#313244" stroke-width="1"/>
+    </pattern>
+  </defs>
+  <!-- 1D strip -->
+  <g>
+    <text x="10" y="14" fill="#6c7086" font-family="JetBrains Mono, monospace" font-size="11" letter-spacing="1">1D — A SCROLLABLE STRIP</text>
+    <rect x="-30" y="58" width="70" height="70" rx="6" fill="#262635" stroke="#45475a"/>
+    <rect x="50" y="58" width="70" height="70" rx="6" fill="#313244" stroke="#45475a"/>
+    <rect x="130" y="58" width="70" height="70" rx="6" fill="#313244" stroke="#45475a"/>
+    <rect x="210" y="58" width="70" height="70" rx="6" fill="#262635" stroke="#45475a"/>
+    <rect x="290" y="58" width="70" height="70" rx="6" fill="#262635" stroke="#45475a"/>
+    <rect x="44" y="50" width="162" height="86" rx="8" fill="none" stroke="#89b4fa" stroke-width="2.5"/>
+    <path d="M40 148 H380" stroke="#45475a" stroke-dasharray="4 5"/>
+  </g>
+  <!-- 2D plane -->
+  <g transform="translate(450,0)">
+    <text x="10" y="14" fill="#6c7086" font-family="JetBrains Mono, monospace" font-size="11" letter-spacing="1">2D — AN INFINITE PLANE</text>
+    <rect x="0" y="26" width="420" height="124" fill="url(#g)" opacity=".5"/>
+    <rect x="30" y="36" width="60" height="44" rx="6" fill="#313244" stroke="#45475a"/>
+    <rect x="100" y="40" width="50" height="40" rx="6" fill="#262635" stroke="#45475a"/>
+    <rect x="250" y="30" width="80" height="50" rx="6" fill="#262635" stroke="#45475a"/>
+    <rect x="60" y="108" width="70" height="40" rx="6" fill="#313244" stroke="#45475a"/>
+    <rect x="280" y="110" width="70" height="38" rx="6" fill="#262635" stroke="#45475a"/>
+    <rect x="22" y="28" width="138" height="62" rx="8" fill="#cba6f7" opacity=".07"/>
+    <rect x="22" y="28" width="138" height="62" rx="8" fill="none" stroke="#cba6f7" stroke-width="2.5"/>
+    <path d="M160 59 H250" stroke="#6c7086" stroke-dasharray="4 5"/>
+    <path d="M91 90 V108" stroke="#6c7086" stroke-dasharray="4 5"/>
+  </g>
+</svg>

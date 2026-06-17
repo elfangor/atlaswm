@@ -1,0 +1,395 @@
+# atlaswm website — Zola config
+# Dark-only Catppuccin Mocha. i18n: en (default) / fr / es.
+
+base_url = "https://atlaswm.example.org" # TODO: set to the real OVH domain
+title = "atlaswm"
+description = "A Wayland compositor where your desktop lives on an infinite 2D plane."
+
+default_language = "en"
+
+# Build Sass under sass/ into the static CSS.
+compile_sass = true
+
+# Generate search index later (Phase 2); off for now.
+build_search_index = false
+
+# Pretty URLs, no trailing-slash surprises.
+hard_link_static = false
+
+generate_feeds = false
+
+taxonomies = []
+
+[markdown]
+smart_punctuation = false
+# NOTE: this Zola build (0.22.1 from nixpkgs) ships without bundled syntax
+# themes and its [markdown.highlighting] enum requires one, so Zola's code
+# highlighting is left OFF. Code blocks are styled directly in sass/_docs.scss
+# (crust background, mono, Mocha-tinted) — good enough for the docs; a custom
+# class-based highlighter can be wired in Phase 2 if desired.
+
+# ---------------------------------------------------------------------------
+# Languages
+# ---------------------------------------------------------------------------
+
+# The default language (en) uses the top-level title/description above.
+# Its UI translations live in [languages.en.translations] further down.
+
+[languages.fr]
+title = "atlaswm"
+description = "Un compositeur Wayland où votre bureau vit sur un plan 2D infini — façonnez-le selon votre flux de travail."
+
+[languages.es]
+title = "atlaswm"
+description = "Un compositor Wayland donde tu escritorio vive en un plano 2D infinito — adáptalo a tu flujo de trabajo."
+
+# ---------------------------------------------------------------------------
+# Extra: project-wide constants reused in templates.
+# ---------------------------------------------------------------------------
+
+[extra]
+github_url = "https://github.com/elfangor/atlaswm"
+license = "MIT"
+# Language list for the switcher (order = display order).
+languages = ["en", "fr", "es"]
+
+# ---------------------------------------------------------------------------
+# UI translations — every string the templates render goes here, per language.
+# Templates must use {{ trans(key="...", lang=lang) }} — NO hardcoded English.
+# ---------------------------------------------------------------------------
+
+[languages.en.translations]
+# nav
+nav_idea = "The idea"
+nav_workflows = "Workflows"
+nav_features = "Features"
+nav_demos = "Demos"
+nav_start = "Get started"
+nav_docs = "Docs"
+nav_github = "GitHub"
+skip_to_content = "Skip to content"
+toggle_menu = "Toggle menu"
+
+# hero
+hero_title_pre = "Your desktop on an"
+hero_title_accent = "infinite 2D plane"
+hero_lede = "atlaswm is a Wayland compositor where windows live anywhere on an unbounded canvas — and your monitor is a viewport you pan across it, in both X and Y. niri's scrollable strip, in two dimensions."
+hero_cta_start = "Get started"
+hero_cta_github = "View on GitHub →"
+hero_pill_session = "Runs nested or as a real session"
+hero_pill_stack = "Rust + Smithay"
+hero_pill_nvidia = "NVIDIA-tested"
+hero_pill_license = "MIT"
+hero_svg_alt = "Animation: a monitor panning across an infinite 2D plane of windows."
+hero_caption = "The plane is unbounded; the monitor is a window onto it. Pan in X and Y — or zoom out to an overview of everything."
+hero_label_monitor = "monitor"
+
+# idea
+idea_title_pre = "A strip was a good idea. We made it a"
+idea_title_accent = "plane"
+idea_sub = "Scrollable tilers like niri free you from a fixed grid of workspaces — but along one axis. atlaswm keeps the freedom and adds the second dimension: arrange related work into clusters anywhere on the canvas, and travel between them."
+idea_label_1d = "1D — a scrollable strip"
+idea_label_2d = "2D — an infinite plane"
+
+# workflows (flagship)
+wf_title = "Your workflow, your way."
+wf_sub = "atlaswm isn't one more opinionated tiler — it's a toolbox. Planes, tags, scratchpads, groups, anchors, zoom/overview, binds, submaps and window rules are primitives you shape into the workflow you want. A few recipes:"
+wf_uses = "Uses"
+wf_gif = "GIF"
+wf_view_recipe = "Read the recipe →"
+wf_closing = "…or mix them. Build your own."
+
+wf_niri_name = "niri-like"
+wf_niri_one = "One row, pan along X, columns that scroll. atlaswm is niri — in 2D."
+wf_niri_gif_alt = "GIF: niri-like horizontal scroll — to be captured."
+
+wf_drift_name = "driftwm-like"
+wf_drift_one = "Disconnected groups as clusters; pan, zoom and overview between them."
+wf_drift_gif_alt = "GIF: driftwm-like clusters with overview — to be captured."
+
+wf_i3_name = "i3 / sway-like"
+wf_i3_one = "Planes as workspaces, recursive splits and tabs, familiar i3 binds."
+wf_i3_gif_alt = "GIF: i3-like splits, tabs and workspaces — to be captured."
+
+wf_hub_name = "spatial hub-and-satellite"
+wf_hub_one = "Anchors and planes: a central hub with satellites; jump by anchor or mark."
+wf_hub_gif_alt = "GIF: spatial hub-and-satellite anchors — to be captured."
+
+# features
+feat_title = "Everything a tiler should be — in 2D."
+feat_sub = "A pure, unit-tested layout core (columns, rows, cells, recursive splits, WM-level tabs) drives a Smithay compositor that runs nested for development or straight on the GPU as your login session."
+feat_tiling_t = "2D tiling"
+feat_tiling_d = "Columns, rows, cells, recursive h/v splits and tab groups — placed anywhere on the plane."
+feat_zoom_t = "Pan & zoom"
+feat_zoom_d = "Pan the viewport in X and Y; a zoom ladder ends in a fit-plane overview of the whole canvas."
+feat_planes_t = "Planes, tags & scratchpads"
+feat_planes_d = "A pool of infinite planes, free-form tags, and gather/summon scratchpads to pull tagged windows together."
+feat_anim_t = "Animations"
+feat_anim_d = "Pan, zoom, and window move/resize all glide — configurable easing, instant when you turn it off."
+feat_bars_t = "Bars & layer-shell"
+feat_bars_d = "waybar, eww, fuzzel anchor to edges and reserve space. Ships an atlas-submap indicator."
+feat_games_t = "Games & X11"
+feat_games_d = "XWayland, pointer-lock plus relative motion for mouse-look, idle-inhibit. Steam and Discord run."
+feat_share_t = "Screen sharing"
+feat_share_d = "wlr-screencopy plus dmabuf and explicit-sync — Meet, OBS and wf-recorder capture your screen."
+feat_config_t = "Configurable everything"
+feat_config_d = "A live-reloaded KDL config: binds, submaps, window rules, gaps, borders, colors, anchors."
+
+# demos
+demos_title = "See it in motion."
+demos_sub = "These slots are for real screen captures — a recording of panning the plane and the zoom-to-overview is the single most convincing thing here. Everything above is real, hand-made SVG."
+demos_gif_alt = "GIF: panning the plane in X and Y, then zoom-out to the fit-plane overview — to be captured."
+demos_shot_alt = "Screenshot: a real catppuccin desktop with tiled columns and waybar — to be captured."
+
+# get started
+start_title = "Get started."
+start_sub = "Try it nested under your current compositor in a couple of minutes, then pick it at your greeter when you're ready to daily-drive."
+start_nested_label = "Nested (in a window under your current compositor):"
+start_session_label = "Or install the flake and pick \"atlaswm\" at your greeter."
+start_config_label = "Minimal config — ~/.config/atlaswm/config.kdl:"
+start_cta_docs = "Read the docs →"
+
+# docs entry
+docs_entry_title = "Read the docs."
+docs_entry_sub = "Mental model, installation, configuration, keybindings and concepts — the full reference for shaping atlaswm into your workflow."
+docs_entry_cta = "Open the documentation →"
+
+# docs section
+docs_index_title = "Documentation"
+docs_index_sub = "Everything you need to install, configure and shape atlaswm."
+docs_on_this_page = "On this page"
+docs_in_this_section = "In this section"
+docs_edit_note = "Documentation is a work in progress — more pages land in Phase 2."
+
+# footer
+footer_tagline = "An infinite-2D-plane Wayland compositor · Rust + Smithay · MIT"
+footer_docs = "Docs"
+footer_github = "GitHub"
+footer_license = "License: MIT"
+
+# misc
+lang_switch_label = "Language"
+
+[languages.fr.translations]
+# nav
+nav_idea = "L'idée"
+nav_workflows = "Flux de travail"
+nav_features = "Fonctionnalités"
+nav_demos = "Démos"
+nav_start = "Démarrer"
+nav_docs = "Docs"
+nav_github = "GitHub"
+skip_to_content = "Aller au contenu"
+toggle_menu = "Ouvrir le menu"
+
+# hero
+hero_title_pre = "Votre bureau sur un"
+hero_title_accent = "plan 2D infini"
+hero_lede = "atlaswm est un compositeur Wayland où les fenêtres vivent n'importe où sur une toile sans limites — et votre écran est une fenêtre que vous déplacez sur ce plan, en X et en Y. Le ruban défilant de niri, en deux dimensions."
+hero_cta_start = "Démarrer"
+hero_cta_github = "Voir sur GitHub →"
+hero_pill_session = "Imbriqué ou comme vraie session"
+hero_pill_stack = "Rust + Smithay"
+hero_pill_nvidia = "Testé sur NVIDIA"
+hero_pill_license = "MIT"
+hero_svg_alt = "Animation : un écran qui se déplace sur un plan 2D infini de fenêtres."
+hero_caption = "Le plan est sans limites ; l'écran est une fenêtre dessus. Déplacez-vous en X et en Y — ou dézoomez pour une vue d'ensemble de tout."
+hero_label_monitor = "écran"
+
+# idea
+idea_title_pre = "Le ruban était une bonne idée. Nous en avons fait un"
+idea_title_accent = "plan"
+idea_sub = "Les tuileurs défilants comme niri vous libèrent d'une grille fixe d'espaces de travail — mais sur un seul axe. atlaswm garde cette liberté et ajoute la seconde dimension : regroupez le travail connexe en grappes n'importe où sur la toile, et voyagez entre elles."
+idea_label_1d = "1D — un ruban défilant"
+idea_label_2d = "2D — un plan infini"
+
+# workflows
+wf_title = "Votre flux, à votre façon."
+wf_sub = "atlaswm n'est pas un tuileur dogmatique de plus — c'est une boîte à outils. Plans, étiquettes, ardoises, groupes, ancres, zoom/aperçu, raccourcis, sous-modes et règles de fenêtres sont des primitives que vous façonnez en le flux que vous voulez. Quelques recettes :"
+wf_uses = "Utilise"
+wf_gif = "GIF"
+wf_view_recipe = "Lire la recette →"
+wf_closing = "…ou mélangez-les. Construisez le vôtre."
+
+wf_niri_name = "façon niri"
+wf_niri_one = "Une rangée, défilement en X, colonnes qui défilent. atlaswm, c'est niri — en 2D."
+wf_niri_gif_alt = "GIF : défilement horizontal façon niri — à capturer."
+
+wf_drift_name = "façon driftwm"
+wf_drift_one = "Des groupes déconnectés comme grappes ; déplacement, zoom et aperçu entre eux."
+wf_drift_gif_alt = "GIF : grappes façon driftwm avec aperçu — à capturer."
+
+wf_i3_name = "façon i3 / sway"
+wf_i3_one = "Les plans comme espaces de travail, divisions récursives et onglets, raccourcis i3 familiers."
+wf_i3_gif_alt = "GIF : divisions, onglets et espaces façon i3 — à capturer."
+
+wf_hub_name = "moyeu spatial et satellites"
+wf_hub_one = "Ancres et plans : un moyeu central avec des satellites ; sautez par ancre ou marque."
+wf_hub_gif_alt = "GIF : moyeu spatial et satellites par ancres — à capturer."
+
+# features
+feat_title = "Tout ce qu'un tuileur doit être — en 2D."
+feat_sub = "Un cœur de disposition pur et testé (colonnes, rangées, cellules, divisions récursives, onglets au niveau du WM) pilote un compositeur Smithay qui tourne imbriqué pour le développement ou directement sur le GPU comme session de connexion."
+feat_tiling_t = "Tuilage 2D"
+feat_tiling_d = "Colonnes, rangées, cellules, divisions h/v récursives et groupes d'onglets — placés n'importe où sur le plan."
+feat_zoom_t = "Déplacement et zoom"
+feat_zoom_d = "Déplacez la vue en X et en Y ; une échelle de zoom se termine par un aperçu de toute la toile."
+feat_planes_t = "Plans, étiquettes et ardoises"
+feat_planes_d = "Un réservoir de plans infinis, des étiquettes libres, et des ardoises gather/summon pour rassembler les fenêtres étiquetées."
+feat_anim_t = "Animations"
+feat_anim_d = "Déplacement, zoom et mouvement/redimensionnement des fenêtres glissent — accélération configurable, instantané si vous le désactivez."
+feat_bars_t = "Barres et layer-shell"
+feat_bars_d = "waybar, eww, fuzzel s'ancrent aux bords et réservent de l'espace. Fournit un indicateur atlas-submap."
+feat_games_t = "Jeux et X11"
+feat_games_d = "XWayland, verrouillage du pointeur et mouvement relatif pour la visée souris, idle-inhibit. Steam et Discord fonctionnent."
+feat_share_t = "Partage d'écran"
+feat_share_d = "wlr-screencopy plus dmabuf et synchronisation explicite — Meet, OBS et wf-recorder capturent votre écran."
+feat_config_t = "Tout est configurable"
+feat_config_d = "Une config KDL rechargée à chaud : raccourcis, sous-modes, règles de fenêtres, espaces, bordures, couleurs, ancres."
+
+# demos
+demos_title = "Voyez-le en mouvement."
+demos_sub = "Ces emplacements attendent de vraies captures d'écran — un enregistrement du déplacement du plan et du zoom vers l'aperçu est la chose la plus convaincante ici. Tout ce qui précède est du vrai SVG fait main."
+demos_gif_alt = "GIF : déplacement du plan en X et Y, puis dézoom vers l'aperçu — à capturer."
+demos_shot_alt = "Capture : un vrai bureau catppuccin avec colonnes tuilées et waybar — à capturer."
+
+# get started
+start_title = "Démarrer."
+start_sub = "Essayez-le imbriqué sous votre compositeur actuel en quelques minutes, puis choisissez-le à votre greeter quand vous serez prêt à l'utiliser au quotidien."
+start_nested_label = "Imbriqué (dans une fenêtre sous votre compositeur actuel) :"
+start_session_label = "Ou installez le flake et choisissez « atlaswm » à votre greeter."
+start_config_label = "Config minimale — ~/.config/atlaswm/config.kdl :"
+start_cta_docs = "Lire la documentation →"
+
+# docs entry
+docs_entry_title = "Lisez la documentation."
+docs_entry_sub = "Modèle mental, installation, configuration, raccourcis et concepts — la référence complète pour façonner atlaswm selon votre flux."
+docs_entry_cta = "Ouvrir la documentation →"
+
+# docs section
+docs_index_title = "Documentation"
+docs_index_sub = "Tout ce qu'il faut pour installer, configurer et façonner atlaswm."
+docs_on_this_page = "Sur cette page"
+docs_in_this_section = "Dans cette section"
+docs_edit_note = "La documentation est en cours — d'autres pages arrivent en phase 2."
+
+# footer
+footer_tagline = "Un compositeur Wayland à plan 2D infini · Rust + Smithay · MIT"
+footer_docs = "Docs"
+footer_github = "GitHub"
+footer_license = "Licence : MIT"
+
+# misc
+lang_switch_label = "Langue"
+
+[languages.es.translations]
+# nav
+nav_idea = "La idea"
+nav_workflows = "Flujos de trabajo"
+nav_features = "Funciones"
+nav_demos = "Demos"
+nav_start = "Empezar"
+nav_docs = "Docs"
+nav_github = "GitHub"
+skip_to_content = "Saltar al contenido"
+toggle_menu = "Abrir menú"
+
+# hero
+hero_title_pre = "Tu escritorio en un"
+hero_title_accent = "plano 2D infinito"
+hero_lede = "atlaswm es un compositor Wayland donde las ventanas viven en cualquier lugar de un lienzo sin límites — y tu monitor es una vista que desplazas sobre él, en X y en Y. La tira desplazable de niri, en dos dimensiones."
+hero_cta_start = "Empezar"
+hero_cta_github = "Ver en GitHub →"
+hero_pill_session = "Anidado o como sesión real"
+hero_pill_stack = "Rust + Smithay"
+hero_pill_nvidia = "Probado en NVIDIA"
+hero_pill_license = "MIT"
+hero_svg_alt = "Animación: un monitor desplazándose por un plano 2D infinito de ventanas."
+hero_caption = "El plano es ilimitado; el monitor es una vista sobre él. Desplázate en X y en Y — o aleja el zoom para ver todo de un vistazo."
+hero_label_monitor = "monitor"
+
+# idea
+idea_title_pre = "Una tira fue una buena idea. La convertimos en un"
+idea_title_accent = "plano"
+idea_sub = "Los tiladores desplazables como niri te liberan de una rejilla fija de espacios de trabajo — pero en un solo eje. atlaswm mantiene esa libertad y añade la segunda dimensión: organiza el trabajo relacionado en grupos en cualquier parte del lienzo, y viaja entre ellos."
+idea_label_1d = "1D — una tira desplazable"
+idea_label_2d = "2D — un plano infinito"
+
+# workflows
+wf_title = "Tu flujo, a tu manera."
+wf_sub = "atlaswm no es un tilador dogmático más — es una caja de herramientas. Planos, etiquetas, blocs ocultos, grupos, anclas, zoom/vista general, atajos, submodos y reglas de ventanas son primitivas que moldeas en el flujo que quieras. Algunas recetas:"
+wf_uses = "Usa"
+wf_gif = "GIF"
+wf_view_recipe = "Leer la receta →"
+wf_closing = "…o combínalas. Construye el tuyo."
+
+wf_niri_name = "estilo niri"
+wf_niri_one = "Una fila, desplazamiento en X, columnas que se deslizan. atlaswm es niri — en 2D."
+wf_niri_gif_alt = "GIF: desplazamiento horizontal estilo niri — por capturar."
+
+wf_drift_name = "estilo driftwm"
+wf_drift_one = "Grupos desconectados como clústeres; desplaza, haz zoom y panorámica entre ellos."
+wf_drift_gif_alt = "GIF: clústeres estilo driftwm con vista general — por capturar."
+
+wf_i3_name = "estilo i3 / sway"
+wf_i3_one = "Planos como espacios de trabajo, divisiones recursivas y pestañas, atajos i3 familiares."
+wf_i3_gif_alt = "GIF: divisiones, pestañas y espacios estilo i3 — por capturar."
+
+wf_hub_name = "centro espacial y satélites"
+wf_hub_one = "Anclas y planos: un centro con satélites; salta por ancla o marca."
+wf_hub_gif_alt = "GIF: centro espacial y satélites por anclas — por capturar."
+
+# features
+feat_title = "Todo lo que un tilador debería ser — en 2D."
+feat_sub = "Un núcleo de disposición puro y con pruebas unitarias (columnas, filas, celdas, divisiones recursivas, pestañas a nivel del WM) impulsa un compositor Smithay que corre anidado para desarrollo o directo en la GPU como tu sesión de inicio."
+feat_tiling_t = "Tilado 2D"
+feat_tiling_d = "Columnas, filas, celdas, divisiones h/v recursivas y grupos de pestañas — colocados en cualquier parte del plano."
+feat_zoom_t = "Desplazamiento y zoom"
+feat_zoom_d = "Desplaza la vista en X y en Y; una escalera de zoom termina en una vista general de todo el lienzo."
+feat_planes_t = "Planos, etiquetas y blocs"
+feat_planes_d = "Un conjunto de planos infinitos, etiquetas libres, y blocs gather/summon para reunir ventanas etiquetadas."
+feat_anim_t = "Animaciones"
+feat_anim_d = "Desplazamiento, zoom y mover/redimensionar ventanas se deslizan — aceleración configurable, instantáneo al desactivarlo."
+feat_bars_t = "Barras y layer-shell"
+feat_bars_d = "waybar, eww, fuzzel se anclan a los bordes y reservan espacio. Incluye un indicador atlas-submap."
+feat_games_t = "Juegos y X11"
+feat_games_d = "XWayland, bloqueo del puntero más movimiento relativo para apuntar con el ratón, idle-inhibit. Steam y Discord funcionan."
+feat_share_t = "Compartir pantalla"
+feat_share_d = "wlr-screencopy más dmabuf y sincronización explícita — Meet, OBS y wf-recorder capturan tu pantalla."
+feat_config_t = "Todo configurable"
+feat_config_d = "Una config KDL recargada en vivo: atajos, submodos, reglas de ventanas, espacios, bordes, colores, anclas."
+
+# demos
+demos_title = "Míralo en movimiento."
+demos_sub = "Estos espacios esperan capturas reales — una grabación del desplazamiento del plano y el zoom a la vista general es lo más convincente aquí. Todo lo de arriba es SVG real hecho a mano."
+demos_gif_alt = "GIF: desplazando el plano en X e Y, luego alejando el zoom hasta la vista general — por capturar."
+demos_shot_alt = "Captura: un escritorio catppuccin real con columnas tiladas y waybar — por capturar."
+
+# get started
+start_title = "Empezar."
+start_sub = "Pruébalo anidado bajo tu compositor actual en un par de minutos, y luego elígelo en tu greeter cuando estés listo para usarlo a diario."
+start_nested_label = "Anidado (en una ventana bajo tu compositor actual):"
+start_session_label = "O instala el flake y elige «atlaswm» en tu greeter."
+start_config_label = "Config mínima — ~/.config/atlaswm/config.kdl:"
+start_cta_docs = "Leer la documentación →"
+
+# docs entry
+docs_entry_title = "Lee la documentación."
+docs_entry_sub = "Modelo mental, instalación, configuración, atajos y conceptos — la referencia completa para moldear atlaswm a tu flujo."
+docs_entry_cta = "Abrir la documentación →"
+
+# docs section
+docs_index_title = "Documentación"
+docs_index_sub = "Todo lo necesario para instalar, configurar y moldear atlaswm."
+docs_on_this_page = "En esta página"
+docs_in_this_section = "En esta sección"
+docs_edit_note = "La documentación está en progreso — más páginas llegan en la fase 2."
+
+# footer
+footer_tagline = "Un compositor Wayland de plano 2D infinito · Rust + Smithay · MIT"
+footer_docs = "Docs"
+footer_github = "GitHub"
+footer_license = "Licencia: MIT"
+
+# misc
+lang_switch_label = "Idioma"

@@ -1,0 +1,90 @@
+{%- set lang = lang | default(value="en") -%}
+{# Hero illustration: the infinite plane with the monitor viewport panning across it.
+   Hand-crafted SVG + CSS — needs no screenshot. Ported from the planning mockup. #}
+<div class="stage" role="img" aria-label="{{ trans(key='hero_svg_alt', lang=lang) }}">
+  <svg viewBox="0 0 920 360" preserveAspectRatio="xMidYMid meet">
+    <defs>
+      <pattern id="heroGrid" width="46" height="46" patternUnits="userSpaceOnUse">
+        <path d="M46 0H0V46" fill="none" stroke="#313244" stroke-width="1"/>
+      </pattern>
+      <linearGradient id="heroWin" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#313244"/>
+        <stop offset="1" stop-color="#262635"/>
+      </linearGradient>
+      <clipPath id="heroFrame"><rect x="0" y="0" width="920" height="360"/></clipPath>
+    </defs>
+
+    <g clip-path="url(#heroFrame)">
+      <rect width="920" height="360" fill="#181825"/>
+      <rect width="920" height="360" fill="url(#heroGrid)" opacity=".5"/>
+
+      <g font-family="JetBrains Mono, ui-monospace, monospace" font-size="9" fill="#6c7086">
+        {# cluster A: editor + terminal columns #}
+        <g transform="translate(60,54)">
+          <rect width="150" height="120" rx="7" fill="url(#heroWin)" stroke="#45475a"/>
+          <rect width="150" height="20" rx="7" fill="#313244"/><rect y="13" width="150" height="7" fill="#313244"/>
+          <circle cx="12" cy="10" r="3" fill="#f38ba8"/><circle cx="24" cy="10" r="3" fill="#f9e2af"/><circle cx="36" cy="10" r="3" fill="#a6e3a1"/>
+          <text x="74" y="13" fill="#a6adc8" text-anchor="middle">editor</text>
+          <text x="12" y="40" fill="#cba6f7">fn</text><text x="30" y="40">main() {</text>
+          <text x="22" y="54" fill="#89b4fa">atlas</text><text x="56" y="54">::run()</text>
+          <text x="12" y="68">}</text>
+        </g>
+        <g transform="translate(222,54)">
+          <rect width="120" height="120" rx="7" fill="url(#heroWin)" stroke="#45475a"/>
+          <rect width="120" height="20" rx="7" fill="#313244"/><rect y="13" width="120" height="7" fill="#313244"/>
+          <text x="60" y="13" fill="#a6adc8" text-anchor="middle">~ kitty</text>
+          <text x="10" y="40" fill="#a6e3a1">$</text><text x="22" y="40">cargo build</text>
+          <text x="10" y="54" fill="#6c7086">Finished ✓</text>
+        </g>
+
+        {# cluster B: browser, up and to the right #}
+        <g transform="translate(470,40)">
+          <rect width="210" height="140" rx="7" fill="url(#heroWin)" stroke="#45475a"/>
+          <rect width="210" height="22" rx="7" fill="#313244"/><rect y="15" width="210" height="7" fill="#313244"/>
+          <rect x="40" y="6" width="150" height="10" rx="5" fill="#1e1e2e"/>
+          <text x="105" y="40" fill="#a6adc8" text-anchor="middle">browser</text>
+          <rect x="16" y="52" width="178" height="9" rx="3" fill="#45475a"/>
+          <rect x="16" y="68" width="120" height="9" rx="3" fill="#3a3a4d"/>
+          <rect x="16" y="92" width="80" height="40" rx="5" fill="#3a3a4d"/>
+          <rect x="106" y="92" width="88" height="40" rx="5" fill="#3a3a4d"/>
+        </g>
+
+        {# cluster C: chat + notes, lower area (different Y) #}
+        <g transform="translate(150,224)">
+          <rect width="130" height="104" rx="7" fill="url(#heroWin)" stroke="#45475a"/>
+          <rect width="130" height="20" rx="7" fill="#313244"/><rect y="13" width="130" height="7" fill="#313244"/>
+          <text x="65" y="13" fill="#a6adc8" text-anchor="middle">chat</text>
+          <circle cx="18" cy="44" r="7" fill="#89b4fa"/><rect x="32" y="40" width="80" height="8" rx="4" fill="#45475a"/>
+          <circle cx="18" cy="66" r="7" fill="#f5c2e7"/><rect x="32" y="62" width="60" height="8" rx="4" fill="#3a3a4d"/>
+        </g>
+        <g transform="translate(520,214)">
+          <rect width="170" height="120" rx="7" fill="url(#heroWin)" stroke="#45475a"/>
+          <rect width="170" height="20" rx="7" fill="#313244"/><rect y="13" width="170" height="7" fill="#313244"/>
+          <text x="85" y="13" fill="#a6adc8" text-anchor="middle">notes</text>
+          <rect x="14" y="36" width="142" height="8" rx="4" fill="#45475a"/>
+          <rect x="14" y="52" width="110" height="8" rx="4" fill="#3a3a4d"/>
+          <rect x="14" y="68" width="130" height="8" rx="4" fill="#3a3a4d"/>
+          <rect x="14" y="84" width="90" height="8" rx="4" fill="#3a3a4d"/>
+        </g>
+
+        {# a far-away window hinting the plane continues #}
+        <g transform="translate(770,120)" opacity=".5">
+          <rect width="120" height="90" rx="7" fill="url(#heroWin)" stroke="#45475a"/>
+          <rect width="120" height="18" rx="7" fill="#313244"/>
+          <text x="60" y="12" fill="#a6adc8" text-anchor="middle">music</text>
+        </g>
+      </g>
+
+      {# the monitor "viewport": what you actually see; it pans the plane #}
+      <g class="viewport-roam">
+        <rect x="0" y="0" width="300" height="170" rx="10" fill="none" stroke="#cba6f7" stroke-width="3"/>
+        <rect x="0" y="0" width="300" height="170" rx="10" fill="#cba6f7" opacity=".06"/>
+        <g transform="translate(8,-22)">
+          <rect width="78" height="17" rx="8" fill="#cba6f7"/>
+          <text x="39" y="12" text-anchor="middle" font-family="JetBrains Mono, ui-monospace, monospace" font-size="10" font-weight="700" fill="#11111b">{{ trans(key="hero_label_monitor", lang=lang) }}</text>
+        </g>
+      </g>
+    </g>
+  </svg>
+</div>
+<p class="caption">{{ trans(key="hero_caption", lang=lang) }}</p>

@@ -1,0 +1,78 @@
+// Design tokens — Catppuccin Mocha palette + type/spacing scales, as CSS
+// custom properties so they're inspectable and overridable at runtime.
+
+:root {
+  // ---- Catppuccin Mocha ----
+  --base: #1e1e2e; // page background
+  --mantle: #181825; // raised surface / cards
+  --crust: #11111b; // deepest (code blocks)
+  --surface0: #313244; // borders, faint fills
+  --surface1: #45475a; // stronger strokes
+  --surface2: #585b70;
+  --text: #cdd6f4; // body text
+  --subtext0: #a6adc8; // muted text
+  --overlay0: #6c7086; // most muted / captions
+  --mauve: #cba6f7; // PRIMARY ACCENT (CTAs, viewport frame, logo dot)
+  --blue: #89b4fa; // links / secondary
+  --sapphire: #74c7ec;
+  --green: #a6e3a1; // positive / ✓
+  --peach: #fab387; // highlight
+  --pink: #f5c2e7;
+  --yellow: #f9e2af;
+  --red: #f38ba8; // warning / draft
+
+  // ---- Semantic aliases ----
+  --bg: var(--base);
+  --fg: var(--text);
+  --muted: var(--subtext0);
+  --faint: var(--overlay0);
+  --accent: var(--mauve);
+  --link: var(--blue);
+  --border: var(--surface0);
+  --border-strong: var(--surface1);
+
+  // ---- Type families ----
+  --font-head: "Space Grotesk", ui-sans-serif, system-ui, "Segoe UI", Roboto, sans-serif;
+  --font-body: "Inter", ui-sans-serif, system-ui, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "Fira Code", Menlo, monospace;
+
+  // ---- Type scale (responsive clamp) ----
+  --fs-h1: clamp(34px, 5vw, 56px);
+  --fs-h2: clamp(24px, 3.4vw, 34px);
+  --fs-h3: 17px;
+  --fs-body: 16px;
+  --fs-lede: clamp(17px, 2.2vw, 21px);
+  --fs-small: 13.5px;
+  --lh-body: 1.6;
+  --lh-head: 1.08;
+
+  // ---- 8px spacing scale ----
+  --sp-1: 8px;
+  --sp-2: 16px;
+  --sp-3: 24px;
+  --sp-4: 32px;
+  --sp-6: 48px;
+  --sp-8: 64px;
+
+  // ---- Radius ----
+  --r-sm: 10px;
+  --r-md: 14px;
+  --r-lg: 16px;
+  --r-pill: 999px;
+
+  // ---- Layout ----
+  --container: 1080px;
+  --container-wide: 1200px;
+
+  // ---- Motion ----
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1); // ease-out-cubic-ish
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --dur-fast: 150ms;
+  --dur: 220ms;
+
+  // ---- Elevation ----
+  --shadow-stage: 0 30px 80px -40px #000;
+
+  // ---- Grid motif ----
+  --grid-line: var(--surface0);
+}

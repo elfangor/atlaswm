@@ -1,0 +1,51 @@
+{%- set lang = lang | default(value="en") -%}
+{%- if lang == config.default_language -%}
+  {%- set home = get_url(path="/") -%}
+  {%- set docs_url = get_url(path="@/docs/_index.md") -%}
+{%- else -%}
+  {%- set home = get_url(path="/", lang=lang) -%}
+  {%- set docs_url = get_url(path="@/docs/_index.md", lang=lang) -%}
+{%- endif -%}
+{# Resolve translations of the current page/section for the language switcher. #}
+{%- set cur = page | default(value=section) -%}
+<header class="nav">
+  <div class="wrap nav__inner">
+    <a class="logo" href="{{ home }}" aria-label="atlaswm — home">atlas<span class="dot">·</span>wm</a>
+
+    <button class="nav__toggle" aria-label="{{ trans(key='toggle_menu', lang=lang) }}" aria-expanded="false" aria-controls="nav-links">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+        <path d="M4 7h16M4 12h16M4 17h16"/>
+      </svg>
+    </button>
+
+    <nav class="nav__links" id="nav-links" aria-label="Primary">
+      <a href="{{ home }}#idea">{{ trans(key="nav_idea", lang=lang) }}</a>
+      <a href="{{ home }}#workflows">{{ trans(key="nav_workflows", lang=lang) }}</a>
+      <a href="{{ home }}#features">{{ trans(key="nav_features", lang=lang) }}</a>
+      <a href="{{ home }}#demos">{{ trans(key="nav_demos", lang=lang) }}</a>
+      <a href="{{ docs_url }}">{{ trans(key="nav_docs", lang=lang) }}</a>
+
+      <nav class="langswitch" aria-label="{{ trans(key='lang_switch_label', lang=lang) }}">
+        {%- for code in config.extra.languages -%}
+          {%- if code == config.default_language -%}
+            {%- set_global target_url = get_url(path="/") -%}
+          {%- else -%}
+            {%- set_global target_url = get_url(path="/", lang=code) -%}
+          {%- endif -%}
+          {%- if cur and cur.translations -%}
+            {%- for t in cur.translations -%}
+              {%- if t.lang == code -%}{%- set_global target_url = t.permalink -%}{%- endif -%}
+            {%- endfor -%}
+          {%- endif -%}
+          {%- if code == lang -%}
+            <a aria-current="true" href="{{ target_url }}">{{ code }}</a>
+          {%- else -%}
+            <a href="{{ target_url }}">{{ code }}</a>
+          {%- endif -%}
+        {%- endfor -%}
+      </nav>
+
+      <a class="btn btn--ghost" href="{{ config.extra.github_url }}">{{ trans(key="nav_github", lang=lang) }}</a>
+    </nav>
+  </div>
+</header>

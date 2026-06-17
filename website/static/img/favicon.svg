@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- atlaswm favicon: the mauve viewport frame on a Mocha grid. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32">
+  <rect width="32" height="32" rx="7" fill="#1e1e2e"/>
+  <g stroke="#313244" stroke-width="1">
+    <path d="M0 11 H32 M0 21 H32 M11 0 V32 M21 0 V32"/>
+  </g>
+  <rect x="7" y="7" width="14" height="11" rx="2.5" fill="#cba6f7" fill-opacity="0.12" stroke="#cba6f7" stroke-width="2"/>
+  <circle cx="24" cy="24" r="2.4" fill="#cba6f7"/>
+</svg>

@@ -1,0 +1,224 @@
+// Landing-page-specific layout.
+
+// ---------------------------------------------------------------------------
+// Hero
+// ---------------------------------------------------------------------------
+.hero {
+  padding: 72px 0 40px;
+  background:
+    radial-gradient(1200px 500px at 70% -10%, color-mix(in srgb, var(--mauve) 14%, transparent), transparent),
+    radial-gradient(900px 500px at 0% 10%, color-mix(in srgb, var(--blue) 10%, transparent), transparent);
+}
+.hero h1 {
+  font-weight: 700;
+  margin: 0 0 var(--sp-2);
+}
+.hero__lede {
+  font-size: var(--fs-lede);
+  color: var(--subtext0);
+  max-width: 48ch;
+  margin: 0 0 28px;
+}
+.hero__cta {
+  display: flex;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin-bottom: var(--sp-2);
+}
+.hero .pills {
+  margin-top: var(--sp-2);
+}
+
+// The plane stage holding the hero SVG.
+.stage {
+  margin: 44px 0 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  overflow: hidden;
+  background: linear-gradient(180deg, var(--mantle), var(--crust));
+  box-shadow: var(--shadow-stage);
+}
+.stage svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+// ---------------------------------------------------------------------------
+// Hero plane-pan animation: the monitor frame roams the plane in X and Y.
+// ---------------------------------------------------------------------------
+@keyframes plane-pan {
+  0%   { transform: translate(40px, 38px); }
+  20%  { transform: translate(330px, 40px); }
+  42%  { transform: translate(350px, 150px); }
+  64%  { transform: translate(120px, 168px); }
+  84%  { transform: translate(70px, 70px); }
+  100% { transform: translate(40px, 38px); }
+}
+.viewport-roam {
+  animation: plane-pan 16s var(--ease-in-out) infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .viewport-roam {
+    animation: none;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// The idea — strip vs plane comparison
+// ---------------------------------------------------------------------------
+.compare {
+  display: grid;
+  gap: 20px;
+  grid-template-columns: 1fr 1fr;
+  align-items: start;
+}
+@media (max-width: 760px) {
+  .compare {
+    grid-template-columns: 1fr;
+  }
+}
+.compare__lbl {
+  font-size: 13px;
+  color: var(--overlay0);
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  margin-bottom: 8px;
+}
+.compare svg {
+  width: 100%;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--mantle);
+  display: block;
+}
+
+// ---------------------------------------------------------------------------
+// Workflows (flagship) — recipe cards
+// ---------------------------------------------------------------------------
+.recipes {
+  display: grid;
+  gap: 22px;
+  grid-template-columns: repeat(2, 1fr);
+}
+@media (max-width: 860px) {
+  .recipes {
+    grid-template-columns: 1fr;
+  }
+}
+.recipe {
+  background: var(--mantle);
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  padding: 22px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+.recipe__name {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin: 0;
+}
+.recipe__name .tag {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--mauve);
+  border: 1px solid color-mix(in srgb, var(--mauve) 40%, transparent);
+  border-radius: var(--r-pill);
+  padding: 1px 8px;
+}
+.recipe__one {
+  color: var(--subtext0);
+  font-size: 14.5px;
+  margin: 0;
+}
+.recipe__uses {
+  font-size: 12px;
+  color: var(--overlay0);
+}
+.recipe__uses .mono {
+  color: var(--subtext0);
+}
+.recipe pre {
+  margin: 0;
+  font-size: 12.5px;
+}
+.recipe__media {
+  margin-top: auto;
+}
+.recipe__media .media-slot {
+  min-height: 140px;
+}
+.recipe__link {
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.recipes-closing {
+  text-align: center;
+  margin: var(--sp-4) 0 0;
+  font-family: var(--font-head);
+  font-size: clamp(18px, 2.4vw, 24px);
+  color: var(--text);
+}
+.recipes-closing .accent {
+  color: var(--mauve);
+}
+
+// ---------------------------------------------------------------------------
+// Demos
+// ---------------------------------------------------------------------------
+.demos {
+  display: grid;
+  gap: 18px;
+  grid-template-columns: 1fr 1fr;
+}
+@media (max-width: 760px) {
+  .demos {
+    grid-template-columns: 1fr;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Get started + docs entry
+// ---------------------------------------------------------------------------
+.start__block + .start__block {
+  margin-top: var(--sp-3);
+}
+.start__label {
+  font-size: 13.5px;
+  color: var(--subtext0);
+  margin: 0 0 8px;
+}
+.docs-entry {
+  text-align: center;
+}
+.docs-entry .section__sub {
+  margin-left: auto;
+  margin-right: auto;
+}
+
+// ---------------------------------------------------------------------------
+// Footer
+// ---------------------------------------------------------------------------
+.footer {
+  padding: 48px 0;
+  border-top: 1px solid var(--border);
+  color: var(--overlay0);
+  font-size: 14px;
+}
+.footer__inner {
+  display: flex;
+  gap: var(--sp-3);
+  flex-wrap: wrap;
+  align-items: center;
+}
+.footer__links {
+  margin-left: auto;
+  display: flex;
+  gap: var(--sp-3);
+}
+.footer__links a {
+  color: var(--subtext0);
+}

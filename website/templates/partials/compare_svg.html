@@ -1,0 +1,40 @@
+{%- set lang = lang | default(value="en") -%}
+{# Strip-vs-plane comparison SVGs, ported from the planning mockup. #}
+<div class="compare">
+  <div>
+    <div class="compare__lbl">{{ trans(key="idea_label_1d", lang=lang) }}</div>
+    <svg viewBox="0 0 420 150" role="img" aria-label="{{ trans(key='idea_label_1d', lang=lang) }}">
+      <g>
+        <rect x="-30" y="40" width="70" height="70" rx="6" fill="#262635" stroke="#45475a"/>
+        <rect x="50" y="40" width="70" height="70" rx="6" fill="#313244" stroke="#45475a"/>
+        <rect x="130" y="40" width="70" height="70" rx="6" fill="#313244" stroke="#45475a"/>
+        <rect x="210" y="40" width="70" height="70" rx="6" fill="#262635" stroke="#45475a"/>
+        <rect x="290" y="40" width="70" height="70" rx="6" fill="#262635" stroke="#45475a"/>
+        <rect x="44" y="32" width="162" height="86" rx="8" fill="none" stroke="#89b4fa" stroke-width="2.5"/>
+      </g>
+      <path d="M40 130 H380" stroke="#45475a" stroke-dasharray="4 5"/>
+      <path d="M360 124 l12 6 l-12 6" fill="none" stroke="#6c7086"/>
+      <path d="M60 124 l-12 6 l12 6" fill="none" stroke="#6c7086"/>
+    </svg>
+  </div>
+  <div>
+    <div class="compare__lbl">{{ trans(key="idea_label_2d", lang=lang) }}</div>
+    <svg viewBox="0 0 420 150" role="img" aria-label="{{ trans(key='idea_label_2d', lang=lang) }}">
+      <defs>
+        <pattern id="cmpGrid" width="30" height="30" patternUnits="userSpaceOnUse">
+          <path d="M30 0H0V30" fill="none" stroke="#313244" stroke-width="1"/>
+        </pattern>
+      </defs>
+      <rect width="420" height="150" fill="url(#cmpGrid)" opacity=".5"/>
+      <rect x="30" y="18" width="60" height="44" rx="6" fill="#313244" stroke="#45475a"/>
+      <rect x="100" y="22" width="50" height="40" rx="6" fill="#262635" stroke="#45475a"/>
+      <rect x="250" y="12" width="80" height="50" rx="6" fill="#262635" stroke="#45475a"/>
+      <rect x="60" y="90" width="70" height="46" rx="6" fill="#313244" stroke="#45475a"/>
+      <rect x="280" y="92" width="70" height="44" rx="6" fill="#262635" stroke="#45475a"/>
+      <rect x="22" y="10" width="138" height="62" rx="8" fill="#cba6f7" opacity=".07"/>
+      <rect x="22" y="10" width="138" height="62" rx="8" fill="none" stroke="#cba6f7" stroke-width="2.5"/>
+      <path d="M160 41 H250" stroke="#6c7086" stroke-dasharray="4 5"/>
+      <path d="M91 72 V90" stroke="#6c7086" stroke-dasharray="4 5"/>
+    </svg>
+  </div>
+</div>

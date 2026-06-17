@@ -1,0 +1,214 @@
+{% extends "base.html" %}
+{% import "macros/icons.html" as icons %}
+
+{%- set lang = section.lang | default(value="en") -%}
+
+{% block title %}{{ config.title }} — {{ trans(key="hero_title_pre", lang=lang) }} {{ trans(key="hero_title_accent", lang=lang) }}{% endblock title %}
+{% block description %}{{ section.description | default(value=config.description) }}{% endblock description %}
+
+{% block content %}
+{# ===================== HERO ===================== #}
+<section class="hero">
+  <div class="wrap">
+    <h1>{{ trans(key="hero_title_pre", lang=lang) }} <span class="accent nowrap">{{ trans(key="hero_title_accent", lang=lang) }}</span>.</h1>
+    <p class="hero__lede">{{ trans(key="hero_lede", lang=lang) }}</p>
+    <div class="hero__cta">
+      <a class="btn" href="#start">{{ trans(key="hero_cta_start", lang=lang) }}</a>
+      <a class="btn btn--ghost" href="{{ config.extra.github_url }}">{{ trans(key="hero_cta_github", lang=lang) }}</a>
+    </div>
+    <div class="pills">
+      <span class="pill"><b>✓</b> {{ trans(key="hero_pill_session", lang=lang) }}</span>
+      <span class="pill"><b>✓</b> {{ trans(key="hero_pill_stack", lang=lang) }}</span>
+      <span class="pill"><b>✓</b> {{ trans(key="hero_pill_nvidia", lang=lang) }}</span>
+      <span class="pill"><b>✓</b> {{ trans(key="hero_pill_license", lang=lang) }}</span>
+    </div>
+
+    {% include "partials/hero_svg.html" %}
+  </div>
+</section>
+
+{# ===================== THE IDEA ===================== #}
+<section class="section" id="idea">
+  <div class="wrap">
+    <h2 class="reveal">{{ trans(key="idea_title_pre", lang=lang) }} <span class="accent">{{ trans(key="idea_title_accent", lang=lang) }}</span>.</h2>
+    <p class="section__sub reveal">{{ trans(key="idea_sub", lang=lang) }}</p>
+    <div class="reveal">
+      {% include "partials/compare_svg.html" %}
+    </div>
+  </div>
+</section>
+
+{# ===================== WORKFLOWS (FLAGSHIP) ===================== #}
+<section class="section" id="workflows">
+  <div class="wrap">
+    <h2 class="reveal">{{ trans(key="wf_title", lang=lang) }}</h2>
+    <p class="section__sub reveal">{{ trans(key="wf_sub", lang=lang) }}</p>
+
+    <div class="recipes">
+      {# --- niri-like --- #}
+      <article class="recipe reveal">
+        <h3 class="recipe__name"><span>{{ trans(key="wf_niri_name", lang=lang) }}</span> <span class="tag">niri</span></h3>
+        <p class="recipe__one">{{ trans(key="wf_niri_one", lang=lang) }}</p>
+        <p class="recipe__uses">{{ trans(key="wf_uses", lang=lang) }}: <span class="mono">planes · columns · pan-x</span></p>
+        <pre><code><span class="tok-c"># One row, scroll columns along X.</span>
+<span class="tok-k">mod</span> <span class="tok-s">&quot;super&quot;</span>
+<span class="tok-k">bind</span> <span class="tok-s">&quot;Mod+h&quot;</span> focus-left
+<span class="tok-k">bind</span> <span class="tok-s">&quot;Mod+l&quot;</span> focus-right
+<span class="tok-k">bind</span> <span class="tok-s">&quot;Mod+Shift+h&quot;</span> move-left</code></pre>
+        <div class="recipe__media">
+          <figure class="viewport-frame" style="margin:0">
+            <figcaption class="viewport-frame__tab">{{ trans(key="wf_gif", lang=lang) }}</figcaption>
+            <div class="viewport-frame__inner">
+              <div class="media-slot" role="img" aria-label="{{ trans(key='wf_niri_gif_alt', lang=lang) }}"><span><b>{{ trans(key="wf_gif", lang=lang) }}</b>{{ trans(key="wf_niri_gif_alt", lang=lang) }}</span></div>
+            </div>
+          </figure>
+        </div>
+      </article>
+
+      {# --- driftwm-like --- #}
+      <article class="recipe reveal">
+        <h3 class="recipe__name"><span>{{ trans(key="wf_drift_name", lang=lang) }}</span> <span class="tag">driftwm</span></h3>
+        <p class="recipe__one">{{ trans(key="wf_drift_one", lang=lang) }}</p>
+        <p class="recipe__uses">{{ trans(key="wf_uses", lang=lang) }}: <span class="mono">groups · overview · zoom</span></p>
+        <pre><code><span class="tok-c"># Disconnected clusters; zoom out to roam.</span>
+<span class="tok-k">bind</span> <span class="tok-s">&quot;Mod+n&quot;</span> spawn-new-group
+<span class="tok-k">bind</span> <span class="tok-s">&quot;Mod+Tab&quot;</span> group-next
+<span class="tok-k">bind</span> <span class="tok-s">&quot;Mod+z&quot;</span> zoom-out
+<span class="tok-k">bind</span> <span class="tok-s">&quot;Mod+o&quot;</span> overview-toggle</code></pre>
+        <div class="recipe__media">
+          <figure class="viewport-frame" style="margin:0">
+            <figcaption class="viewport-frame__tab">{{ trans(key="wf_gif", lang=lang) }}</figcaption>
+            <div class="viewport-frame__inner">
+              <div class="media-slot" role="img" aria-label="{{ trans(key='wf_drift_gif_alt', lang=lang) }}"><span><b>{{ trans(key="wf_gif", lang=lang) }}</b>{{ trans(key="wf_drift_gif_alt", lang=lang) }}</span></div>
+            </div>
+          </figure>
+        </div>
+      </article>
+
+      {# --- i3 / sway-like --- #}
+      <article class="recipe reveal">
+        <h3 class="recipe__name"><span>{{ trans(key="wf_i3_name", lang=lang) }}</span> <span class="tag">i3 / sway</span></h3>
+        <p class="recipe__one">{{ trans(key="wf_i3_one", lang=lang) }}</p>
+        <p class="recipe__uses">{{ trans(key="wf_uses", lang=lang) }}: <span class="mono">planes · splits · tabs</span></p>
+        <pre><code><span class="tok-c"># Planes as workspaces, splits + tabs.</span>
+<span class="tok-k">bind</span> <span class="tok-s">&quot;Mod+1&quot;</span> plane-switch:1
+<span class="tok-k">bind</span> <span class="tok-s">&quot;Mod+2&quot;</span> plane-switch:2
+<span class="tok-k">bind</span> <span class="tok-s">&quot;Mod+v&quot;</span> split-v
+<span class="tok-k">bind</span> <span class="tok-s">&quot;Mod+t&quot;</span> toggle-tabbed</code></pre>
+        <div class="recipe__media">
+          <figure class="viewport-frame" style="margin:0">
+            <figcaption class="viewport-frame__tab">{{ trans(key="wf_gif", lang=lang) }}</figcaption>
+            <div class="viewport-frame__inner">
+              <div class="media-slot" role="img" aria-label="{{ trans(key='wf_i3_gif_alt', lang=lang) }}"><span><b>{{ trans(key="wf_gif", lang=lang) }}</b>{{ trans(key="wf_i3_gif_alt", lang=lang) }}</span></div>
+            </div>
+          </figure>
+        </div>
+      </article>
+
+      {# --- spatial hub-and-satellite --- #}
+      <article class="recipe reveal">
+        <h3 class="recipe__name"><span>{{ trans(key="wf_hub_name", lang=lang) }}</span> <span class="tag">spatial</span></h3>
+        <p class="recipe__one">{{ trans(key="wf_hub_one", lang=lang) }}</p>
+        <p class="recipe__uses">{{ trans(key="wf_uses", lang=lang) }}: <span class="mono">anchors · marks · planes</span></p>
+        <pre><code><span class="tok-c"># A hub with satellites; jump by anchor.</span>
+<span class="tok-k">anchors</span> {
+  <span class="tok-s">&quot;hub&quot;</span>  x=<span class="tok-n">0</span>    y=<span class="tok-n">0</span>
+  <span class="tok-s">&quot;mail&quot;</span> x=<span class="tok-n">4000</span> y=<span class="tok-n">0</span>
+}
+<span class="tok-k">bind</span> <span class="tok-s">&quot;Mod+a&quot;</span> anchor-jump:hub</code></pre>
+        <div class="recipe__media">
+          <figure class="viewport-frame" style="margin:0">
+            <figcaption class="viewport-frame__tab">{{ trans(key="wf_gif", lang=lang) }}</figcaption>
+            <div class="viewport-frame__inner">
+              <div class="media-slot" role="img" aria-label="{{ trans(key='wf_hub_gif_alt', lang=lang) }}"><span><b>{{ trans(key="wf_gif", lang=lang) }}</b>{{ trans(key="wf_hub_gif_alt", lang=lang) }}</span></div>
+            </div>
+          </figure>
+        </div>
+      </article>
+    </div>
+
+    <p class="recipes-closing reveal">{{ trans(key="wf_closing", lang=lang) }}</p>
+  </div>
+</section>
+
+{# ===================== FEATURES ===================== #}
+<section class="section" id="features">
+  <div class="wrap">
+    <h2 class="reveal">{{ trans(key="feat_title", lang=lang) }}</h2>
+    <p class="section__sub reveal">{{ trans(key="feat_sub", lang=lang) }}</p>
+    <div class="grid">
+      {% set feat_icons = ["tiling", "zoom", "planes", "anim", "bars", "games", "share", "config"] %}
+      {% set feat_titles = ["feat_tiling_t", "feat_zoom_t", "feat_planes_t", "feat_anim_t", "feat_bars_t", "feat_games_t", "feat_share_t", "feat_config_t"] %}
+      {% set feat_descs = ["feat_tiling_d", "feat_zoom_d", "feat_planes_d", "feat_anim_d", "feat_bars_d", "feat_games_d", "feat_share_d", "feat_config_d"] %}
+      {% for i in range(end=8) %}
+      <div class="card reveal">
+        <span class="card__ic">{{ icons::icon(name=feat_icons[i]) }}</span>
+        <h3>{{ trans(key=feat_titles[i], lang=lang) }}</h3>
+        <p>{{ trans(key=feat_descs[i], lang=lang) }}</p>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+
+{# ===================== DEMOS ===================== #}
+<section class="section" id="demos">
+  <div class="wrap">
+    <h2 class="reveal">{{ trans(key="demos_title", lang=lang) }}</h2>
+    <p class="section__sub reveal">{{ trans(key="demos_sub", lang=lang) }}</p>
+    <div class="demos">
+      <figure class="viewport-frame reveal" style="margin:0">
+        <figcaption class="viewport-frame__tab">GIF</figcaption>
+        <div class="viewport-frame__inner">
+          <div class="media-slot" style="min-height:240px" role="img" aria-label="{{ trans(key='demos_gif_alt', lang=lang) }}">
+            <span><b>GIF</b>{{ trans(key="demos_gif_alt", lang=lang) }}</span>
+          </div>
+        </div>
+      </figure>
+      <figure class="viewport-frame reveal" style="margin:0">
+        <figcaption class="viewport-frame__tab">PNG</figcaption>
+        <div class="viewport-frame__inner">
+          <div class="media-slot" style="min-height:240px" role="img" aria-label="{{ trans(key='demos_shot_alt', lang=lang) }}">
+            <span><b>PNG</b>{{ trans(key="demos_shot_alt", lang=lang) }}</span>
+          </div>
+        </div>
+      </figure>
+    </div>
+  </div>
+</section>
+
+{# ===================== GET STARTED ===================== #}
+<section class="section" id="start">
+  <div class="wrap">
+    <h2 class="reveal">{{ trans(key="start_title", lang=lang) }}</h2>
+    <p class="section__sub reveal">{{ trans(key="start_sub", lang=lang) }}</p>
+
+    <div class="start__block reveal">
+      <p class="start__label">{{ trans(key="start_nested_label", lang=lang) }}</p>
+      <pre><code><span class="tok-k">nix</span> develop  <span class="tok-c"># enter the dev shell (Rust + Smithay deps)</span>
+<span class="tok-k">cargo</span> run</code></pre>
+    </div>
+
+    <div class="start__block reveal">
+      <p class="start__label">{{ trans(key="start_config_label", lang=lang) }}</p>
+      <pre><code><span class="tok-c"># {{ trans(key="start_session_label", lang=lang) }}</span>
+<span class="tok-k">mod</span> <span class="tok-s">"super"</span>
+<span class="tok-k">gaps</span> <span class="tok-n">8</span>
+animations { <span class="tok-k">enable</span> #true  <span class="tok-k">duration-ms</span> <span class="tok-n">150</span> }</code></pre>
+    </div>
+
+    <div class="hero__cta" style="margin-top:24px">
+      <a class="btn" href="{% if lang == config.default_language %}{{ get_url(path='@/docs/_index.md') }}{% else %}{{ get_url(path='@/docs/_index.md', lang=lang) }}{% endif %}">{{ trans(key="start_cta_docs", lang=lang) }}</a>
+    </div>
+  </div>
+</section>
+
+{# ===================== DOCS ENTRY ===================== #}
+<section class="section docs-entry" id="docs-entry">
+  <div class="wrap">
+    <h2 class="reveal">{{ trans(key="docs_entry_title", lang=lang) }}</h2>
+    <p class="section__sub reveal">{{ trans(key="docs_entry_sub", lang=lang) }}</p>
+    <a class="btn reveal" href="{% if lang == config.default_language %}{{ get_url(path='@/docs/_index.md') }}{% else %}{{ get_url(path='@/docs/_index.md', lang=lang) }}{% endif %}">{{ trans(key="docs_entry_cta", lang=lang) }}</a>
+  </div>
+</section>
+{% endblock content %}

@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{%- set lang = page.lang | default(value="en") -%}
+
+{% block title %}{{ page.title }} — {{ config.title }}{% endblock title %}
+{% block description %}{{ page.description | default(value=config.description) }}{% endblock description %}
+
+{% block content %}
+<div class="docs">
+  {# Resolve the parent docs section for the sidebar (language-aware). #}
+  {% if lang == config.default_language %}
+    {% set docs_section = get_section(path="docs/_index.md") %}
+  {% else %}
+    {% set docs_section = get_section(path="docs/_index." ~ lang ~ ".md") %}
+  {% endif %}
+  {% set current_path = page.path %}
+  {% include "partials/docs_sidebar.html" %}
+
+  <article class="docs-content">
+    <h1>{{ page.title }}</h1>
+    {% if page.description %}<p class="docs-lede">{{ page.description }}</p>{% endif %}
+
+    {% if page.toc and page.toc | length > 0 %}
+    <nav class="docs-toc" aria-label="{{ trans(key='docs_on_this_page', lang=lang) }}">
+      <h2>{{ trans(key="docs_on_this_page", lang=lang) }}</h2>
+      <ul>
+        {% for h in page.toc %}
+        <li><a href="#{{ h.id }}">{{ h.title }}</a></li>
+        {% endfor %}
+      </ul>
+    </nav>
+    {% endif %}
+
+    {{ page.content | safe }}
+  </article>
+</div>
+{% endblock content %}
