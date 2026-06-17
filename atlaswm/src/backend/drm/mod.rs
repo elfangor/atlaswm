@@ -946,7 +946,7 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
     // `state.outputs` (out_state) and `state.backend`. Skipped when a
     // fullscreen window owns this output (its path takes over).
     type DivergentPlane = (
-        Vec<(smithay::desktop::Window, atlas_layout::Rect)>,
+        Vec<(atlas_layout::WindowId, smithay::desktop::Window, atlas_layout::Rect)>,
         Vec<(atlas_layout::Point, SolidColorBuffer)>,
     );
     let divergent: Option<DivergentPlane> = if lock.is_some()
@@ -972,7 +972,7 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
             );
             let placements = placed
                 .into_iter()
-                .filter_map(|(id, rect)| state.window_for(id).cloned().map(|w| (w, rect)))
+                .filter_map(|(id, rect)| state.window_for(id).cloned().map(|w| (id, w, rect)))
                 .collect();
             (placements, strips)
         })
@@ -1015,6 +1015,10 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
     // plane-space geometry, captured before the &mut backend borrow. Drawn only
     // on the Space (active-plane) path below; empty without X11 menus.
     let override_redirect = state.override_redirect_windows();
+    // Per-window size-scale map (3b). Empty ⇒ output_elements takes the flat-
+    // batch path (byte-identical). Captured before the &mut backend borrow
+    // (reads state.space/windows, disjoint from state.backend).
+    let size_scales = state.window_size_scales(now);
 
     // Field-disjoint borrows: the renderer/surface live under
     // `state.backend`; `state.space`/`state.tab_strips` are sibling fields.
@@ -1051,6 +1055,8 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
                 output_elements(
                     &mut device.renderer,
                     &state.space,
+                    &state.windows,
+                    &size_scales,
                     &strips,
                     &override_redirect,
                     pan,
@@ -1064,6 +1070,7 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
             Some((placements, strips)) => crate::render::output_elements_for_plane(
                 &mut device.renderer,
                 placements,
+                &size_scales,
                 strips,
                 pan,
                 zoom,

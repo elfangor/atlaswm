@@ -113,6 +113,47 @@ impl PointAnim {
     }
 }
 
+/// A glide of a size `(w, h)` from `from` to `to` over `clock`. Sibling of
+/// `PointAnim` (same self-contained both-ends model — a window has no holder
+/// for its settled size mid-glide). Used by the window size-scale animation
+/// (3b): the eased size drives a per-axis render rescale of the window. `Copy`.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SizeAnim {
+    from: (i32, i32),
+    to: (i32, i32),
+    clock: AnimClock,
+    easing: Easing,
+}
+
+impl SizeAnim {
+    pub fn new(
+        from: (i32, i32),
+        to: (i32, i32),
+        now: Duration,
+        duration: Duration,
+        easing: Easing,
+    ) -> Self {
+        Self { from, to, clock: AnimClock::new(now, duration), easing }
+    }
+
+    /// The eased size at `now` (settles to `to` once finished). Each axis is
+    /// lerped (rounded) and clamped to ≥1 — a 0 dimension makes a degenerate
+    /// (zero-scale) `RescaleRenderElement`.
+    pub fn current(&self, now: Duration) -> (i32, i32) {
+        if self.clock.finished(now) {
+            return (self.to.0.max(1), self.to.1.max(1));
+        }
+        let t = self.clock.eased(now, self.easing);
+        let w = (self.from.0 as f32 + (self.to.0 as f32 - self.from.0 as f32) * t).round() as i32;
+        let h = (self.from.1 as f32 + (self.to.1 as f32 - self.from.1 as f32) * t).round() as i32;
+        (w.max(1), h.max(1))
+    }
+
+    pub fn finished(&self, now: Duration) -> bool {
+        self.clock.finished(now)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -213,5 +254,34 @@ mod tests {
         assert_eq!(a.current(ms(500)), Point { x: 200, y: 100 }, "to past end");
         assert!(!a.finished(ms(100)));
         assert!(a.finished(ms(200)));
+    }
+
+    #[test]
+    fn size_anim_current_from_eased_to() {
+        let a = SizeAnim::new((100, 200), (300, 400), ms(0), ms(200), Easing::Linear);
+        assert_eq!(a.current(ms(0)), (100, 200), "from at start");
+        assert_eq!(a.current(ms(100)), (200, 300), "eased mid");
+        assert_eq!(a.current(ms(200)), (300, 400), "to at end");
+        assert_eq!(a.current(ms(500)), (300, 400), "to past end");
+        assert!(!a.finished(ms(100)));
+        assert!(a.finished(ms(200)));
+    }
+
+    #[test]
+    fn size_anim_zero_duration_is_instant() {
+        let a = SizeAnim::new((100, 200), (300, 400), ms(0), ms(0), Easing::Linear);
+        assert!(a.finished(ms(0)), "0-duration finishes immediately");
+        assert_eq!(a.current(ms(0)), (300, 400), "settles to `to` at once");
+    }
+
+    #[test]
+    fn size_anim_clamps_dims_to_at_least_one() {
+        // Shrinking toward 0 must never produce a 0 (degenerate rescale).
+        let a = SizeAnim::new((10, 10), (0, 0), ms(0), ms(200), Easing::Linear);
+        // Past end: the settled `to` is also clamped.
+        assert_eq!(a.current(ms(500)), (1, 1), "settled 0 clamped to 1");
+        // Mid-glide eased value also clamped (never below 1).
+        let (w, h) = a.current(ms(199));
+        assert!(w >= 1 && h >= 1, "eased dims clamped: ({w}, {h})");
     }
 }

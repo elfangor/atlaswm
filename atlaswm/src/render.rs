@@ -22,6 +22,9 @@ use smithay::{
         shell::wlr_layer::Layer as WlrLayer,
     },
 };
+use std::collections::HashMap;
+
+use atlas_layout::WindowId;
 
 // One enum so the space's window/popup elements and our solid-color tab
 // strips share a render-element type — the same composition smithay's
@@ -38,6 +41,11 @@ render_elements! {
     // badges. One variant (render_elements! derives a `From` per inner type, so
     // two variants of the same type would conflict).
     Mem = MemoryRenderBufferRenderElement<R>,
+    // A window surface element pre-wrapped in a per-axis size rescale (3b
+    // window size-scale animation). `RescaleRenderElement<WaylandSurfaceRenderElement>`
+    // is a distinct type from `Window` above, so no `From` conflict. Only used
+    // while ≥1 window is size-animating (the per-window active/divergent path).
+    ScaledWindow = RescaleRenderElement<WaylandSurfaceRenderElement<R>>,
 }
 
 /// Every element wrapped for zoom: `RescaleRenderElement` scales
@@ -139,6 +147,8 @@ pub(crate) fn label_layer_elements(
 pub fn output_elements(
     renderer: &mut GlesRenderer,
     space: &smithay::desktop::Space<Window>,
+    windows: &[(WindowId, Window)],
+    size_scales: &HashMap<WindowId, (f64, f64)>,
     tab_strips: &[(atlas_layout::Point, SolidColorBuffer)],
     override_redirect: &[(Window, Point<i32, Logical>)],
     pan: atlas_layout::Point,
@@ -165,29 +175,6 @@ pub fn output_elements(
         })
         .collect();
 
-    // Collect window elements for the ZOOM-EXPANDED visible region, not
-    // via `space_render_elements`: that helper culls to `output_geometry`
-    // — the unzoomed 1:1 viewport rect — so at zoom < 1 every window
-    // outside it would be dropped before `RescaleRenderElement` could
-    // scale it into view (strips would float over missing windows).
-    //
-    // Coordinate contract: windows are mapped at PLANE coords and the
-    // output sits at the viewport top-left, so `region.loc = pan` and the
-    // returned element locations are `plane - pan` — viewport-relative,
-    // the same origin the strips use (`pos - pan`). Both then rescale
-    // around (0, 0) = the viewport top-left. At zoom 1.0 the region equals
-    // the old output rect.
-    let region: Rectangle<i32, Logical> = Rectangle::new(
-        (pan.x, pan.y).into(),
-        (
-            (size.w as f64 / zoom).ceil() as i32,
-            (size.h as f64 / zoom).ceil() as i32,
-        )
-            .into(),
-    );
-    let space_elems: Vec<WaylandSurfaceRenderElement<GlesRenderer>> =
-        space.render_elements_for_region(renderer, &region, 1.0, 1.0);
-
     // CONTENT (tab strips + windows) is the zoomed sheet, then shifted by
     // the screen-space `content_offset` so it clears any exclusive-zone bar.
     // At `content_offset = (0, 0)` the Relocate is the identity → pixel-
@@ -197,7 +184,7 @@ pub fn output_elements(
     let content_relocate = |ze: ZoomedElement| {
         RelocateRenderElement::from_element(ze, content_offset, Relocate::Relative)
     };
-    let mut content: Vec<LayerElement> = Vec::with_capacity(strips.len() + space_elems.len());
+    let mut content: Vec<LayerElement> = Vec::new();
     content.extend(strips.into_iter().map(|strip| {
         content_relocate(RescaleRenderElement::from_element(
             AtlasRenderElement::Solid(strip),
@@ -205,13 +192,90 @@ pub fn output_elements(
             zoom,
         ))
     }));
-    content.extend(space_elems.into_iter().map(|elem| {
-        content_relocate(RescaleRenderElement::from_element(
-            AtlasRenderElement::Window(elem),
-            origin,
-            zoom,
-        ))
-    }));
+
+    if size_scales.is_empty() {
+        // COMMON CASE — no window is size-animating. Byte-identical to the
+        // pre-3b path: collect all windows as ONE flat batch via the Space.
+        //
+        // Collect window elements for the ZOOM-EXPANDED visible region, not
+        // via `space_render_elements`: that helper culls to `output_geometry`
+        // — the unzoomed 1:1 viewport rect — so at zoom < 1 every window
+        // outside it would be dropped before `RescaleRenderElement` could
+        // scale it into view (strips would float over missing windows).
+        //
+        // Coordinate contract: windows are mapped at PLANE coords and the
+        // output sits at the viewport top-left, so `region.loc = pan` and the
+        // returned element locations are `plane - pan` — viewport-relative,
+        // the same origin the strips use (`pos - pan`). Both then rescale
+        // around (0, 0) = the viewport top-left. At zoom 1.0 the region equals
+        // the old output rect.
+        let region: Rectangle<i32, Logical> = Rectangle::new(
+            (pan.x, pan.y).into(),
+            (
+                (size.w as f64 / zoom).ceil() as i32,
+                (size.h as f64 / zoom).ceil() as i32,
+            )
+                .into(),
+        );
+        let space_elems: Vec<WaylandSurfaceRenderElement<GlesRenderer>> =
+            space.render_elements_for_region(renderer, &region, 1.0, 1.0);
+        content.extend(space_elems.into_iter().map(|elem| {
+            content_relocate(RescaleRenderElement::from_element(
+                AtlasRenderElement::Window(elem),
+                origin,
+                zoom,
+            ))
+        }));
+    } else {
+        // ≥1 window is size-animating (a ~150 ms burst). The flat batch can't
+        // scale a single window's content, so render windows PER-WINDOW and
+        // wrap each size-animating window's elements in a per-axis size rescale
+        // BEFORE the outer zoom rescale. The resolved id → scale lookup uses
+        // `size_scales`. Geometry contract mirrors `output_elements_for_plane`:
+        // a window's geometry lands at its mapped Space location
+        // (`element_location`, the eased 3a position), so subtract
+        // `geometry().loc` then express viewport-relative (minus pan).
+        //
+        // Z-order: `space.elements()` yields BACK-to-front (bottommost first);
+        // the element list (and the flat `render_elements_for_region`) needs
+        // FRONT-to-back (topmost first), so iterate `.rev()` to match the flat
+        // path's stacking exactly.
+        for window in space.elements().rev() {
+            let Some(loc_logical) = space.element_location(window) else {
+                continue;
+            };
+            let geo_loc = window.geometry().loc;
+            let loc = Point::<i32, Physical>::from((
+                loc_logical.x - geo_loc.x - pan.x,
+                loc_logical.y - geo_loc.y - pan.y,
+            ));
+            let win_elems: Vec<WaylandSurfaceRenderElement<GlesRenderer>> = window
+                .render_elements::<WaylandSurfaceRenderElement<GlesRenderer>>(
+                    renderer,
+                    loc,
+                    Scale::from(1.0),
+                    1.0,
+                );
+            // Look up this window's size scale (if it's animating). The
+            // size-rescale origin is the window's top-left in content space
+            // (its `element_location` minus pan), so it scales in place.
+            let scale = windows
+                .iter()
+                .find(|(_, w)| w == window)
+                .and_then(|(id, _)| size_scales.get(id).copied());
+            let size_origin =
+                Point::<i32, Physical>::from((loc_logical.x - pan.x, loc_logical.y - pan.y));
+            content.extend(win_elems.into_iter().map(|elem| {
+                let inner = match scale {
+                    Some((sx, sy)) => AtlasRenderElement::ScaledWindow(
+                        RescaleRenderElement::from_element(elem, size_origin, (sx, sy)),
+                    ),
+                    None => AtlasRenderElement::Window(elem),
+                };
+                content_relocate(RescaleRenderElement::from_element(inner, origin, zoom))
+            }));
+        }
+    }
 
     // LAYER SURFACES: screen-space (never panned/zoomed), drawn at the
     // geometry the layer map computed. Each is wrapped at zoom 1.0 + an
@@ -286,7 +350,8 @@ pub fn output_elements(
 #[allow(clippy::too_many_arguments)]
 pub fn output_elements_for_plane(
     renderer: &mut GlesRenderer,
-    placements: &[(Window, atlas_layout::Rect)],
+    placements: &[(WindowId, Window, atlas_layout::Rect)],
+    size_scales: &HashMap<WindowId, (f64, f64)>,
     tab_strips: &[(atlas_layout::Point, SolidColorBuffer)],
     pan: atlas_layout::Point,
     zoom: f64,
@@ -326,19 +391,33 @@ pub fn output_elements_for_plane(
     // alone exposed wallpaper at the tile's top-left. With this term the
     // divergent path is geometry-equivalent to the Space path; for an X11 or a
     // zero-margin window `geometry().loc` is (0,0) → byte-for-byte unchanged.
-    let mut win_elems: Vec<WaylandSurfaceRenderElement<GlesRenderer>> = Vec::new();
-    for (window, rect) in placements {
+    // A size-animating window (3b) wraps its surface elements in a per-axis
+    // size rescale (origin = the window's content top-left in viewport coords,
+    // `rect - pan`) BEFORE the outer zoom rescale; a non-animating window is a
+    // plain `Window` element — `size_scales` empty ⇒ every window takes the
+    // plain branch, byte-identical to the pre-3b divergent path.
+    let mut win_elems: Vec<AtlasRenderElement<GlesRenderer>> = Vec::new();
+    for (id, window, rect) in placements {
         let geo_loc = window.geometry().loc;
         let loc = Point::<i32, Physical>::from((
             rect.x - geo_loc.x - pan.x,
             rect.y - geo_loc.y - pan.y,
         ));
-        win_elems.extend(window.render_elements::<WaylandSurfaceRenderElement<GlesRenderer>>(
-            renderer,
-            loc,
-            Scale::from(1.0),
-            1.0,
-        ));
+        let elems: Vec<WaylandSurfaceRenderElement<GlesRenderer>> = window
+            .render_elements::<WaylandSurfaceRenderElement<GlesRenderer>>(
+                renderer,
+                loc,
+                Scale::from(1.0),
+                1.0,
+            );
+        let scale = size_scales.get(id).copied();
+        let size_origin = Point::<i32, Physical>::from((rect.x - pan.x, rect.y - pan.y));
+        win_elems.extend(elems.into_iter().map(|elem| match scale {
+            Some((sx, sy)) => AtlasRenderElement::ScaledWindow(
+                RescaleRenderElement::from_element(elem, size_origin, (sx, sy)),
+            ),
+            None => AtlasRenderElement::Window(elem),
+        }));
     }
 
     let content_relocate =
@@ -352,11 +431,7 @@ pub fn output_elements_for_plane(
         ))
     }));
     content.extend(win_elems.into_iter().map(|elem| {
-        content_relocate(RescaleRenderElement::from_element(
-            AtlasRenderElement::Window(elem),
-            origin,
-            zoom,
-        ))
+        content_relocate(RescaleRenderElement::from_element(elem, origin, zoom))
     }));
 
     // Layer surfaces — identical to output_elements (per-output, screen-space).

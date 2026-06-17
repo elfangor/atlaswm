@@ -226,6 +226,12 @@ pub struct AtlasState {
     /// keyed by window id. Detected in `sync_layout`, applied each frame by
     /// `apply_window_anims`, dropped on finish / close / unmap.
     pub window_anims: std::collections::HashMap<WindowId, atlas_layout::PointAnim>,
+    /// In-flight per-window SIZE-scale animations (3b): a window whose slot size
+    /// changed (resize ratio / column resize / reflow) scales its render
+    /// elements per-axis from the old size to the new. Sibling of `window_anims`
+    /// (position is a Space remap; size is render-only — see `window_size_scales`).
+    /// Detected in `sync_layout`, dropped on finish / close / unmap.
+    pub window_size_anims: std::collections::HashMap<WindowId, atlas_layout::SizeAnim>,
     /// Global window marks (name → window id), shared across all planes.
     pub global_marks: crate::marks::MarkMap,
     /// Active gather view (M4c): a transient layout adopting a tag's
@@ -567,6 +573,7 @@ impl AtlasState {
             window_plane: std::collections::HashMap::new(),
             window_tags: std::collections::HashMap::new(),
             window_anims: std::collections::HashMap::new(),
+            window_size_anims: std::collections::HashMap::new(),
             global_marks: crate::marks::MarkMap::new(),
             gather: None,
             summon: None,
@@ -1021,6 +1028,7 @@ impl AtlasState {
     pub fn is_animating(&self, now: std::time::Duration) -> bool {
         self.outputs.iter().any(|o| o.viewport.is_view_animating(now))
             || self.window_anims.values().any(|a| !a.finished(now))
+            || self.window_size_anims.values().any(|a| !a.finished(now))
     }
 
     /// Drop finished glides (called once per frame by each backend's render).
@@ -1029,6 +1037,40 @@ impl AtlasState {
             o.viewport.advance_view(now);
         }
         self.window_anims.retain(|_, a| !a.finished(now));
+        self.window_size_anims.retain(|_, a| !a.finished(now));
+    }
+
+    /// Per-axis render scale `(sx, sy)` for each size-animating window this frame.
+    /// EMPTY ⇒ the active-output render uses the flat Space batch (byte-identical
+    /// to no animation — the safety property). Non-empty ⇒ the per-window path
+    /// rescales each listed window around its top-left.
+    ///
+    /// The window's buffer fills its SETTLED slot (its current `space`
+    /// geometry, sized by `configure_window` in `sync_layout`); `scale =
+    /// eased / settled` makes it LOOK the eased size — `< 1` mid-shrink,
+    /// easing to `1.0` as `eased → settled`. A 0 settled dimension is skipped
+    /// (no scale) to avoid a divide-by-zero.
+    pub fn window_size_scales(
+        &self,
+        now: std::time::Duration,
+    ) -> std::collections::HashMap<WindowId, (f64, f64)> {
+        let mut out = std::collections::HashMap::new();
+        for (id, anim) in &self.window_size_anims {
+            if anim.finished(now) {
+                continue;
+            }
+            let Some(window) = self.window_for(*id) else {
+                continue;
+            };
+            let settled = self.space.element_geometry(window).map(|g| g.size);
+            let Some(settled) = settled else { continue };
+            if settled.w == 0 || settled.h == 0 {
+                continue;
+            }
+            let (ew, eh) = anim.current(now);
+            out.insert(*id, (ew as f64 / settled.w as f64, eh as f64 / settled.h as f64));
+        }
+        out
     }
 
     /// Map each animating window to its eased position for this frame. Call at
@@ -1433,6 +1475,7 @@ impl AtlasState {
         self.window_plane.remove(&id);
         self.window_tags.remove(&id);
         self.window_anims.remove(&id);
+        self.window_size_anims.remove(&id);
         // Drop any marks pointing at this window (global + every plane's local).
         self.global_marks.retain(|_, wid| *wid != id);
         for p in &mut self.planes {
@@ -2169,15 +2212,22 @@ impl AtlasState {
             // override below on every sync.
             if self.fullscreen == Some(*id) {
                 self.window_anims.remove(id);
+                self.window_size_anims.remove(id);
                 continue;
             }
             let Some(window) = self.window_for(*id).cloned() else {
                 continue;
             };
+            // Capture the currently-displayed size BEFORE configure/remap (the
+            // same pre-remap window as the position capture below) — this is the
+            // old slot the window is shown at; the new slot is `rect`.
+            let old_size = self.space.element_geometry(&window).map(|g| g.size);
             Self::configure_window(&window, rect.x, rect.y, rect.w, rect.h);
-            // Tiled window slide: glide from where it's displayed now to the new
-            // position. Floats (drag = direct manipulation) are excluded; a
-            // not-yet-mapped window (`None`) just appears at the target.
+            // Tiled window slide (3a) + size scale (3b): glide position from
+            // where it's displayed now to the new slot, and scale its content
+            // from the old slot size to the new. Floats (drag = direct
+            // manipulation) are excluded; a not-yet-mapped window (`None`) just
+            // appears at the target.
             if let Some((duration, easing, now)) = anim {
                 if !floating.contains(id) {
                     if let Some(old) = self.space.element_location(&window) {
@@ -2190,17 +2240,28 @@ impl AtlasState {
                             );
                         }
                     }
+                    if let Some(old_size) = old_size {
+                        let from = (old_size.w, old_size.h);
+                        let to = (rect.w, rect.h);
+                        if from != to {
+                            self.window_size_anims.insert(
+                                *id,
+                                atlas_layout::SizeAnim::new(from, to, now, duration, easing),
+                            );
+                        }
+                    }
                 }
             }
             self.space.map_element(window, (rect.x, rect.y), false);
         }
 
         // Hidden tabs have no placement: unmap them (and drop any in-flight
-        // slide so it isn't re-mapped while hidden).
+        // slide / size scale so neither is applied while hidden).
         for (id, window) in &self.windows {
             if !placements.iter().any(|(p, _)| p == id) {
                 self.space.unmap_elem(window);
                 self.window_anims.remove(id);
+                self.window_size_anims.remove(id);
             }
         }
 

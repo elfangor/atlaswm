@@ -221,6 +221,10 @@ pub fn init_winit(
                     // clones with their plane-space geometry, captured before
                     // the &mut backend borrow. Empty without X11 menus.
                     let override_redirect = state.override_redirect_windows();
+                    // Per-window size-scale map (3b). Empty ⇒ output_elements
+                    // takes the flat-batch path (byte-identical). Captured before
+                    // the &mut backend borrow (reads state.space/windows).
+                    let size_scales = state.window_size_scales(now);
                     let backend = state.backend.as_mut().unwrap().winit_mut();
                     let (renderer, mut framebuffer) = backend.bind().unwrap();
                     let elements = if let Some(lock) = lock {
@@ -238,6 +242,8 @@ pub fn init_winit(
                         output_elements(
                             renderer,
                             &state.space,
+                            &state.windows,
+                            &size_scales,
                             &strips,
                             &override_redirect,
                             vp,
