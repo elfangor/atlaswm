@@ -1,0 +1,25 @@
+# atlaswm website — deploy compose (OVH).
+#
+# Runs the static site (nginx) as an isolated container on the existing
+# `caddy_net` network, so the shared Caddy reverse proxy can route
+# https://atlaswm.elfangor.fr to it WITHOUT exposing a host port. Joins an
+# EXTERNAL network — it never creates/owns caddy_net, so it can't disturb the
+# other services on it.
+#
+# Deploy:  docker compose up -d --build
+# Caddy:   add to the Caddyfile →  atlaswm.elfangor.fr { reverse_proxy atlaswm-web:80 }
+#          then  docker exec <caddy-container> caddy reload --config /etc/caddy/Caddyfile
+
+services:
+  atlaswm-web:
+    build: .
+    image: atlaswm-web:latest
+    container_name: atlaswm-web
+    restart: unless-stopped
+    networks:
+      - caddy_net
+    # No published ports: Caddy reaches it internally as `atlaswm-web:80`.
+
+networks:
+  caddy_net:
+    external: true

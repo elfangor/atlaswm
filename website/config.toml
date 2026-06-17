@@ -1,7 +1,7 @@
 # atlaswm website — Zola config
 # Dark-only Catppuccin Mocha. i18n: en (default) / fr / es.
 
-base_url = "https://atlaswm.example.org" # TODO: set to the real OVH domain
+base_url = "https://atlaswm.elfangor.fr"
 title = "atlaswm"
 description = "A Wayland compositor where your desktop lives on an infinite 2D plane."
 
