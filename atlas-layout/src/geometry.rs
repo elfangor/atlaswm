@@ -70,6 +70,16 @@ mod tests {
     }
 
     #[test]
+    fn rotated_output_combined_width() {
+        // A 1920x1080 landscape next to a 1920x1080 portrait (rotated 90):
+        // combined logical width = 1920 + 1080, height = max(1080, 1920).
+        let a = rotated_output_size(1920, 1080, false);
+        let b = rotated_output_size(1920, 1080, true);
+        assert_eq!(a.w + b.w, 1920 + 1080);
+        assert_eq!(a.h.max(b.h), 1920);
+    }
+
+    #[test]
     fn rect_contains_rect() {
         let outer = Rect::new(0, 0, 100, 100);
         assert!(outer.contains_rect(&Rect::new(10, 10, 50, 50)));
