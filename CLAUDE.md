@@ -1364,9 +1364,24 @@ applied — NOT a blind rebuild): both globals log "created", both monitors mode
 waybar+clients connect, XWayland ready, **kitty RENDERS**, ZERO EGL
 allocate-resources errors. winit path unaffected (syncobj is DRM-only). The glvnd
 nvidia-pin stays reverted (separate, re-introducible later, test alone).
-**NEXT: Phase 3 — rebuild+relogin to test the real Meet screen-share** (xdpw will
-now start); the 2-monitor `slurp` chooser may be the last hop. Optional follow-up:
-the acquire-fence `DrmSyncPointBlocker` (correctness, only if tearing shows).
+**Phase 3 DONE — Meet screen-share CONFIRMED WORKING in-session (2026-06-17)**
+after rebuild+relogin (chooser = the user's `wofi --dmenu`, NOT slurp; slurp was
+unneeded). The dmabuf global also incidentally **fixed most of the spawn latency**
+(it killed the MESA `fd -1` retry; kitty spawn ~0.6s→~0.35s with NO glvnd pin —
+the pin is now low-value, stays reverted).
+
+**Phase 2 — explicit-sync acquire-fence blocker SHIPPED (commit 93b3f01),
+TTY/daily-test-pending.** Daily use surfaced intermittent **tearing/blinking**
+(Slack in Firefox) — the explicit-sync correctness gap: smithay only caches the
+acquire/release points and assumes the acquire fence is signalled at commit; Phase
+1 skipped the blocker. Fix: a per-surface pre-commit hook
+(`handlers/syncobj.rs::register_acquire_blocker`, wired in
+`CompositorHandler::new_surface`) that, for an unsignalled acquire fence,
+`generate_blocker()` + `compositor::add_blocker` defers the commit until the
+fence's eventfd fires (then `blocker_cleared` re-evaluates). Common path (no
+syncobj / already-signalled) = zero overhead. Lower risk than Phase 1 (doesn't
+touch EGL/spawn → can't lock out; worst case a client window stalls, VT-
+recoverable). Build+clippy+tests green; "blinking gone" is daily-use-gated.
 
 **Screencopy version-gating + region capture SHIPPED (2026-06-16),
 HARDWARE-FOUND + grim-CONFIRMED** — two real bugs surfaced the FIRST time
