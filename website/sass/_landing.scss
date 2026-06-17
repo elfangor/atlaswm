@@ -173,6 +173,7 @@
   display: grid;
   gap: 18px;
   grid-template-columns: 1fr 1fr;
+  align-items: start;
 }
 @media (max-width: 760px) {
   .demos {

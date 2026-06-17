@@ -283,6 +283,8 @@ pre code {
   border-radius: 8px;
   overflow: hidden;
   background: var(--base);
+  aspect-ratio: 16 / 9;
+  line-height: 0;
 }
 
 // GIF/screenshot placeholder slot (hatched, awaiting real captures)
@@ -313,10 +315,17 @@ pre code {
 .media-vid {
   display: block;
   width: 100%;
-  height: auto;
-  aspect-ratio: 16 / 9;
+  height: 100%;
   object-fit: cover;
-  background: var(--base);
+  cursor: zoom-in;
+}
+// Fullscreen (click a clip): show the whole frame, no crop, letterboxed.
+.media-vid:fullscreen {
+  width: 100vw;
+  height: 100vh;
+  object-fit: contain;
+  background: #000;
+  cursor: zoom-out;
 }
 
 // Hero demo clip — prominent but bounded + centered.

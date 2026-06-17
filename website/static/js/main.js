@@ -19,6 +19,23 @@
     });
   }
 
+  // --- Click a demo video to view it fullscreen (click again or Esc to exit) ---
+  var demoVids = document.querySelectorAll(".media-vid");
+  for (var d = 0; d < demoVids.length; d++) {
+    demoVids[d].addEventListener("click", function () {
+      var v = this;
+      if (document.fullscreenElement) {
+        document.exitFullscreen();
+      } else if (v.requestFullscreen) {
+        v.requestFullscreen();
+      } else if (v.webkitRequestFullscreen) {
+        v.webkitRequestFullscreen();
+      } else if (v.webkitEnterFullscreen) {
+        v.webkitEnterFullscreen(); // iOS Safari
+      }
+    });
+  }
+
   // --- Scroll-reveal --- (skipped entirely under prefers-reduced-motion;
   // CSS already shows .reveal elements when motion is reduced).
   var prefersReduced =
