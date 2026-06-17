@@ -4,32 +4,33 @@ description = "Clústeres desconectados repartidos por el lienzo; desplaza, haz 
 weight = 110
 +++
 
-<!-- TODO: translate to es (currently mirrors the English copy) -->
+[driftwm](https://github.com/malbiruk/driftwm) coloca las ventanas en un lienzo
+infinito donde se agrupan en **grupos** implícitos — clústeres de trabajo
+relacionado por los que vagas desplazándote y haciendo zoom. atlaswm tiene
+[grupos](@/docs/concepts.md#groups) de primera clase: clústeres tilados
+desconectados en un plano, además de una escalera de zoom y una vista general para
+viajar entre ellos.
 
-[driftwm](https://github.com/malbiruk/driftwm) puts windows on an infinite canvas
-where they snap into implicit **groups** — clusters of related work you roam
-between by panning and zooming. atlaswm has first-class
-[groups](@/docs/concepts.md#groups): disconnected tiled clusters on one plane,
-plus a zoom ladder and an overview to travel between them.
+## Cómo se siente
 
-## What it feels like
+En lugar de cambiar de espacios de trabajo, **te mueves por el espacio**. Un
+clúster de terminales aquí, un clúster de navegador y notas allá, un clúster de
+chat hacia un lado — todo en el mismo lienzo. Te desplazas a uno, alejas el zoom
+para verlos todos, vuelves a acercarte a otro. El trabajo está *colocado*, no
+*paginado*. Cada clúster mantiene su propio foco, así que al volver aterrizas donde
+lo dejaste.
 
-Instead of switching workspaces, you **move around space**. A cluster of
-terminals here, a browser-and-notes cluster over there, a chat cluster off to the
-side — all on the same canvas. You pan to one, zoom out to see them all, zoom
-back into another. Work is *placed*, not *paged*. Each cluster keeps its own
-focus, so coming back lands you where you left off.
+## Las primitivas de atlaswm que usa
 
-## The atlaswm primitives it uses
-
-- **Disconnected groups** — multiple tiled clusters on one plane
+- **Grupos desconectados** — múltiples clústeres tilados en un plano
   (`spawn-new-group`, `group-next` / `group-prev`).
-- **Pan in X and Y** to roam the canvas.
-- **The zoom ladder** (`100% → 50% → fit-plane`) to pull back and see the whole
-  set.
-- **The overview** for a bird's-eye grid (here, a grid of planes if you also use
-  several).
-- **Group tags** so a cluster can be gathered/summoned as a unit.
+- **Desplazamiento en X y en Y** para vagar por el lienzo.
+- **La escalera de zoom** (`100% → 50% → plano ajustado`) para alejarte y ver todo
+  el conjunto.
+- **La vista general** para una rejilla a vista de pájaro (aquí, una rejilla de
+  planos si además usas varios).
+- **Etiquetas de grupo** para que un clúster pueda reunirse/invocarse como una
+  unidad.
 
 ## Config
 
@@ -37,19 +38,19 @@ focus, so coming back lands you where you left off.
 mod "super"
 
 binds {
-    // Roam the canvas.
+    // Vaga por el lienzo.
     "Mod+Ctrl+h" "pan-left"
     "Mod+Ctrl+j" "pan-down"
     "Mod+Ctrl+k" "pan-up"
     "Mod+Ctrl+l" "pan-right"
 
-    // Pull back to see everything, then dive back in.
+    // Aléjate para verlo todo, luego vuelve a sumergirte.
     "Mod+z" "zoom-out"
     "Mod+Shift+z" "zoom-in"
     "Mod+o" "overview-toggle"
 
-    // A one-shot groups mode: start a cluster, switch between clusters,
-    // tag the whole cluster at once.
+    // Un submodo de grupos de un solo uso: inicia un clúster, cambia entre
+    // clústeres, etiqueta el clúster entero de una vez.
     "Mod+g" "submap:groups"
 }
 
@@ -64,37 +65,38 @@ submaps {
 }
 ```
 
-`Mod+g n` starts a fresh cluster at the viewport top-left; `Mod+g l` / `Mod+g h`
-cycle between the clusters on the plane. `Mod+z` repeatedly pulls back to
-fit-plane (every cluster at once) and one more step to the overview; `Mod+o`
-jumps straight to the overview.
+`Mod+g n` inicia un clúster nuevo en la esquina superior izquierda de la vista;
+`Mod+g l` / `Mod+g h` ciclan entre los clústeres del plano. `Mod+z` te aleja
+repetidamente hasta el plano ajustado (todos los clústeres a la vez) y un paso más
+hasta la vista general; `Mod+o` salta directo a la vista general.
 
-> The default `Mod+o` is the *planes* submap — this recipe rebinds it to the
-> overview, which is the more driftwm-shaped move. If you want both, pick another
-> key for one of them.
+> El `Mod+o` por defecto es el submodo *planes* — esta receta lo reasigna a la
+> vista general, que es el gesto más propio de driftwm. Si quieres ambos, elige
+> otra tecla para uno de ellos.
 
 <figure class="viewport-frame" style="margin:1.5rem 0">
   <figcaption class="viewport-frame__tab">GIF</figcaption>
   <div class="viewport-frame__inner">
-    <div class="media-slot" role="img" aria-label="driftwm-like clusters: panning between disconnected groups on the plane, then zooming out to a fit-plane overview of all of them.">
-      <span><b>GIF</b>driftwm-like clusters — panning between groups, then zoom-out to the overview.</span>
+    <div class="media-slot" role="img" aria-label="Clústeres estilo driftwm: desplazándote entre grupos desconectados en el plano, luego alejando el zoom hasta una vista general de plano ajustado con todos ellos.">
+      <span><b>GIF</b>clústeres estilo driftwm — desplazándote entre grupos, luego alejando el zoom hasta la vista general.</span>
     </div>
   </div>
 </figure>
 
-## When to use it
+## Cuándo usarla
 
-- You think spatially: "the email stuff is over *there*, the code is *here*."
-- You want working sets without the rigidity of numbered workspaces.
-- You like zoom-to-overview as your primary navigation, the way driftwm does.
+- Piensas espacialmente: «lo del correo está *allá*, el código está *aquí*».
+- Quieres grupos de trabajo sin la rigidez de los espacios de trabajo numerados.
+- Te gusta el zoom-a-vista-general como navegación principal, al estilo de driftwm.
 
-## Mix it up
+## Combínala
 
-Tag a cluster (`group-tag-toggle:work`) and you can
-[gather or summon](@/docs/concepts.md#scratchpads-gather-and-summon) it from
-anywhere; move a whole cluster to a fresh plane with `group-to-plane:<n>` when one
-canvas gets crowded; drop [anchors](@/docs/concepts.md#anchors) on the clusters
-you revisit to jump by name (that's the
-[spatial hub recipe](@/docs/recipe-spatial-hub.md)). See also
-[niri-like](@/docs/recipe-niri-like.md) and
-[i3/sway-like](@/docs/recipe-i3-sway-like.md).
+Etiqueta un clúster (`group-tag-toggle:work`) y podrás
+[reunirlo o invocarlo](@/docs/concepts.md#scratchpads-gather-and-summon) desde
+cualquier sitio; mueve un clúster entero a un plano nuevo con `group-to-plane:<n>`
+cuando un lienzo se llene; deja [anclas](@/docs/concepts.md#anchors) en los
+clústeres que revisitas para saltar por nombre (esa es la
+[receta del centro espacial](@/docs/recipe-spatial-hub.md)). Mira también
+[estilo niri](@/docs/recipe-niri-like.md) y
+[estilo i3/sway](@/docs/recipe-i3-sway-like.md).
+</content>

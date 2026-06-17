@@ -4,68 +4,68 @@ description = "Los atajos por defecto, cómo reasignarlos, los submodos resize /
 weight = 50
 +++
 
-<!-- TODO: translate to es (currently mirrors the English copy) -->
+Cada atajo es una línea en el bloque `binds`: `"<key pattern>" "<action>"`. Cada
+atajo de abajo es reasignable; nada aquí está cableado de forma fija salvo que
+**Escape siempre sale de un submodo** (no se puede reasignar para caer en una
+trampa).
 
-Every bind is a line in the `binds` block: `"<key pattern>" "<action>"`. Every
-bind below is rebindable; nothing here is hard-wired except **Escape always
-exits a submap** (it can't be rebound into a trap).
-
-## The mod key
+## La tecla mod
 
 ```kdl
 mod "auto"
 ```
 
-`Mod` is the modifier every bind references. `auto` (the default) resolves to
-**Alt when running nested** (the host compositor owns Super) and **Super on a
-real session** (the DRM backend) — so you don't need a different config for
-nested vs session. Override it explicitly with `mod "alt"` or `mod "super"`; an
-explicit value always wins. Throughout the docs, `Mod` means whatever this
-resolves to.
+`Mod` es el modificador al que hace referencia cada atajo. `auto` (el valor por
+defecto) se resuelve como **Alt cuando se ejecuta anidado** (el compositor
+anfitrión se queda con Super) y **Super en una sesión real** (el backend DRM) —
+así no necesitas una configuración distinta para anidado y sesión. Sobrescríbelo
+explícitamente con `mod "alt"` o `mod "super"`; un valor explícito siempre gana.
+A lo largo de la documentación, `Mod` significa lo que esto resuelva.
 
-Key patterns combine modifiers with `+`: `Mod`, `Shift`, `Ctrl`, `Alt`, `Super`,
-then the key (`Return`, `space`, `Tab`, `period`, a letter, …). Binds follow the
-**letter the key types**, not the physical position — `Mod+q` on azerty is the
-key that types `q`.
+Los patrones de tecla combinan modificadores con `+`: `Mod`, `Shift`, `Ctrl`,
+`Alt`, `Super`, y luego la tecla (`Return`, `space`, `Tab`, `period`, una letra,
+…). Los atajos siguen la **letra que escribe la tecla**, no la posición física —
+`Mod+q` en azerty es la tecla que escribe `q`.
 
-## Default binds
+## Atajos por defecto
 
-| Keys | Action |
+| Teclas | Acción |
 |---|---|
-| `Mod+Return` | new terminal in a new column |
-| `Mod+Shift+Return` | new terminal stacked below |
-| `Mod+Ctrl+Return` | split the focused window in place (horizontal) |
-| `Mod+Ctrl+Shift+Return` | split in place (vertical) |
-| `Mod+h/j/k/l` | move focus |
-| `Mod+Shift+h/j/k/l` | move the window (creates a new row at the top/bottom edge) |
-| `Mod+Ctrl+h/j/k/l` | pan the viewport |
-| `Mod+Ctrl+Shift+h/j/k/l` | force: eject a tab out of its group, or push a window into an adjacent group |
-| `Mod+s` / `Mod+Shift+s` | cycle column-width presets |
-| `Mod+z` / `Mod+Shift+z` | zoom out / in along the ladder |
-| `Mod+scroll` | the same ladder by mouse wheel (down = out, up = in) |
-| `Mod+t` | tab / untab the focused column |
-| `Mod+Tab` / `Mod+Shift+Tab` | cycle tabs |
-| `Mod+space` | float / re-tile the focused window |
-| `Mod+f` | fullscreen toggle |
-| `Mod+period` / `Mod+comma` | switch to the next / previous plane |
-| `Mod+r` | enter the resize submap |
-| `Mod+w` | enter the pan submap |
-| `Mod+o` | enter the planes submap |
-| `Mod+LeftClick` drag | move a floating window (left button only) |
-| `Mod+RightClick` drag | resize: drag tiled seams, or a float's corner |
-| `Mod+q` | close the focused window |
-| `Mod+Shift+e` | quit |
+| `Mod+Return` | nuevo terminal en una columna nueva |
+| `Mod+Shift+Return` | nuevo terminal apilado debajo |
+| `Mod+Ctrl+Return` | divide la ventana enfocada en su sitio (horizontal) |
+| `Mod+Ctrl+Shift+Return` | divide en su sitio (vertical) |
+| `Mod+h/j/k/l` | mueve el foco |
+| `Mod+Shift+h/j/k/l` | mueve la ventana (crea una fila nueva en el borde superior/inferior) |
+| `Mod+Ctrl+h/j/k/l` | panea la vista |
+| `Mod+Ctrl+Shift+h/j/k/l` | force: expulsa una pestaña de su grupo, o empuja una ventana a un grupo adyacente |
+| `Mod+s` / `Mod+Shift+s` | recorre los presets de ancho de columna |
+| `Mod+z` / `Mod+Shift+z` | aleja / acerca el zoom por la escalera |
+| `Mod+scroll` | la misma escalera con la rueda del ratón (abajo = alejar, arriba = acercar) |
+| `Mod+t` | agrupa en pestañas / deshace las pestañas de la columna enfocada |
+| `Mod+Tab` / `Mod+Shift+Tab` | recorre las pestañas |
+| `Mod+space` | hace flotante / vuelve a tilar la ventana enfocada |
+| `Mod+f` | alterna pantalla completa |
+| `Mod+period` / `Mod+comma` | cambia al plano siguiente / anterior |
+| `Mod+r` | entra en el submodo resize |
+| `Mod+w` | entra en el submodo pan |
+| `Mod+o` | entra en el submodo planes |
+| arrastrar con `Mod+LeftClick` | mueve una ventana flotante (solo botón izquierdo) |
+| arrastrar con `Mod+RightClick` | redimensiona: arrastra las junturas tiladas, o la esquina de un flotante |
+| `Mod+q` | cierra la ventana enfocada |
+| `Mod+Shift+e` | salir |
 
-## Rebinding
+## Reasignar
 
-Drop the lines you want into your `binds` block. Same pattern as a default =
-override; new pattern = added. You don't re-list the rest.
+Mete las líneas que quieras en tu bloque `binds`. El mismo patrón que un valor
+por defecto = lo sobrescribe; un patrón nuevo = se añade. No vuelves a listar el
+resto.
 
 ```kdl
 binds {
-    // override a default: make Mod+Return spawn your launcher instead
+    // sobrescribe un valor por defecto: que Mod+Return lance tu lanzador
     "Mod+Return" "spawn:wofi --show drun"
-    // add new ones (these have no default — the action exists, the bind doesn't)
+    // añade nuevos (estos no tienen valor por defecto — la acción existe, el atajo no)
     "Mod+Print" "spawn:grim -g \"$(slurp)\" ~/shot.png"
     "Mod+slash" "jump-to-window"
     "Mod+1" "plane-switch:1"
@@ -73,60 +73,63 @@ binds {
 }
 ```
 
-The action string is the same vocabulary `atlasctl action` accepts — anything
-bindable is invocable from a script too. Actions that take an argument use a
-colon: `spawn:<cmd>`, `tag-toggle:<name>`, `plane-switch:<n>`,
-`width-set:<ratio>`, `mark-jump:<name>`. See
-[Configuration](@/docs/configuration.md) and the config reference for the full
-list.
+La cadena de acción es el mismo vocabulario que acepta `atlasctl action` —
+cualquier cosa asignable es también invocable desde un script. Las acciones que
+toman un argumento usan dos puntos: `spawn:<cmd>`, `tag-toggle:<name>`,
+`plane-switch:<n>`, `width-set:<ratio>`, `mark-jump:<name>`. Consulta
+[Configuración](@/docs/configuration.md) y la referencia de configuración para la
+lista completa.
 
-## Submaps
+## Submodos
 
-A submap is a modal bind table (Hyprland submaps / i3 modes). A bind with the
-`"submap:<name>"` action enters the mode; while it's active **its table replaces
-the normal binds** (typically bare keys — no chords), unbound keys are swallowed
-instead of reaching the focused app, and **Escape always exits**. The shortcut
-that *entered* a submap also exits it (toggle), on top of Escape.
+Un submodo es una tabla de atajos modal (submaps de Hyprland / modes de i3). Un
+atajo con la acción `"submap:<name>"` entra en el modo; mientras está activo **su
+tabla reemplaza a los atajos normales** (normalmente teclas sueltas — sin
+combinaciones), las teclas sin asignar se absorben en lugar de llegar a la app
+enfocada, y **Escape siempre sale**. El atajo que *entró* en un submodo también
+lo sale (alternar), además de Escape.
 
-Try the default `pan` submap: `Mod+w`, then pan around with bare `h/j/k/l`,
-`Escape` to leave.
+Prueba el submodo `pan` por defecto: `Mod+w`, luego panea con `h/j/k/l` sueltas,
+`Escape` para salir.
 
-> No on-screen indicator ships in the compositor, but the `atlas-submap` waybar
-> module (see [Integration](@/docs/integration.md)) shows the active submap so
-> you never get stuck in one unaware.
+> El compositor no incluye ningún indicador en pantalla, pero el módulo de waybar
+> `atlas-submap` (consulta [Integración](@/docs/integration.md)) muestra el
+> submodo activo para que nunca te quedes atrapado en uno sin saberlo.
 
-### The resize submap (`Mod+r`)
+### El submodo resize (`Mod+r`)
 
-Resize verbs target **innermost-first**: they resize the closest thing around the
-focused window that flexes on that axis, falling outward when there isn't one.
+Los verbos de redimensionado apuntan **de dentro hacia fuera**: redimensionan lo
+más cercano a la ventana enfocada que flexiona en ese eje, retrocediendo hacia
+fuera cuando no hay nada.
 
-| Key (in the submap) | Action |
+| Tecla (en el submodo) | Acción |
 |---|---|
-| `h` / `l` | shrink / grow horizontally (nearest split share, else the column width) |
-| `j` / `k` | shrink / grow vertically (nearest split share, else the cell share, else the row height) |
-| `Shift+j` / `Shift+k` | shrink / grow the whole row |
-| `s` | cycle column-width presets |
-| `Escape` / `Return` | leave the submap |
+| `h` / `l` | encoge / agranda horizontalmente (la proporción de división más cercana, si no el ancho de columna) |
+| `j` / `k` | encoge / agranda verticalmente (la proporción de división más cercana, si no la de la celda, si no el alto de fila) |
+| `Shift+j` / `Shift+k` | encoge / agranda toda la fila |
+| `s` | recorre los presets de ancho de columna |
+| `Escape` / `Return` | sale del submodo |
 
-While the resize submap is active, the region a resize will affect is **outlined
-on screen** (the `resize-highlight` colour), so the innermost-first target is
-never a surprise. Steps come from `resize { step-px step-share }`.
+Mientras el submodo resize está activo, la región que afectará el redimensionado
+queda **delineada en pantalla** (el color `resize-highlight`), de modo que el
+objetivo de-dentro-hacia-fuera nunca es una sorpresa. Los pasos provienen de
+`resize { step-px step-share }`.
 
-### The planes submap (`Mod+o`)
+### El submodo planes (`Mod+o`)
 
-| Key (in the submap) | Action |
+| Tecla (en el submodo) | Acción |
 |---|---|
-| `l` / `h` | switch to the next / previous plane |
-| `n` | create a fresh plane and switch to it |
-| `q` | close the active plane (only if it's empty) |
-| `Shift+l` / `Shift+h` | move the focused window to the next / previous plane (and follow it) |
-| `Escape` / `Return` | leave the submap |
+| `l` / `h` | cambia al plano siguiente / anterior |
+| `n` | crea un plano nuevo y cambia a él |
+| `q` | cierra el plano activo (solo si está vacío) |
+| `Shift+l` / `Shift+h` | mueve la ventana enfocada al plano siguiente / anterior (y la sigue) |
+| `Escape` / `Return` | sale del submodo |
 
-### Your own submaps
+### Tus propios submodos
 
-Declare a submap and an enter-bind for it. Add `oneshot=#true` to make it exit
-after its first action (handy for a "do one thing then get out of the way"
-mode); the default is sticky.
+Declara un submodo y un atajo para entrar en él. Añade `oneshot=#true` para que
+salga tras su primera acción (útil para un modo de "haz una cosa y quítate de en
+medio"); el valor por defecto es pegajoso (sticky).
 
 ```kdl
 binds {
@@ -143,10 +146,11 @@ submaps {
 }
 ```
 
-## A note on azerty defaults
+## Una nota sobre los valores por defecto en azerty
 
-The default `plane-next` / `plane-prev` binds use `Mod+period` / `Mod+comma`.
-On azerty/fr, `,` is unshifted (so `Mod+comma` works) but `.` needs Shift (so
-the bare `Mod+period` keysym never matches). Punctuation keysyms aren't
-layout-normalized the way letters are. If you're on azerty, rebind these to
-something that fits your layout — they're one-line changes.
+Los atajos por defecto `plane-next` / `plane-prev` usan `Mod+period` /
+`Mod+comma`. En azerty/fr, `,` no requiere Shift (así que `Mod+comma` funciona)
+pero `.` sí lo necesita (así que el keysym `Mod+period` a secas nunca coincide).
+Los keysyms de puntuación no se normalizan por distribución como sí las letras.
+Si usas azerty, reasigna estos a algo que encaje con tu distribución — son
+cambios de una línea.

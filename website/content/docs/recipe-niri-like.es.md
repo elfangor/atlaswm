@@ -4,62 +4,64 @@ description = "Una fila, desplazamiento de columnas en X — atlaswm como niri, 
 weight = 100
 +++
 
-<!-- TODO: translate to es (currently mirrors the English copy) -->
+[niri](https://github.com/niri-wm/niri) liberó al tilador de una rejilla fija de
+espacios de trabajo: las ventanas viven en una **tira horizontal** sin fin de
+columnas, y te desplazas a lo largo de ella. atlaswm es eso — y algo más, porque
+la tira es una fila de un plano 2D. Usa el plano como la tira de niri y obtienes
+la sensación de niri; el eje vertical está ahí en cuanto lo quieras.
 
-[niri](https://github.com/niri-wm/niri) freed the tiler from a fixed grid of
-workspaces: windows live in an endless **horizontal strip** of columns, and you
-scroll along it. atlaswm is that — and then some, because the strip is one row of
-a 2D plane. Use the plane like niri's strip and you get the niri feel; the
-vertical axis is there the moment you want it.
+## Cómo se siente
 
-## What it feels like
+Lanzas ventanas a columnas que avanzan hacia la derecha. Enfocar a izquierda o
+derecha desplaza la vista para mantener la columna enfocada visible; nunca hay un
+«borde de pantalla» donde la disposición se detenga. El trabajo nuevo simplemente
+extiende la tira. Cuando una columna se llena, apilas ventanas en ella (el eje
+vertical), pero el movimiento por defecto es horizontal: una larga secuencia
+desplazable de columnas.
 
-You spawn windows into columns that march off to the right. Focus left/right
-scrolls the viewport to keep the focused column in view; there's never a "screen
-edge" the layout stops at. New work just extends the strip. When a column gets
-busy you stack windows in it (the vertical axis), but the default motion is
-horizontal: a long, scrollable run of columns.
+## Las primitivas de atlaswm que usa
 
-## The atlaswm primitives it uses
-
-- **One plane**, used as a single row — columns across, pan along X.
-- **Focus that scrolls the viewport** — moving focus to an off-screen column
-  pans to it (built in; no config needed).
-- **Pan in X** for free scrolling without moving focus.
-- **Column-width presets** (`cycle-width`) for niri's "set column width" feel.
+- **Un plano**, usado como una sola fila — columnas a lo ancho, desplazamiento en
+  X.
+- **Foco que desplaza la vista** — mover el foco a una columna fuera de pantalla
+  hace que la vista se desplace hacia ella (integrado; sin configuración).
+- **Desplazamiento en X** para moverte libremente sin mover el foco.
+- **Presets de ancho de columna** (`cycle-width`) para la sensación de «fijar el
+  ancho de columna» de niri.
 
 ## Config
 
-Copy-paste into `~/.config/atlaswm/config.kdl`. This keeps every default and just
-reinforces the horizontal flow with explicit, ergonomic binds:
+Copia y pega en `~/.config/atlaswm/config.kdl`. Esto mantiene todos los valores
+por defecto y solo refuerza el flujo horizontal con atajos explícitos y
+ergonómicos:
 
 ```kdl
 mod "super"
 
-// Spawn into a new column to the right; stack vertically only when you ask.
+// Lanza en una nueva columna a la derecha; apila en vertical solo cuando lo pidas.
 binds {
     "Mod+Return" "spawn-column"
     "Mod+Shift+Return" "spawn-below"
 
-    // Move focus along the strip (scrolls the viewport to follow).
+    // Mueve el foco a lo largo de la tira (la vista se desplaza para seguirlo).
     "Mod+h" "focus-left"
     "Mod+l" "focus-right"
     "Mod+k" "focus-up"
     "Mod+j" "focus-down"
 
-    // Carry the focused window along the strip.
+    // Lleva la ventana enfocada a lo largo de la tira.
     "Mod+Shift+h" "move-left"
     "Mod+Shift+l" "move-right"
 
-    // Free-scroll the strip without moving focus.
+    // Desplaza la tira libremente sin mover el foco.
     "Mod+Ctrl+h" "pan-left"
     "Mod+Ctrl+l" "pan-right"
 
-    // niri-style column width: cycle the presets.
+    // Ancho de columna estilo niri: cicla por los presets.
     "Mod+s" "cycle-width"
     "Mod+Shift+s" "cycle-width-back"
 
-    // Snap a column to a fraction of the screen.
+    // Ajusta una columna a una fracción de la pantalla.
     "Mod+u" "width-set:1/3"
     "Mod+i" "width-set:2/3"
     "Mod+p" "width-set:1"
@@ -69,28 +71,29 @@ binds {
 <figure class="viewport-frame" style="margin:1.5rem 0">
   <figcaption class="viewport-frame__tab">GIF</figcaption>
   <div class="viewport-frame__inner">
-    <div class="media-slot" role="img" aria-label="niri-like horizontal scroll: spawning columns to the right and focus-scrolling the viewport along a single row of the plane.">
-      <span><b>GIF</b>niri-like horizontal scroll — spawning columns and focus-scrolling along one row.</span>
+    <div class="media-slot" role="img" aria-label="Desplazamiento horizontal estilo niri: lanzando columnas hacia la derecha y desplazando la vista por foco a lo largo de una sola fila del plano.">
+      <span><b>GIF</b>desplazamiento horizontal estilo niri — lanzando columnas y desplazando por foco a lo largo de una fila.</span>
     </div>
   </div>
 </figure>
 
-## When to use it
+## Cuándo usarla
 
-- You already think in niri's scrollable strip and want it on Wayland with a
-  Smithay core.
-- You like *one long workspace* over many small ones — extend right instead of
-  switching.
-- You want the option of the second dimension (push a window past the top/bottom
-  edge to start a row) without committing to it.
+- Ya piensas en la tira desplazable de niri y la quieres en Wayland con un núcleo
+  Smithay.
+- Prefieres *un espacio de trabajo largo* en lugar de muchos pequeños — extiende a
+  la derecha en vez de cambiar.
+- Quieres la opción de la segunda dimensión (empuja una ventana más allá del borde
+  superior o inferior para iniciar una fila) sin comprometerte con ella.
 
-## Mix it up
+## Combínala
 
-Stay one-dimensional, or reach for more: stack windows vertically when a column
-fills up, add a few [planes](@/docs/concepts.md#planes) as the rare
-"different context" workspace, or zoom out (`Mod+z`) to a fit-plane overview of
-the whole strip. See the other recipes —
-[driftwm-like](@/docs/recipe-driftwm-like.md),
-[i3/sway-like](@/docs/recipe-i3-sway-like.md),
-[spatial hub](@/docs/recipe-spatial-hub.md) — or
-[build your own](@/docs/concepts.md).
+Quédate en una dimensión, o ve a por más: apila ventanas en vertical cuando una
+columna se llene, añade unos pocos [planos](@/docs/concepts.md#planes) como ese
+raro espacio de trabajo de «contexto distinto», o aleja el zoom (`Mod+z`) hasta
+una vista general de plano ajustado de toda la tira. Mira las otras recetas —
+[estilo driftwm](@/docs/recipe-driftwm-like.md),
+[estilo i3/sway](@/docs/recipe-i3-sway-like.md),
+[centro espacial y satélites](@/docs/recipe-spatial-hub.md) — o
+[construye la tuya](@/docs/concepts.md).
+</content>

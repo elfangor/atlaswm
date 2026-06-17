@@ -4,8 +4,6 @@ description = "Plan, vue, rangées, colonnes, cellules, onglets, divisions et fe
 weight = 10
 +++
 
-<!-- TODO: translate to fr (currently mirrors the English copy) -->
-
 atlaswm est un compositeur Wayland en tuiles construit autour d'un **plan 2D
 infini**. Une fois le vocabulaire assimilé, le reste des raccourcis suit. Cette
 page est le vocabulaire.
@@ -94,8 +92,9 @@ rassemblent temporairement les fenêtres étiquetées, des **groupes** déconnec
 plan comme une mini-toile en direct. Ce sont les primitives que vous composez en
 votre flux de travail.
 
-Next: [install atlaswm](@/docs/installation.md) and walk through the
-[first run](@/docs/first-run.md). The deeper model — planes, tags, scratchpads,
-anchors, marks, groups — lives in [Concepts](@/docs/concepts.md), and the
-[workflow recipes](@/docs/recipe-niri-like.md) compose these primitives into
-ready-to-use configs.
+À suivre : [installez atlaswm](@/docs/installation.md) et parcourez le
+[premier lancement](@/docs/first-run.md). Le modèle plus profond — plans,
+étiquettes, ardoises, ancres, marques, groupes — vit dans
+[Concepts](@/docs/concepts.md), et les
+[recettes de flux de travail](@/docs/recipe-niri-like.md) composent ces
+primitives en configs prêtes à l'emploi.

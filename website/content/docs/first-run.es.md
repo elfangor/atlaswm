@@ -4,101 +4,105 @@ description = "Lanzar, foco, mover, desplazar, hacer zoom — el puñado de tecl
 weight = 30
 +++
 
-<!-- TODO: translate to es (currently mirrors the English copy) -->
+Ya estás dentro. La pantalla está vacía — eso es el plano, un lienzo ilimitado, y
+tu monitor es una vista sobre él. Aquí está la memoria muscular, en el orden en
+que la irás construyendo. (`Mod` es **Alt** anidado, **Super** en una sesión
+real; esta página escribe `Mod`.)
 
-You're in. The screen is empty — that's the plane, an unbounded canvas, and your
-monitor is a viewport onto it. Here's the muscle memory, in the order you'll
-build it. (`Mod` is **Alt** nested, **Super** on a real session; this page
-writes `Mod`.)
+Si el vocabulario de abajo — *plano*, *columna*, *celda* — todavía no te suena,
+lee primero el [modelo mental](@/docs/mental-model.md). Es corto, y hace obvia cada
+tecla.
 
-If the vocabulary below — *plane*, *column*, *cell* — isn't familiar yet, read
-the [mental model](@/docs/mental-model.md) first. It's short, and it makes every
-key obvious.
-
-## 1. Spawn a window
+## 1. Lanzar una ventana
 
 ```text
-Mod+Return            new terminal in a new column
-Mod+Shift+Return      new terminal stacked below in the same column
+Mod+Return            nueva terminal en una nueva columna
+Mod+Shift+Return      nueva terminal apilada debajo en la misma columna
 ```
 
-Press `Mod+Return` a few times — terminals tile into columns, left to right.
-`Mod+Shift+Return` stacks the next one **below** the focused window in the same
-column instead. That's the whole tiling primitive: columns across, cells down.
+Pulsa `Mod+Return` unas cuantas veces — las terminales se tilan en columnas, de
+izquierda a derecha. `Mod+Shift+Return` apila la siguiente **debajo** de la ventana
+enfocada en la misma columna. Esa es toda la primitiva de tilado: columnas a lo
+ancho, celdas hacia abajo.
 
-## 2. Move focus
+## 2. Mover el foco
 
 ```text
-Mod+h / Mod+j / Mod+k / Mod+l     focus left / down / up / right
+Mod+h / Mod+j / Mod+k / Mod+l     foco izquierda / abajo / arriba / derecha
 ```
 
-Vim directions. Focus is a single window; the focused one wears a bright border.
-Moving focus to a window that's off the edge of your monitor **pans the viewport
-to bring it into view** — you never lose the focused window behind the screen
-edge.
+Direcciones vim. El foco es una sola ventana; la enfocada lleva un borde brillante.
+Mover el foco a una ventana que está fuera del borde de tu monitor **desplaza la
+vista para traerla a la vista** — nunca pierdes la ventana enfocada detrás del
+borde de la pantalla.
 
-## 3. Move the window
+## 3. Mover la ventana
 
 ```text
-Mod+Shift+h/j/k/l     move the focused window left / down / up / right
+Mod+Shift+h/j/k/l     mueve la ventana enfocada izquierda / abajo / arriba / derecha
 ```
 
-Same keys, plus Shift, move the *window* rather than the focus. Push a window
-past the **top or bottom** edge of the sheet and it starts a **new row** —
-that's the second dimension. Rows stack vertically, columns run horizontally
-within a row.
+Las mismas teclas, más Shift, mueven la *ventana* en lugar del foco. Empuja una
+ventana más allá del borde **superior o inferior** de la hoja y empieza una **nueva
+fila** — esa es la segunda dimensión. Las filas se apilan en vertical, las columnas
+corren en horizontal dentro de una fila.
 
-## 4. Pan the viewport
+## 4. Desplazar la vista
 
 ```text
-Mod+Ctrl+h/j/k/l      pan the viewport left / down / up / right
+Mod+Ctrl+h/j/k/l      desplaza la vista izquierda / abajo / arriba / derecha
 ```
 
-Focus follows you automatically, but you can also drive the viewport directly.
-Pan in any of the four directions to look at a different part of the plane
-without moving any window. (There's also a `pan` submap on `Mod+w` so you can
-pan with bare `h/j/k/l` — press `Escape` to leave it.)
+El foco te sigue automáticamente, pero también puedes manejar la vista
+directamente. Desplázate en cualquiera de las cuatro direcciones para mirar otra
+parte del plano sin mover ninguna ventana. (También hay un submodo `pan` en
+`Mod+w` para que puedas desplazarte con solo `h/j/k/l` — pulsa `Escape` para
+salir.)
 
-## 5. Zoom out to see everything
+## 5. Alejar el zoom para verlo todo
 
 ```text
-Mod+z                 zoom out one step along the ladder
-Mod+Shift+z           zoom back in
-Mod+scroll            ride the same ladder with the mouse wheel
+Mod+z                 aleja el zoom un paso por la escalera
+Mod+Shift+z           acerca el zoom de vuelta
+Mod+scroll            recorre la misma escalera con la rueda del ratón
 ```
 
-The viewport doesn't just pan — it zooms, along a fixed ladder:
-`100% → 50% → fit-plane → (overview)`. The **fit-plane** rung shows every window
-on the plane at once, centered — it's the per-plane overview, and it's a plain
-zoom level, so you keep working while zoomed: click to focus, spawn, resize,
-drag. Every step keeps the visible center fixed, so what you were looking at
-stays put.
+La vista no solo se desplaza — hace zoom, por una escalera fija:
+`100% → 50% → plano ajustado → (vista general)`. El peldaño de **plano ajustado**
+muestra todas las ventanas del plano a la vez, centradas — es la vista general por
+plano, y es un nivel de zoom normal, así que sigues trabajando mientras tienes el
+zoom puesto: clic para enfocar, lanzar, redimensionar, arrastrar. Cada paso
+mantiene fijo el centro visible, así que lo que estabas mirando se queda en su
+sitio.
 
-One step past fit-plane opens the **global overview** — every plane in the pool
-as a live mini-canvas. More on that in [Concepts](@/docs/concepts.md#overview).
+Un paso más allá del plano ajustado abre la **vista general global** — cada plano
+del conjunto como un mini-lienzo en vivo. Más sobre eso en
+[Conceptos](@/docs/concepts.md#overview).
 
-## 6. The rest of the essentials
+## 6. El resto de lo esencial
 
 ```text
-Mod+t                 tab / untab the focused column
-Mod+Tab               cycle tabs
-Mod+space             float / re-tile the focused window
-Mod+f                 fullscreen toggle
-Mod+s / Mod+Shift+s   cycle column-width presets
-Mod+q                 close the focused window
-Mod+Shift+e           quit atlaswm
+Mod+t                 pestaña / quitar pestaña de la columna enfocada
+Mod+Tab               cicla pestañas
+Mod+space             flota / vuelve a tilar la ventana enfocada
+Mod+f                 alternar pantalla completa
+Mod+s / Mod+Shift+s   cicla los presets de ancho de columna
+Mod+q                 cierra la ventana enfocada
+Mod+Shift+e           sale de atlaswm
 ```
 
-Drag a floating window with `Mod`+left-drag; resize a tiled seam (or a float's
-corner) with `Mod`+right-drag.
+Arrastra una ventana flotante con `Mod`+clic-izquierdo; redimensiona una junta
+tilada (o la esquina de un flotante) con `Mod`+clic-derecho.
 
-## Where to go next
+## A dónde ir después
 
-- **[Keybindings](@/docs/keybindings.md)** — the full default table, how to
-  rebind, and the resize / planes submaps.
-- **[Configuration](@/docs/configuration.md)** — the live-reloaded KDL config:
-  where it lives and what each block does.
-- **[Concepts](@/docs/concepts.md)** — planes, tags, scratchpads, anchors,
-  marks, groups: the deeper model you compose into a workflow.
-- **[Workflow recipes](@/docs/recipe-niri-like.md)** — copy-paste configs that
-  shape atlaswm into a niri-, driftwm-, i3/sway-like or spatial setup.
+- **[Atajos](@/docs/keybindings.md)** — la tabla por defecto completa, cómo
+  reasignar, y los submodos de redimensionar / planos.
+- **[Configuración](@/docs/configuration.md)** — la config KDL recargada en vivo:
+  dónde vive y qué hace cada bloque.
+- **[Conceptos](@/docs/concepts.md)** — planos, etiquetas, blocs ocultos, anclas,
+  marcas, grupos: el modelo más profundo que compones en un flujo de trabajo.
+- **[Recetas de flujo de trabajo](@/docs/recipe-niri-like.md)** — configuraciones
+  para copiar y pegar que moldean atlaswm en un montaje estilo niri, driftwm,
+  i3/sway o espacial.
+</content>

@@ -4,35 +4,35 @@ description = "Un centro con satélites repartidos por un gran plano; salta entr
 weight = 130
 +++
 
-<!-- TODO: translate to es (currently mirrors the English copy) -->
+Esta es la que una tira no puede hacer. Coloca un **centro** de ventanas en medio
+de un plano, reparte conjuntos de trabajo **satélite** a su alrededor — correo a la
+derecha, una pila de referencia debajo, chat en una esquina — y viaja entre ellos
+por **nombre**, no paginando. Las [anclas](@/docs/concepts.md#anchors) son
+marcadores de vista; las [marcas](@/docs/concepts.md#marks) marcan ventanas.
+Juntas convierten el lienzo en un mapa que navegas espacialmente.
 
-This is the one a strip can't do. Lay a **central hub** of windows in the middle
-of a plane, scatter **satellite** working sets around it — mail to the right, a
-reference stack below, chat off to one corner — and travel between them by
-**name**, not by paging. [Anchors](@/docs/concepts.md#anchors) are viewport
-bookmarks; [marks](@/docs/concepts.md#marks) bookmark windows. Together they turn
-the canvas into a map you navigate spatially.
+## Cómo se siente
 
-## What it feels like
+No cambias de espacios de trabajo; *vas a algún sitio*. `Mod+a` lleva la vista de
+vuelta al centro. `Mod+e` vuela al satélite de correo. Una marca de ventana salta
+directo a una terminal concreta esté donde esté. El plano tiene una geografía
+estable — las mismas cosas están siempre en el mismo lugar — así que la navegación
+se vuelve memoria muscular apuntada a *lugares*, como las habitaciones de una casa,
+en vez de pestañas indexadas.
 
-You don't switch workspaces; you *go somewhere*. `Mod+a` snaps the viewport back
-to the hub. `Mod+e` flies to the mail satellite. A window mark jumps straight to a
-specific terminal wherever it sits. The plane has a stable geography — the same
-things are always in the same place — so navigation becomes muscle memory pointed
-at *places*, like rooms in a house, rather than indexed tabs.
+## Las primitivas de atlaswm que usa
 
-## The atlaswm primitives it uses
-
-- **Anchors** — named viewport positions, seeded from config and jumped to by
-  bind (`anchor-set` / `anchor-jump`).
-- **Marks** — vim-style bookmarks on windows; lowercase = per-plane, UPPERCASE =
-  global across planes.
-- **One big plane** (optionally a few) as the stable geography.
-- **Pan and zoom** to move between and survey the layout.
+- **Anclas** — posiciones de vista con nombre, sembradas desde la config y a las
+  que saltas por atajo (`anchor-set` / `anchor-jump`).
+- **Marcas** — marcadores estilo vim sobre ventanas; minúscula = por plano,
+  MAYÚSCULA = global entre planos.
+- **Un plano grande** (opcionalmente unos pocos) como la geografía estable.
+- **Desplazamiento y zoom** para moverte entre ellos y otear la disposición.
 
 ## Config
 
-Seed the hub and its satellites as anchors on plane 1, then bind jumps:
+Siembra el centro y sus satélites como anclas en el plano 1, luego asigna los
+saltos:
 
 ```kdl
 mod "super"
@@ -45,20 +45,20 @@ anchors {
 }
 
 binds {
-    // Fly to a place by name.
+    // Vuela a un lugar por nombre.
     "Mod+a" "anchor-jump:hub"
     "Mod+e" "anchor-jump:mail"
     "Mod+x" "anchor-jump:ref"
     "Mod+c" "anchor-jump:chat"
 
-    // Drop a new anchor at the current view, or clear one.
+    // Deja una nueva ancla en la vista actual, o borra una.
     "Mod+Shift+a" "anchor-set:hub"
 
-    // Window marks: a mark submap to set, a jump submap to jump.
+    // Marcas de ventana: un submodo mark para marcar, un submodo jump para saltar.
     "Mod+m" "submap:mark"
     "Mod+apostrophe" "submap:jump"
 
-    // Zoom out to survey the whole map, back in to land.
+    // Aleja el zoom para otear el mapa entero, acércalo para aterrizar.
     "Mod+z" "zoom-out"
     "Mod+Shift+z" "zoom-in"
 }
@@ -77,37 +77,41 @@ submaps {
 }
 ```
 
-`Mod+a`/`Mod+e`/`Mod+x`/`Mod+c` re-center the viewport on each anchor (anchors
-store a plane coordinate, so the jump is zoom-independent). `Mod+m h` marks the
-focused window as `h`; `Mod+' h` jumps back to it later. Use an UPPERCASE mark
-name (`mark-set:H`) if you want the jump to follow that window even across planes.
+`Mod+a`/`Mod+e`/`Mod+x`/`Mod+c` recentran la vista sobre cada ancla (las anclas
+guardan una coordenada de plano, así que el salto es independiente del zoom).
+`Mod+m h` marca la ventana enfocada como `h`; `Mod+' h` salta de vuelta a ella más
+tarde. Usa un nombre de marca en MAYÚSCULA (`mark-set:H`) si quieres que el salto
+siga a esa ventana incluso entre planos.
 
-> **Not yet:** there's no "this app always *opens* at anchor Y" (spawn-at-anchor
-> is deferred). The closest today is a [window rule](@/docs/concepts.md#window-rules)
-> sending an app to a fixed plane plus an `anchor-jump` bind to reach it.
+> **Todavía no:** no existe «esta app siempre *se abre* en el ancla Y»
+> (spawn-at-anchor está aplazado). Lo más cercano hoy es una
+> [regla de ventana](@/docs/concepts.md#window-rules) que envía una app a un plano
+> fijo más un atajo `anchor-jump` para llegar a ella.
 
 <figure class="viewport-frame" style="margin:1.5rem 0">
   <figcaption class="viewport-frame__tab">GIF</figcaption>
   <div class="viewport-frame__inner">
-    <div class="media-slot" role="img" aria-label="Spatial hub-and-satellite: a central hub on the plane with satellite working sets around it, jumping between them by named anchor and zooming out to survey the whole map.">
-      <span><b>GIF</b>spatial hub-and-satellite — jumping between a hub and its satellites by anchor.</span>
+    <div class="media-slot" role="img" aria-label="Centro espacial y satélites: un centro en el plano con conjuntos de trabajo satélite a su alrededor, saltando entre ellos por ancla nombrada y alejando el zoom para otear el mapa entero.">
+      <span><b>GIF</b>centro espacial y satélites — saltando entre un centro y sus satélites por ancla.</span>
     </div>
   </div>
 </figure>
 
-## When to use it
+## Cuándo usarla
 
-- You have a fixed set of contexts you return to constantly and want them in
-  fixed *places*.
-- You think in geography, not in lists — "mail is to the right of the hub."
-- You want the one workflow a 1D scrollable strip fundamentally can't offer.
+- Tienes un conjunto fijo de contextos a los que vuelves constantemente y los
+  quieres en *lugares* fijos.
+- Piensas en geografía, no en listas — «el correo está a la derecha del centro».
+- Quieres el único flujo que una tira desplazable 1D fundamentalmente no puede
+  ofrecer.
 
-## Mix it up
+## Combínala
 
-Pair anchors with [groups](@/docs/concepts.md#groups) so each satellite is a
-relocatable cluster; [tag](@/docs/concepts.md#tags) the satellites and
-gather/summon a working set into the hub on demand; spread satellites across a few
-[planes](@/docs/concepts.md#planes) if one canvas isn't enough. See also
-[niri-like](@/docs/recipe-niri-like.md),
-[driftwm-like](@/docs/recipe-driftwm-like.md) and
-[i3/sway-like](@/docs/recipe-i3-sway-like.md).
+Empareja las anclas con [grupos](@/docs/concepts.md#groups) para que cada satélite
+sea un clúster reubicable; [etiqueta](@/docs/concepts.md#tags) los satélites y
+reúne/invoca un conjunto de trabajo en el centro bajo demanda; reparte los
+satélites por unos pocos [planos](@/docs/concepts.md#planes) si un lienzo no basta.
+Mira también [estilo niri](@/docs/recipe-niri-like.md),
+[estilo driftwm](@/docs/recipe-driftwm-like.md) y
+[estilo i3/sway](@/docs/recipe-i3-sway-like.md).
+</content>

@@ -4,118 +4,126 @@ description = "Lancez atlaswm imbriqué dans une fenêtre pour le développement
 weight = 20
 +++
 
-<!-- TODO: translate to fr (currently mirrors the English copy) -->
+Il y a deux façons de lancer atlaswm, et vous utiliserez les deux : **imbriqué**
+dans une fenêtre sous votre compositeur actuel (la voie de développement
+quotidienne), et comme **session DRM/KMS autonome** directement sur le GPU (ce que
+vous utilisez au quotidien). Même binaire, même config — le backend est choisi au
+lancement.
 
-There are two ways to run atlaswm, and you'll use both: **nested** in a window
-under your current compositor (the everyday dev path), and as a **standalone
-DRM/KMS session** straight on the GPU (what you daily-drive). Same binary, same
-config — the backend is chosen at launch.
+## Imbriqué (voie de développement)
 
-## Nested (dev path)
+La façon la plus rapide de l'essayer. atlaswm s'ouvre comme une fenêtre sous votre
+compositeur Wayland existant (Hyprland, sway, GNOME, …) et y exécute le tout :
+tuilage, plans, zoom, l'ensemble. `Mod` vaut **Alt** par défaut en imbriqué (l'hôte
+possède Super), donc il n'entre jamais en conflit avec les raccourcis de votre
+hôte.
 
-The fastest way to try it. atlaswm opens as a window under your existing Wayland
-compositor (Hyprland, sway, GNOME, …) and runs the full thing inside it:
-tiling, planes, zoom, the lot. `Mod` defaults to **Alt** while nested (the host
-owns Super), so it never fights your host's binds.
-
-With Nix flakes:
+Avec les flakes Nix :
 
 ```sh
-nix develop -c cargo run -p atlaswm        # opens the nested compositor window
-nix develop -c cargo test --workspace      # the test gate
+nix develop -c cargo run -p atlaswm        # ouvre la fenêtre du compositeur imbriqué
+nix develop -c cargo test --workspace      # le contrôle des tests
 ```
 
-`nix develop` drops you into the dev shell with the Rust toolchain and the
-system libraries Smithay needs (libinput, libxkbcommon, udev, EGL/GBM, …).
+`nix develop` vous place dans le shell de développement avec la chaîne d'outils
+Rust et les bibliothèques système dont Smithay a besoin (libinput, libxkbcommon,
+udev, EGL/GBM, …).
 
-Keyboard layout follows the standard XKB environment variables until you set one
-in the config:
+La disposition du clavier suit les variables d'environnement XKB standard tant que
+vous n'en définissez pas une dans la config :
 
 ```sh
 XKB_DEFAULT_LAYOUT=fr nix develop -c cargo run -p atlaswm   # azerty
 ```
 
-The terminal spawned by `Alt+Return` is `$ATLASWM_TERM`, falling back to
+Le terminal lancé par `Alt+Return` est `$ATLASWM_TERM`, avec repli sur
 foot / alacritty / kitty / weston-terminal.
 
-> Test nested first, always. Rendering, real clients and input feel can't be
-> unit-tested — running it under your current compositor is how you see it work,
-> with zero risk to your session.
+> Testez d'abord en imbriqué, toujours. Le rendu, les vrais clients et la
+> sensation d'entrée ne peuvent pas être testés unitairement — le lancer sous votre
+> compositeur actuel est la façon de le voir fonctionner, sans aucun risque pour
+> votre session.
 
-## Quick TTY session test
+## Test rapide de session TTY
 
-Before installing it as a greeter session, prove the DRM backend works on your
-hardware. `scripts/test-drm.sh` stops your display manager, runs atlaswm on the
-GPU, and restores the display manager when it exits:
+Avant de l'installer comme session de greeter, prouvez que le backend DRM
+fonctionne sur votre matériel. `scripts/test-drm.sh` arrête votre gestionnaire
+d'affichage, lance atlaswm sur le GPU, et restaure le gestionnaire d'affichage à
+sa sortie :
 
 ```sh
-scripts/test-drm.sh          # 120s; pass a number for longer, e.g. 300
+scripts/test-drm.sh          # 120 s ; passez un nombre pour plus long, ex. 300
 ```
 
-Run it from a **separate VT** (`Ctrl+Alt+F3`), not from inside your desktop.
-Exit with `Mod+Shift+e` (quit), `Ctrl+C`, or a VT switch; it also auto-exits
-after the timeout, so you can't get stuck.
+Lancez-le depuis un **VT séparé** (`Ctrl+Alt+F3`), pas depuis votre bureau.
+Sortez avec `Mod+Shift+e` (quitter), `Ctrl+C`, ou un changement de VT ; il sort
+aussi automatiquement après le délai, donc vous ne pouvez pas rester coincé.
 
-## Install as a greeter session (NixOS flake)
+## Installer comme session de greeter (flake NixOS)
 
-The flake exposes a package that installs the `atlaswm` binary plus a
-`share/wayland-sessions/atlaswm.desktop` entry (its `Exec` is `atlaswm
---session`), with the runtime libraries Smithay dlopens wrapped in. Add it as a
-flake input and put it on `sessionPackages`:
+Le flake expose un paquet qui installe le binaire `atlaswm` plus une entrée
+`share/wayland-sessions/atlaswm.desktop` (son `Exec` est `atlaswm --session`),
+avec les bibliothèques d'exécution que Smithay charge dynamiquement (dlopen)
+incluses. Ajoutez-le comme entrée de flake et placez-le sur `sessionPackages` :
 
 ```nix
-# flake inputs:
+# entrées du flake :
 inputs.atlaswm.url = "github:elfangor/atlaswm";
 
-# in your NixOS configuration:
+# dans votre configuration NixOS :
 services.displayManager.sessionPackages = [
   inputs.atlaswm.packages.${pkgs.system}.default
 ];
 ```
 
-Rebuild, then pick **atlaswm** at your greeter. To just build the binary without
-installing a session:
+Reconstruisez, puis choisissez **atlaswm** à votre greeter. Pour juste construire
+le binaire sans installer une session :
 
 ```sh
 nix build .#atlaswm      # → ./result/bin/atlaswm
 ```
 
-On a real session, `mod "auto"` resolves `Mod` to **Super** — so `Super+Return`
-opens a terminal, `Super+h/j/k/l` moves focus, `Super+Shift+e` quits.
+Sur une vraie session, `mod "auto"` résout `Mod` en **Super** — donc
+`Super+Return` ouvre un terminal, `Super+h/j/k/l` déplace le focus,
+`Super+Shift+e` quitte.
 
-### The session wrapper
+### Le wrapper de session
 
-The installed `atlaswm` is a wrapper that sets the XDG session identity
-(`XDG_CURRENT_DESKTOP=atlaswm` and friends) and points `LD_LIBRARY_PATH` at the
-runtime libs before exec'ing the real compositor with `--session`. That session
-identity matters for portals (it's what routes screen-share to the right
-backend — see [Troubleshooting](@/docs/troubleshooting.md)). The wrapper also
-redirects the session's stderr to `$XDG_STATE_HOME/atlaswm/session.log` (plus
-`.old`) so you have a log to read when something misbehaves.
+Le `atlaswm` installé est un wrapper qui définit l'identité de session XDG
+(`XDG_CURRENT_DESKTOP=atlaswm` et compagnie) et pointe `LD_LIBRARY_PATH` vers les
+bibliothèques d'exécution avant d'exécuter le vrai compositeur avec `--session`.
+Cette identité de session importe pour les portails (c'est ce qui route le partage
+d'écran vers le bon backend — voir [Dépannage](@/docs/troubleshooting.md)). Le
+wrapper redirige aussi la sortie d'erreur de la session vers
+`$XDG_STATE_HOME/atlaswm/session.log` (plus `.old`) pour que vous ayez un journal
+à lire quand quelque chose se comporte mal.
 
-### NVIDIA notes
+### Notes NVIDIA
 
-atlaswm is developed and daily-driven on an NVIDIA RTX 3080 (Ampere) on the
-`nvidia-open` kernel modules — the DRM backend works on that exact card. NVIDIA's
-EGL is provided by the system driver via `/run/opengl-driver`; no `nixGL`
-wrapping is needed in the session. `nvidia-drm.modeset=1` should already be set
-if you run any Wayland compositor today. If GL clients fail to start with EGL
-allocation errors, see the [NVIDIA section of
-Troubleshooting](@/docs/troubleshooting.md#nvidia).
+atlaswm est développé et utilisé au quotidien sur une NVIDIA RTX 3080 (Ampere)
+avec les modules noyau `nvidia-open` — le backend DRM fonctionne sur cette carte
+précise. L'EGL de NVIDIA est fourni par le pilote système via
+`/run/opengl-driver` ; aucun wrapping `nixGL` n'est nécessaire dans la session.
+`nvidia-drm.modeset=1` devrait déjà être défini si vous exécutez un compositeur
+Wayland aujourd'hui. Si les clients GL ne démarrent pas avec des erreurs
+d'allocation EGL, voyez la [section NVIDIA du
+Dépannage](@/docs/troubleshooting.md#nvidia).
 
-### Cursor theme tip
+### Astuce thème de curseur
 
-The DRM backend draws its own cursor (the nested backend lets the host draw it),
-loading the XCursor theme from `XCURSOR_THEME` / `XCURSOR_SIZE`. If the cursor
-looks like a default X arrow, set those env vars to your theme (e.g. a
-catppuccin cursor) in your session environment so the compositor finds it.
+Le backend DRM dessine son propre curseur (le backend imbriqué laisse l'hôte le
+dessiner), chargeant le thème XCursor depuis `XCURSOR_THEME` / `XCURSOR_SIZE`. Si
+le curseur ressemble à une flèche X par défaut, définissez ces variables
+d'environnement sur votre thème (par ex. un curseur catppuccin) dans
+l'environnement de votre session pour que le compositeur le trouve.
 
-## What you get either way
+## Ce que vous obtenez dans les deux cas
 
-Tiling on a pool of infinite planes (columns, rows, tabs, recursive splits),
-floating, fullscreen, panning in X/Y, keyboard and mouse resize, a zoom ladder
-ending in a fit-plane overview, **wlr-layer-shell** for bars/panels (waybar,
-eww, fuzzel), XWayland, screen sharing — all configurable, all live-reloaded.
+Le tuilage sur un réservoir de plans infinis (colonnes, rangées, onglets,
+divisions récursives), le flottant, le plein écran, le déplacement en X/Y, le
+redimensionnement clavier et souris, une échelle de zoom se terminant par un
+aperçu fit-plane, **wlr-layer-shell** pour les barres/panneaux (waybar, eww,
+fuzzel), XWayland, le partage d'écran — tout configurable, tout rechargé à chaud.
 
-Next: the [first run](@/docs/first-run.md), then
+À suivre : le [premier lancement](@/docs/first-run.md), puis la
 [configuration](@/docs/configuration.md).

@@ -4,120 +4,130 @@ description = "Planos, etiquetas, blocs gather/summon, la vista general, anclas,
 weight = 60
 +++
 
-<!-- TODO: translate to es (currently mirrors the English copy) -->
+El [modelo mental](@/docs/mental-model.md) cubre un solo plano: filas, columnas,
+celdas, divisiones, pestañas, flotantes. Esta página es todo lo que construyes
+*encima* de eso — las primitivas que convierten a atlaswm de un tilador en una
+caja de herramientas. Ninguna de estas es un modo en el que quedas atrapado; se
+componen.
 
-The [mental model](@/docs/mental-model.md) covers one plane: rows, columns,
-cells, splits, tabs, floats. This page is everything you build *on top* of that —
-the primitives that turn atlaswm from a tiler into a toolbox. None of these is a
-mode you're locked into; they compose.
+## Planos
 
-## Planes
+Un solo plano infinito rara vez basta. Un **plano** es un lienzo completo e
+independiente — con sus propias ventanas, su propia posición de paneo, su propio
+zoom. atlaswm mantiene un **pool** de ellos y muestra exactamente uno a la vez:
+el plano **activo** llena la vista, el resto descansa inactivo en segundo plano.
+Cambiar es instantáneo y sin pérdidas — cada plano recuerda dónde lo dejaste, así
+que vuelves a las mismas ventanas con el mismo paneo y zoom. Piensa en los
+workspaces de i3/sway o en los workspaces con nombre de niri, salvo que cada uno
+es un atlas 2D completo en lugar de una pantalla.
 
-One infinite plane is rarely enough. A **plane** is a whole independent canvas —
-its own windows, its own pan position, its own zoom. atlaswm holds a **pool** of
-them and shows exactly one at a time: the **active** plane fills the viewport,
-the rest sit idle in the background. Switching is instant and lossless — each
-plane remembers where you left it, so you return to the same windows at the same
-pan and zoom. Think i3/sway workspaces or niri's named workspaces, except each
-one is a full 2D atlas rather than a screenful.
+El punto de entrada cotidiano es el **submodo `planes`** (`Mod+o`): `l`/`h`
+cambian, `n` crea, `q` cierra un plano vacío, `Shift+l`/`Shift+h` mueven la
+ventana enfocada al plano siguiente/anterior y la siguen. Más atajos rápidos
+fuera del submodo: `Mod+period` / `Mod+comma`.
 
-The everyday entry point is the **`planes` submap** (`Mod+o`): `l`/`h` switch,
-`n` creates, `q` closes an empty plane, `Shift+l`/`Shift+h` move the focused
-window to the next/previous plane and follow it. Plus quick binds outside the
-submap: `Mod+period` / `Mod+comma`.
+Dos acciones más, para atajos o `atlasctl action`:
 
-Two more actions, for binds or `atlasctl action`:
+- `plane-switch:<n>` — salta al n-ésimo plano (**en base 1**), creando los planos
+  intermedios por el camino (la sensación de workspaces dinámicos de niri/sway:
+  `plane-switch:3` desde un solo plano te lleva al plano 3, habiendo creado
+  discretamente el 2 y el 3).
+- `plane-close` — destruye el plano activo, pero **solo si está vacío**. En un
+  plano no vacío no hace nada (un plano con ventanas nunca se desmonta en
+  silencio).
 
-- `plane-switch:<n>` — jump to the n-th plane (**1-based**), creating any planes
-  on the way (the niri/sway dynamic-workspace feel: `plane-switch:3` from a
-  single plane lands you on plane 3, having quietly made 2 and 3).
-- `plane-close` — destroy the active plane, but **only if it's empty**. On a
-  non-empty plane it's a no-op (a plane with windows is never silently torn
-  down).
+Los ids de ventana se mantienen globalmente únicos entre planos, y mover una
+ventana entre planos conserva su id — mismo cliente, mismo contenido, nuevo
+hogar. Por IPC, `atlasctl query planes` lista el pool y un campo `plane` por
+ventana te dice el hogar de cada una.
 
-Window ids stay globally unique across planes, and moving a window between planes
-keeps its id — same client, same content, new home. Over IPC, `atlasctl query
-planes` lists the pool and a per-window `plane` field tells you each window's
-home.
+## Etiquetas
 
-## Tags
+Una **etiqueta** es una marca de formato libre que pegas a una ventana — `work`,
+`chat`, `mail`, lo que dé nombre a un conjunto de trabajo. Las etiquetas son
+**independientes de los planos** y de la geometría del diseño: etiquetar nunca
+mueve una ventana, y el mismo nombre puede ir en ventanas repartidas por distintos
+planos. Una ventana puede llevar cualquier número de etiquetas; viajan con ella
+por id (moverla, hacerla flotante, ponerla a pantalla completa deja las etiquetas
+intactas) y se sueltan cuando se cierra.
 
-A **tag** is a free-form label you stick on a window — `work`, `chat`, `mail`,
-whatever names a working set. Tags are **independent of planes** and of layout
-geometry: tagging never moves a window, and the same name can ride on windows
-scattered across different planes. A window can carry any number of tags; they
-ride with it by id (moving it, floating it, fullscreening it leaves tags
-untouched) and drop when it closes.
+Cuatro verbos actúan sobre la ventana **enfocada**:
 
-Four verbs act on the **focused** window:
+- `tag-toggle:<name>` — la añade si falta, la quita si está.
+- `tag-add:<name>` / `tag-remove:<name>` — añadir / quitar explícito.
+- `tag-clear` — quita todas las etiquetas a la vez.
 
-- `tag-toggle:<name>` — add if absent, remove if present.
-- `tag-add:<name>` / `tag-remove:<name>` — explicit set / unset.
-- `tag-clear` — remove every tag at once.
+**No hay atajos de etiqueta por defecto** — los nombres de etiqueta son tuyos,
+así que la configuración no puede adivinarlos. Asigna los tuyos (`"Mod+F1"
+"tag-toggle:work"`) o contrólalos por `atlasctl`. Las etiquetas son también sobre
+lo que operan `gather`/`summon`, y lo que las reglas de ventana pueden estampar al
+abrir.
 
-There are **no default tag binds** — tag names are yours, so the config can't
-guess them. Bind your own (`"Mod+F1" "tag-toggle:work"`) or drive them over
-`atlasctl`. Tags are also what `gather`/`summon` operate on, and what window
-rules can stamp at open time.
+## Blocs ocultos: gather y summon
 
-## Scratchpads: gather and summon
-
-A tag names a working set; **gather** and **summon** let you see that whole set
-at once — temporarily, without moving anything. Both are a *live borrow*: nothing
-leaves its home plane, and dismissing restores everything exactly as it was.
+Una etiqueta da nombre a un conjunto de trabajo; **gather** (reunir) y **summon**
+(invocar) te dejan ver todo ese conjunto a la vez — temporalmente, sin mover nada.
+Ambos son un *préstamo en vivo*: nada abandona su plano de origen, y descartarlo
+restaura todo exactamente como estaba.
 
 ### Gather
 
-`gather-toggle:<tag>` pulls every window carrying `<tag>` — wherever it lives —
-into a temporary tiled view that **replaces** your current view, and that view is
-**fully interactive**: focus, resize, move, tab, fullscreen all work in it.
-Dismiss it (the same tag again, or `gather-dismiss`) and every plane is restored,
-each window back where it was. Spawning while gathered lands on the real active
-plane (so a terminal you open mid-gather isn't lost on dismiss); closing a
-gathered window closes it everywhere; any plane switch dismisses first.
+`gather-toggle:<tag>` trae cada ventana que lleva `<tag>` — viva donde viva — a
+una vista tilada temporal que **reemplaza** tu vista actual, y esa vista es
+**totalmente interactiva**: enfocar, redimensionar, mover, agrupar en pestañas y
+pantalla completa funcionan en ella. Descártala (la misma etiqueta otra vez, o
+`gather-dismiss`) y cada plano se restaura, con cada ventana de vuelta donde
+estaba. Lanzar algo mientras estás en gather aterriza en el plano activo real (así
+que un terminal que abres a mitad de gather no se pierde al descartar); cerrar una
+ventana reunida la cierra en todas partes; cualquier cambio de plano descarta
+primero.
 
 ### Summon
 
-Where gather *replaces* your view, `summon-toggle:<tag>` **overlays** it: it
-floats every window carrying `<tag>` that lives **on another plane** over your
-current plane — a peek at the working set without leaving where you are. A tagged
-window already on the current plane stays tiled; summon complements it. The
-summoned windows are ordinary, fully interactive floats. Toggle the same tag (or
-`summon-dismiss`) to hide them.
+Donde gather *reemplaza* tu vista, `summon-toggle:<tag>` la **superpone**: hace
+flotar cada ventana que lleva `<tag>` y vive **en otro plano** sobre tu plano
+actual — un vistazo al conjunto de trabajo sin abandonar donde estás. Una ventana
+etiquetada que ya está en el plano actual permanece tilada; summon la complementa.
+Las ventanas invocadas son flotantes ordinarias, totalmente interactivas. Alterna
+la misma etiqueta (o `summon-dismiss`) para ocultarlas.
 
-Gather and summon are **mutually exclusive** — only one scratchpad view at a
-time. There are no default binds for either; bind your own or use `atlasctl`.
+Gather y summon son **mutuamente excluyentes** — solo una vista de bloc oculto a
+la vez. No hay atajos por defecto para ninguno; asigna los tuyos o usa `atlasctl`.
 
-## Overview
+## Vista general
 
-A plane fills the viewport; the **overview** shows them *all* at once. Toggle it
-with `overview-toggle`, or just keep zooming out — one step past fit-plane
-(`Mod+z` again at the last rung) opens it, so the ladder runs
-`100% → 50% → fit → overview`. Every plane becomes a **live scaled mini-canvas**
-in a grid (windows keep rendering — a `watch date` keeps ticking), and the
-active plane wears an accent frame.
+Un plano llena la vista; la **vista general** los muestra *todos* a la vez.
+Altérnala con `overview-toggle`, o simplemente sigue alejando el zoom — un paso
+más allá del ajuste al plano (`Mod+z` de nuevo en el último peldaño) la abre, así
+que la escalera recorre `100% → 50% → ajuste → vista general`. Cada plano se
+convierte en un **minilienzo escalado en vivo** dentro de una cuadrícula (las
+ventanas siguen renderizando — un `watch date` sigue avanzando), y el plano activo
+lleva un marco de acento.
 
-It's navigation-only: **click any window** to jump to its plane focused, or
-**click an empty plane** to jump there — the overview closes and you land on a
-real plane. While it's open the normal binds are inert; only the exits act
-(Escape, zoom-in, or `overview-toggle` again). You can also **drag a window from
-one plane's cell to another plane's cell** to move it there — the drop-target
-cell highlights as you drag; a plain click still jumps.
+Es solo para navegar: **haz clic en cualquier ventana** para saltar a su plano con
+ella enfocada, o **haz clic en un plano vacío** para saltar allí — la vista
+general se cierra y aterrizas en un plano real. Mientras está abierta los atajos
+normales están inertes; solo actúan las salidas (Escape, acercar el zoom, o
+`overview-toggle` de nuevo). También puedes **arrastrar una ventana desde la celda
+de un plano a la celda de otro plano** para moverla allí — la celda de destino se
+resalta mientras arrastras; un clic simple sigue saltando.
 
-There's no default bind: zooming out past fit-plane is the discoverable path.
+No hay atajo por defecto: alejar el zoom más allá del ajuste al plano es el camino
+descubrible.
 
-## Anchors
+## Anclas
 
-An **anchor** is a named viewport bookmark on a plane — a spot you jump back to.
+Un **ancla** es un marcador de vista con nombre en un plano — un punto al que
+saltas de vuelta.
 
-- `anchor-set:<name>` records the active plane's current view center.
-- `anchor-jump:<name>` re-centers the viewport on it (zoom-independent — the
-  stored value is a plane coordinate).
-- `anchor-clear:<name>` drops it.
+- `anchor-set:<name>` registra el centro de la vista actual del plano activo.
+- `anchor-jump:<name>` recentra la vista sobre él (independiente del zoom — el
+  valor almacenado es una coordenada del plano).
+- `anchor-clear:<name>` lo elimina.
 
-Anchors are per-plane: the same name on plane 2 is a different spot than on plane
-1. You can seed anchors on plane 1 from the config — useful for a fixed layout
-you always return to:
+Las anclas son por plano: el mismo nombre en el plano 2 es un punto distinto que en
+el plano 1. Puedes sembrar anclas en el plano 1 desde la configuración — útil para
+un diseño fijo al que siempre vuelves:
 
 ```kdl
 anchors {
@@ -131,41 +141,42 @@ binds {
 }
 ```
 
-This is the backbone of a [hub-and-satellite
-workflow](@/docs/recipe-spatial-hub.md): scatter working sets across one big
-plane and jump between them by name.
+Esta es la columna vertebral de un [flujo de trabajo
+hub-and-satellite](@/docs/recipe-spatial-hub.md): esparce conjuntos de trabajo por
+un gran plano y salta entre ellos por nombre.
 
-## Marks
+## Marcas
 
-**Marks** are vim-style: set a mark on a window, jump back to it later. The
-name's case picks the scope:
+Las **marcas** son al estilo vim: pon una marca en una ventana, salta de vuelta a
+ella más tarde. La capitalización del nombre elige el alcance:
 
-- **lowercase** = local (per-plane): the same name is a different window on each
-  plane.
-- **UPPERCASE** = global: one session-wide table; the jump follows the window
-  across planes.
+- **minúsculas** = local (por plano): el mismo nombre es una ventana distinta en
+  cada plano.
+- **MAYÚSCULAS** = global: una sola tabla para toda la sesión; el salto sigue a la
+  ventana a través de los planos.
 
 ```text
-mark-set:<name>     mark the focused window
-mark-jump:<name>    focus the marked window (switches plane if needed)
-mark-clear:<name>   drop the mark
+mark-set:<name>     marca la ventana enfocada
+mark-jump:<name>    enfoca la ventana marcada (cambia de plano si hace falta)
+mark-clear:<name>   elimina la marca
 ```
 
-There are no default mark binds; the typical setup is a `mark` submap to set and
-a `jump` submap to jump (so `Mod+m a` marks, `Mod+' a` jumps). Marks are runtime
-only (window identity isn't stable across restarts, so they aren't seeded from
-config). Marks auto-clear when their window closes.
+No hay atajos de marca por defecto; el montaje típico es un submodo `mark` para
+poner y un submodo `jump` para saltar (de modo que `Mod+m a` marca, `Mod+' a`
+salta). Las marcas son solo en tiempo de ejecución (la identidad de las ventanas
+no es estable entre reinicios, así que no se siembran desde la configuración). Las
+marcas se autoeliminan cuando su ventana se cierra.
 
-Related: **jump-to-window** (`jump-to-window`) badges every window currently
-on-screen with a letter; press the letter to focus that window. It's a quick
-"focus that one" without remembering a mark.
+Relacionado: **jump-to-window** (`jump-to-window`) pone una insignia con una letra
+en cada ventana que está actualmente en pantalla; pulsa la letra para enfocar esa
+ventana. Es un rápido "enfoca esa" sin recordar una marca.
 
-## Window rules
+## Reglas de ventana
 
-Match a window by app-id and/or title (regex) when it opens, and override where
-and how it lands. Multiple matching rules **cascade** in document order (later
-wins on a scalar; tags from all matches union). Rules apply to windows opened
-*after* a (re)load.
+Empareja una ventana por app-id y/o título (regex) cuando se abre, y sobrescribe
+dónde y cómo aterriza. Varias reglas coincidentes se **encadenan** en orden de
+documento (la última gana en un escalar; las etiquetas de todas las coincidencias
+se unen). Las reglas se aplican a las ventanas abiertas *después* de una (re)carga.
 
 ```kdl
 rules {
@@ -187,34 +198,38 @@ rules {
 }
 ```
 
-Available overrides: `plane <n>` (1-based target plane, opened in the background
-— you stay put), `tag "<name>"` (repeatable, unions), `float #true`,
-`size <w> <h>` (for floats), `open-as-tab #true` (join the focused container as a
-tab). A bad regex is a config error — the last-good config keeps running, and you
-fix it via live reload. Rules match XWayland (X11) windows too, by their
-WM_CLASS / title.
+Sobrescrituras disponibles: `plane <n>` (plano objetivo en base 1, abierto en
+segundo plano — tú te quedas donde estás), `tag "<name>"` (repetible, se une),
+`float #true`, `size <w> <h>` (para flotantes), `open-as-tab #true` (se une al
+contenedor enfocado como pestaña). Una regex inválida es un error de configuración
+— la última configuración válida sigue ejecutándose, y la corriges mediante recarga
+en vivo. Las reglas también emparejan ventanas de XWayland (X11), por su WM_CLASS /
+título.
 
-> **Not yet:** auto-tagging is the manual `tag-*` verbs plus these rules; there's
-> no per-app "always open at anchor Y" yet (spawn-at-anchor is deferred). Use a
-> `plane <n>` rule plus an `anchor-jump` bind for the closest equivalent today.
+> **Aún no:** el autoetiquetado son los verbos manuales `tag-*` más estas reglas;
+> todavía no hay un "abre siempre en el ancla Y" por app (spawn-at-anchor está
+> aplazado). Usa una regla `plane <n>` más un atajo `anchor-jump` para el
+> equivalente más cercano por ahora.
 
-## Groups
+## Grupos
 
-A **group** is a connected tiled cluster. A plane can hold several disconnected
-groups — clusters of tiles sitting apart on the canvas, the driftwm-style
-working-set model.
+Un **grupo** es un clúster tilado conectado. Un plano puede contener varios grupos
+desconectados — clústeres de mosaicos separados sobre el lienzo, el modelo de
+conjuntos de trabajo al estilo driftwm.
 
-- `spawn-new-group` starts a fresh cluster at the viewport top-left.
-- `group-next` / `group-prev` switch between the clusters on a plane (restoring
-  each group's focus).
-- `group-to-plane-next` / `group-to-plane-prev` / `group-to-plane:<n>` move the
-  **whole focused group** to another plane intact (and follow it). Window ids are
-  unchanged, so tags ride along.
-- `group-tag-toggle:<name>` (and `-add` / `-remove` / `group-tag-clear`) tag
-  **every window in the group at once**. Because that reuses the tag store,
-  `gather`/`summon` on that tag is "temporarily show this whole group" for free.
+- `spawn-new-group` inicia un clúster nuevo en la esquina superior izquierda de la
+  vista.
+- `group-next` / `group-prev` cambian entre los clústeres de un plano (restaurando
+  el foco de cada grupo).
+- `group-to-plane-next` / `group-to-plane-prev` / `group-to-plane:<n>` mueven el
+  **grupo enfocado entero** a otro plano intacto (y lo siguen). Los ids de ventana
+  no cambian, así que las etiquetas viajan con ellos.
+- `group-tag-toggle:<name>` (y `-add` / `-remove` / `group-tag-clear`) etiquetan
+  **cada ventana del grupo a la vez**. Como eso reutiliza el almacén de etiquetas,
+  `gather`/`summon` sobre esa etiqueta es "muestra temporalmente todo este grupo"
+  de forma gratuita.
 
-A natural setup pairs these with a one-shot `groups` submap:
+Un montaje natural empareja estos con un submodo `groups` de un solo disparo:
 
 ```kdl
 binds {
@@ -233,12 +248,13 @@ submaps {
 }
 ```
 
-> **Not yet:** moving individual windows *between* groups, repositioning a group,
-> and geometric cross-group focus are not implemented — groups move and tag as a
-> unit, but you don't shuffle windows across group boundaries today.
+> **Aún no:** mover ventanas individuales *entre* grupos, reposicionar un grupo y
+> el foco geométrico entre grupos no están implementados — los grupos se mueven y
+> etiquetan como una unidad, pero hoy no barajas ventanas a través de las fronteras
+> de los grupos.
 
-## Where to go next
+## A dónde ir después
 
-These primitives are deliberately small so you can combine them. The
-[workflow recipes](@/docs/recipe-niri-like.md) show four ways to do exactly that,
-each with a copy-paste config.
+Estas primitivas son deliberadamente pequeñas para que puedas combinarlas. Las
+[recetas de flujo de trabajo](@/docs/recipe-niri-like.md) muestran cuatro maneras
+de hacer exactamente eso, cada una con una configuración lista para copiar y pegar.

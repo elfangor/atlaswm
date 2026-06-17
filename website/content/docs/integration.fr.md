@@ -4,49 +4,52 @@ description = "Barres et panneaux via wlr-layer-shell, les modules waybar atlas-
 weight = 70
 +++
 
-<!-- TODO: translate to fr (currently mirrors the English copy) -->
+atlaswm s'intègre à l'écosystème Wayland standard. Barres, panneaux et lanceurs
+s'ancrent via wlr-layer-shell ; tout ce qui a un état est interrogeable et
+diffusable sur un socket IPC JSON, de sorte qu'une barre ou un script sait toujours
+ce que fait le compositor.
 
-atlaswm plays with the standard Wayland ecosystem. Bars, panels and launchers
-anchor via wlr-layer-shell; everything stateful is queryable and streamable over
-a JSON IPC socket, so a bar or script always knows what the compositor is doing.
+## Barres et panneaux (wlr-layer-shell)
 
-## Bars and panels (wlr-layer-shell)
+atlaswm implémente **wlr-layer-shell** (`zwlr_layer_shell_v1`), de sorte que les
+barres, panneaux et lanceurs — **waybar, eww, fuzzel, wofi**, … — s'ancrent à un
+bord d'écran, réservent de l'espace (les zones exclusives réduisent la zone de
+tuilage pour que les fenêtres ne se retrouvent pas sous la barre), se dessinent dans
+le bon ordre de profondeur (z-order), et reçoivent l'entrée pointeur/clavier. Les
+surfaces de couche appartiennent à la *sortie*, pas au plan, donc une barre ne fait
+jamais de panoramique ni de zoom avec le canevas.
 
-atlaswm implements **wlr-layer-shell** (`zwlr_layer_shell_v1`), so bars, panels
-and launchers — **waybar, eww, fuzzel, wofi**, … — anchor to a monitor edge,
-reserve space (exclusive zones shrink the tiling area so windows don't sit under
-the bar), draw in the right z-order, and take pointer/keyboard input. Layer
-surfaces belong to the *output*, not the plane, so a bar never pans or zooms with
-the canvas.
-
-Launch your bar and wallpaper at session start with `spawn-at-startup`:
+Lancez votre barre et votre fond d'écran au démarrage de la session avec
+`spawn-at-startup` :
 
 ```kdl
 spawn-at-startup "waybar"
 spawn-at-startup "swaybg" "-i" "/path/to/wallpaper.png"
 ```
 
-> **Wallpaper:** use `swaybg` (or any layer-shell wallpaper tool). `hyprpaper`
-> needs Hyprland's IPC and won't work here.
+> **Fond d'écran :** utilisez `swaybg` (ou tout outil de fond d'écran layer-shell).
+> `hyprpaper` nécessite l'IPC de Hyprland et ne fonctionnera pas ici.
 
 ## waybar
 
-waybar's built-in modules (clock, network, pulseaudio, tray, battery, …) work
-as-is. The **Hyprland-specific** modules (`hyprland/workspaces`,
-`hyprland/submap`, `hyprland/window`) don't — they need Hyprland's IPC. The repo
-ships replacements in [`contrib/waybar/`](https://github.com/elfangor/atlaswm/tree/master/contrib/waybar)
-that use atlaswm's own IPC.
+Les modules intégrés de waybar (horloge, réseau, pulseaudio, zone de notification,
+batterie, …) fonctionnent tels quels. Les modules **spécifiques à Hyprland**
+(`hyprland/workspaces`, `hyprland/submap`, `hyprland/window`) ne fonctionnent pas —
+ils nécessitent l'IPC de Hyprland. Le dépôt fournit des remplacements dans
+[`contrib/waybar/`](https://github.com/elfangor/atlaswm/tree/master/contrib/waybar)
+qui utilisent l'IPC propre à atlaswm.
 
-### `atlas-submap` — active submap indicator
+### `atlas-submap` — indicateur de sous-mode actif
 
-Shows which modal submap is active (resize / planes / pan / …) so you never get
-stuck in one unaware — filling the gap left by the disabled `hyprland/submap`.
-Blank when no submap is active. It's **event-driven** via `atlasctl subscribe`
-(no polling, reconnects if atlaswm restarts).
+Affiche quel sous-mode modal est actif (resize / planes / pan / …) pour que vous ne
+restiez jamais coincé dans l'un d'eux sans le savoir — comblant le vide laissé par
+le `hyprland/submap` désactivé. Vide quand aucun sous-mode n'est actif. Il est
+**piloté par événements** via `atlasctl subscribe` (pas d'interrogation, se
+reconnecte si atlaswm redémarre).
 
-Requirements: `atlasctl` on `PATH` and `jq`. Copy the script somewhere
-executable and add a continuous custom module — note: **no `interval`**, it
-streams:
+Prérequis : `atlasctl` dans le `PATH` et `jq`. Copiez le script à un endroit
+exécutable et ajoutez un module personnalisé continu — à noter : **pas
+d'`interval`**, il diffuse en flux :
 
 ```jsonc
 "custom/atlas-submap": {
@@ -55,20 +58,20 @@ streams:
 }
 ```
 
-Put `"custom/atlas-submap"` in a `modules-*` list (e.g. `modules-left`, where
-`hyprland/submap` used to be). Optional `style.css`:
+Placez `"custom/atlas-submap"` dans une liste `modules-*` (p. ex. `modules-left`,
+là où se trouvait `hyprland/submap`). `style.css` facultatif :
 
 ```css
 #custom-atlas-submap.active { color: @peach; font-weight: bold; }
 ```
 
-### `atlas-plane` — plane indicator
+### `atlas-plane` — indicateur de plan
 
-Renders the whole plane pool (e.g. `0 1 2 3`) and highlights the plane the
-monitor is currently showing — a workspace indicator for planes. Also
-event-driven. With no argument it follows the active monitor's plane (right for a
-single shared bar); pass a connector name (`atlas-plane DP-1`) and run one bar
-per output for per-monitor indicators.
+Affiche tout le pool de plans (p. ex. `0 1 2 3`) et met en évidence le plan que le
+moniteur affiche actuellement — un indicateur d'espace de travail pour les plans.
+Également piloté par événements. Sans argument, il suit le plan du moniteur actif
+(adapté à une seule barre partagée) ; passez un nom de connecteur (`atlas-plane
+DP-1`) et faites tourner une barre par sortie pour des indicateurs par moniteur.
 
 ```jsonc
 "custom/atlas-plane": {
@@ -77,50 +80,52 @@ per output for per-monitor indicators.
 }
 ```
 
-Both scripts have full setup notes in
+Les deux scripts disposent de notes de configuration complètes dans
 [`contrib/waybar/README.md`](https://github.com/elfangor/atlaswm/blob/master/contrib/waybar/README.md).
 
-## IPC: `atlasctl`
+## IPC : `atlasctl`
 
-The compositor listens on a Unix socket (newline-delimited JSON, one object per
-line) and exports the full path as **`ATLASWM_SOCKET`** to everything it spawns —
-so `atlasctl` just works from any terminal inside the session, and from outside
-after `export ATLASWM_SOCKET=…`. Three verbs:
+Le compositor écoute sur un socket Unix (JSON délimité par sauts de ligne, un objet
+par ligne) et exporte le chemin complet sous **`ATLASWM_SOCKET`** vers tout ce qu'il
+lance — `atlasctl` fonctionne donc directement depuis n'importe quel terminal à
+l'intérieur de la session, et depuis l'extérieur après `export ATLASWM_SOCKET=…`.
+Trois verbes :
 
 ```sh
-atlasctl action submap:resize   # dispatch any bindable action string
-atlasctl query windows | jq     # one-shot query
-atlasctl subscribe              # stream events, one JSON object per line
+atlasctl action submap:resize   # déclenche n'importe quelle chaîne d'action assignable
+atlasctl query windows | jq     # interrogation ponctuelle
+atlasctl subscribe              # diffuse les événements, un objet JSON par ligne
 ```
 
 ### `action`
 
-Takes the same vocabulary as config binds — **anything bindable is invocable**.
-`atlasctl action tag-toggle:work`, `atlasctl action plane-switch:3`, `atlasctl
-action overview-toggle`, etc. This is how you script the compositor or wire it to
-external tools.
+Prend le même vocabulaire que les raccourcis de configuration — **tout ce qui est
+assignable est invocable**. `atlasctl action tag-toggle:work`, `atlasctl action
+plane-switch:3`, `atlasctl action overview-toggle`, etc. C'est ainsi que vous
+scriptez le compositor ou que vous le reliez à des outils externes.
 
 ### `query`
 
-One-shot state. Available queries:
+État ponctuel. Interrogations disponibles :
 
 ```text
 windows  focused  viewport  submap  mod  planes  tags
 gather   summon   overview  anchors marks version
 ```
 
-`atlasctl query windows | jq` gives you each window with its `id`, `app_id`,
-`title`, `plane`, `tags`, and float/fullscreen flags — enough to group, count or
-target windows from a script.
+`atlasctl query windows | jq` vous donne chaque fenêtre avec son `id`, `app_id`,
+`title`, `plane`, `tags`, et ses indicateurs de flottant/plein écran — assez pour
+regrouper, compter ou cibler des fenêtres depuis un script.
 
 ### `subscribe`
 
-A live event stream. Its **first line is always a snapshot** of the current state
+Un flux d'événements en direct. Sa **première ligne est toujours un instantané** de
+l'état courant
 (`{"event":"snapshot","submap":null,"mod":"super","focused":3,"active_plane":0,…}`),
-so a bar starts correct with no query-then-subscribe dance. After that, events
-stream as they happen:
+de sorte qu'une barre démarre correcte sans la danse interroger-puis-s'abonner.
+Ensuite, les événements arrivent en flux au fur et à mesure :
 
-| event | payload |
+| événement | charge utile |
 |---|---|
 | `submap` | `{"state":"enter","name":"resize"}` / `{"state":"exit"}` |
 | `focus` | `{"id":3}` / `{"id":null}` |
@@ -132,24 +137,26 @@ stream as they happen:
 | `overview` | `{"change":…}` — `enter`, `exit` |
 | `config` | `{"change":"reloaded"}` |
 
-No client can hurt the session: a subscriber that stops reading is disconnected,
-a garbage line gets an `{"error":…}` reply on a still-open connection, and the
-compositor never blocks on IPC. Exit codes: `0` ok, `1` error response from the
-compositor, `2` usage / connection error.
+Aucun client ne peut nuire à la session : un abonné qui cesse de lire est
+déconnecté, une ligne corrompue reçoit une réponse `{"error":…}` sur une connexion
+encore ouverte, et le compositor ne se bloque jamais sur l'IPC. Codes de sortie :
+`0` ok, `1` réponse d'erreur du compositor, `2` erreur d'usage / de connexion.
 
-`atlasctl default-config` prints the annotated default config — pipe it into
-`~/.config/atlaswm/config.kdl` to start from a documented baseline.
+`atlasctl default-config` imprime la configuration par défaut annotée — redirigez-la
+dans `~/.config/atlaswm/config.kdl` pour partir d'une base documentée.
 
-## Diagnostics: the action trace
+## Diagnostic : la trace d'actions
 
-When something behaves oddly, turn on the trace and reproduce it:
+Quand quelque chose se comporte étrangement, activez la trace et reproduisez le
+problème :
 
 ```kdl
 debug { trace #true }
 ```
 
-Every bind (with its submap context), resize outcome, grab, submap enter/exit,
-window map/close and config reload is appended to
-`~/.local/state/atlaswm/trace.log` (fresh per session). It's the fastest way to
-see *what action a key actually fired and what it targeted* — share the file when
-reporting a bug.
+Chaque raccourci (avec son contexte de sous-mode), résultat de redimensionnement,
+saisie (grab), entrée/sortie de sous-mode, mappage/fermeture de fenêtre et
+rechargement de configuration est ajouté à `~/.local/state/atlaswm/trace.log` (neuf
+à chaque session). C'est le moyen le plus rapide de voir *quelle action une touche a
+réellement déclenchée et ce qu'elle a ciblé* — partagez le fichier quand vous
+signalez un bug.

@@ -4,66 +4,68 @@ description = "Un seul fichier KDL rechargé à chaud pilote tout : la touche mo
 weight = 40
 +++
 
-<!-- TODO: translate to fr (currently mirrors the English copy) -->
+atlaswm ne lit qu'un seul fichier : `$XDG_CONFIG_HOME/atlaswm/config.kdl` (c.-à-d.
+`~/.config/atlaswm/config.kdl`). C'est du [KDL](https://kdl.dev), il est
+**rechargé à chaud** dans la seconde qui suit l'enregistrement, et une erreur
+d'analyse ne fait jamais tomber la session — la dernière configuration valide
+continue de s'exécuter et l'erreur est consignée. Votre fichier n'a besoin que des
+lignes que vous voulez changer ; tout le reste revient aux valeurs par défaut
+compilées dans le binaire.
 
-atlaswm reads one file: `$XDG_CONFIG_HOME/atlaswm/config.kdl` (i.e.
-`~/.config/atlaswm/config.kdl`). It's [KDL](https://kdl.dev), it's
-**live-reloaded** within a second of saving, and a parse error never takes the
-session down — the last good config keeps running and the error is logged. Your
-file only needs the lines you want to change; everything else falls back to the
-compiled-in defaults.
-
-To start from a documented baseline:
+Pour partir d'une base documentée :
 
 ```sh
 atlasctl default-config > ~/.config/atlaswm/config.kdl
 ```
 
-## How it merges
+## Comment la fusion s'opère
 
-- **Sections override.** Set `appearance { border-width 0 }` and only that key
-  changes; the rest of `appearance` keeps its defaults.
-- **Binds merge.** Same key pattern as a default = override it; a new pattern =
-  added on top. You don't have to re-list every default bind.
-- **Bad config is inert.** A typo, an unknown verb, a broken regex → the parse
-  fails, the error is logged, and the previously-loaded config keeps running. The
-  session never goes down over a config mistake; fix the file and save to
-  re-apply (live reload).
+- **Les sections remplacent.** Définissez `appearance { border-width 0 }` et seule
+  cette clé change ; le reste de `appearance` conserve ses valeurs par défaut.
+- **Les raccourcis fusionnent.** Même motif de touche qu'un raccourci par défaut =
+  il est remplacé ; un nouveau motif = il s'ajoute. Vous n'avez pas à ré-énumérer
+  tous les raccourcis par défaut.
+- **Une mauvaise configuration est inerte.** Une coquille, un verbe inconnu, une
+  expression régulière cassée → l'analyse échoue, l'erreur est consignée, et la
+  configuration précédemment chargée continue de s'exécuter. La session ne tombe
+  jamais à cause d'une erreur de configuration ; corrigez le fichier et
+  enregistrez pour réappliquer (rechargement à chaud).
 
-Two things about keys:
+Deux remarques sur les touches :
 
-- Binds follow the **letter**, not the physical key: `Mod+q` on azerty is the key
-  that *types* `q`. Caps Lock and Num Lock never affect binds.
-- `input { xkb-layout "fr" }` is how azerty works without `XKB_DEFAULT_*` env
-  vars.
+- Les raccourcis suivent la **lettre**, pas la touche physique : `Mod+q` sur azerty
+  est la touche qui *tape* `q`. Verr. Maj et Verr. Num n'affectent jamais les
+  raccourcis.
+- `input { xkb-layout "fr" }` est la façon dont azerty fonctionne sans les
+  variables d'environnement `XKB_DEFAULT_*`.
 
-## The main blocks
+## Les blocs principaux
 
-A quick map of what lives where. Each is optional; omit a block to take its
-defaults.
+Une carte rapide de ce qui se trouve où. Chacun est facultatif ; omettez un bloc
+pour en prendre les valeurs par défaut.
 
-| Block | What it controls |
+| Bloc | Ce qu'il contrôle |
 |---|---|
-| `mod "auto"` | The modifier all binds reference. `auto` = Alt nested, Super on a real session. Override with `alt` or `super`. |
-| `input { … }` | XKB layout / variant / options, and key `repeat-delay` / `repeat-rate`. |
-| `pan-step 200` | Pixels moved per pan action. |
-| `gaps 0` | Spacing (px) between tiled windows. `0` = gapless. |
-| `zoom-steps 1.0 0.5` | The zoom ladder: descending factors in `(0, 1]`. Fit-plane is always appended as the last rung. |
-| `resize { step-px step-share }` | Keyboard resize steps: pixels for absolute targets, a share fraction for weighted ones. |
-| `animations { enable duration-ms curve }` | Pan/zoom/window-move easing. `enable #false` (or `duration-ms 0`) = instant. |
-| `debug { trace #false }` | When on, appends every action and its resolved target to `~/.local/state/atlaswm/trace.log`. |
-| `appearance { … }` | Tab strip colours, window border width/colours, the resize-target highlight, and the jump-to-window label font/size/colours/keys. |
-| `binds { … }` | The keybind table — `"<pattern>" "<action>"` per line. See [Keybindings](@/docs/keybindings.md). |
-| `submaps { … }` | Modal bind tables (resize / planes / pan / your own). See [Keybindings](@/docs/keybindings.md#submaps). |
-| `rules { … }` | Window rules: match by app-id/title (regex), override target plane / tags / float / size / open-as-tab. See [Concepts](@/docs/concepts.md#window-rules). |
-| `anchors { … }` | Named viewport bookmarks seeded onto plane 1. See [Concepts](@/docs/concepts.md#anchors). |
-| `spawn-at-startup "cmd" "args"…` | Launch a program once at session start (a bar, wallpaper, …). Repeatable; not re-run on live reload. |
-| `outputs { … }` | Place monitors in the combined screen space by connector name, and optionally set each one's starting plane. |
-| `idle { timeout command }` | Built-in auto-lock: after `timeout` seconds idle, run `command` (your locker). Off by default. |
+| `mod "auto"` | Le modificateur que tous les raccourcis référencent. `auto` = Alt en imbriqué, Super sur une vraie session. À redéfinir avec `alt` ou `super`. |
+| `input { … }` | Disposition / variante / options XKB, et `repeat-delay` / `repeat-rate` des touches. |
+| `pan-step 200` | Pixels déplacés par action de panoramique. |
+| `gaps 0` | Espacement (px) entre les fenêtres tuilées. `0` = sans espace. |
+| `zoom-steps 1.0 0.5` | L'échelle de zoom : facteurs décroissants dans `(0, 1]`. Le « fit-plane » (ajustement au plan) est toujours ajouté comme dernier échelon. |
+| `resize { step-px step-share }` | Pas de redimensionnement au clavier : pixels pour les cibles absolues, une fraction de part pour les cibles pondérées. |
+| `animations { enable duration-ms curve }` | Lissage du panoramique/zoom/déplacement de fenêtre. `enable #false` (ou `duration-ms 0`) = instantané. |
+| `debug { trace #false }` | Quand activé, ajoute chaque action et sa cible résolue à `~/.local/state/atlaswm/trace.log`. |
+| `appearance { … }` | Couleurs des bandes d'onglets, largeur/couleurs des bordures de fenêtre, le surlignage de la cible de redimensionnement, et la police/taille/couleurs/touches des étiquettes de saut vers une fenêtre. |
+| `binds { … }` | La table des raccourcis — `"<pattern>" "<action>"` par ligne. Voir [Raccourcis clavier](@/docs/keybindings.md). |
+| `submaps { … }` | Tables de raccourcis modales (resize / planes / pan / les vôtres). Voir [Raccourcis clavier](@/docs/keybindings.md#submaps). |
+| `rules { … }` | Règles de fenêtre : correspondance par app-id/titre (regex), redéfinition du plan cible / des étiquettes / du flottant / de la taille / de l'ouverture en onglet. Voir [Concepts](@/docs/concepts.md#window-rules). |
+| `anchors { … }` | Signets de vue nommés, ensemencés sur le plan 1. Voir [Concepts](@/docs/concepts.md#anchors). |
+| `spawn-at-startup "cmd" "args"…` | Lancer un programme une fois au démarrage de la session (une barre, un fond d'écran, …). Répétable ; non relancé au rechargement à chaud. |
+| `outputs { … }` | Placer les moniteurs dans l'espace écran combiné par nom de connecteur, et éventuellement définir le plan de départ de chacun. |
+| `idle { timeout command }` | Verrouillage automatique intégré : après `timeout` secondes d'inactivité, exécute `command` (votre verrouilleur). Désactivé par défaut. |
 
-## A minimal config
+## Une configuration minimale
 
-You rarely need more than a handful of lines. A common starting point:
+Vous avez rarement besoin de plus que quelques lignes. Un point de départ courant :
 
 ```kdl
 mod "super"
@@ -88,19 +90,21 @@ binds {
 }
 ```
 
-That keeps every default bind, adds two of your own, picks Super as the mod,
-turns on 8 px gaps and animations, sets azerty, and autostarts a bar and
-wallpaper.
+Cela conserve tous les raccourcis par défaut, en ajoute deux à vous, choisit Super
+comme mod, active 8 px d'espacement et les animations, règle azerty, et lance
+automatiquement une barre et un fond d'écran.
 
-## The full reference
+## La référence complète
 
-Every key, with its compiled-in default value and an inline comment, lives in
-the configuration reference — reproduced verbatim from `DEFAULT_CONFIG` (a unit
-test keeps it from drifting from the code). It's the authoritative list:
+Chaque clé, avec sa valeur par défaut compilée et un commentaire en ligne, figure
+dans la référence de configuration — reproduite mot pour mot depuis
+`DEFAULT_CONFIG` (un test unitaire l'empêche de diverger du code). C'est la liste
+qui fait autorité :
 
-- In the repo: [`docs/config-reference.md`](https://github.com/elfangor/atlaswm/blob/master/docs/config-reference.md)
-- Or print it locally: `atlasctl default-config`
+- Dans le dépôt : [`docs/config-reference.md`](https://github.com/elfangor/atlaswm/blob/master/docs/config-reference.md)
+- Ou imprimez-la localement : `atlasctl default-config`
 
-The reference is the place to copy exact syntax for `rules`, `anchors`,
-`outputs`, `idle`, the width/height ratio verbs, marks, groups and the rest —
-all shown as commented examples you can uncomment and edit.
+La référence est l'endroit où copier la syntaxe exacte de `rules`, `anchors`,
+`outputs`, `idle`, des verbes de ratio largeur/hauteur, des marques, des groupes
+et du reste — tout est présenté sous forme d'exemples commentés que vous pouvez
+décommenter et modifier.

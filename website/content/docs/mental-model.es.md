@@ -4,9 +4,7 @@ description = "Plano, vista, filas, columnas, celdas, pestañas, divisiones y ve
 weight = 10
 +++
 
-<!-- TODO: translate to es (currently mirrors the English copy) -->
-
-atlaswm es un compositor Wayland de mosaico construido en torno a un **plano 2D
+atlaswm es un compositor Wayland de tilado construido en torno a un **plano 2D
 infinito**. Una vez que el vocabulario encaja, el resto de los atajos se siguen
 solos. Esta página es el vocabulario.
 
@@ -22,7 +20,7 @@ Tu monitor es una **vista**: un rectángulo que mira a una parte del plano. Lo
 plano, así que con dos monitores cada uno puede mirar un lugar distinto.
 
 ```text
-        el plano (sin límites)
+        el plano (ilimitado)
    ┌───────────────────────────────────────────┐
    │   ┌──────┐                                 │
    │   │ mail │     ┌─────────────────┐         │
@@ -31,7 +29,7 @@ plano, así que con dos monitores cada uno puede mirar un lugar distinto.
    │   ┌────────┐   │                 │         │
    │   │ chat   │   └─────────────────┘         │
    │   └────────┘                ┌────────┐     │
-   │                             │ browser│     │
+   │                             │browser │     │
    │                             └────────┘     │
    └───────────────────────────────────────────┘
 ```
@@ -42,7 +40,7 @@ trae a la vista.
 
 ## Filas, columnas, celdas
 
-Dentro de un plano, las ventanas en mosaico se organizan jerárquicamente:
+Dentro de un plano, las ventanas tiladas se organizan jerárquicamente:
 
 - Un plano es una pila vertical de **filas**.
 - Una fila es una secuencia horizontal de **columnas**.
@@ -54,9 +52,9 @@ Dentro de un plano, las ventanas en mosaico se organizan jerárquicamente:
             │
             └ una columna son celdas apiladas de arriba a abajo:
                  ┌──────┐
-                 │ cell │
+                 │celda │
                  ├──────┤
-                 │ cell │
+                 │celda │
                  └──────┘
 ```
 
@@ -77,23 +75,26 @@ Una celda no es solo una ventana — puede contener un árbol arbitrario:
 
 ## Flotantes y pantalla completa
 
-- Una ventana **flotante** se saca del mosaico y se posiciona libremente;
+- Una ventana **flotante** se saca del tilado y se posiciona libremente;
   arrástrala con `Mod` + clic izquierdo, redimensiona con `Mod` + clic derecho.
 - La **pantalla completa** lleva una ventana a todo el monitor, por encima de las
-  barras y todo lo demás, y la restaura a su hueco en mosaico al desactivarla.
+  barras y todo lo demás, y la restaura a su hueco tilado al desactivarla.
 
 ## Más allá de un plano
 
 El plano es solo el comienzo. atlaswm te da un **conjunto de planos** (como
 espacios de trabajo, pero cada uno es su propio lienzo infinito), **etiquetas**
-libres en las ventanas, blocs **gather/summon** que reúnen temporalmente las
-ventanas etiquetadas, **grupos** desconectados (clústeres de mosaicos que puedes
-mover y etiquetar como una unidad), **anclas** (marcadores de vista con nombre), y
-una **vista general** global que muestra cada plano como un mini-lienzo en vivo.
-Estas son las primitivas que compones en tu flujo de trabajo.
+libres en las ventanas, blocs ocultos **gather/summon** que reúnen temporalmente
+las ventanas etiquetadas, **grupos** desconectados (clústeres de ventanas tiladas
+que puedes mover y etiquetar como una unidad), **anclas** (marcadores de vista con
+nombre), y una **vista general** global que muestra cada plano como un mini-lienzo
+en vivo. Estas son las primitivas que compones en tu flujo de trabajo.
 
-Next: [install atlaswm](@/docs/installation.md) and walk through the
-[first run](@/docs/first-run.md). The deeper model — planes, tags, scratchpads,
-anchors, marks, groups — lives in [Concepts](@/docs/concepts.md), and the
-[workflow recipes](@/docs/recipe-niri-like.md) compose these primitives into
-ready-to-use configs.
+Siguiente: [instala atlaswm](@/docs/installation.md) y recorre la
+[primera ejecución](@/docs/first-run.md). El modelo más profundo — planos,
+etiquetas, blocs ocultos, anclas, marcas, grupos — vive en
+[Conceptos](@/docs/concepts.md), y las
+[recetas de flujo de trabajo](@/docs/recipe-niri-like.md) componen estas
+primitivas en configuraciones listas para usar.
+</content>
+</invoke>

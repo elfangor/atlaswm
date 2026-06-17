@@ -7,8 +7,6 @@ sort_by = "weight"
 weight = 0
 +++
 
-<!-- TODO: translate to fr (currently mirrors the English copy) -->
-
 Bienvenue dans la documentation d'atlaswm. atlaswm est un compositeur Wayland
 construit autour d'un **plan 2D infini** : les fenêtres sont placées n'importe où
 sur une toile sans limites, et votre écran est une vue que vous déplacez dessus,
@@ -17,10 +15,10 @@ en X et en Y.
 Voici la **boîte à outils**. Les pages ici parcourent le modèle mental,
 l'installation et le lancement d'atlaswm, et les primitives — plans, étiquettes,
 ardoises, groupes, ancres, zoom/aperçu, raccourcis, sous-modes et règles de
-fenêtres — que vous composez en le flux que vous voulez.
+fenêtres — que vous assemblez pour obtenir le flux de travail voulu.
 
-New here? Read the [mental model](@/docs/mental-model.md) (the vocabulary that
-makes everything obvious), then [install it](@/docs/installation.md) and try the
-[first run](@/docs/first-run.md). When you're ready to shape it, the
-[workflow recipes](@/docs/recipe-niri-like.md) are copy-paste configs for niri-,
-driftwm-, i3/sway-like and spatial setups.
+Nouveau ici ? Lisez le [modèle mental](@/docs/mental-model.md) (le vocabulaire qui
+rend tout évident), puis [installez-le](@/docs/installation.md) et essayez le
+[premier lancement](@/docs/first-run.md). Quand vous serez prêt à le façonner, les
+[recettes de flux de travail](@/docs/recipe-niri-like.md) sont des configs à
+copier-coller pour des installations façon niri, driftwm, i3/sway ou spatiales.

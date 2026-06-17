@@ -4,129 +4,134 @@ description = "NVIDIA EGL/dmabuf, thème de curseur, particularités en imbriqu�
 weight = 80
 +++
 
-<!-- TODO: translate to fr (currently mirrors the English copy) -->
-
-Practical fixes for the things that actually come up. When in doubt, read the
-session log first: a real session redirects stderr to
-`$XDG_STATE_HOME/atlaswm/session.log` (`~/.local/state/atlaswm/session.log`,
-plus `.old` for the previous run). Turn on `debug { trace #true }` for an action
-trace when a keybind misbehaves.
+Des correctifs pratiques pour les choses qui surviennent réellement. En cas de
+doute, lisez d'abord le journal de session : une vraie session redirige stderr vers
+`$XDG_STATE_HOME/atlaswm/session.log` (`~/.local/state/atlaswm/session.log`, plus
+`.old` pour l'exécution précédente). Activez `debug { trace #true }` pour une trace
+d'actions quand un raccourci se comporte mal.
 
 ## NVIDIA
 
-atlaswm's DRM backend is developed and daily-driven on a GeForce RTX 3080
-(Ampere) on the `nvidia-open` open kernel modules — that path works on that exact
-card. A few things to know:
+Le backend DRM d'atlaswm est développé et utilisé au quotidien sur une GeForce RTX
+3080 (Ampere) avec les modules noyau ouverts `nvidia-open` — ce chemin fonctionne
+sur cette carte précise. Quelques points à connaître :
 
-**EGL is provided by the system driver.** NVIDIA's EGL comes from
-`/run/opengl-driver` (the NixOS driver path) via GLVND; the session needs no
-`nixGL` wrapping. `nvidia-drm.modeset=1` must be set — it already is if you run
-any Wayland compositor today.
+**EGL est fourni par le pilote système.** L'EGL de NVIDIA provient de
+`/run/opengl-driver` (le chemin du pilote NixOS) via GLVND ; la session n'a besoin
+d'aucun enveloppage `nixGL`. `nvidia-drm.modeset=1` doit être activé — il l'est déjà
+si vous exécutez un compositor Wayland quelconque aujourd'hui.
 
-**dmabuf + explicit sync go together.** atlaswm advertises
-`zwp_linux_dmabuf_v1` *together with* `wp_linux_drm_syncobj_manager_v1`
-(explicit sync). On NVIDIA these are a pair: NVIDIA's egl-wayland reads its render
-device from the dmabuf global and then takes the dmabuf + explicit-sync path —
-advertising dmabuf *without* explicit sync makes NVIDIA client EGL init fail with
-`EGL_BAD_ALLOC` / "failed to allocate resources", and GL clients (kitty, …) won't
-spawn. atlaswm ships both, so this is handled; it's listed here because if you
-ever see those EGL allocation errors in `session.log`, this is the area to look
-at.
+**dmabuf + explicit sync vont de pair.** atlaswm annonce `zwp_linux_dmabuf_v1`
+*conjointement à* `wp_linux_drm_syncobj_manager_v1` (explicit sync). Sur NVIDIA,
+ils forment une paire : l'egl-wayland de NVIDIA lit son périphérique de rendu depuis
+le global dmabuf puis emprunte le chemin dmabuf + explicit-sync — annoncer dmabuf
+*sans* explicit sync fait échouer l'initialisation EGL des clients NVIDIA avec
+`EGL_BAD_ALLOC` / "failed to allocate resources", et les clients GL (kitty, …) ne
+démarrent pas. atlaswm fournit les deux, c'est donc géré ; c'est listé ici car si
+vous voyez un jour ces erreurs d'allocation EGL dans `session.log`, c'est le domaine
+à examiner.
 
-**Benign warnings.** `MESA-LOADER` / `libEGL … fd -1` warnings are Mesa's loader
-probing and failing before NVIDIA's EGL succeeds — they're noise, not a failure.
-The `Unable to become drm master` warning under logind is also benign (it only
-gates VT-switch master handoff; a modern kernel grants modeset).
+**Avertissements bénins.** Les avertissements `MESA-LOADER` / `libEGL … fd -1` sont
+le chargeur de Mesa qui sonde et échoue avant que l'EGL de NVIDIA ne réussisse — ce
+sont du bruit, pas un échec. L'avertissement `Unable to become drm master` sous
+logind est lui aussi bénin (il ne gouverne que le transfert de master au changement
+de VT ; un noyau moderne accorde le modeset).
 
-**A hard GPU freeze is usually a firmware fault, not atlaswm.** A frozen screen
-that needs a reboot on this hardware has been an NVIDIA GPU firmware fault (Xid 62
-GSP/PMU halt), not a compositor bug. atlaswm has GPU-hang resilience: a sustained
-render failure drops you cleanly back to your greeter within ~5 s (with a clear
-`session.log` error) instead of holding a silently-broken frozen session. It
-can't *un-wedge* the GPU — that needs a reboot — but you won't sit on a black
-screen wondering.
+**Un gel franc du GPU est généralement une faute du firmware, pas atlaswm.** Un écran
+gelé qui nécessite un redémarrage sur ce matériel a été une faute du firmware du GPU
+NVIDIA (Xid 62, arrêt GSP/PMU), pas un bug du compositor. atlaswm dispose d'une
+résilience aux blocages GPU : un échec de rendu prolongé vous ramène proprement à
+votre greeter en ~5 s (avec une erreur claire dans `session.log`) au lieu de
+maintenir une session silencieusement cassée et gelée. Il ne peut pas *débloquer* le
+GPU — cela demande un redémarrage — mais vous ne resterez pas devant un écran noir à
+vous interroger.
 
-## Cursor looks like a plain X arrow
+## Le curseur ressemble à une simple flèche X
 
-The DRM backend draws its own cursor and loads the XCursor theme from
-`XCURSOR_THEME` / `XCURSOR_SIZE`. If you get the default arrow, set those env
-vars to your theme (e.g. a catppuccin cursor) in your session environment. (The
-nested backend lets the host draw the cursor, so this only affects the real
-session.)
+Le backend DRM dessine son propre curseur et charge le thème XCursor depuis
+`XCURSOR_THEME` / `XCURSOR_SIZE`. Si vous obtenez la flèche par défaut, réglez ces
+variables d'environnement sur votre thème (p. ex. un curseur catppuccin) dans
+l'environnement de votre session. (Le backend imbriqué laisse l'hôte dessiner le
+curseur, cela n'affecte donc que la vraie session.)
 
-## Nested under Hyprland (and other hosts)
+## En imbriqué sous Hyprland (et autres hôtes)
 
-Running nested is the dev path, with a couple of quirks:
+L'exécution en imbriqué est le chemin de développement, avec quelques particularités :
 
-- **`Mod` is Alt nested.** `mod "auto"` resolves to Alt while nested so it never
-  fights the host's Super binds. If a bind seems dead, check whether the host
-  compositor grabbed that chord first.
-- **Some host binds win.** A chord the host compositor has bound globally may
-  never reach atlaswm. Pick binds the host doesn't use, or test the conflicting
-  ones in a real session.
-- **Keyboard layout.** Nested follows `XKB_DEFAULT_LAYOUT` until you set
-  `input { xkb-layout "fr" }` in the config. Don't test azerty binds with bare
-  qwerty assumptions.
+- **`Mod` est Alt en imbriqué.** `mod "auto"` se résout en Alt en imbriqué pour ne
+  jamais entrer en conflit avec les raccourcis Super de l'hôte. Si un raccourci
+  semble inactif, vérifiez si le compositor hôte a capté cet accord en premier.
+- **Certains raccourcis de l'hôte l'emportent.** Un accord que le compositor hôte a
+  lié globalement peut ne jamais atteindre atlaswm. Choisissez des raccourcis que
+  l'hôte n'utilise pas, ou testez ceux en conflit dans une vraie session.
+- **Disposition clavier.** L'imbriqué suit `XKB_DEFAULT_LAYOUT` jusqu'à ce que vous
+  définissiez `input { xkb-layout "fr" }` dans la configuration. Ne testez pas des
+  raccourcis azerty avec des suppositions de qwerty nu.
 
-## Screen sharing
+## Partage d'écran
 
-atlaswm captures the screen via **wlr-screencopy** (shm and dmabuf zero-copy
-paths, cursor exclusion honored). For the desktop-portal flow (Google Meet,
-Discord, OBS PipeWire capture), it rides **xdg-desktop-portal-wlr (xdpw)**, which
-does the D-Bus portal, the picker and the PipeWire stream.
+atlaswm capture l'écran via **wlr-screencopy** (chemins shm et dmabuf zéro-copie,
+exclusion du curseur honorée). Pour le flux desktop-portal (Google Meet, Discord,
+capture OBS PipeWire), il s'appuie sur **xdg-desktop-portal-wlr (xdpw)**, qui assure
+le portail D-Bus, le sélecteur et le flux PipeWire.
 
-**Install and route xdpw (NixOS):**
+**Installer et router xdpw (NixOS) :**
 
 ```nix
 xdg.portal.wlr.enable = true;
 xdg.portal.config.atlaswm."org.freedesktop.impl.portal.ScreenCast" = [ "wlr" ];
 ```
 
-**The activation-environment gotcha.** xdg-desktop-portal is started by
-D-Bus/systemd with its own environment. For the portal to route ScreenCast to the
-wlr backend it must see `XDG_CURRENT_DESKTOP=atlaswm` in that environment — and on
-a real session atlaswm pushes it there (`dbus-update-activation-environment`),
-exactly like sway/Hyprland sessions do. If a share still fails with
-**"must be authorized to share your screen"** even after you allow it, the
-ScreenCast interface probably wasn't exposed because that env wasn't set — make
-sure you're on a freshly-rebuilt session (a stale running compositor from before
-a rebuild is the usual culprit; relogin, or reboot if relogin doesn't kill it).
+**Le piège de l'environnement d'activation.** xdg-desktop-portal est démarré par
+D-Bus/systemd avec son propre environnement. Pour que le portail route ScreenCast
+vers le backend wlr, il doit voir `XDG_CURRENT_DESKTOP=atlaswm` dans cet
+environnement — et sur une vraie session atlaswm l'y pousse
+(`dbus-update-activation-environment`), exactement comme le font les sessions
+sway/Hyprland. Si un partage échoue toujours avec **« must be authorized to share
+your screen »** même après l'avoir autorisé, c'est probablement que l'interface
+ScreenCast n'a pas été exposée parce que cet env n'était pas réglé — assurez-vous
+d'être sur une session fraîchement reconstruite (un compositor encore en cours
+d'avant une reconstruction est le coupable habituel ; reconnectez-vous, ou
+redémarrez si la reconnexion ne le tue pas).
 
-**Two monitors.** Full-monitor capture works; the portal picker (a `slurp`/dmenu
-chooser via xdpw) selects which monitor.
+**Deux moniteurs.** La capture plein moniteur fonctionne ; le sélecteur du portail
+(un sélecteur `slurp`/dmenu via xdpw) choisit quel moniteur.
 
-**If xdpw won't start** with `Compositor supports neither ext_image_copy_capture
-or wlr_screencopy!`, it needs both `zwlr_screencopy_manager_v1` *and*
-`zwp_linux_dmabuf_v1` — atlaswm advertises both, so this points at an old binary;
-clear the systemd failure with `systemctl --user reset-failed
-xdg-desktop-portal-wlr` and relogin into the current build.
+**Si xdpw ne démarre pas** avec `Compositor supports neither ext_image_copy_capture
+or wlr_screencopy!`, il lui faut à la fois `zwlr_screencopy_manager_v1` *et*
+`zwp_linux_dmabuf_v1` — atlaswm annonce les deux, cela pointe donc vers un ancien
+binaire ; effacez l'échec systemd avec `systemctl --user reset-failed
+xdg-desktop-portal-wlr` et reconnectez-vous dans la version actuelle.
 
-Self-driven tools confirm the path independently: `grim` (full-output and
-`-g "x,y wxh"` region), `grim -o DP-1` (one monitor), and `wf-recorder` all
-capture correctly oriented frames.
+Des outils que l'on pilote soi-même confirment le chemin indépendamment : `grim`
+(plein écran et région `-g "x,y wxh"`), `grim -o DP-1` (un seul moniteur), et
+`wf-recorder` capturent tous des images correctement orientées.
 
-## GL clients are slow to spawn
+## Les clients GL sont lents à démarrer
 
-A noticeable delay opening each GL client (a terminal, a browser) on NVIDIA is
-the Mesa EGL probe failing before NVIDIA's EGL succeeds (~300 ms/client). It's
-cosmetic — the client does start. (A glvnd pin that skips the Mesa probe was
-tried and reverted because it broke EGL after a bundled rebuild; it's a known
-trade-off, not a bug to fix in the config.)
+Un délai notable à l'ouverture de chaque client GL (un terminal, un navigateur) sur
+NVIDIA est la sonde EGL de Mesa qui échoue avant que l'EGL de NVIDIA ne réussisse
+(~300 ms/client). C'est cosmétique — le client démarre bel et bien. (Un épinglage
+glvnd qui saute la sonde Mesa a été essayé puis annulé car il cassait l'EGL après
+une reconstruction groupée ; c'est un compromis connu, pas un bug à corriger dans la
+configuration.)
 
-## A config change didn't apply
+## Un changement de configuration ne s'est pas appliqué
 
-Config is live-reloaded within a second of saving — *if it parses*. A typo, an
-unknown verb or a broken regex makes the whole reload fail, the error is logged,
-and the **previous config keeps running**. So if a change seems ignored, check
-`session.log` (or run `atlasctl default-config` to confirm exact syntax) — you've
-probably got a parse error keeping the last-good config alive. Fix and save to
-re-apply.
+La configuration est rechargée à chaud dans la seconde qui suit l'enregistrement —
+*si elle s'analyse*. Une coquille, un verbe inconnu ou une regex cassée fait échouer
+tout le rechargement, l'erreur est consignée, et la **configuration précédente
+continue de s'exécuter**. Donc si un changement semble ignoré, consultez
+`session.log` (ou exécutez `atlasctl default-config` pour confirmer la syntaxe
+exacte) — vous avez probablement une erreur d'analyse qui maintient en vie la
+dernière configuration valide. Corrigez et enregistrez pour réappliquer.
 
-## XWayland app issues
+## Problèmes d'applications XWayland
 
-atlaswm runs X11 apps (Steam, Discord, older toolkits) via XWayland — no extra
-setup. `echo $DISPLAY` in a terminal should print `:N`. Tiled X11 windows ignore
-client-side move/resize (the layout owns tiled geometry, same as Wayland);
-float them (`Mod+space` or a `float #true` rule) to drag/resize freely.
-Override-redirect surfaces (some menus/tooltips) are best-effort positioned when
-the plane is panned/zoomed.
+atlaswm exécute les applications X11 (Steam, Discord, anciens toolkits) via XWayland
+— sans configuration supplémentaire. `echo $DISPLAY` dans un terminal devrait
+afficher `:N`. Les fenêtres X11 tuilées ignorent le déplacement/redimensionnement
+côté client (la disposition possède la géométrie tuilée, comme pour Wayland) ;
+rendez-les flottantes (`Mod+space` ou une règle `float #true`) pour les
+déplacer/redimensionner librement. Les surfaces override-redirect (certains menus /
+infobulles) sont positionnées au mieux quand le plan est en panoramique/zoom.

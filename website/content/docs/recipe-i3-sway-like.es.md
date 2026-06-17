@@ -4,31 +4,32 @@ description = "Planos como espacios de trabajo numerados, divisiones h/v recursi
 weight = 120
 +++
 
-<!-- TODO: translate to es (currently mirrors the English copy) -->
+i3 y sway son tiladores manuales: divides contenedores en horizontal o vertical,
+los anidas, colapsas pilas en pestañas y paginas entre espacios de trabajo
+numerados. atlaswm tiene todas esas piezas — divisiones recursivas, pestañas a
+nivel del WM, y un conjunto de [planos](@/docs/concepts.md#planes) que puedes
+manejar como espacios de trabajo — así que encaja con la memoria muscular de i3 de
+forma limpia, con un plano infinito bajo cada espacio de trabajo en lugar de una
+pantalla fija.
 
-i3 and sway are manual tilers: you split containers horizontally or vertically,
-nest them, collapse stacks into tabs, and page between numbered workspaces.
-atlaswm has all of those pieces — recursive splits, WM-level tabs, and a pool of
-[planes](@/docs/concepts.md#planes) you can drive like workspaces — so it maps
-onto i3 muscle memory cleanly, with an infinite plane underneath each workspace
-instead of a fixed screen.
+## Cómo se siente
 
-## What it feels like
+`Mod+1`…`Mod+9` saltan entre planos-como-espacios-de-trabajo. Dentro de un plano
+divides la celda enfocada en horizontal o vertical y la ventana nueva aterriza *en
+el sitio*, al estilo i3; las divisiones anidadas te dan el clásico árbol de
+contenedores. Colapsa una columna en pestañas cuando se llene. Es el control de
+disposición deliberado y manual por el que se ama a i3 — la diferencia es que cada
+espacio de trabajo es un atlas 2D, así que un espacio de trabajo nunca «se queda
+sin sitio».
 
-`Mod+1`…`Mod+9` jump between planes-as-workspaces. Within a plane you split the
-focused cell horizontally or vertically and the new window lands *in place*,
-i3-style; nested splits give you the classic container tree. Collapse a column
-into tabs when it's crowded. It's the deliberate, manual layout control i3 is
-loved for — the difference is each workspace is a 2D atlas, so a workspace never
-"runs out of room."
+## Las primitivas de atlaswm que usa
 
-## The atlaswm primitives it uses
-
-- **Planes as workspaces** (`plane-switch:<n>`, 1-based, autocreated on demand).
-- **Recursive splits in place** (`spawn-split-h` / `spawn-split-v`).
-- **WM-level tabs** (`toggle-tabs`, `tab-next` / `tab-prev`).
-- **Directional focus and move** (`focus-*`, `move-*`).
-- **Move window to workspace** (`window-to-plane-next` / `-prev`).
+- **Planos como espacios de trabajo** (`plane-switch:<n>`, en base 1, autocreados
+  bajo demanda).
+- **Divisiones recursivas en el sitio** (`spawn-split-h` / `spawn-split-v`).
+- **Pestañas a nivel del WM** (`toggle-tabs`, `tab-next` / `tab-prev`).
+- **Foco y movimiento direccionales** (`focus-*`, `move-*`).
+- **Mover ventana a espacio de trabajo** (`window-to-plane-next` / `-prev`).
 
 ## Config
 
@@ -36,23 +37,23 @@ loved for — the difference is each workspace is a 2D atlas, so a workspace nev
 mod "super"
 
 binds {
-    // Workspaces = planes. plane-switch:N is 1-based and autocreates on the way.
+    // Espacios de trabajo = planos. plane-switch:N es base 1 y autocrea por el camino.
     "Mod+ampersand"  "plane-switch:1"
     "Mod+eacute"     "plane-switch:2"
     "Mod+quotedbl"   "plane-switch:3"
     "Mod+apostrophe" "plane-switch:4"
 
-    // Splits, in place (i3's split-h / split-v + the new window).
+    // Divisiones, en el sitio (el split-h / split-v de i3 + la ventana nueva).
     "Mod+Ctrl+Return" "spawn-split-h"
     "Mod+Ctrl+Shift+Return" "spawn-split-v"
     "Mod+Return" "spawn-column"
 
-    // Tabs (i3 stacking/tabbed layout).
+    // Pestañas (disposición apilada/con pestañas de i3).
     "Mod+t" "toggle-tabs"
     "Mod+Tab" "tab-next"
     "Mod+Shift+Tab" "tab-prev"
 
-    // Directional focus + move, vim keys.
+    // Foco + movimiento direccionales, teclas vim.
     "Mod+h" "focus-left"
     "Mod+j" "focus-down"
     "Mod+k" "focus-up"
@@ -62,41 +63,46 @@ binds {
     "Mod+Shift+k" "move-up"
     "Mod+Shift+l" "move-right"
 
-    // Float toggle + fullscreen, i3-style.
+    // Alternar flotante + pantalla completa, estilo i3.
     "Mod+space" "toggle-float"
     "Mod+f" "fullscreen"
 }
 ```
 
-> **The number-row caveat.** i3 binds `Mod+1`…`Mod+9`. Binds follow the *letter
-> the key types*, not the physical position — so on **azerty/fr** the top-row keys
-> type `&`, `é`, `"`, `'`, … (digits need Shift), which is what the example above
-> binds (`ampersand`, `eacute`, `quotedbl`, `apostrophe`). On a **qwerty** layout
-> use `"Mod+1" "plane-switch:1"` and so on. Match the keysyms your keyboard
-> actually produces — run with `debug { trace #true }` to see what a key reports.
+> **La advertencia de la fila de números.** i3 asigna `Mod+1`…`Mod+9`. Los atajos
+> siguen la *letra que escribe la tecla*, no la posición física — así que en
+> **azerty/fr** las teclas de la fila superior escriben `&`, `é`, `"`, `'`, …
+> (los dígitos necesitan Shift), que es lo que asigna el ejemplo de arriba
+> (`ampersand`, `eacute`, `quotedbl`, `apostrophe`). En una distribución
+> **qwerty** usa `"Mod+1" "plane-switch:1"` y así sucesivamente. Haz coincidir los
+> keysyms que tu teclado produce realmente — ejecuta con `debug { trace #true }`
+> para ver qué reporta una tecla.
 
 <figure class="viewport-frame" style="margin:1.5rem 0">
   <figcaption class="viewport-frame__tab">GIF</figcaption>
   <div class="viewport-frame__inner">
-    <div class="media-slot" role="img" aria-label="i3/sway-like layout: splitting cells horizontally and vertically in place, collapsing a column into tabs, and switching between planes used as numbered workspaces.">
-      <span><b>GIF</b>i3/sway-like — in-place splits, tabbed columns, and plane-as-workspace switching.</span>
+    <div class="media-slot" role="img" aria-label="Disposición estilo i3/sway: dividiendo celdas en horizontal y vertical en el sitio, colapsando una columna en pestañas, y cambiando entre planos usados como espacios de trabajo numerados.">
+      <span><b>GIF</b>estilo i3/sway — divisiones en el sitio, columnas con pestañas y cambio de plano-como-espacio-de-trabajo.</span>
     </div>
   </div>
 </figure>
 
-## When to use it
+## Cuándo usarla
 
-- You're coming from i3 or sway and want your bindings and habits to carry over.
-- You prefer **manual, deliberate** layout control over automatic tiling.
-- You want numbered workspaces — but with room to spread out inside each one.
+- Vienes de i3 o sway y quieres que tus atajos y hábitos se trasladen.
+- Prefieres el control de disposición **manual y deliberado** sobre el tilado
+  automático.
+- Quieres espacios de trabajo numerados — pero con sitio para extenderte dentro de
+  cada uno.
 
-## Mix it up
+## Combínala
 
-Add [window rules](@/docs/concepts.md#window-rules) to send apps to a fixed plane
-(`plane 2` for the browser) the way i3's `assign` does; use
-[gather/summon](@/docs/concepts.md#scratchpads-gather-and-summon) for an i3
-scratchpad-on-steroids; or pan/zoom within a workspace when one plane gets busy
-instead of opening another. See also
-[niri-like](@/docs/recipe-niri-like.md),
-[driftwm-like](@/docs/recipe-driftwm-like.md) and
-[spatial hub](@/docs/recipe-spatial-hub.md).
+Añade [reglas de ventana](@/docs/concepts.md#window-rules) para enviar apps a un
+plano fijo (`plane 2` para el navegador) como hace el `assign` de i3; usa
+[gather/summon](@/docs/concepts.md#scratchpads-gather-and-summon) como un bloc
+oculto de i3 con esteroides; o desplázate y haz zoom dentro de un espacio de
+trabajo cuando un plano se llene, en vez de abrir otro. Mira también
+[estilo niri](@/docs/recipe-niri-like.md),
+[estilo driftwm](@/docs/recipe-driftwm-like.md) y
+[centro espacial y satélites](@/docs/recipe-spatial-hub.md).
+</content>
