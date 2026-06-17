@@ -1656,7 +1656,18 @@ qwerty assumptions).
 - **XWayland** (raised in priority: required for Steam — most games are X11)
 - **Gaming / Steam**: pointer-constraints + relative-pointer protocols
   (mouse-look in games), fullscreen (M2), idle-inhibit, direct scanout on
-  the DRM backend for performance; consider tearing-control later
+  the DRM backend for performance; consider tearing-control later.
+  **tearing-control INVESTIGATED + DEFERRED (2026-06-17):** smithay 0.7's
+  `DrmCompositor` cannot do tearing/async page-flips — its `FrameFlags`
+  (the only knob `queue_frame` exposes) has only plane-scanout options, no
+  `ALLOW_TEARING`/async-flip, and there is NO `DRM_MODE_PAGE_FLIP_ASYNC`
+  anywhere in smithay 0.7's DRM backend (`DrmSurface`/`DrmCompositor`). Also
+  smithay 0.7 has no `wp_tearing_control` helper (would be hand-wired). So
+  advertising `wp_tearing_control_v1` would be a **cosmetic no-op** (every
+  frame still vsync'd → zero latency benefit, but games think tearing is
+  available) — worse than not advertising it. Needs upstream smithay async-flip
+  support OR a raw-DRM present rework bypassing `DrmCompositor`; its own future
+  project, NOT a quick win. Do not advertise it until atlaswm can actually tear.
 - **Screen sharing (Meet/Discord)**: pipewire ScreenCast via
   xdg-desktop-portal — either implement wlr-screencopy and ride
   xdg-desktop-portal-wlr, or ship a small portal backend like niri does;
