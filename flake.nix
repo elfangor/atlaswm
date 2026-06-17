@@ -65,12 +65,24 @@
             # Hyprland's start-hyprland it needs no nixGL — libglvnd (wrapped
             # above) dispatches to the system NVIDIA driver at
             # /run/opengl-driver, the same path the dev-shell hardware test used.
+            #
+            # The DRM backend rasterizes its OWN cursor from an xcursor theme
+            # (cursor.rs), unlike winit where the host draws it. With no
+            # XCURSOR_THEME set, atlaswm looks for the nonexistent "default"
+            # theme and falls back to an ugly synthesized square. Ship a real
+            # cursor out-of-the-box by bundling Adwaita's cursors and pointing
+            # at them — `--set-default` so a user's own XCURSOR_THEME still
+            # wins, `--prefix` so their XCURSOR_PATH (e.g. ~/.icons themes) is
+            # preserved and still searched.
             makeWrapper "$out/bin/atlaswm" "$out/bin/start-atlaswm" \
               --add-flags "--session" \
               --set XDG_CURRENT_DESKTOP atlaswm \
               --set XDG_SESSION_TYPE wayland \
               --set XDG_SESSION_DESKTOP atlaswm \
-              --set RUST_BACKTRACE 1
+              --set RUST_BACKTRACE 1 \
+              --set-default XCURSOR_THEME Adwaita \
+              --set-default XCURSOR_SIZE 24 \
+              --prefix XCURSOR_PATH : "${pkgs.adwaita-icon-theme}/share/icons"
             # Point the session entry at the ABSOLUTE launcher path: greeters
             # run the .desktop Exec without sessionPackages on PATH (Hyprland's
             # entry does the same with start-hyprland).
