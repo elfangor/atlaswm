@@ -694,10 +694,14 @@ fn connector_connected(
     );
     let _global = output.create_global::<crate::AtlasState>(&state.display_handle);
     // Stack every output at (0,0) for now; multi-output positioning is
-    // Phase 3. (1,0,scale,transform) reset to identity/native.
+    // Phase 3. The transform comes from the per-output config
+    // (`outputs { "<name>" transform="90" }`); Normal is the native pass-
+    // through. DrmCompositor (built with &output below) rotates scan-out for
+    // a 90/180/270 panel.
     let position = (0, 0);
+    let transform = state.configured_output_transform(&name);
     output.set_preferred(wl_mode);
-    output.change_current_state(Some(wl_mode), None, None, Some(position.into()));
+    output.change_current_state(Some(wl_mode), Some(transform), None, Some(position.into()));
     state.space.map_output(&output, position);
 
     // Create the DrmSurface + DrmCompositor for this crtc. The renderer's

@@ -762,6 +762,17 @@ impl AtlasState {
             .and_then(|o| o.plane)
     }
 
+    /// An output's explicitly-configured display transform (`outputs {
+    /// "<name>" transform="90" }`), `Normal` if the config doesn't name it.
+    pub fn configured_output_transform(&self, name: &str) -> smithay::utils::Transform {
+        self.config
+            .outputs
+            .iter()
+            .find(|o| o.name == name)
+            .map(|o| o.transform)
+            .unwrap_or(smithay::utils::Transform::Normal)
+    }
+
     // ── Plane pool ────────────────────────────────────────────────────
 
     /// The layout currently VIEWED/interacted-with: the gather layout
@@ -1915,6 +1926,61 @@ impl AtlasState {
         }
     }
 
+    /// Re-apply per-output config (position + transform) after a live config
+    /// reload. For each known output whose configured transform differs from
+    /// its current one, call `change_current_state` (DrmCompositor reads the
+    /// output transform per frame, so the next render rotates) and re-derive
+    /// the dependent geometry (global_pos / viewport size / reference_size).
+    /// No-op when nothing changed — the common reload path is untouched.
+    pub fn apply_output_config(&mut self) {
+        // Collect (idx, name) first so the &self.config borrow in the accessors
+        // doesn't fight the &mut self.outputs writes below.
+        let names: Vec<(usize, String)> = self
+            .outputs
+            .iter()
+            .enumerate()
+            .map(|(i, o)| (i, o.output.name()))
+            .collect();
+        let mut geometry_changed = false;
+        for (idx, name) in names {
+            let want_transform = self.configured_output_transform(&name);
+            let cur_transform = self.outputs[idx].output.current_transform();
+            if want_transform != cur_transform {
+                let mode = self.outputs[idx].output.current_mode();
+                self.outputs[idx].output.change_current_state(
+                    mode,
+                    Some(want_transform),
+                    None,
+                    None,
+                );
+                geometry_changed = true;
+            }
+            // Position: an explicit config x/y wins; recompute global_pos.
+            if let Some(pos) = self.configured_output_pos(&name) {
+                if self.outputs[idx].global_pos != pos {
+                    self.outputs[idx].global_pos = pos;
+                    geometry_changed = true;
+                }
+            }
+        }
+        if geometry_changed {
+            // The transformed logical size feeds the viewport/reference size.
+            // Recompute for every output the same way creation does.
+            for idx in 0..self.outputs.len() {
+                let sz = self.output_size(idx);
+                let size = atlas_layout::Size { w: sz.w, h: sz.h };
+                self.outputs[idx].usable =
+                    smithay::utils::Rectangle::from_size((sz.w, sz.h).into());
+                self.outputs[idx].viewport.set_size(size);
+            }
+            let active_sz = self.output_size(self.active_output);
+            self.set_reference_size_all(atlas_layout::Size {
+                w: active_sz.w,
+                h: active_sz.h,
+            });
+        }
+    }
+
     /// Push the output size onto every plane as its content `reference_size`
     /// (default column widths / row heights), so a winit resize updates all
     /// planes (not just the one currently shown). This is the CONTENT
@@ -2443,6 +2509,7 @@ impl AtlasState {
         if repeat_changed {
             keyboard.change_repeat_info(repeat_delay, repeat_rate);
         }
+        self.apply_output_config();
         self.sync_layout();
         tracing::info!("config reloaded");
     }
