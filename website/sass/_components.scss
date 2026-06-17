@@ -263,8 +263,10 @@ pre code {
   padding: 10px;
   overflow: hidden;
 }
-// the little label tab in the corner
+// the little label tab in the corner — hidden: it read as a stray purple bar,
+// and "GIF" was wrong once real <video> clips landed.
 .viewport-frame__tab {
+  display: none;
   position: absolute;
   top: -1px;
   left: 16px;
