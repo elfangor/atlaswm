@@ -24,6 +24,13 @@ impl CompositorHandler for AtlasState {
         &mut self.compositor_state
     }
 
+    fn new_surface(&mut self, surface: &WlSurface) {
+        // Wire the explicit-sync (linux-drm-syncobj-v1) acquire-fence blocker so
+        // commits with an unsignalled fence are deferred, not sampled early
+        // (nvidia tearing/blinking). No-op for surfaces that never use syncobj.
+        super::syncobj::register_acquire_blocker(surface);
+    }
+
     fn client_compositor_state<'a>(&self, client: &'a Client) -> &'a CompositorClientState {
         // The XWayland client carries smithay's `XWaylandClientData`, not our
         // `ClientState`, so check it first — otherwise the downcast+unwrap
