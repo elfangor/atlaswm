@@ -284,10 +284,12 @@ submaps {
 // set which monitor is left/right. Names match your connectors (DP-1, …).
 // Optional plane=N (1-based) sets the plane that monitor starts on (Phase
 // 3d: each monitor can show its own plane; omit = the shared active plane).
+// Optional transform="90"/"180"/"270" rotates that monitor (portrait); a
+// 90/270 monitor's logical size becomes H×W. (DRM session only.)
 //
 // outputs {
-//     "DP-1"     x=0    y=0 plane=1
-//     "HDMI-A-1" x=1920 y=0 plane=2
+//     "DP-1"     x=0    y=0    plane=1
+//     "HDMI-A-1" x=1080 y=0    plane=2  transform="90"
 // }
 
 // Built-in auto-lock: after `timeout` seconds with no input, run `command`
@@ -369,7 +371,7 @@ pub struct Config {
     pub animation_easing: atlas_layout::Easing,
 }
 
-/// Per-output configuration (`outputs { "<name>" x=.. y=.. plane=N }`).
+/// Per-output configuration (`outputs { "<name>" x=.. y=.. plane=N transform="90" }`).
 #[derive(Debug, Clone, PartialEq)]
 pub struct OutputCfg {
     pub name: String,
@@ -377,6 +379,11 @@ pub struct OutputCfg {
     /// Startup plane for this output, 1-based like `plane-switch:N` (Phase
     /// 3d). `None` = the default (plane 1 / the active plane).
     pub plane: Option<usize>,
+    /// Display rotation for this output (DRM backend). `Normal` (default) /
+    /// `_90` / `_180` / `_270`, from `transform="90"` etc. Flipped variants
+    /// are out of scope (v1). A 90/270 transform makes the output's *logical*
+    /// size H×W.
+    pub transform: smithay::utils::Transform,
 }
 
 impl Default for Config {
@@ -554,6 +561,21 @@ fn parse_i32_entry(node_name: &str, val: &kdl::KdlValue) -> Result<i32, String> 
         .ok_or_else(|| format!("{node_name}: expected an integer, got {val:?}"))?;
     i32::try_from(i)
         .map_err(|_| format!("{node_name}: value {i} is out of i32 range"))
+}
+
+/// Parse an `outputs { … transform="90" }` value into a Smithay `Transform`.
+/// Accepts `normal`/`90`/`180`/`270` (Flipped variants are out of scope v1).
+fn transform_from_str(name: &str, s: &str) -> Result<smithay::utils::Transform, String> {
+    use smithay::utils::Transform;
+    match s {
+        "normal" => Ok(Transform::Normal),
+        "90" => Ok(Transform::_90),
+        "180" => Ok(Transform::_180),
+        "270" => Ok(Transform::_270),
+        other => Err(format!(
+            "output {name:?}: unknown transform {other:?} (expected normal/90/180/270)"
+        )),
+    }
 }
 
 /// Like [`parse_i32_entry`] but rejects negatives — repeat delay/rate go
@@ -1125,20 +1147,25 @@ fn collect(text: &str) -> Result<CollectResult, String> {
                     let mut x: Option<i32> = None;
                     let mut y: Option<i32> = None;
                     let mut plane: Option<usize> = None;
+                    let mut transform = smithay::utils::Transform::Normal;
                     for entry in out_node.entries() {
                         let Some(key) = entry.name() else {
                             return Err(format!(
-                                "output {name:?}: expected x=/y=/plane= properties, not a bare argument"
+                                "output {name:?}: expected x=/y=/plane=/transform= properties, not a bare argument"
                             ));
                         };
-                        let v = parse_i32_entry(
-                            &format!("output {name} {}", key.value()),
-                            entry.value(),
-                        )?;
                         match key.value() {
-                            "x" => x = Some(v),
-                            "y" => y = Some(v),
+                            "x" => {
+                                x = Some(parse_i32_entry(&format!("output {name} x"), entry.value())?)
+                            }
+                            "y" => {
+                                y = Some(parse_i32_entry(&format!("output {name} y"), entry.value())?)
+                            }
                             "plane" => {
+                                let v = parse_i32_entry(
+                                    &format!("output {name} plane"),
+                                    entry.value(),
+                                )?;
                                 if v < 1 || v as usize > crate::state::MAX_PLANES {
                                     return Err(format!(
                                         "output {name:?}: plane must be 1..={}, got {v}",
@@ -1146,6 +1173,15 @@ fn collect(text: &str) -> Result<CollectResult, String> {
                                     ));
                                 }
                                 plane = Some(v as usize);
+                            }
+                            "transform" => {
+                                let s = entry.value().as_string().ok_or_else(|| {
+                                    format!(
+                                        "output {name:?}: transform must be a quoted string \
+                                         (normal/90/180/270)"
+                                    )
+                                })?;
+                                transform = transform_from_str(&name, s)?;
                             }
                             other => return Err(format!("output {name:?}: unknown key {other:?}")),
                         }
@@ -1156,6 +1192,7 @@ fn collect(text: &str) -> Result<CollectResult, String> {
                         name,
                         pos: atlas_layout::Point { x, y },
                         plane,
+                        transform,
                     });
                 }
                 scalars.outputs = Some(out);
@@ -1987,11 +2024,13 @@ mod tests {
                     name: "DP-1".to_string(),
                     pos: atlas_layout::Point { x: 0, y: 0 },
                     plane: None,
+                    transform: smithay::utils::Transform::Normal,
                 },
                 OutputCfg {
                     name: "HDMI-A-1".to_string(),
                     pos: atlas_layout::Point { x: 1920, y: 0 },
                     plane: Some(2),
+                    transform: smithay::utils::Transform::Normal,
                 },
             ]
         );
@@ -2003,6 +2042,36 @@ mod tests {
         assert!(Config::parse("outputs { \"DP-1\" x=0 y=0 \"DP-1\" x=1 y=0 }").is_err());
         // plane must be >= 1 and within bounds
         assert!(Config::parse("outputs { \"DP-1\" x=0 y=0 plane=0 }").is_err());
+    }
+
+    #[test]
+    fn outputs_transform_parses() {
+        use smithay::utils::Transform;
+        let c = Config::parse(
+            "outputs {\n  \"DP-1\" x=0 y=0\n  \"DP-2\" x=1920 y=0 transform=\"90\"\n}",
+        )
+        .unwrap();
+        assert_eq!(c.outputs[0].transform, Transform::Normal);
+        assert_eq!(c.outputs[1].transform, Transform::_90);
+        // all four accepted spellings
+        for (s, want) in [
+            ("normal", Transform::Normal),
+            ("90", Transform::_90),
+            ("180", Transform::_180),
+            ("270", Transform::_270),
+        ] {
+            let cfg =
+                Config::parse(&format!("outputs {{ \"X\" x=0 y=0 transform=\"{s}\" }}")).unwrap();
+            assert_eq!(cfg.outputs[0].transform, want, "spelling {s:?}");
+        }
+        // absent → Normal
+        let d = Config::parse("outputs { \"X\" x=0 y=0 }").unwrap();
+        assert_eq!(d.outputs[0].transform, Transform::Normal);
+        // invalid value is a config error (last-good kept upstream)
+        assert!(Config::parse("outputs { \"X\" x=0 y=0 transform=\"45\" }").is_err());
+        assert!(Config::parse("outputs { \"X\" x=0 y=0 transform=\"flipped\" }").is_err());
+        // a non-string transform value is an error (transform=90 bare integer)
+        assert!(Config::parse("outputs { \"X\" x=0 y=0 transform=90 }").is_err());
     }
 
     #[test]

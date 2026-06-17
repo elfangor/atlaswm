@@ -259,10 +259,12 @@ submaps {
 // set which monitor is left/right. Names match your connectors (DP-1, …).
 // Optional plane=N (1-based) sets the plane that monitor starts on (Phase
 // 3d: each monitor can show its own plane; omit = the shared active plane).
+// Optional transform="90"/"180"/"270" rotates that monitor (portrait); a
+// 90/270 monitor's logical size becomes H×W. (DRM session only.)
 //
 // outputs {
-//     "DP-1"     x=0    y=0 plane=1
-//     "HDMI-A-1" x=1920 y=0 plane=2
+//     "DP-1"     x=0    y=0    plane=1
+//     "HDMI-A-1" x=1080 y=0    plane=2  transform="90"
 // }
 
 // Built-in auto-lock: after `timeout` seconds with no input, run `command`
