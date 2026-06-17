@@ -8,7 +8,7 @@ mod resize;
 pub mod viewport;
 
 pub use anim::{AnimClock, Easing, PointAnim, SizeAnim};
-pub use geometry::{Point, Rect, Size};
+pub use geometry::{rotated_output_size, Point, Rect, Size};
 pub use layout::{Dir, Layout, WindowId};
 pub use resize::{
     float_edge_segments, float_resize_edges, Axis, ResizeTarget, SeamGrab, SeamTarget,

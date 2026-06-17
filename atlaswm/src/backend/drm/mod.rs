@@ -757,17 +757,21 @@ fn connector_connected(
     };
     state.outputs.push(crate::state::OutputState {
         output: output.clone(),
-        viewport: atlas_layout::Viewport::new(atlas_layout::Size {
-            w: drm_mode.size().0 as i32,
-            h: drm_mode.size().1 as i32,
-        }),
-        // Full output rect until a layer surface reserves an exclusive zone.
-        usable: smithay::utils::Rectangle::from_size(
-            (drm_mode.size().0 as i32, drm_mode.size().1 as i32).into(),
-        ),
+        // Placeholder size; re-derived from the TRANSFORMED logical size below
+        // (a 90/270 panel is H×W) via output_size, which reads the transform
+        // already set on `output` at change_current_state.
+        viewport: atlas_layout::Viewport::new(atlas_layout::Size { w: 0, h: 0 }),
+        usable: smithay::utils::Rectangle::from_size((0, 0).into()),
         global_pos,
         attached,
     });
+    // Re-derive the viewport/usable extent from the LOGICAL (transform-aware)
+    // size, so a portrait monitor sizes its view to H×W.
+    let logical = state.output_size(output_idx);
+    let log_size = atlas_layout::Size { w: logical.w, h: logical.h };
+    state.outputs[output_idx].viewport.set_size(log_size);
+    state.outputs[output_idx].usable =
+        smithay::utils::Rectangle::from_size((logical.w, logical.h).into());
     // The first output is the active one; its size is the layout reference.
     if output_idx == 0 {
         state.active_output = 0;
@@ -775,10 +779,7 @@ fn connector_connected(
         // its configured startup plane (if any) is what shows. Keeps the
         // invariant `outputs[active_output].attached == active`.
         state.active = attached;
-        state.set_reference_size_all(atlas_layout::Size {
-            w: drm_mode.size().0 as i32,
-            h: drm_mode.size().1 as i32,
-        });
+        state.set_reference_size_all(log_size);
     }
 
     // Stash the surface.

@@ -18,6 +18,18 @@ pub struct Rect {
     pub h: i32,
 }
 
+/// The logical footprint of an output of raw mode size `(mode_w, mode_h)`
+/// under a rotation: 90°/270° swap width and height (a portrait monitor),
+/// 0°/180° keep them. `rotated_quarter` = true for a quarter-turn (90/270).
+/// Pure so it can be unit-tested away from a live Smithay `Output`.
+pub fn rotated_output_size(mode_w: i32, mode_h: i32, rotated_quarter: bool) -> Size {
+    if rotated_quarter {
+        Size { w: mode_h, h: mode_w }
+    } else {
+        Size { w: mode_w, h: mode_h }
+    }
+}
+
 impl Rect {
     pub fn new(x: i32, y: i32, w: i32, h: i32) -> Self {
         Rect { x, y, w, h }
@@ -49,6 +61,12 @@ mod tests {
         let r = Rect::new(10, 20, 30, 40);
         assert_eq!(r.right(), 40);
         assert_eq!(r.bottom(), 60);
+    }
+
+    #[test]
+    fn rotated_output_size_swaps_on_quarter_turn() {
+        assert_eq!(rotated_output_size(1920, 1080, false), Size { w: 1920, h: 1080 });
+        assert_eq!(rotated_output_size(1920, 1080, true), Size { w: 1080, h: 1920 });
     }
 
     #[test]
