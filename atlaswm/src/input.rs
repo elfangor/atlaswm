@@ -462,6 +462,22 @@ impl AtlasState {
         // and re-arm so a future idle stretch can fire again.
         self.last_activity = std::time::Instant::now();
         self.autolock_fired = false;
+        // TEMP (debug trace): record input ARRIVAL so we can tell a frozen main
+        // thread (input logged here, but the render it triggers is seconds late)
+        // from a genuinely idle desktop (no input at all → big gaps are benign).
+        // Raw pointer motion is intentionally skipped: it floods at device rate
+        // and the per-event log I/O would perturb the very timing we measure.
+        if self.trace.is_enabled() {
+            let kind = match &event {
+                InputEvent::Keyboard { .. } => Some("key"),
+                InputEvent::PointerButton { .. } => Some("button"),
+                InputEvent::PointerAxis { .. } => Some("axis"),
+                _ => None,
+            };
+            if let Some(kind) = kind {
+                self.trace.log(&format!("input {kind}"));
+            }
+        }
         match event {
             InputEvent::Keyboard { event, .. } => {
                 let serial = SERIAL_COUNTER.next_serial();

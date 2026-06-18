@@ -151,6 +151,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     event_loop
         .handle()
         .insert_source(timer, |_, _, data| {
+            // TEMP (debug trace): 1 Hz loop heartbeat. The trace prefixes every
+            // line with the relative timestamp, so consecutive heartbeats ~1s
+            // apart mean the event loop is alive (a quiet stretch is just idle);
+            // a heartbeat GAP much larger than 1s means the main thread was
+            // BLOCKED for that long (the freeze) — this is what distinguishes
+            // "frozen" from "idle but alive" in the trace.
+            if data.trace.is_enabled() {
+                data.trace.log("heartbeat 1Hz");
+            }
             data.maybe_reload_config();
             data.maybe_autolock();
             smithay::reexports::calloop::timer::TimeoutAction::ToDuration(
