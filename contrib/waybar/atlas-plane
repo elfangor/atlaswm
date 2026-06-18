@@ -36,12 +36,22 @@
 # overridable via env:
 #   ATLAS_PLANE_ACTIVE_COLOR (default #a6e3a1)  — the monitor's current plane
 #   ATLAS_PLANE_IDLE_COLOR   (default #6c7086)  — the other planes
+#   ATLAS_PLANE_LABEL        (default "PLANE")   — fixed prefix; set "" to drop
 
 set -u
+
+# When waybar is spawned by the compositor (spawn-at-startup / a session
+# launcher) it inherits a minimal PATH that often lacks ~/.local/bin, where a
+# `cargo install`/user build of atlasctl lives — so `atlasctl` would be
+# command-not-found and this module would silently render nothing. Make sure
+# the usual user bin dir is searched; override the binary with $ATLASCTL.
+case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) PATH="$HOME/.local/bin:$PATH" ;; esac
+ATLASCTL="${ATLASCTL:-atlasctl}"
 
 OUTPUT="${1:-}"                                   # connector name; "" = active monitor
 ACTIVE_COLOR="${ATLAS_PLANE_ACTIVE_COLOR:-#a6e3a1}"
 IDLE_COLOR="${ATLAS_PLANE_IDLE_COLOR:-#6c7086}"
+LABEL="${ATLAS_PLANE_LABEL-PLANE}"               # prefix; set empty to drop it
 
 # State carried across event lines (the `subscribe | while` subshell keeps it;
 # a reconnect re-establishes it from the next snapshot).
@@ -59,6 +69,9 @@ render() {
     done
     text="${text% }"
     [ -z "$text" ] && text="—"
+    # A fixed label so the module is recognizable even with a single plane
+    # (otherwise it's just a bare digit). Override/blank via ATLAS_PLANE_LABEL.
+    [ -n "$LABEL" ] && text="$LABEL $text"
     local where="${OUTPUT:-active monitor}"
     printf '{"text":"%s","tooltip":"plane %s on %s","class":"plane"}\n' \
         "$text" "${ACTIVE:-?}" "$where"
@@ -73,7 +86,7 @@ normalize_planes() {
 while true; do
     PLANES=""
     ACTIVE=""
-    atlasctl subscribe 2>/dev/null | while IFS= read -r line; do
+    "$ATLASCTL" subscribe 2>/dev/null | while IFS= read -r line; do
         event=$(printf '%s' "$line" | jq -r '.event // empty' 2>/dev/null) || continue
         case "$event" in
             snapshot)

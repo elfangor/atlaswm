@@ -27,6 +27,12 @@
 
 set -u
 
+# Compositor-spawned waybar inherits a minimal PATH that often lacks
+# ~/.local/bin (where a user build of atlasctl lives), which would leave this
+# module silently blank. Ensure it's searched; override the binary with $ATLASCTL.
+case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) PATH="$HOME/.local/bin:$PATH" ;; esac
+ATLASCTL="${ATLASCTL:-atlasctl}"
+
 emit() { # $1 = submap name ("" = none)
     if [ -z "${1:-}" ]; then
         printf '{"text":"","tooltip":"","class":"none"}\n'
@@ -38,7 +44,7 @@ emit() { # $1 = submap name ("" = none)
 # Reconnect if the subscribe stream ends (e.g. atlaswm restarted).
 while true; do
     emit "" # clear on (re)connect until the snapshot arrives
-    atlasctl subscribe 2>/dev/null | while IFS= read -r line; do
+    "$ATLASCTL" subscribe 2>/dev/null | while IFS= read -r line; do
         event=$(printf '%s' "$line" | jq -r '.event // empty' 2>/dev/null) || continue
         case "$event" in
             snapshot)
