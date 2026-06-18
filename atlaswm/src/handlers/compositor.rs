@@ -73,6 +73,30 @@ impl CompositorHandler for AtlasState {
 
         xdg_shell::handle_commit(self, surface);
 
+        // TEMP (debug trace): record the client-driven render trigger so we can
+        // correlate a content commit with the "render ... empty=true" line it
+        // produces (diagnosing the "open a window / type → only refreshes on
+        // mouse move" latency). Only when `debug { trace }` is on; recomputes the
+        // root + window lookup, so it is fully gated.
+        if self.trace.is_enabled() && !is_sync_subsurface(surface) {
+            let mut root = surface.clone();
+            while let Some(parent) = get_parent(&root) {
+                root = parent;
+            }
+            let kind = if super::layer_shell::is_layer_surface(surface) {
+                "layer".to_string()
+            } else if let Some((id, _)) = self
+                .windows
+                .iter()
+                .find(|(_, w)| w.wl_surface().as_deref() == Some(&root))
+            {
+                format!("window {}", id.raw())
+            } else {
+                "other".to_string()
+            };
+            self.trace.log(&format!("commit {kind} -> schedule_render"));
+        }
+
         // A client attached/updated a buffer (window, layer, lock, popup) —
         // render once (commit-driven). Coalesced + flip-aware per output.
         self.schedule_render();
