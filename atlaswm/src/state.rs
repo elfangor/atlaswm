@@ -312,6 +312,15 @@ pub struct AtlasState {
     /// session. Cleared on any activity and on unlock.
     pub autolock_fired: bool,
 
+    /// DRM frame-callback pacing: set true whenever a client commits, read +
+    /// cleared by each `render_surface`. An empty (no-damage) frame that
+    /// follows a client commit means a callback-driven client (Firefox /
+    /// swaylock / GTK) is actively driving frames and is owed a paced
+    /// `wl_surface.frame` callback, so the render paces a refresh-interval
+    /// repaint instead of going idle. False at render time = nothing is driving
+    /// frames → go fully idle (preserves the #22 zero-idle-wakeup win).
+    pub client_committed_since_render: bool,
+
     /// Per-session action trace (no-op unless `debug { trace #true }`).
     pub trace: crate::trace::Trace,
 
@@ -600,6 +609,7 @@ impl AtlasState {
             config_mtime: None,
             last_activity: std::time::Instant::now(),
             autolock_fired: false,
+            client_committed_since_render: false,
 
             trace,
 

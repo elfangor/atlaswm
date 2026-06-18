@@ -72,7 +72,7 @@ use crate::render::{
     fullscreen_elements, output_elements, AtlasRenderElement, LayerElement, ZoomedElement,
 };
 use crate::AtlasState;
-use render_state::RenderState;
+use render_state::{PostPresent, RenderState};
 
 /// The concrete `DrmCompositor` for this backend: GBM allocator + GBM
 /// framebuffer exporter, no per-frame user-data (`()` — presentation
@@ -1027,6 +1027,23 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
     // (reads state.space/windows, disjoint from state.backend).
     let size_scales = state.window_size_scales(now);
 
+    // Frame-callback pacing: did a client commit since the last render? If the
+    // frame below turns out empty (no damage), a true here means a
+    // callback-driven client (Firefox/swaylock) is driving frames and is owed a
+    // paced `wl_surface.frame`, so we re-arm at the refresh interval instead of
+    // idling. Read + cleared here (before the backend borrow); a global flag is
+    // fine for the active-output case (multi-output precision is out of scope,
+    // a #22 follow-up). `frame_duration` is the active mode's refresh period.
+    let client_committed = state.client_committed_since_render;
+    state.client_committed_since_render = false;
+    let frame_duration = output
+        .current_mode()
+        .map(|m| std::time::Duration::from_secs_f64(1000.0 / (m.refresh.max(1) as f64)))
+        .filter(|d| {
+            *d >= std::time::Duration::from_millis(1) && *d <= std::time::Duration::from_millis(100)
+        })
+        .unwrap_or(std::time::Duration::from_millis(16));
+
     // Field-disjoint borrows: the renderer/surface live under
     // `state.backend`; `state.space`/`state.tab_strips` are sibling fields.
     let Some(crate::backend::Backend::Drm(backend)) = state.backend.as_mut() else {
@@ -1221,7 +1238,7 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
             (false, false)
         }
     };
-    surface.render_state.on_present(presented);
+    let post_present = surface.render_state.on_present(presented, client_committed);
 
     // wlr-screencopy: fill any parked captures for THIS output from the frame
     // we just composited. `state.screencopy_pending` is field-disjoint from
@@ -1256,20 +1273,23 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
         ));
     }
 
-    // Frame callbacks ONLY after a frame we actually presented (had damage).
-    // On an idle/empty frame nothing was displayed, so a wl_surface.frame
-    // callback is semantically wrong and just stimulates clients to redraw
-    // needlessly (#22). A client gets its callback on the next non-empty render
-    // of its own commit.
+    // Frame callbacks after ANY successful composite (`render_ok`), empty
+    // frames included — NOT only presented/damaged ones. A callback-driven
+    // client (Firefox/WebRender, swaylock, many GTK apps) renders its next
+    // frame only after receiving `wl_surface.frame`; it commits each cycle (often
+    // no-damage, just to request the next callback). Gating on `presented`
+    // withheld that callback on the resulting empty frame, so the client starved
+    // until some unrelated damage (waybar's 5 s tick, a cursor move) forced a
+    // present — the "type in Slack, word appears ~5 s later / move mouse to
+    // refresh" bug, and a frozen swaylock when locked (no waybar to bail it out).
     //
-    // NOTE: sending callbacks on EMPTY frames here (gating on `render_ok`) was
-    // tried to cure an "open a window, move the mouse, it appears" latency and is
-    // WRONG: an empty frame re-arms via `Timer::immediate`, so a client that
-    // re-requests a frame callback while idle (kitty does) busy-loops at sub-ms
-    // rate (commit -> empty -> instant callback -> commit ...). Frame-callback
-    // delivery is not that latency's cause; do not reintroduce without pacing the
-    // empty-frame re-render to the refresh interval.
-    if presented {
+    // The busy loop that reverted the earlier `render_ok` attempt (6d9520c) is
+    // avoided by PACING: an empty frame here re-arms at the refresh interval via
+    // `post_present == PaceRepaint` below (not `Timer::immediate`), and only when
+    // a client actually committed this cycle — so an idle desktop where nothing
+    // requests callbacks still sends none and sleeps (the #22 win holds). A
+    // failed composite (`render_ok == false`) still sends nothing.
+    if render_ok {
         // Send to EVERY window, not just the active plane's (state.space), so a
         // non-active output's directly-rendered plane (Phase 3d) stays live too.
         // Reuse the `now` captured at the top of render_surface (microseconds
@@ -1328,6 +1348,25 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
     state.advance_animations(now);
     if state.is_animating(now) {
         state.schedule_render();
+    }
+
+    // Frame-callback pacing: an empty frame that a client drove this cycle
+    // (`PaceRepaint`) re-arms a render at the refresh interval, so a
+    // callback-driven client (Firefox/swaylock) keeps getting `wl_surface.frame`
+    // at ≤ vblank rate without the `Timer::immediate` busy loop. `on_present`
+    // set the state to `Queued`, so the animation `schedule_render` above (if
+    // any) coalesced into this single armed timer — no double-arm. `AwaitVblank`
+    // (vblank drives it) and `Idle` (nothing wants callbacks → sleep) do nothing.
+    if post_present == PostPresent::PaceRepaint {
+        if let Err(err) = state.loop_handle.insert_source(
+            Timer::from_duration(frame_duration),
+            move |_, _, data: &mut AtlasState| {
+                render_surface(data, node, crtc);
+                TimeoutAction::Drop
+            },
+        ) {
+            tracing::warn!(?node, ?crtc, "failed to arm paced frame-callback timer: {err}");
+        }
     }
 
     // GPU-hang resilience: an errored render (or a failed queue) is a failure;

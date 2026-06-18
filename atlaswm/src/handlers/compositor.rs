@@ -97,6 +97,13 @@ impl CompositorHandler for AtlasState {
             self.trace.log(&format!("commit {kind} -> schedule_render"));
         }
 
+        // A client committed — mark it so the DRM render paces a frame-callback
+        // repaint if the resulting frame is empty (a callback-driven client like
+        // Firefox/swaylock re-commits each cycle to request its next
+        // `wl_surface.frame`; without this it starves on an idle desktop). See
+        // `RenderState::on_present` / `client_committed_since_render`.
+        self.client_committed_since_render = true;
+
         // A client attached/updated a buffer (window, layer, lock, popup) —
         // render once (commit-driven). Coalesced + flip-aware per output.
         self.schedule_render();

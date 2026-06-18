@@ -12,6 +12,24 @@
 //! `mod.rs` only translate the returned booleans into calloop/DRM calls.
 
 
+/// What `render_surface` must do after a completed render (the caller turns
+/// this into calloop/DRM calls; the state mutation already happened).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PostPresent {
+    /// A damaged frame was queued for scan-out — await its vblank (unchanged
+    /// behaviour).
+    AwaitVblank,
+    /// An empty (no-damage) frame, but a client committed since the last render
+    /// — it is driving its render loop off `wl_surface.frame` callbacks (which
+    /// we now send on every successful composite). Arm a **refresh-interval**
+    /// timer to repaint so the client keeps getting callbacks at ≤ vblank rate
+    /// (never `Timer::immediate` — that is the busy loop that sank 6d9520c).
+    PaceRepaint,
+    /// An empty frame and no client committed since the last render — nothing is
+    /// driving frames, go fully idle (preserves the #22 zero-idle-wakeup win).
+    Idle,
+}
+
 /// The render lifecycle of one crtc surface.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum RenderState {
@@ -46,14 +64,25 @@ impl RenderState {
     }
 
     /// A render just completed. `presented` = a frame was queued for scan-out
-    /// (had damage AND `queue_frame` succeeded). A presented frame waits for
-    /// its vblank; an empty or failed one returns to `Idle` (no poll re-arm).
-    pub fn on_present(&mut self, presented: bool) {
-        *self = if presented {
-            RenderState::WaitingForVblank { pending: false }
+    /// (had damage AND `queue_frame` succeeded). `client_committed` = a client
+    /// committed since the last render (it is actively driving frames and is
+    /// owed a paced `wl_surface.frame` callback). A presented frame waits for
+    /// its vblank; an empty frame either paces a refresh-interval repaint (a
+    /// client is driving) or goes fully `Idle` (nothing is). Returns the action
+    /// the caller must take.
+    pub fn on_present(&mut self, presented: bool, client_committed: bool) -> PostPresent {
+        if presented {
+            *self = RenderState::WaitingForVblank { pending: false };
+            PostPresent::AwaitVblank
+        } else if client_committed {
+            // A paced timer will run `render_surface` again; treat as `Queued`
+            // so an interim `schedule_render` coalesces into it (no double-arm).
+            *self = RenderState::Queued;
+            PostPresent::PaceRepaint
         } else {
-            RenderState::Idle
-        };
+            *self = RenderState::Idle;
+            PostPresent::Idle
+        }
     }
 
     /// A vblank arrived (the queued frame was scanned out). Returns `true` if a
@@ -75,7 +104,7 @@ impl RenderState {
 
 #[cfg(test)]
 mod tests {
-    use super::RenderState;
+    use super::{PostPresent, RenderState};
 
     #[test]
     fn default_is_idle() {
@@ -113,15 +142,48 @@ mod tests {
     #[test]
     fn present_nonempty_waits_for_vblank() {
         let mut s = RenderState::Queued;
-        s.on_present(true);
+        // `client_committed` is irrelevant for a presented (damaged) frame.
+        assert_eq!(s.on_present(true, false), PostPresent::AwaitVblank);
+        assert_eq!(s, RenderState::WaitingForVblank { pending: false });
+        let mut s = RenderState::Queued;
+        assert_eq!(s.on_present(true, true), PostPresent::AwaitVblank);
         assert_eq!(s, RenderState::WaitingForVblank { pending: false });
     }
 
     #[test]
-    fn present_empty_goes_idle() {
+    fn present_empty_no_client_goes_idle() {
         let mut s = RenderState::Queued;
-        s.on_present(false);
-        assert_eq!(s, RenderState::Idle, "no damage -> idle, no poll re-arm");
+        assert_eq!(
+            s.on_present(false, false),
+            PostPresent::Idle,
+            "no damage, nothing driving -> idle, no re-arm (preserves #22)"
+        );
+        assert_eq!(s, RenderState::Idle);
+    }
+
+    #[test]
+    fn present_empty_with_client_paces_repaint() {
+        let mut s = RenderState::Queued;
+        assert_eq!(
+            s.on_present(false, true),
+            PostPresent::PaceRepaint,
+            "no damage but a client committed -> pace a refresh-interval repaint"
+        );
+        // Treated as Queued so an interim schedule_render coalesces (no double-arm).
+        assert_eq!(s, RenderState::Queued);
+        assert!(!s.on_schedule(), "paced repaint pending -> no second timer");
+        assert_eq!(s, RenderState::Queued);
+    }
+
+    #[test]
+    fn paced_repaint_loop_stops_when_client_idles() {
+        // Firefox/swaylock pacing: empty+committed repeats; when the client stops
+        // committing, the next empty render idles (no busy loop, no stuck poll).
+        let mut s = RenderState::Queued;
+        assert_eq!(s.on_present(false, true), PostPresent::PaceRepaint); // tick
+        assert_eq!(s.on_present(false, true), PostPresent::PaceRepaint); // tick
+        assert_eq!(s.on_present(false, false), PostPresent::Idle); // client idled
+        assert_eq!(s, RenderState::Idle);
     }
 
     #[test]
@@ -143,7 +205,7 @@ mod tests {
         // schedule -> render(non-empty) -> vblank(no new work) -> idle
         let mut s = RenderState::Idle;
         assert!(s.on_schedule()); // Idle -> Queued (arm)
-        s.on_present(true); // Queued -> WaitingForVblank{false}
+        s.on_present(true, false); // Queued -> WaitingForVblank{false}
         assert!(!s.on_vblank()); // -> Idle, no re-render
         assert_eq!(s, RenderState::Idle);
     }
@@ -153,11 +215,11 @@ mod tests {
         // a client committing each frame keeps re-rendering at vblank cadence
         let mut s = RenderState::Idle;
         assert!(s.on_schedule()); // arm
-        s.on_present(true); // WaitingForVblank{false}
+        s.on_present(true, false); // WaitingForVblank{false}
         assert!(!s.on_schedule()); // commit mid-flight -> pending
         assert_eq!(s, RenderState::WaitingForVblank { pending: true });
         assert!(s.on_vblank()); // -> render again (Queued)
-        s.on_present(true); // WaitingForVblank{false}
+        s.on_present(true, false); // WaitingForVblank{false}
         assert!(!s.on_vblank()); // no further work -> Idle
         assert_eq!(s, RenderState::Idle);
     }
