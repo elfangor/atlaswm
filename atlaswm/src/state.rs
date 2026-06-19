@@ -2382,9 +2382,12 @@ impl AtlasState {
         }
 
         // Hidden tabs have no placement: unmap them (and drop any in-flight
-        // slide / size scale so neither is applied while hidden).
+        // slide / size scale so neither is applied while hidden). Build the
+        // placed-id set once for O(1) membership (was O(windows × placements)).
+        let placed_ids: std::collections::HashSet<WindowId> =
+            placements.iter().map(|(p, _)| *p).collect();
         for (id, window) in &self.windows {
-            if !placements.iter().any(|(p, _)| p == id) {
+            if !placed_ids.contains(id) {
                 self.space.unmap_elem(window);
                 self.window_anims.remove(id);
                 self.window_size_anims.remove(id);

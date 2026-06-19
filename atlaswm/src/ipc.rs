@@ -485,18 +485,21 @@ pub fn mod_name(m: crate::config::ModKey) -> String {
 }
 
 fn run_query(state: &mut AtlasState, query: &str) -> Response {
-    let entries: Vec<WindowEntry> = state
-        .windows
-        .iter()
-        .map(|(id, win)| {
-            let (title, app_id) = toplevel_meta(win);
-            let plane = state.window_plane.get(id).map(|p| p.0).unwrap_or(0);
-            let tags = crate::tags::window_tags_vec(&state.window_tags, *id);
-            (*id, title, app_id, plane, tags)
-        })
-        .collect();
     let ok = match query {
         "windows" => {
+            // Window metadata (title/app_id/tags clones) is built ONLY for the
+            // "windows" query — cheap queries (focused/viewport/submap/mod/…)
+            // must not scan + clone every window.
+            let entries: Vec<WindowEntry> = state
+                .windows
+                .iter()
+                .map(|(id, win)| {
+                    let (title, app_id) = toplevel_meta(win);
+                    let plane = state.window_plane.get(id).map(|p| p.0).unwrap_or(0);
+                    let tags = crate::tags::window_tags_vec(&state.window_tags, *id);
+                    (*id, title, app_id, plane, tags)
+                })
+                .collect();
             // Each window's geometry comes from its home-plane layout, so
             // non-active-plane windows report their real slot (not null).
             let layouts: Vec<(u64, &Layout)> =
