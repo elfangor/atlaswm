@@ -64,17 +64,17 @@ impl RenderState {
     }
 
     /// A render just completed. `presented` = a frame was queued for scan-out
-    /// (had damage AND `queue_frame` succeeded). `client_committed` = a client
-    /// committed since the last render (it is actively driving frames and is
-    /// owed a paced `wl_surface.frame` callback). A presented frame waits for
-    /// its vblank; an empty frame either paces a refresh-interval repaint (a
-    /// client is driving) or goes fully `Idle` (nothing is). Returns the action
-    /// the caller must take.
-    pub fn on_present(&mut self, presented: bool, client_committed: bool) -> PostPresent {
+    /// (had damage AND `queue_frame` succeeded). `frames_driven` = something is
+    /// actively driving frames this cycle — a client committed (owed a paced
+    /// `wl_surface.frame`) OR an animation is running (its tail may emit empty
+    /// frames). A presented frame waits for its vblank; an empty frame either
+    /// paces a refresh-interval repaint (something is driving) or goes fully
+    /// `Idle` (nothing is). Returns the action the caller must take.
+    pub fn on_present(&mut self, presented: bool, frames_driven: bool) -> PostPresent {
         if presented {
             *self = RenderState::WaitingForVblank { pending: false };
             PostPresent::AwaitVblank
-        } else if client_committed {
+        } else if frames_driven {
             // A paced timer will run `render_surface` again; treat as `Queued`
             // so an interim `schedule_render` coalesces into it (no double-arm).
             *self = RenderState::Queued;

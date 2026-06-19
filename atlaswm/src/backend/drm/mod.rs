@@ -1047,6 +1047,12 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
     // a #22 follow-up). `frame_duration` is the active mode's refresh period.
     let client_committed = state.client_committed_since_render;
     state.client_committed_since_render = false;
+    // A running animation also drives frames: when its eased value has visually
+    // settled but the clock hasn't expired, frames go empty — pace those at the
+    // refresh interval too (via PaceRepaint), instead of the `is_animating ->
+    // schedule_render` path re-arming `Timer::immediate` and spinning sub-ms.
+    // Read before the backend borrow (is_animating borrows all of `state`).
+    let animating = state.is_animating(now);
     let frame_duration = output
         .current_mode()
         .map(|m| std::time::Duration::from_secs_f64(1000.0 / (m.refresh.max(1) as f64)))
@@ -1368,7 +1374,9 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
             (false, false)
         }
     };
-    let post_present = surface.render_state.on_present(presented, client_committed);
+    let post_present = surface
+        .render_state
+        .on_present(presented, client_committed || animating);
 
     // wlr-screencopy: fill any parked captures for THIS output from the frame
     // we just composited. `state.screencopy_pending` is field-disjoint from
