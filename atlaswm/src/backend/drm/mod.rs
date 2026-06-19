@@ -1392,25 +1392,6 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
     );
     let _ = state.display_handle.flush_clients();
 
-    // TEMP (debug trace): per-frame render outcome. The key signal for the
-    // "only refreshes on mouse move" latency is whether the render driven BY a
-    // client's content commit comes back `empty=true` (no damage → goes Idle,
-    // nothing presented) even though that client just committed new content.
-    // Correlate by timestamp with the "commit window <id> -> schedule_render"
-    // lines. `empty` = a successful composite the damage tracker found
-    // unchanged; `presented` = queued for scan-out. Only when `debug { trace }`.
-    if state.trace.is_enabled() {
-        state.trace.log(&format!(
-            "render crtc={:?} elements={} space_windows={} presented={} empty={} render_ok={}",
-            crtc,
-            elements.len(),
-            state.space.elements().count(),
-            presented,
-            render_ok && !presented,
-            render_ok,
-        ));
-    }
-
     // Frame callbacks after ANY successful composite (`render_ok`), empty
     // frames included — NOT only presented/damaged ones. A callback-driven
     // client (Firefox/WebRender, swaylock, many GTK apps) renders its next
