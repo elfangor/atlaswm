@@ -941,10 +941,14 @@ impl AtlasState {
         if self.locked {
             return;
         }
-        // In overview, only the exit verbs act; everything else is inert
+        // In overview, only navigation verbs act; everything else is inert
         // (overview is navigation-only in M4d-1). ZoomLadder(false) is in
         // the allowlist so the ZoomLadder arm below can use it to exit.
         // MarkJump and FocusWindow are allowed so a jump works from overview.
+        // Plane switching is allowed so the keyboard can move between planes
+        // while browsing: it moves the active plane (the accent frame follows)
+        // and stays in overview; exiting (Escape / overview-toggle / zoom-in)
+        // then lands on the chosen plane.
         if self.overview
             && !matches!(
                 action,
@@ -953,6 +957,9 @@ impl AtlasState {
                     | KeyAction::Quit
                     | KeyAction::MarkJump(_)
                     | KeyAction::FocusWindow(_)
+                    | KeyAction::PlaneNext
+                    | KeyAction::PlanePrev
+                    | KeyAction::PlaneSwitch(_)
             )
         {
             return;
