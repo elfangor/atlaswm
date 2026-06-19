@@ -501,6 +501,9 @@ impl AtlasState {
         };
         seat.add_keyboard(xkb, config.repeat_delay, config.repeat_rate).unwrap();
         seat.add_pointer();
+        // Touchscreen: advertise wl_touch so clients see the capability and
+        // touch events route (Phase 1: touch acts as a first-class pointer).
+        seat.add_touch();
 
         let space = Space::default();
 

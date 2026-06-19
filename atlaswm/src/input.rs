@@ -2,10 +2,12 @@ use smithay::{
     backend::input::{
         AbsolutePositionEvent, Axis, AxisSource, ButtonState, Event, InputBackend, InputEvent,
         KeyboardKeyEvent, KeyState, PointerAxisEvent, PointerButtonEvent, PointerMotionEvent,
+        TouchEvent,
     },
     input::{
         keyboard::{FilterResult, Keysym},
         pointer::{AxisFrame, ButtonEvent, MotionEvent, RelativeMotionEvent},
+        touch::{DownEvent as TouchDownEvt, MotionEvent as TouchMotionEvt, UpEvent as TouchUpEvt},
     },
     reexports::wayland_server::protocol::wl_surface::WlSurface,
     utils::SERIAL_COUNTER,
@@ -19,6 +21,12 @@ use crate::state::AtlasState;
 /// Linux input button codes (input-event-codes.h).
 const BTN_LEFT: u32 = 0x110;
 const BTN_RIGHT: u32 = 0x111;
+
+/// A point in atlaswm's "global" input space (= plane coords; see pointer_moved).
+type LogicalPoint = smithay::utils::Point<f64, smithay::utils::Logical>;
+/// The surface under a point + the surface's origin (plane coords) — the focus
+/// shape Smithay's pointer/touch handles expect.
+type SurfaceFocus = Option<(WlSurface, LogicalPoint)>;
 
 /// Screen px the pointer must move between an overview press and release
 /// for it to count as a drag (otherwise it's a click → jump).
@@ -268,6 +276,22 @@ impl AtlasState {
     /// target the monitor the mouse is on), then screen->plane is inverted
     /// through THAT output's viewport. winit has one output at the origin, so
     /// `global` == output-local and behaviour is unchanged.
+    /// Map an output-LOCAL touch position to (plane-coord location, surface
+    /// under it). Plane space is atlaswm's "global" input space — the same
+    /// screen->plane transform `pointer_moved` uses: `(local - content_offset)
+    /// / zoom + pan`. `local` doubles as the layer-surface (screen) hit space.
+    fn touch_plane_focus(&self, idx: usize, local: LogicalPoint) -> (LogicalPoint, SurfaceFocus) {
+        let out = &self.outputs[idx];
+        let zoom = out.viewport.zoom() as f64;
+        let pan = out.viewport.pan_point();
+        let content_offset = out.usable.loc;
+        let pos = smithay::utils::Point::from((
+            (local.x - content_offset.x as f64) / zoom,
+            (local.y - content_offset.y as f64) / zoom,
+        )) + smithay::utils::Point::from((pan.x as f64, pan.y as f64));
+        (pos, self.surface_under(pos, local))
+    }
+
     fn pointer_moved(
         &mut self,
         global: smithay::utils::Point<f64, smithay::utils::Logical>,
@@ -915,6 +939,113 @@ impl AtlasState {
                 let pointer = self.seat.get_pointer().unwrap();
                 pointer.axis(self, frame);
                 pointer.frame(self);
+            }
+            // Touchscreen (Phase 1: touch acts as a first-class pointer). Touch
+            // maps to the ACTIVE output (single-touchscreen laptops; per-device
+            // output mapping is a follow-up). Plane space is the "global" input
+            // space (see pointer_moved). Gestures (pinch-zoom / two-finger pan)
+            // are a separate phase — single-finger drag forwards to the client.
+            InputEvent::TouchDown { event, .. } => {
+                let Some(touch) = self.seat.get_touch() else {
+                    return;
+                };
+                if self.outputs.is_empty() {
+                    return;
+                }
+                let idx = self.active_output;
+                let local = event.position_transformed(self.output_size(idx));
+                let serial = SERIAL_COUNTER.next_serial();
+                let time = event.time_msec();
+                let slot = event.slot();
+
+                if self.locked {
+                    // Only the lock surface sees touch (screen-space at origin).
+                    let name = self.outputs[idx].output.name();
+                    let focus = self.lock_surface_for(&name).map(|ls| {
+                        (ls.wl_surface().clone(), (0.0, 0.0).into())
+                    });
+                    touch.down(self, focus, &TouchDownEvt { slot, location: local, serial, time });
+                    touch.frame(self);
+                    return;
+                }
+                if self.overview {
+                    // Tap = jump to the window/plane under the finger (the touch
+                    // analog of click-to-jump). No touch sequence is started.
+                    let out = self.active_plane_layout().reference_size();
+                    let planes: Vec<_> =
+                        self.planes.iter().map(|p| (p.id, p.layout.placements())).collect();
+                    let grid = crate::overview::overview_grid(&planes, out);
+                    let spt = atlas_layout::Point { x: local.x as i32, y: local.y as i32 };
+                    if let Some((plane, coord)) = crate::overview::overview_hit(&grid, spt) {
+                        let win = self.planes.iter().find(|p| p.id == plane).and_then(|p| {
+                            p.layout.placements().into_iter().find(|(_, r)| {
+                                coord.x >= r.x
+                                    && coord.x < r.x + r.w
+                                    && coord.y >= r.y
+                                    && coord.y < r.y + r.h
+                            })
+                        });
+                        match win {
+                            Some((id, _)) => self.focus_window(id),
+                            None => self.overview_jump(plane, coord),
+                        }
+                    }
+                    return;
+                }
+                // Normal view: focus the tapped window (like a click), then send
+                // the touch-down to the surface under the finger.
+                let (pos, under) = self.touch_plane_focus(idx, local);
+                if let Some(id) = self
+                    .space
+                    .element_under(pos)
+                    .and_then(|(w, _)| w.wl_surface().and_then(|s| self.id_for_surface(&s)))
+                {
+                    self.active_layout_mut().set_focus(id);
+                    self.sync_layout();
+                }
+                touch.down(self, under, &TouchDownEvt { slot, location: pos, serial, time });
+                touch.frame(self);
+            }
+            InputEvent::TouchMotion { event, .. } => {
+                let Some(touch) = self.seat.get_touch() else {
+                    return;
+                };
+                // In overview the down did a jump (no sequence); ignore motion.
+                if self.outputs.is_empty() || self.overview {
+                    return;
+                }
+                let idx = self.active_output;
+                let local = event.position_transformed(self.output_size(idx));
+                let time = event.time_msec();
+                let slot = event.slot();
+                let (loc, focus) = if self.locked {
+                    let name = self.outputs[idx].output.name();
+                    let f = self
+                        .lock_surface_for(&name)
+                        .map(|ls| (ls.wl_surface().clone(), (0.0, 0.0).into()));
+                    (local, f)
+                } else {
+                    self.touch_plane_focus(idx, local)
+                };
+                touch.motion(self, focus, &TouchMotionEvt { slot, location: loc, time });
+                touch.frame(self);
+            }
+            InputEvent::TouchUp { event, .. } => {
+                if let Some(touch) = self.seat.get_touch() {
+                    let serial = SERIAL_COUNTER.next_serial();
+                    touch.up(self, &TouchUpEvt { slot: event.slot(), serial, time: event.time_msec() });
+                    touch.frame(self);
+                }
+            }
+            InputEvent::TouchFrame { .. } => {
+                if let Some(touch) = self.seat.get_touch() {
+                    touch.frame(self);
+                }
+            }
+            InputEvent::TouchCancel { .. } => {
+                if let Some(touch) = self.seat.get_touch() {
+                    touch.cancel(self);
+                }
             }
             _ => {}
         }
