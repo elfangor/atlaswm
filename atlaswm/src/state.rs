@@ -2673,6 +2673,12 @@ impl AtlasState {
         if self.trace.is_enabled() {
             self.trace.log(&format!("focus-window {}", id.raw()));
         }
+        // Capture the currently-displayed view BEFORE moving it, so the jump
+        // GLIDES (e.g. zooming in from overview / fit onto the target) instead of
+        // snapping — same capture→apply→animate pattern as the zoom verbs.
+        let now = self.start_time.elapsed();
+        let old_pan = self.viewport().animated_pan(now);
+        let old_zoom = self.viewport().animated_zoom(now);
         if self.overview {
             self.overview_set(false);
         }
@@ -2681,10 +2687,15 @@ impl AtlasState {
             self.switch_plane(plane);
         }
         self.active_plane_layout_mut().set_focus(id);
+        // "Go to this window" should land at normal working zoom centred on it —
+        // not stuck zoomed-out from overview/fit. Reset zoom, then centre; the
+        // glide below eases from the captured (zoomed-out) view into it.
+        self.viewport_mut().zoom_reset();
         if let Some(rect) = self.active_plane_layout().rect_of(id) {
             let center = atlas_layout::Point { x: rect.x + rect.w / 2, y: rect.y + rect.h / 2 };
             self.viewport_mut().center_on(center);
         }
+        self.animate_view_from(old_pan, old_zoom, now);
         self.sync_layout();
     }
 
