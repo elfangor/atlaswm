@@ -3,7 +3,7 @@
 //! coordinate (click-to-jump). Pure — shared by the render path
 //! (winit.rs) and input (input.rs).
 
-use atlas_layout::{Point, Rect, Size, WindowId};
+use atlas_layout::{Dir, Point, Rect, Size, WindowId};
 
 use crate::state::PlaneId;
 
@@ -111,6 +111,38 @@ pub fn overview_label_pos(grid: &[OverviewCell], plane: PlaneId, rect: Rect) -> 
     })
 }
 
+/// The plane spatially nearest `current` in direction `dir` within the grid —
+/// its cell centre must be in the directional half-plane; nearest by
+/// primary-axis distance plus an off-axis penalty (so a same-row/column
+/// neighbour wins over a diagonal one). None if nothing lies that way.
+pub fn overview_neighbor(grid: &[OverviewCell], current: PlaneId, dir: Dir) -> Option<PlaneId> {
+    let cur = grid.iter().find(|c| c.plane == current)?;
+    let ccx = cur.cell.x + cur.cell.w / 2;
+    let ccy = cur.cell.y + cur.cell.h / 2;
+    grid.iter()
+        .filter(|c| c.plane != current)
+        .filter_map(|c| {
+            let dx = (c.cell.x + c.cell.w / 2) - ccx;
+            let dy = (c.cell.y + c.cell.h / 2) - ccy;
+            let aligned = match dir {
+                Dir::Left => dx < 0,
+                Dir::Right => dx > 0,
+                Dir::Up => dy < 0,
+                Dir::Down => dy > 0,
+            };
+            if !aligned {
+                return None;
+            }
+            let score = match dir {
+                Dir::Left | Dir::Right => dx.abs() + 2 * dy.abs(),
+                Dir::Up | Dir::Down => dy.abs() + 2 * dx.abs(),
+            };
+            Some((score, c.plane))
+        })
+        .min_by_key(|(s, _)| *s)
+        .map(|(_, p)| p)
+}
+
 /// What a release in overview should do, given the press hit and the
 /// release point/hit.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -202,6 +234,28 @@ mod tests {
         assert!((hc.y - 400).abs() <= tol, "y {} ~ 400 (tol {tol})", hc.y);
         // Unknown plane → None.
         assert_eq!(overview_label_pos(&g, pid(99), rect), None);
+    }
+
+    #[test]
+    fn neighbor_moves_in_the_pressed_direction() {
+        let output = Size { w: 1920, h: 1080 };
+        let ids = wids(4);
+        let planes: Vec<(PlaneId, Vec<(WindowId, Rect)>)> = (0..4)
+            .map(|i| (pid(i as u64), vec![(ids[i], Rect::new(0, 0, 1280, 800))]))
+            .collect();
+        let g = overview_grid(&planes, output); // 4 planes -> 2x2
+        let cell = |p: PlaneId| g.iter().find(|c| c.plane == p).unwrap().cell;
+        // Top-left plane (min y, then x) — don't assume which id lands there.
+        let tl = g.iter().min_by_key(|c| (c.cell.y, c.cell.x)).unwrap().plane;
+        let right = overview_neighbor(&g, tl, Dir::Right).expect("a plane to the right");
+        assert!(cell(right).x > cell(tl).x);
+        let down = overview_neighbor(&g, tl, Dir::Down).expect("a plane below");
+        assert!(cell(down).y > cell(tl).y);
+        // Nothing left of / above the top-left.
+        assert_eq!(overview_neighbor(&g, tl, Dir::Left), None);
+        assert_eq!(overview_neighbor(&g, tl, Dir::Up), None);
+        // Right then Left returns to the top-left.
+        assert_eq!(overview_neighbor(&g, right, Dir::Left), Some(tl));
     }
 
     #[test]

@@ -958,6 +958,7 @@ impl AtlasState {
                     | KeyAction::MarkJump(_)
                     | KeyAction::FocusWindow(_)
                     | KeyAction::JumpToWindow
+                    | KeyAction::Focus(_)
                     | KeyAction::PlaneNext
                     | KeyAction::PlanePrev
                     | KeyAction::PlaneSwitch(_)
@@ -986,9 +987,24 @@ impl AtlasState {
                 self.adopt_child(child);
             }
             KeyAction::Focus(dir) => {
-                self.active_layout_mut().focus_dir(dir);
-                self.scroll_to_focus();
-                self.sync_layout();
+                if self.overview {
+                    // In overview, directional keys navigate the plane grid
+                    // SPATIALLY: move the active plane (the accent frame follows);
+                    // leaving the overview lands on it. Same grid the overview
+                    // render/hit-test use (reference_size).
+                    let out = self.active_plane_layout().reference_size();
+                    let planes: Vec<_> =
+                        self.planes.iter().map(|p| (p.id, p.layout.placements())).collect();
+                    let grid = crate::overview::overview_grid(&planes, out);
+                    if let Some(target) = crate::overview::overview_neighbor(&grid, self.active, dir)
+                    {
+                        self.switch_plane(target);
+                    }
+                } else {
+                    self.active_layout_mut().focus_dir(dir);
+                    self.scroll_to_focus();
+                    self.sync_layout();
+                }
             }
             KeyAction::Move(dir) => {
                 self.active_layout_mut().move_window_dir(dir);
