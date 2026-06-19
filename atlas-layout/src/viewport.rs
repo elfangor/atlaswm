@@ -250,6 +250,29 @@ impl Viewport {
             self.view_anim = None;
         }
     }
+
+    /// Pinch-to-zoom around a focal point: set zoom to `f` while keeping the
+    /// plane point currently under `focal` fixed on screen. `focal` is screen px
+    /// relative to the visible region's top-left (output-local minus the content
+    /// offset). Unlike `zoom_set` (which keeps the centre fixed), this keeps the
+    /// fingers' point fixed. Clamped to (0, 1].
+    pub fn zoom_set_around(&mut self, f: f32, focal_x: i32, focal_y: i32) {
+        let f = f.clamp(0.01, 1.0);
+        let plane_x = self.pan.x + (focal_x as f32 / self.zoom) as i32;
+        let plane_y = self.pan.y + (focal_y as f32 / self.zoom) as i32;
+        self.zoom = f;
+        self.at_fit = false;
+        self.pan = Point {
+            x: plane_x - (focal_x as f32 / f) as i32,
+            y: plane_y - (focal_y as f32 / f) as i32,
+        };
+    }
+
+    /// Cancel an in-flight view glide so direct manipulation (touch pan/pinch)
+    /// snaps to — and is read from — the settled value, not an eased ghost.
+    pub fn cancel_view_anim(&mut self) {
+        self.view_anim = None;
+    }
 }
 
 #[cfg(test)]
@@ -269,6 +292,24 @@ mod tests {
         let x0 = v.pan_point().x;
         v.pan(100, 0); // 100 screen px = 200 plane px at 0.5
         assert_eq!(v.pan_point().x - x0, 200);
+    }
+
+    #[test]
+    fn zoom_set_around_keeps_focal_point_fixed() {
+        let mut v = vp();
+        v.center_on(Point { x: 4000, y: 2000 });
+        let (fx, fy) = (300, 250); // focal, relative to visible-region origin
+        let plane_of_focal = |v: &Viewport| Point {
+            x: v.pan_point().x + (fx as f32 / v.zoom()) as i32,
+            y: v.pan_point().y + (fy as f32 / v.zoom()) as i32,
+        };
+        let before = plane_of_focal(&v);
+        v.zoom_set_around(0.5, fx, fy);
+        assert_eq!(v.zoom(), 0.5);
+        let after = plane_of_focal(&v);
+        // The plane point under the fingers stays put (within rounding).
+        assert!((before.x - after.x).abs() <= 2, "x {} ~ {}", before.x, after.x);
+        assert!((before.y - after.y).abs() <= 2, "y {} ~ {}", before.y, after.y);
     }
 
     #[test]

@@ -312,6 +312,19 @@ pub struct AtlasState {
     /// session. Cleared on any activity and on unlock.
     pub autolock_fired: bool,
 
+    /// Active touchscreen points (output-local), for phase-2 two-finger gesture
+    /// recognition (pan / pinch-zoom). Tracked only in normal view.
+    pub touch_points: std::collections::HashMap<
+        smithay::backend::input::TouchSlot,
+        smithay::utils::Point<f64, smithay::utils::Logical>,
+    >,
+    /// Two-finger gesture baseline; `Some` while >=2 fingers are down.
+    pub touch_gesture: Option<crate::input::TouchGesture>,
+    /// Latched once a 2-finger gesture engages, cleared when all fingers lift —
+    /// suppresses single-finger client forwarding in the gesture's aftermath
+    /// (e.g. lifting one finger of a pinch while the other stays down).
+    pub touch_latched: bool,
+
     /// DRM frame-callback pacing: set true whenever a client commits, read +
     /// cleared by each `render_surface`. An empty (no-damage) frame that
     /// follows a client commit means a callback-driven client (Firefox /
@@ -612,6 +625,9 @@ impl AtlasState {
             config_mtime: None,
             last_activity: std::time::Instant::now(),
             autolock_fired: false,
+            touch_points: std::collections::HashMap::new(),
+            touch_gesture: None,
+            touch_latched: false,
             client_committed_since_render: false,
 
             trace,

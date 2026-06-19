@@ -23,10 +23,20 @@ const BTN_LEFT: u32 = 0x110;
 const BTN_RIGHT: u32 = 0x111;
 
 /// A point in atlaswm's "global" input space (= plane coords; see pointer_moved).
-type LogicalPoint = smithay::utils::Point<f64, smithay::utils::Logical>;
+pub(crate) type LogicalPoint = smithay::utils::Point<f64, smithay::utils::Logical>;
 /// The surface under a point + the surface's origin (plane coords) — the focus
 /// shape Smithay's pointer/touch handles expect.
 type SurfaceFocus = Option<(WlSurface, LogicalPoint)>;
+
+/// In-flight two-finger touch gesture baseline (output-local coords): the
+/// centroid of the active points and their mean spread, captured at the last
+/// update so a motion derives the incremental pan (centroid delta) and pinch
+/// (spread ratio). Refreshed whenever a finger is added/removed (no jump).
+#[derive(Debug, Clone, Copy)]
+pub struct TouchGesture {
+    pub centroid: LogicalPoint,
+    pub spread: f64,
+}
 
 /// Screen px the pointer must move between an overview press and release
 /// for it to count as a drag (otherwise it's a click → jump).
@@ -290,6 +300,57 @@ impl AtlasState {
             (local.y - content_offset.y as f64) / zoom,
         )) + smithay::utils::Point::from((pan.x as f64, pan.y as f64));
         (pos, self.surface_under(pos, local))
+    }
+
+    /// Baseline (centroid + mean spread) of the active touch points, or `None`
+    /// with <2 fingers. The spread is a scale measure (mean distance from the
+    /// centroid); only its RATIO across updates matters, so the constant factor
+    /// vs. true finger separation is irrelevant.
+    fn touch_gesture_baseline(&self) -> Option<TouchGesture> {
+        let n = self.touch_points.len();
+        if n < 2 {
+            return None;
+        }
+        let (mut sx, mut sy) = (0.0, 0.0);
+        for p in self.touch_points.values() {
+            sx += p.x;
+            sy += p.y;
+        }
+        let centroid = LogicalPoint::from((sx / n as f64, sy / n as f64));
+        let spread = self
+            .touch_points
+            .values()
+            .map(|p| ((p.x - centroid.x).powi(2) + (p.y - centroid.y).powi(2)).sqrt())
+            .sum::<f64>()
+            / n as f64;
+        Some(TouchGesture { centroid, spread: spread.max(1.0) })
+    }
+
+    /// Apply one step of the two-finger gesture to the active output's viewport:
+    /// pan by the centroid delta (content follows the fingers) and pinch-zoom by
+    /// the spread ratio around the centroid. Direct manipulation — cancels any
+    /// in-flight glide and re-baselines.
+    fn apply_touch_gesture(&mut self, idx: usize) {
+        let (Some(prev), Some(now)) = (self.touch_gesture, self.touch_gesture_baseline()) else {
+            return;
+        };
+        self.viewport_mut().cancel_view_anim();
+        // Pan: content follows the fingers (centroid right → content right →
+        // pan decreases). `pan` takes screen px and divides by zoom internally.
+        let dcx = (now.centroid.x - prev.centroid.x) as i32;
+        let dcy = (now.centroid.y - prev.centroid.y) as i32;
+        if dcx != 0 || dcy != 0 {
+            self.viewport_mut().pan(-dcx, -dcy);
+        }
+        // Pinch: zoom by the spread ratio, around the centroid (focal point).
+        let ratio = (now.spread / prev.spread) as f32;
+        if (ratio - 1.0).abs() > 0.001 {
+            let z = self.viewport().zoom() * ratio;
+            let off = self.outputs[idx].usable.loc;
+            self.viewport_mut()
+                .zoom_set_around(z, now.centroid.x as i32 - off.x, now.centroid.y as i32 - off.y);
+        }
+        self.touch_gesture = Some(now);
     }
 
     fn pointer_moved(
@@ -992,7 +1053,20 @@ impl AtlasState {
                     }
                     return;
                 }
-                // Normal view: focus the tapped window (like a click), then send
+                // Normal view — gesture-aware.
+                self.touch_points.insert(slot, local);
+                if self.touch_points.len() >= 2 {
+                    // A second finger begins a two-finger gesture. Cancel the
+                    // single-finger client sequence so the app doesn't see a
+                    // stray tap/drag, then (re)baseline. Latched until all lift.
+                    if !self.touch_latched {
+                        touch.cancel(self);
+                        self.touch_latched = true;
+                    }
+                    self.touch_gesture = self.touch_gesture_baseline();
+                    return;
+                }
+                // First finger: focus the tapped window (like a click), then send
                 // the touch-down to the surface under the finger.
                 let (pos, under) = self.touch_plane_focus(idx, local);
                 if let Some(id) = self
@@ -1018,24 +1092,60 @@ impl AtlasState {
                 let local = event.position_transformed(self.output_size(idx));
                 let time = event.time_msec();
                 let slot = event.slot();
-                let (loc, focus) = if self.locked {
+                if self.locked {
                     let name = self.outputs[idx].output.name();
                     let f = self
                         .lock_surface_for(&name)
                         .map(|ls| (ls.wl_surface().clone(), (0.0, 0.0).into()));
-                    (local, f)
-                } else {
-                    self.touch_plane_focus(idx, local)
-                };
+                    touch.motion(self, f, &TouchMotionEvt { slot, location: local, time });
+                    touch.frame(self);
+                    return;
+                }
+                // Normal view — gesture-aware.
+                if !self.touch_points.contains_key(&slot) {
+                    return;
+                }
+                self.touch_points.insert(slot, local);
+                if self.touch_gesture.is_some() {
+                    self.apply_touch_gesture(idx); // two-finger pan / pinch-zoom
+                    return;
+                }
+                if self.touch_latched {
+                    return; // aftermath single finger (a pinch finger lifted)
+                }
+                let (loc, focus) = self.touch_plane_focus(idx, local);
                 touch.motion(self, focus, &TouchMotionEvt { slot, location: loc, time });
                 touch.frame(self);
             }
             InputEvent::TouchUp { event, .. } => {
-                if let Some(touch) = self.seat.get_touch() {
-                    let serial = SERIAL_COUNTER.next_serial();
-                    touch.up(self, &TouchUpEvt { slot: event.slot(), serial, time: event.time_msec() });
+                let Some(touch) = self.seat.get_touch() else {
+                    return;
+                };
+                let serial = SERIAL_COUNTER.next_serial();
+                let slot = event.slot();
+                let time = event.time_msec();
+                if self.locked {
+                    touch.up(self, &TouchUpEvt { slot, serial, time });
                     touch.frame(self);
+                    return;
                 }
+                if self.overview {
+                    return; // the overview tap-jump started no sequence
+                }
+                // Normal view — gesture-aware.
+                self.touch_points.remove(&slot);
+                let n = self.touch_points.len();
+                self.touch_gesture = if n >= 2 { self.touch_gesture_baseline() } else { None };
+                if n == 0 {
+                    // Forward the up only for a single-finger client sequence; a
+                    // gesture's client touch was already cancelled.
+                    if !self.touch_latched {
+                        touch.up(self, &TouchUpEvt { slot, serial, time });
+                        touch.frame(self);
+                    }
+                    self.touch_latched = false;
+                }
+                // n >= 1 after a gesture: the remaining finger is ignored (latched).
             }
             InputEvent::TouchFrame { .. } => {
                 if let Some(touch) = self.seat.get_touch() {
@@ -1046,6 +1156,9 @@ impl AtlasState {
                 if let Some(touch) = self.seat.get_touch() {
                     touch.cancel(self);
                 }
+                self.touch_points.clear();
+                self.touch_gesture = None;
+                self.touch_latched = false;
             }
             _ => {}
         }
