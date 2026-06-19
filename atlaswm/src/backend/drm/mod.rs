@@ -41,10 +41,10 @@ use smithay::backend::{
     renderer::{
         element::{
             memory::MemoryRenderBufferRenderElement,
-            solid::SolidColorBuffer,
+            solid::{SolidColorBuffer, SolidColorRenderElement},
             surface::{render_elements_from_surface_tree, WaylandSurfaceRenderElement},
             utils::{Relocate, RelocateRenderElement, RescaleRenderElement},
-            Kind,
+            AsRenderElements, Kind,
         },
         gles::GlesRenderer,
         ImportDma,
@@ -873,6 +873,17 @@ fn frame_finished(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
     }
 }
 
+/// Screen-space physical point (overview render helper alias).
+type OvPoint = smithay::utils::Point<i32, smithay::utils::Physical>;
+/// Pre-resolved global-overview render data (grid cells, per-cell cloned
+/// windows + offsets, active-plane accent-frame buffers), captured before the
+/// renderer borrow. `None` unless the overview is open.
+type OverviewPrep = (
+    Vec<crate::overview::OverviewCell>,
+    Vec<Vec<(OvPoint, smithay::desktop::Window)>>,
+    Vec<(OvPoint, SolidColorBuffer)>,
+);
+
 /// Render + queue one frame for a surface. Builds the active plane's
 /// element list (shared `output_elements` helper, same as winit), renders
 /// into the compositor's swapchain, queues it for scan-out, and sends
@@ -1044,6 +1055,59 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
         })
         .unwrap_or(std::time::Duration::from_millis(16));
 
+    // Global overview pre-resolution. The per-cell window list reads
+    // state.planes/state.windows, so capture it (cloning the Arc-backed
+    // Windows — cheap) BEFORE the renderer (under state.backend) is borrowed —
+    // the same ordering the winit overview render uses. `None` unless the
+    // overview is open; the active plane gets a thin accent frame.
+    let overview_prep: Option<OverviewPrep> = if state.overview {
+        let out_size = atlas_layout::Size { w: size.w, h: size.h };
+        let planes: Vec<(
+            crate::state::PlaneId,
+            Vec<(atlas_layout::WindowId, atlas_layout::Rect)>,
+        )> = state
+            .planes
+            .iter()
+            .map(|p| (p.id, p.layout.placements()))
+            .collect();
+        let grid = crate::overview::overview_grid(&planes, out_size);
+        let cell_windows: Vec<Vec<(OvPoint, smithay::desktop::Window)>> = grid
+            .iter()
+            .zip(planes.iter())
+            .map(|(cell, (_pid, placements))| {
+                placements
+                    .iter()
+                    .filter_map(|(id, prect)| {
+                        state.windows.iter().find(|(w, _)| w == id).map(|(_, w)| {
+                            (
+                                OvPoint::from((prect.x - cell.bbox.x, prect.y - cell.bbox.y)),
+                                w.clone(),
+                            )
+                        })
+                    })
+                    .collect()
+            })
+            .collect();
+        // Active-plane accent frame: four thin bars around its cell.
+        const HL: i32 = 3;
+        let accent = state.config.tab_active;
+        let mut highlights: Vec<(OvPoint, SolidColorBuffer)> = Vec::new();
+        if let Some(c) = grid.iter().find(|c| c.plane == state.active) {
+            let r = c.cell;
+            for (x, y, w, h) in [
+                (r.x, r.y, r.w, HL),
+                (r.x, r.y + r.h - HL, r.w, HL),
+                (r.x, r.y, HL, r.h),
+                (r.x + r.w - HL, r.y, HL, r.h),
+            ] {
+                highlights.push((OvPoint::from((x, y)), SolidColorBuffer::new((w, h), accent)));
+            }
+        }
+        Some((grid, cell_windows, highlights))
+    } else {
+        None
+    };
+
     // Field-disjoint borrows: the renderer/surface live under
     // `state.backend`; `state.space`/`state.tab_strips` are sibling fields.
     let Some(crate::backend::Backend::Drm(backend)) = state.backend.as_mut() else {
@@ -1061,6 +1125,72 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
     let elements: Vec<LayerElement> = if let Some(lock) = lock {
         // Session locked: only the lock surface (or black).
         crate::render::lock_elements(&mut device.renderer, lock.as_ref())
+    } else if let Some((grid, cell_windows, highlights)) = overview_prep.as_ref() {
+        // Global overview: every plane as a scaled mini-canvas in a grid, the
+        // active plane framed. Mirrors the winit overview render; each window's
+        // elements are scaled around the cell fixed point and wrapped as
+        // screen-space LayerElements (identity Relocate). The gaps show
+        // CLEAR_COLOR. Frame callbacks go to ALL windows below (the `render_ok`
+        // block iterates state.windows), so every mini-canvas keeps drawing.
+        let identity = OvPoint::from((0, 0));
+        let ov_layer = |ze: ZoomedElement| -> LayerElement {
+            RelocateRenderElement::from_element(ze, identity, Relocate::Relative)
+        };
+        let mut ov: Vec<LayerElement> = Vec::new();
+        // Accent frame first (topmost).
+        for (pos, buffer) in highlights {
+            let solid =
+                SolidColorRenderElement::from_buffer(buffer, *pos, 1.0, 1.0, Kind::Unspecified);
+            ov.push(ov_layer(RescaleRenderElement::from_element(
+                AtlasRenderElement::Solid(solid),
+                identity,
+                1.0,
+            )));
+        }
+        // Windows, per cell, scaled around the cell fixed point. At scale ~1
+        // the fixed point blows up (origin = content/(1-scale)), so place
+        // absolutely with an identity rescale; below that use the fixed point.
+        const NEAR_ONE: f64 = 1.0 - 1e-6;
+        for (cell, windows) in grid.iter().zip(cell_windows.iter()) {
+            let s = (cell.scale as f64).min(1.0);
+            if s <= 0.0 {
+                continue;
+            }
+            for (loc, window) in windows {
+                let (render_loc, origin_pt, rescale) = if s >= NEAR_ONE {
+                    (
+                        OvPoint::from((
+                            cell.content_origin.x + loc.x,
+                            cell.content_origin.y + loc.y,
+                        )),
+                        identity,
+                        1.0_f64,
+                    )
+                } else {
+                    let denom = 1.0 - s;
+                    let origin_pt = OvPoint::from((
+                        (cell.content_origin.x as f64 / denom) as i32,
+                        (cell.content_origin.y as f64 / denom) as i32,
+                    ));
+                    (*loc, origin_pt, s)
+                };
+                let win_elems: Vec<WaylandSurfaceRenderElement<GlesRenderer>> = window
+                    .render_elements(
+                        &mut device.renderer,
+                        render_loc,
+                        smithay::utils::Scale::from(1.0),
+                        1.0,
+                    );
+                for e in win_elems {
+                    ov.push(ov_layer(RescaleRenderElement::from_element(
+                        AtlasRenderElement::Window(e),
+                        origin_pt,
+                        rescale,
+                    )));
+                }
+            }
+        }
+        ov
     } else if let Some(ref w) = fs_window {
         // Fullscreen window owns this output: screen-space, full-output,
         // above the bar.
