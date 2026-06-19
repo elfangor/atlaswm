@@ -35,7 +35,11 @@ pub struct Ipc {
 struct Subscriber {
     id: u64,
     stream: UnixStream,
-    outbox: VecDeque<String>,
+    /// Queued bytes (NOT `String`): a partial nonblocking `write` returns a
+    /// BYTE count, and advancing a `String` by a byte offset that lands inside
+    /// a multibyte UTF-8 char (window titles/tags are UTF-8) panics. Bytes make
+    /// the advance (`drain(..n)`) always valid.
+    outbox: VecDeque<Vec<u8>>,
 }
 
 impl Ipc {
@@ -73,19 +77,28 @@ impl Subscriber {
             let _ = self.stream.shutdown(std::net::Shutdown::Both);
             return false;
         }
-        self.outbox.push_back(format!("{line}\n"));
+        self.outbox.push_back(format!("{line}\n").into_bytes());
         self.flush()
     }
 
     fn flush(&mut self) -> bool {
         while let Some(front) = self.outbox.front() {
-            match self.stream.write(front.as_bytes()) {
+            match self.stream.write(front) {
                 Ok(n) if n == front.len() => {
                     self.outbox.pop_front();
                 }
+                Ok(0) => {
+                    // Wrote nothing but bytes remain: the peer isn't accepting
+                    // (and it's not WouldBlock) — treat as a hard failure and
+                    // drop, not as live progress (else a stalled subscriber
+                    // lingers with unchanged queued output forever).
+                    let _ = self.stream.shutdown(std::net::Shutdown::Both);
+                    return false;
+                }
                 Ok(n) => {
-                    let rest = front[n..].to_string();
-                    *self.outbox.front_mut().unwrap() = rest;
+                    // Partial write: drop the n bytes sent. Byte-indexed drain —
+                    // safe regardless of UTF-8 char boundaries (see `outbox`).
+                    self.outbox.front_mut().unwrap().drain(..n);
                     return true; // partial write: stop, stay alive
                 }
                 Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => return true,
@@ -718,6 +731,64 @@ mod tests {
             }
         }
         assert!(eof, "peer must observe EOF: overflow shuts the socket down");
+    }
+
+    #[test]
+    fn subscriber_outbox_multibyte_partial_write_no_panic() {
+        // Regression for the `String[n..]` byte-slice panic: a partial
+        // nonblocking write returns a BYTE count that can land inside a
+        // multibyte UTF-8 char. With a bytes outbox + `drain(..n)` this must
+        // never panic, and the content must arrive intact.
+        let (a, b) = std::os::unix::net::UnixStream::pair().unwrap();
+        a.set_nonblocking(true).unwrap();
+        b.set_nonblocking(true).unwrap();
+        let mut sub = Subscriber { id: 0, stream: a, outbox: VecDeque::new() };
+
+        // All 3-byte chars (U+20AC '€' = E2 82 AC): a partial write at any byte
+        // offset not divisible by 3 splits a char. Push until the kernel buffer
+        // fills and partial writes/queueing begin — must not panic.
+        let line = "€".repeat(4096); // 12 KiB of 3-byte chars
+        let mut queued = false;
+        for _ in 0..10_000 {
+            assert!(
+                sub.push_line(&line),
+                "partial multibyte write must neither kill nor panic the subscriber"
+            );
+            if !sub.outbox.is_empty() {
+                queued = true;
+                break;
+            }
+        }
+        assert!(queued, "kernel buffer should fill and queue (exercising partial writes)");
+
+        // Drain the peer (flushing as space frees) and verify the first line
+        // arrives byte-for-byte intact — i.e. no partial write corrupted a char.
+        let mut reader: &std::os::unix::net::UnixStream = &b;
+        let mut got: Vec<u8> = Vec::new();
+        let mut chunk = [0u8; 64 * 1024];
+        for _ in 0..10_000 {
+            if got.len() > line.len() {
+                break;
+            }
+            match reader.read(&mut chunk) {
+                Ok(0) => break,
+                Ok(n) => {
+                    got.extend_from_slice(&chunk[..n]);
+                    let _ = sub.flush();
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                    let _ = sub.flush();
+                    std::thread::sleep(std::time::Duration::from_millis(1));
+                }
+                Err(e) => panic!("unexpected read error: {e}"),
+            }
+        }
+        assert!(got.len() >= line.len(), "should have received at least one full line");
+        assert!(
+            std::str::from_utf8(&got[..line.len()]).is_ok(),
+            "delivered bytes must be valid UTF-8 (no char split corrupted the stream)"
+        );
+        assert_eq!(&got[..line.len()], line.as_bytes(), "first line delivered intact");
     }
 
     #[test]
