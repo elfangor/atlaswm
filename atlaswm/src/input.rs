@@ -84,6 +84,9 @@ pub enum KeyAction {
     WidthSet(f32),
     /// Set the focused row height to a fraction of the screen height.
     HeightSet(f32),
+    /// Maximize the focused window: full column width AND full row height
+    /// (tiled-100%, neighbours pushed — NOT the `fullscreen` overlay).
+    Maximize,
     /// Cycle the focused column width through the given fractions (nearest → next).
     WidthCycle(Vec<f32>),
     /// Cycle the focused row height through the given fractions (nearest → next).
@@ -1012,6 +1015,13 @@ impl AtlasState {
             }
             KeyAction::HeightSet(ratio) => {
                 self.active_layout_mut().set_row_height_ratio(ratio);
+                self.scroll_to_focus();
+                self.sync_layout();
+            }
+            KeyAction::Maximize => {
+                let layout = self.active_layout_mut();
+                layout.set_column_width_ratio(1.0);
+                layout.set_row_height_ratio(1.0);
                 self.scroll_to_focus();
                 self.sync_layout();
             }

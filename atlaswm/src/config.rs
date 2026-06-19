@@ -1569,6 +1569,7 @@ pub(crate) fn parse_action(s: &str, pan_step: i32) -> Result<KeyAction, String> 
         "tab-prev" => KeyAction::TabCycle(false),
         "toggle-float" => KeyAction::ToggleFloat,
         "fullscreen" => KeyAction::ToggleFullscreen,
+        "maximize" => KeyAction::Maximize,
         "close" => KeyAction::Close,
         "quit" => KeyAction::Quit,
         "submap-exit" => KeyAction::SubmapExit,
