@@ -1722,8 +1722,11 @@ fn parse_ratio(s: &str) -> Result<f32, String> {
         s.parse()
             .map_err(|_| format!("ratio {s:?}: expected a number or an a/b fraction"))?
     };
-    if v <= 0.0 {
-        return Err(format!("ratio {s:?}: must be > 0"));
+    // Reject non-finite too: `"NaN"`/`"inf"` parse as valid f32, and `NaN <= 0.0`
+    // is false, so a config/IPC `width-set:NaN` would otherwise reach layout
+    // sizing and poison geometry arithmetic.
+    if !v.is_finite() || v <= 0.0 {
+        return Err(format!("ratio {s:?}: must be finite and > 0"));
     }
     Ok(v)
 }
@@ -1767,6 +1770,12 @@ mod tests {
         assert!(parse_ratio("-1").is_err());
         assert!(parse_ratio("abc").is_err());
         assert!(parse_ratio("").is_err());
+        // Non-finite must be rejected (would otherwise slip past `<= 0.0`).
+        assert!(parse_ratio("NaN").is_err());
+        assert!(parse_ratio("inf").is_err());
+        assert!(parse_ratio("-inf").is_err());
+        assert!(parse_ratio("1/inf").is_err());
+        assert!(parse_ratio("inf/1").is_err());
     }
 
     #[test]
