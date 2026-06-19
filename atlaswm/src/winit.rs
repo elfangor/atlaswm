@@ -24,8 +24,8 @@ use smithay::{
 };
 
 use crate::render::{
-    fullscreen_elements, label_badges, label_layer_elements, lock_elements, output_elements,
-    rgba_u8, AtlasRenderElement, ZoomedElement,
+    fullscreen_elements, label_badges, label_layer_elements, label_zoomed_elements, lock_elements,
+    output_elements, rgba_u8, AtlasRenderElement, ZoomedElement,
 };
 use crate::AtlasState;
 
@@ -385,8 +385,39 @@ pub fn init_winit(
                     }
 
                     let identity = Point::<i32, Physical>::from((0, 0));
+                    // Jump-to-window badges (overview): one per window across ALL
+                    // planes, placed at its centre in the grid cell. Rasterized
+                    // BEFORE the renderer borrow (so &mut state.font never overlaps).
+                    let label_bufs = if let Some(mode) =
+                        state.labels.as_ref().filter(|_| !state.locked)
+                    {
+                        let sz = state.config.label_size as u32;
+                        let fg = rgba_u8(state.config.label_fg);
+                        let bg = rgba_u8(state.config.label_bg);
+                        let placed: Vec<(char, Point<i32, Physical>)> = mode
+                            .entries
+                            .iter()
+                            .filter_map(|e| {
+                                let plane = *state.window_plane.get(&e.window)?;
+                                let r = state
+                                    .planes
+                                    .iter()
+                                    .find(|p| p.id == plane)?
+                                    .layout
+                                    .rect_of(e.window)?;
+                                let p = crate::overview::overview_label_pos(&grid, plane, r)?;
+                                Some((e.label, Point::<i32, Physical>::from((p.x, p.y))))
+                            })
+                            .collect();
+                        label_badges(&mut state.font, &placed, sz, fg, bg)
+                    } else {
+                        Vec::new()
+                    };
                     let (renderer, mut framebuffer) = state.backend.as_mut().unwrap().winit_mut().bind().unwrap();
                     let mut elements: Vec<ZoomedElement> = Vec::new();
+
+                    // Labels topmost (above the frame + windows), so they're readable.
+                    elements.extend(label_zoomed_elements(renderer, &label_bufs));
 
                     // Highlight frame first (front = topmost), as identity
                     // RescaleRenderElements so the element type is uniform.

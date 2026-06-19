@@ -957,6 +957,7 @@ impl AtlasState {
                     | KeyAction::Quit
                     | KeyAction::MarkJump(_)
                     | KeyAction::FocusWindow(_)
+                    | KeyAction::JumpToWindow
                     | KeyAction::PlaneNext
                     | KeyAction::PlanePrev
                     | KeyAction::PlaneSwitch(_)

@@ -126,6 +126,36 @@ pub(crate) fn label_layer_elements(
         .collect()
 }
 
+/// Badges as screen-space `ZoomedElement`s (identity rescale), for the winit
+/// overview path which composes `ZoomedElement`s directly (no Relocate wrap —
+/// that wrap is what `label_layer_elements` adds for the LayerElement paths).
+pub(crate) fn label_zoomed_elements(
+    renderer: &mut GlesRenderer,
+    badges: &[LabelBadge],
+) -> Vec<ZoomedElement> {
+    let origin = Point::<i32, Physical>::from((0, 0));
+    badges
+        .iter()
+        .filter_map(|(buf, loc)| {
+            let elem = MemoryRenderBufferRenderElement::from_buffer(
+                renderer,
+                loc.to_f64(),
+                buf,
+                None,
+                None,
+                None,
+                Kind::Unspecified,
+            )
+            .ok()?;
+            Some(RescaleRenderElement::from_element(
+                AtlasRenderElement::Mem(elem),
+                origin,
+                1.0,
+            ))
+        })
+        .collect()
+}
+
 /// Build the front-to-back render-element list for the non-overview view
 /// of one output: tab strips (above windows, suppressed under a
 /// fullscreen surface) then the active plane's windows, each wrapped in a

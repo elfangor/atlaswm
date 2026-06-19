@@ -1000,26 +1000,51 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
     // Rasterized here (state.font), BEFORE the &mut backend borrow, so the
     // font borrow never overlaps the renderer. Centre each labelled window via
     // the same plane->screen transform output_elements uses.
+    // Labels show in the overview (badge every window across all planes, placed
+    // in its grid cell) OR in normal view on the active output (visible windows,
+    // placed via the plane->screen transform). Never while locked/fullscreen.
     let labels_here =
-        lock.is_none() && fs_window.is_none() && attached == state.active;
+        lock.is_none() && (state.overview || (fs_window.is_none() && attached == state.active));
     let label_bufs = if let Some(mode) = state.labels.as_ref().filter(|_| labels_here) {
         let sz = state.config.label_size as u32;
         let fg = crate::render::rgba_u8(state.config.label_fg);
         let bg = crate::render::rgba_u8(state.config.label_bg);
-        let placed: Vec<(char, smithay::utils::Point<i32, smithay::utils::Physical>)> = {
-            let layout = state.active_layout();
-            mode.entries
-                .iter()
-                .filter_map(|e| {
-                    let r = layout.rect_of(e.window)?;
-                    let cx = r.x + r.w / 2;
-                    let cy = r.y + r.h / 2;
-                    let sx = ((cx - pan.x) as f64 * zoom) as i32 + usable_loc.x;
-                    let sy = ((cy - pan.y) as f64 * zoom) as i32 + usable_loc.y;
-                    Some((e.label, smithay::utils::Point::from((sx, sy))))
-                })
-                .collect()
-        };
+        let placed: Vec<(char, smithay::utils::Point<i32, smithay::utils::Physical>)> =
+            if state.overview {
+                // Overview: each badge at its window's centre in the grid cell.
+                let out_size = atlas_layout::Size { w: size.w, h: size.h };
+                let planes: Vec<(
+                    crate::state::PlaneId,
+                    Vec<(atlas_layout::WindowId, atlas_layout::Rect)>,
+                )> = state
+                    .planes
+                    .iter()
+                    .map(|p| (p.id, p.layout.placements()))
+                    .collect();
+                let grid = crate::overview::overview_grid(&planes, out_size);
+                mode.entries
+                    .iter()
+                    .filter_map(|e| {
+                        let plane = *state.window_plane.get(&e.window)?;
+                        let r = state.planes.iter().find(|p| p.id == plane)?.layout.rect_of(e.window)?;
+                        let p = crate::overview::overview_label_pos(&grid, plane, r)?;
+                        Some((e.label, smithay::utils::Point::from((p.x, p.y))))
+                    })
+                    .collect()
+            } else {
+                let layout = state.active_layout();
+                mode.entries
+                    .iter()
+                    .filter_map(|e| {
+                        let r = layout.rect_of(e.window)?;
+                        let cx = r.x + r.w / 2;
+                        let cy = r.y + r.h / 2;
+                        let sx = ((cx - pan.x) as f64 * zoom) as i32 + usable_loc.x;
+                        let sy = ((cy - pan.y) as f64 * zoom) as i32 + usable_loc.y;
+                        Some((e.label, smithay::utils::Point::from((sx, sy))))
+                    })
+                    .collect()
+            };
         crate::render::label_badges(&mut state.font, &placed, sz, fg, bg)
     } else {
         Vec::new()

@@ -96,6 +96,21 @@ pub fn overview_hit(grid: &[OverviewCell], screen: Point) -> Option<(PlaneId, Po
     })
 }
 
+/// Screen point (overview coords) where a window's centre is drawn in the
+/// grid — for placing a jump-to-window label badge. `plane`/`rect` are the
+/// window's home plane and its placement (plane coords). None if that plane
+/// has no cell. Forward of `overview_hit`: screen = origin + (plane - bbox)·s.
+pub fn overview_label_pos(grid: &[OverviewCell], plane: PlaneId, rect: Rect) -> Option<Point> {
+    let c = grid.iter().find(|c| c.plane == plane)?;
+    let s = c.scale.min(1.0);
+    let cx = rect.x + rect.w / 2;
+    let cy = rect.y + rect.h / 2;
+    Some(Point {
+        x: c.content_origin.x + ((cx - c.bbox.x) as f32 * s) as i32,
+        y: c.content_origin.y + ((cy - c.bbox.y) as f32 * s) as i32,
+    })
+}
+
 /// What a release in overview should do, given the press hit and the
 /// release point/hit.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -160,6 +175,33 @@ mod tests {
         ];
         assert_eq!(plane_bbox(&p), Rect::new(0, 0, 1280, 800));
         assert_eq!(plane_bbox(&[]), Rect::new(0, 0, 1280, 800));
+    }
+
+    #[test]
+    fn label_pos_lands_in_cell_and_roundtrips_via_hit() {
+        let output = Size { w: 1920, h: 1080 };
+        let ids = wids(2);
+        let planes: Vec<(PlaneId, Vec<(WindowId, Rect)>)> = vec![
+            (pid(0), vec![(ids[0], Rect::new(0, 0, 1280, 800))]),
+            (pid(1), vec![(ids[1], Rect::new(0, 0, 1280, 800))]),
+        ];
+        let g = overview_grid(&planes, output);
+        let rect = Rect::new(0, 0, 1280, 800);
+        let pos = overview_label_pos(&g, pid(1), rect).expect("plane 1 has a cell");
+        // The badge point is inside plane 1's cell...
+        let cell = g.iter().find(|c| c.plane == pid(1)).unwrap().cell;
+        assert!(pos.x >= cell.x && pos.x < cell.x + cell.w);
+        assert!(pos.y >= cell.y && pos.y < cell.y + cell.h);
+        // ...and inverts (via overview_hit) back to ~the window centre (640,400),
+        // within the scale's rounding.
+        let (hp, hc) = overview_hit(&g, pos).expect("hits a cell");
+        assert_eq!(hp, pid(1));
+        let s = g.iter().find(|c| c.plane == pid(1)).unwrap().scale.max(1e-3);
+        let tol = (2.0 / s) as i32 + 2;
+        assert!((hc.x - 640).abs() <= tol, "x {} ~ 640 (tol {tol})", hc.x);
+        assert!((hc.y - 400).abs() <= tol, "y {} ~ 400 (tol {tol})", hc.y);
+        // Unknown plane → None.
+        assert_eq!(overview_label_pos(&g, pid(99), rect), None);
     }
 
     #[test]

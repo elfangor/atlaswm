@@ -1849,33 +1849,43 @@ impl AtlasState {
         self.overview_set(!self.overview);
     }
 
-    /// Enter the jump-to-window label overlay: badge each window visible in the
-    /// viewport with a letter, in spatial (y, then x) order. Press a letter
-    /// (input guard) to `focus_window` it. No-op with no label keys / windows.
-    ///
-    /// Normal view only — the overview already has click-to-jump, and it renders
-    /// through a separate path (and DRM has no overview render wired), so
-    /// overview keyboard labels are a deliberate follow-up, not a silent gap.
+    /// Enter the jump-to-window label overlay: badge windows with letters, in
+    /// spatial (y, then x) order; press a letter (input guard) to `focus_window`
+    /// it. In normal view labels the windows visible in the viewport; in the
+    /// overview labels EVERY window across ALL planes (each badge drawn in its
+    /// overview cell). No-op with no label keys / windows.
     pub fn enter_labels(&mut self) {
-        if self.overview {
-            return;
-        }
         let keys: Vec<char> = self.config.label_keys.chars().collect();
         if keys.is_empty() {
             return;
         }
-        let pan = self.viewport().pan_point();
-        let vis = self.viewport().visible_size();
-        let view = atlas_layout::Rect { x: pan.x, y: pan.y, w: vis.w, h: vis.h };
-        let mut wins: Vec<(WindowId, atlas_layout::Rect)> = self
-            .active_layout()
-            .placements()
-            .into_iter()
-            .filter(|(_, r)| rects_intersect(*r, view))
-            .collect();
-        // Spatial order: top-to-bottom, then left-to-right.
-        wins.sort_by_key(|(_, r)| (r.y, r.x));
-        let ids: Vec<WindowId> = wins.iter().map(|(id, _)| *id).collect();
+        let ids: Vec<WindowId> = if self.overview {
+            // Overview: label EVERY window across ALL planes, in reading order —
+            // plane pool order, and within a plane top-to-bottom, left-to-right.
+            // The render positions each badge in its overview cell.
+            self.planes
+                .iter()
+                .flat_map(|p| {
+                    let mut wins = p.layout.placements();
+                    wins.sort_by_key(|(_, r)| (r.y, r.x));
+                    wins.into_iter().map(|(id, _)| id)
+                })
+                .collect()
+        } else {
+            // Normal view: only windows intersecting the viewport.
+            let pan = self.viewport().pan_point();
+            let vis = self.viewport().visible_size();
+            let view = atlas_layout::Rect { x: pan.x, y: pan.y, w: vis.w, h: vis.h };
+            let mut wins: Vec<(WindowId, atlas_layout::Rect)> = self
+                .active_layout()
+                .placements()
+                .into_iter()
+                .filter(|(_, r)| rects_intersect(*r, view))
+                .collect();
+            // Spatial order: top-to-bottom, then left-to-right.
+            wins.sort_by_key(|(_, r)| (r.y, r.x));
+            wins.iter().map(|(id, _)| *id).collect()
+        };
         let entries = crate::labels::assign_labels(&ids, &keys);
         if entries.len() < ids.len() && self.trace.is_enabled() {
             self.trace
