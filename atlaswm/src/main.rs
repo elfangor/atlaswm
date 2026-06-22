@@ -151,6 +151,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     event_loop
         .handle()
         .insert_source(timer, |_, _, data| {
+            // TEMP diag: does this 1 Hz timer fire during the startup freeze?
+            // If `tick 1hz` is absent from the trace gap, calloop is not waking
+            // the loop for timers either (only libinput). Remove with the rest.
+            if data.trace.is_enabled() {
+                data.trace.log("tick 1hz");
+            }
             data.maybe_reload_config();
             data.maybe_autolock();
             smithay::reexports::calloop::timer::TimeoutAction::ToDuration(

@@ -875,6 +875,12 @@ fn frame_finished(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
         // is a possible future hardening but is out of scope.
         surface.render_state.on_vblank()
     };
+    // TEMP diag: is the DRM fd delivering vblanks during the startup freeze? If
+    // `vblank` is absent from the trace gap, page-flip-complete events are NOT
+    // waking the loop (surface stuck WaitingForVblank). Remove with the rest.
+    if state.trace.is_enabled() {
+        state.trace.log(&format!("vblank {crtc:?} render={should_render}"));
+    }
     if should_render {
         render_surface(state, node, crtc);
     }
