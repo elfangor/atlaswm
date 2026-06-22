@@ -5,7 +5,6 @@
 /// Which planes the last frame used. `primary_scanout` true = a client element
 /// was assigned to the primary plane (direct scan-out) instead of being
 /// composited via the swapchain.
-#[allow(dead_code)] // removed in Task 2 when wired
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct ScanoutState {
     pub primary_scanout: bool,

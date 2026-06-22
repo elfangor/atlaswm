@@ -33,7 +33,7 @@ pub(crate) use gpu_health::GpuHealth;
 use smithay::backend::{
     allocator::gbm::{GbmAllocator, GbmBufferFlags, GbmDevice},
     drm::{
-        compositor::{DrmCompositor, FrameFlags},
+        compositor::{DrmCompositor, FrameFlags, PrimaryPlaneElement},
         exporter::gbm::GbmFramebufferExporter,
         DrmDevice, DrmDeviceFd, DrmEvent, DrmNode, DrmSurface,
     },
@@ -74,6 +74,7 @@ use crate::render::{
 };
 use crate::AtlasState;
 use render_state::{PostPresent, RenderState};
+use scanout::ScanoutState;
 
 /// The concrete `DrmCompositor` for this backend: GBM allocator + GBM
 /// framebuffer exporter, no per-frame user-data (`()` — presentation
@@ -147,6 +148,9 @@ pub struct SurfaceData {
     /// poll). Starts `Idle`; the first frame is armed by the `sync_layout`
     /// in `connector_connected` (which calls `schedule_render`).
     pub render_state: RenderState,
+    /// Last frame's scanout summary, for transition-only trace logging (so a
+    /// steady-state 60 Hz stream stays quiet). `None` until the first frame.
+    pub(crate) last_scanout: Option<ScanoutState>,
 }
 
 /// Errors that can abort opening a single DRM device. Logged and skipped
@@ -792,6 +796,7 @@ fn connector_connected(
                     compositor,
                     output_idx,
                     render_state: RenderState::Idle,
+                    last_scanout: None,
                 },
             );
         }
@@ -913,6 +918,8 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
         return;
     };
     let output = out_state.output.clone();
+    let conn_name = output.name();
+    let trace_on = state.trace.is_enabled();
     let now = state.start_time.elapsed();
     let pan = out_state.viewport.animated_pan(now);
     let zoom = out_state.viewport.animated_zoom(now) as f64;
@@ -1367,6 +1374,7 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
     let cursor_count = cursor_elements.len();
     let elements: Vec<LayerElement> = cursor_elements.into_iter().chain(elements).collect();
 
+    let mut scanout_this_frame: Option<ScanoutState> = None;
     let (presented, render_ok) = match surface.compositor.render_frame(
         &mut device.renderer,
         &elements,
@@ -1374,6 +1382,14 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
         FrameFlags::DEFAULT,
     ) {
         Ok(render_result) => {
+            scanout_this_frame = Some(ScanoutState {
+                primary_scanout: matches!(
+                    render_result.primary_element,
+                    PrimaryPlaneElement::Element(_)
+                ),
+                overlays: render_result.overlay_elements.len(),
+                cursor_plane: render_result.cursor_element.is_some(),
+            });
             if !render_result.is_empty {
                 // Non-empty: queue the frame for scan-out. The `DrmEvent::VBlank`
                 // → `frame_finished` re-renders only if something was scheduled
@@ -1403,6 +1419,20 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
     let post_present = surface
         .render_state
         .on_present(presented, client_committed || animating);
+
+    // Scanout observability: log a per-crtc transition only (quiet at steady
+    // state). `state.trace` is field-disjoint from `state.backend` (which roots
+    // `surface`), the same disjoint-borrow pattern the screencopy call below
+    // uses with `state.screencopy_pending`. No render decision reads this.
+    if let Some(new) = scanout_this_frame {
+        if trace_on && surface.last_scanout != Some(new) {
+            let prev = surface
+                .last_scanout
+                .map_or_else(|| "none".to_string(), |s| s.to_string());
+            state.trace.log(&format!("scanout {conn_name}: {new}   (was {prev})"));
+        }
+        surface.last_scanout = Some(new);
+    }
 
     // wlr-screencopy: fill any parked captures for THIS output from the frame
     // we just composited. `state.screencopy_pending` is field-disjoint from
