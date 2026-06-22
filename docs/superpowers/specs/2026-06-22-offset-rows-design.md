@@ -116,8 +116,12 @@ a reference row**.
 - **No reference row** (the window's row is the only row, or it's row 0 with no
   row below) → falls through to the existing **no-op**, so the top/main strip's
   edge moves behave exactly as today. This is what protects the main strip.
-- A **multi-column** offset row shifts as a whole from its leftmost/rightmost edge
-  (same rule: no swap neighbour on that side → shift the row).
+- **As shipped, the snap is gated to single-column (lone-window) rows.** A
+  multi-column offset row's edge press stays a **no-op** (it does NOT shift the
+  whole row) — whole-row shifting of a multi-column offset row is **deferred**,
+  consistent with the multi-window non-goal above. (Original intent was to shift
+  any row as a whole; scoped down during implementation to keep the snap simple
+  and avoid the "which edge / shift by focused-column delta" ambiguity.)
 
 **(c) Re-merge — move-up out of an offset row.** No new code: the existing
 cross-row branch of `move_vertical` (not `at_top`) targets `r-1` and inserts at
