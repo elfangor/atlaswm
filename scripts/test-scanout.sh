@@ -30,6 +30,15 @@ TRACE="$STATE/atlaswm/trace.log"
 # (-> atlaswm's fullscreen render path -> primary-plane scanout candidate).
 CLIENT="${SCANOUT_CLIENT:-mpv --really-quiet --fullscreen --loop=inf av://lavfi:testsrc=size=1920x1080:rate=60}"
 
+# Pre-flight: the default client needs mpv. Warn but don't abort (a custom
+# SCANOUT_CLIENT may not be mpv). If the client never launches, the run reads as
+# "composited" — a false negative — so surface that up front.
+if [ -z "${SCANOUT_CLIENT:-}" ] && ! command -v mpv >/dev/null 2>&1; then
+  echo "⚠ mpv not found on PATH — the default fullscreen client won't launch,"
+  echo "  which would read as 'composited' (a FALSE negative). Install mpv or"
+  echo "  pass SCANOUT_CLIENT=\"<your fullscreen client>\"."
+fi
+
 # 1. Refuse to run inside a graphical session.
 if [ -n "${WAYLAND_DISPLAY:-}" ] || [ -n "${DISPLAY:-}" ]; then
   echo "✗ You're inside a graphical session. Switch to a bare TTY (Ctrl+Alt+F3)."
@@ -68,16 +77,20 @@ cleanup() {
 
   echo
   echo "==================== SCANOUT MEASUREMENT ===================="
-  if [ -f "$TRACE" ] && grep -q '^scanout ' "$TRACE"; then
+  # Trace lines are prefixed with a `[+   t.ttt] ` timestamp by trace.rs, so the
+  # match is UNANCHORED ('scanout ', not '^scanout ').
+  if [ -f "$TRACE" ] && grep -q 'scanout ' "$TRACE"; then
     echo "Scanout transitions (from trace.log):"
-    grep '^scanout ' "$TRACE" | sed 's/^/    /'
+    grep 'scanout ' "$TRACE" | sed 's/^/    /'
     echo
     if grep -q 'primary=SCANOUT' "$TRACE"; then
       echo "✅ DIRECT SCANOUT was reached (a client element hit the primary plane)."
     else
       echo "❌ No direct scanout — the fullscreen window stayed COMPOSITED."
-      echo "   Next: phase-3 fix (e.g. mark the fullscreen element opaque, or"
-      echo "   investigate format/modifier). One TTY-gated change at a time."
+      echo "   First confirm the fullscreen client actually appeared — if mpv was"
+      echo "   missing this is a false negative (see $SESSION_LOG). If it did show:"
+      echo "   phase-3 fix (e.g. mark the fullscreen element opaque, or investigate"
+      echo "   format/modifier). One TTY-gated change at a time."
     fi
   else
     echo "⚠ No 'scanout' lines in $TRACE — did the trace config load and a frame render?"
@@ -93,11 +106,16 @@ cleanup() {
 }
 trap cleanup EXIT INT TERM
 
-# 6. Stop the DM and run atlaswm in the temp env for the timeout.
+# 6. Stop the DM and run atlaswm in the temp env for the timeout. Run INSIDE
+#    `nix develop` so the EGL/GBM/libinput/xkbcommon libs Smithay dlopens are on
+#    LD_LIBRARY_PATH (a bare target/debug/atlaswm fails its runtime dlopens on
+#    NixOS — same invocation as test-drm.sh). `timeout -k 5` is the hard-kill
+#    backstop so the desktop comes back even if atlaswm wedges.
 [ -n "$DM" ] && { echo "▶ stopping $DM …"; sudo systemctl stop "$DM"; sleep 1; }
 echo "▶ running atlaswm --session for ${TIMEOUT}s (fullscreen client: $CLIENT) …"
-XDG_CONFIG_HOME="$CFG" XDG_STATE_HOME="$STATE" RUST_BACKTRACE=1 \
-  "$BIN" --session >"$SESSION_LOG" 2>&1 &
+nix develop -c bash -c \
+  "XDG_CONFIG_HOME='$CFG' XDG_STATE_HOME='$STATE' RUST_BACKTRACE=1 timeout -k 5 ${TIMEOUT}s '$BIN' --session" \
+  >"$SESSION_LOG" 2>&1 &
 ATLAS_PID=$!
 
 # 7. Sample GPU utilization a few times while it runs (best-effort).
@@ -106,8 +124,9 @@ ATLAS_PID=$!
       --format=csv,noheader 2>/dev/null >>"$GPU_LOG"
     sleep 3
   done ) &
+GPU_PID=$!
 
-sleep "$TIMEOUT"
-kill "$ATLAS_PID" 2>/dev/null
+# atlaswm is bounded by its own `timeout`; wait for it, then stop the sampler.
 wait "$ATLAS_PID" 2>/dev/null
+kill "$GPU_PID" 2>/dev/null
 # cleanup() runs via the EXIT trap.
