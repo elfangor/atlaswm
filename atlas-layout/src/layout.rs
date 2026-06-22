@@ -1391,6 +1391,7 @@ impl Layout {
         // Where the window sits horizontally — captured before the detach
         // so the row crossing can keep it in the same column position.
         let src_x = self.column_center_x(r, c);
+        let src_left = self.column_left_x(r, c);
         // Detach the node; collapse what it leaves behind.
         let cell = self.rows[r].columns[c].cells.remove(i);
         if self.rows[r].columns[c].cells.is_empty() {
@@ -1408,7 +1409,7 @@ impl Layout {
                         0,
                         Row {
                             height: self.reference_size.h,
-                            x_offset: 0,
+                            x_offset: src_left,
                             columns: Vec::new(),
                         },
                     );
@@ -1421,7 +1422,7 @@ impl Layout {
                 if at_bottom {
                     self.rows.push(Row {
                         height: self.reference_size.h,
-                        x_offset: 0,
+                        x_offset: src_left,
                         columns: Vec::new(),
                     });
                     self.rows.len() - 1
@@ -1450,6 +1451,13 @@ impl Layout {
         let row = &self.rows[r];
         let x: i32 = row.x_offset + row.columns[..c].iter().map(|col| col.width).sum::<i32>();
         x + row.columns[c].width / 2
+    }
+
+    /// Absolute left x (plane coords) of column `c` in row `r`, including the
+    /// row's horizontal offset.
+    fn column_left_x(&self, r: usize, c: usize) -> i32 {
+        let row = &self.rows[r];
+        row.x_offset + row.columns[..c].iter().map(|col| col.width).sum::<i32>()
     }
 
     /// Index of the column in `row` whose x-range contains `x`; when `x`
@@ -2161,10 +2169,16 @@ mod tests {
         // row 1: w4 0..853, w5 853..1706
         l.set_focus(w3);
         l.move_window_dir(Dir::Down);
-        // index-clamping would APPEND w3 after w5; x-following inserts it
-        // between w4 and w5 (1172 falls inside w5's old 853..1706 span)
-        assert_eq!(l.rect_of(w3), Some(Rect::new(853, 720, 640, 720)));
-        assert_eq!(l.rect_of(w5).unwrap().x, 853 + 640);
+        // Offset rows: row 1 carries w4's original left edge (3 * 640 = 1920)
+        // as its x-offset, so it sits under where w4 was. w3's centre is left of
+        // the whole offset row, so it joins at the row's LEFT edge (x = 1920),
+        // in the same row as w4/w5. (Exact column ORDER within a multi-window
+        // offset row is a documented non-goal — windows pack from the offset;
+        // this asserts the cross-row landing + shared row, which is what matters.)
+        let r3 = l.rect_of(w3).unwrap();
+        assert_eq!(r3, Rect::new(1920, 720, 640, 720), "w3 joins row 1 at its offset (w4's old left)");
+        assert_eq!(l.rect_of(w4).unwrap().y, r3.y, "w4 shares row 1");
+        assert_eq!(l.rect_of(w5).unwrap().y, r3.y, "w5 shares row 1");
     }
 
     #[test]
@@ -2186,13 +2200,14 @@ mod tests {
         l.cycle_column_width(false); // 426
         l.set_focus(e);
         l.cycle_column_width(false); // 426
-        // row 1: c 0..426, d 426..852, e 852..1278
-        l.set_focus(b); // center 1280 (column index 1)
+        // row 1 carries c's original left edge (1706) as its x-offset, so its
+        // three 426-px columns pack from x=1706 (right of b), not from 0.
+        l.set_focus(b);
         l.focus_dir(Dir::Down);
-        // index-clamping would land on d (index 1); x-following lands on
-        // the column under b's center: e (1280 just past 1278 -> clamped
-        // to the last column, still e)
-        assert_eq!(l.focused(), Some(e));
+        // Offset rows: row 1 starts to the RIGHT of b. b is left of the whole
+        // offset row, so down-focus lands on its nearest (leftmost) window, c
+        // — not e.
+        assert_eq!(l.focused(), Some(c));
     }
 
     #[test]
@@ -2888,6 +2903,48 @@ mod tests {
         // remove drops the float again
         l.remove_window(f);
         assert!(!l.is_floating(f));
+    }
+
+    #[test]
+    fn move_down_new_row_keeps_horizontal_offset() {
+        let mut l = layout();
+        let _a = l.insert_window();        // col 0
+        let _b = l.insert_window();        // col 1
+        let c = l.insert_window();         // col 2, focused
+        let c_left = l.rect_of(c).unwrap().x; // 1280 (two 640 columns to the left)
+        assert!(c_left > 0, "C is not the leftmost column");
+        l.move_window_dir(Dir::Down);
+        let rc = l.rect_of(c).unwrap();
+        assert_eq!(rc.x, c_left, "C drops STRAIGHT down, not to x=0");
+        assert!(rc.y > 0, "C is in a lower row");
+        assert_eq!(l.rows.len(), 2, "a new row was created");
+        assert_eq!(l.rows[1].x_offset, c_left, "the new row carries C's left edge");
+    }
+
+    #[test]
+    fn move_up_new_top_row_keeps_horizontal_offset() {
+        let mut l = layout();
+        let _a = l.insert_window();        // col 0
+        let _b = l.insert_window();        // col 1
+        let c = l.insert_window();         // col 2, focused
+        let c_left = l.rect_of(c).unwrap().x;
+        l.move_window_dir(Dir::Up);
+        let rc = l.rect_of(c).unwrap();
+        assert_eq!(rc.x, c_left, "C rises STRAIGHT up, not to x=0");
+        assert_eq!(rc.y, 0, "C is in the new top row");
+    }
+
+    #[test]
+    fn move_up_re_merges_an_offset_row_into_the_row_above() {
+        let mut l = layout();
+        let _a = l.insert_window();
+        let _b = l.insert_window();
+        let c = l.insert_window();    // A B C, focus C
+        l.move_window_dir(Dir::Down); // C -> offset row 1
+        assert_eq!(l.rows.len(), 2);
+        l.move_window_dir(Dir::Up);   // C re-merges into the row above
+        assert_eq!(l.rows.len(), 1, "the emptied offset row collapsed");
+        assert_eq!(l.rect_of(c).unwrap().y, 0, "C is back in the single row");
     }
 
     #[test]
