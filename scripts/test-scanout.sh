@@ -1,0 +1,113 @@
+#!/usr/bin/env bash
+# test-scanout.sh — measure DIRECT SCANOUT on the real GPU (DRM backend).
+#
+# ⚠️  RUN FROM A BARE TTY (Ctrl+Alt+F3 → log in), not inside your desktop:
+#     it stops the display-manager to take DRM master.
+#
+# It runs atlaswm with `debug { trace #true }` in a TEMP XDG env (your real
+# config/state are untouched), auto-launches a FULLSCREEN mpv test pattern to
+# exercise the fullscreen scanout path, then prints whether the fullscreen
+# window reached the primary plane (SCANOUT) or composited. Restores your DM on
+# exit no matter what.
+#
+# Usage:  test-scanout.sh [SECONDS]            (default 30)
+#         SCANOUT_CLIENT="<cmd>" test-scanout.sh   (override the exercise client)
+
+set -uo pipefail
+
+REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+TIMEOUT="${1:-30}"
+BIN="$REPO/target/debug/atlaswm"
+TMP="$(mktemp -d /tmp/atlas-scanout.XXXXXX)"
+CFG="$TMP/config"           # -> XDG_CONFIG_HOME
+STATE="$TMP/state"          # -> XDG_STATE_HOME (clean trace.log)
+SESSION_LOG="$TMP/session.log"
+GPU_LOG="$TMP/gpu.log"
+TRACE="$STATE/atlaswm/trace.log"
+
+# Default exercise client: a fullscreen, looping generated test pattern. mpv
+# plays an ffmpeg lavfi source with no file needed; it requests xdg-fullscreen
+# (-> atlaswm's fullscreen render path -> primary-plane scanout candidate).
+CLIENT="${SCANOUT_CLIENT:-mpv --really-quiet --fullscreen --loop=inf av://lavfi:testsrc=size=1920x1080:rate=60}"
+
+# 1. Refuse to run inside a graphical session.
+if [ -n "${WAYLAND_DISPLAY:-}" ] || [ -n "${DISPLAY:-}" ]; then
+  echo "✗ You're inside a graphical session. Switch to a bare TTY (Ctrl+Alt+F3)."
+  exit 1
+fi
+cd "$REPO" || { echo "✗ repo not found: $REPO"; exit 1; }
+
+# 2. Build first; a broken build must not cost you your desktop.
+echo "▶ Building (nix develop -c cargo build) …"
+nix develop -c cargo build || { echo "✗ build failed — DM left running."; exit 1; }
+[ -x "$BIN" ] || { echo "✗ binary not found: $BIN"; exit 1; }
+
+sudo -v || { echo "✗ need sudo to stop/start the display-manager."; exit 1; }
+
+# 3. Temp XDG env: config with trace on + spawn the fullscreen client at startup.
+mkdir -p "$CFG/atlaswm" "$STATE/atlaswm"
+cat > "$CFG/atlaswm/config.kdl" <<EOF
+debug { trace #true }
+spawn-at-startup "sh" "-c" "$CLIENT"
+EOF
+
+# 4. Find the active display-manager unit.
+DM=""
+for unit in greetd display-manager gdm sddm lightdm; do
+  if systemctl is-active --quiet "$unit" 2>/dev/null; then DM="$unit"; break; fi
+done
+
+# 5. Always restore the DM + reap atlaswm + print the verdict on exit.
+cleanup() {
+  echo
+  echo "▶ cleanup: stopping atlaswm, restoring the desktop …"
+  pkill -x atlaswm 2>/dev/null
+  pkill -x mpv 2>/dev/null
+  sleep 1
+  [ -n "$DM" ] && sudo systemctl start "$DM" 2>/dev/null
+
+  echo
+  echo "==================== SCANOUT MEASUREMENT ===================="
+  if [ -f "$TRACE" ] && grep -q '^scanout ' "$TRACE"; then
+    echo "Scanout transitions (from trace.log):"
+    grep '^scanout ' "$TRACE" | sed 's/^/    /'
+    echo
+    if grep -q 'primary=SCANOUT' "$TRACE"; then
+      echo "✅ DIRECT SCANOUT was reached (a client element hit the primary plane)."
+    else
+      echo "❌ No direct scanout — the fullscreen window stayed COMPOSITED."
+      echo "   Next: phase-3 fix (e.g. mark the fullscreen element opaque, or"
+      echo "   investigate format/modifier). One TTY-gated change at a time."
+    fi
+  else
+    echo "⚠ No 'scanout' lines in $TRACE — did the trace config load and a frame render?"
+    echo "  Session log: $SESSION_LOG"
+  fi
+  if [ -s "$GPU_LOG" ]; then
+    echo
+    echo "GPU utilization samples (direct scanout ⇒ compositor does ~no work):"
+    sed 's/^/    /' "$GPU_LOG"
+  fi
+  echo "Temp dir (trace/session/gpu logs) kept for inspection: $TMP"
+  echo "============================================================"
+}
+trap cleanup EXIT INT TERM
+
+# 6. Stop the DM and run atlaswm in the temp env for the timeout.
+[ -n "$DM" ] && { echo "▶ stopping $DM …"; sudo systemctl stop "$DM"; sleep 1; }
+echo "▶ running atlaswm --session for ${TIMEOUT}s (fullscreen client: $CLIENT) …"
+XDG_CONFIG_HOME="$CFG" XDG_STATE_HOME="$STATE" RUST_BACKTRACE=1 \
+  "$BIN" --session >"$SESSION_LOG" 2>&1 &
+ATLAS_PID=$!
+
+# 7. Sample GPU utilization a few times while it runs (best-effort).
+( for _ in $(seq 1 $(( TIMEOUT / 3 ))); do
+    nvidia-smi --query-gpu=utilization.gpu,utilization.memory \
+      --format=csv,noheader 2>/dev/null >>"$GPU_LOG"
+    sleep 3
+  done ) &
+
+sleep "$TIMEOUT"
+kill "$ATLAS_PID" 2>/dev/null
+wait "$ATLAS_PID" 2>/dev/null
+# cleanup() runs via the EXIT trap.
