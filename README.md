@@ -579,12 +579,14 @@ straight to a KMS plane (direct scan-out) instead of being GPU-composited, run
 from a bare TTY:
 
 ```sh
-scripts/test-scanout.sh        # 30s; runs atlaswm + a fullscreen mpv test pattern
+scripts/test-scanout.sh        # 45s; runs atlaswm + an mpv test pattern, forced fullscreen
 ```
 
-It enables the scanout trace, drives a fullscreen client, and prints whether the
-primary plane scanned out — plus GPU-utilisation samples. Override the exercise
-client with `SCANOUT_CLIENT="<cmd>" scripts/test-scanout.sh`.
+It enables the scanout trace, launches a client, waits for its window and
+**fullscreens it via `atlasctl`** (clients don't reliably self-fullscreen here),
+then prints whether the primary plane scanned out — plus GPU-utilisation samples.
+Override the client with `SCANOUT_CLIENT="<cmd>" SCANOUT_CLIENT_APPID="<app-id>"
+scripts/test-scanout.sh`.
 
 **Install as a greeter session (NixOS flake).** The flake exposes a package
 that installs the binary plus a `share/wayland-sessions/atlaswm.desktop`

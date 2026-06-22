@@ -10,13 +10,13 @@
 # window reached the primary plane (SCANOUT) or composited. Restores your DM on
 # exit no matter what.
 #
-# Usage:  test-scanout.sh [SECONDS]            (default 30)
+# Usage:  test-scanout.sh [SECONDS]            (default 45)
 #         SCANOUT_CLIENT="<cmd>" test-scanout.sh   (override the exercise client)
 
 set -uo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-TIMEOUT="${1:-30}"
+TIMEOUT="${1:-45}"
 BIN="$REPO/target/debug/atlaswm"
 TMP="$(mktemp -d /tmp/atlas-scanout.XXXXXX)"
 CFG="$TMP/config"           # -> XDG_CONFIG_HOME
@@ -27,10 +27,13 @@ TRACE="$STATE/atlaswm/trace.log"
 # Fixed (non-temp) path so you can `cat` the verdict after your desktop is back.
 RESULT="/tmp/atlas-scanout-result.log"
 
-# Default exercise client: a fullscreen, looping generated test pattern. mpv
-# plays an ffmpeg lavfi source with no file needed; it requests xdg-fullscreen
-# (-> atlaswm's fullscreen render path -> primary-plane scanout candidate).
-CLIENT="${SCANOUT_CLIENT:-mpv --really-quiet --fullscreen --loop=inf av://lavfi:testsrc=size=1920x1080:rate=60}"
+# Default exercise client: a looping generated test pattern (mpv plays an ffmpeg
+# lavfi source, no file needed). atlaswm is then asked to FULLSCREEN it via
+# atlasctl — mpv's own --fullscreen request doesn't take effect here, and forcing
+# it is what actually hits the fullscreen render path -> primary-plane scanout.
+CLIENT="${SCANOUT_CLIENT:-mpv --really-quiet --loop=inf av://lavfi:testsrc=size=1920x1080:rate=60}"
+# The window app-id used to focus + fullscreen the client via atlasctl.
+APPID="${SCANOUT_CLIENT_APPID:-mpv}"
 
 # Pre-flight: the default client needs mpv. Warn but don't abort (a custom
 # SCANOUT_CLIENT may not be mpv). If the client never launches, the run reads as
@@ -55,11 +58,32 @@ nix develop -c cargo build || { echo "✗ build failed — DM left running."; ex
 
 sudo -v || { echo "✗ need sudo to stop/start the display-manager."; exit 1; }
 
-# 3. Temp XDG env: config with trace on + spawn the fullscreen client at startup.
+# 3. Temp XDG env: trace on + spawn an "exercise" script at startup that launches
+#    the client, WAITS for its window to map (it can take ~10s+, after the
+#    auto-terminal), then FORCES fullscreen via atlasctl (clients don't reliably
+#    self-fullscreen here). Polling beats a fixed sleep given the slow map.
 mkdir -p "$CFG/atlaswm" "$STATE/atlaswm"
+EXERCISE="$TMP/exercise.sh"
+cat > "$EXERCISE" <<EOF
+#!/usr/bin/env bash
+set -u
+sh -c "$CLIENT" &
+# Wait up to ~20s for the client window (app-id "$APPID"), then focus it. Falls
+# through to fullscreening whatever is focused if the lookup fails (jq missing /
+# different app-id).
+id=""
+for _ in \$(seq 1 40); do
+  id=\$(atlasctl query windows 2>/dev/null | jq -r --arg a "$APPID" '.[] | select(.app_id==\$a) | .id' 2>/dev/null | head -1)
+  [ -n "\${id:-}" ] && [ "\$id" != "null" ] && break
+  sleep 0.5
+done
+[ -n "\${id:-}" ] && [ "\$id" != "null" ] && atlasctl action focus-window:"\$id"
+atlasctl action fullscreen
+EOF
+chmod +x "$EXERCISE"
 cat > "$CFG/atlaswm/config.kdl" <<EOF
 debug { trace #true }
-spawn-at-startup "sh" "-c" "$CLIENT"
+spawn-at-startup "sh" "$EXERCISE"
 EOF
 
 # 4. Find the active display-manager unit.
