@@ -56,9 +56,22 @@ fn acquire_pre_commit(state: &mut AtlasState, _dh: &DisplayHandle, surface: &WlS
     let Some(client) = surface.client() else {
         return;
     };
+    // TEMP diag (pairs with the per-render trace in backend/drm/mod.rs): an
+    // unsignalled acquire fence DEFERS this whole commit — so `commit()` (and
+    // thus map_window / schedule_render) won't run until the eventfd below
+    // fires `blocker_cleared`. If a new window is stuck-until-mouse, expect a
+    // `syncobj block <id>` with NO matching `syncobj cleared <id>` until the
+    // pointer moves. Remove with the render trace once the bug is found.
+    let sid = format!("{:?}", surface.id());
+    if state.trace.is_enabled() {
+        state.trace.log(&format!("syncobj block {sid}"));
+    }
     // When the fence signals the eventfd fires; we re-evaluate the client's
     // blocked commits (the source removes itself after firing).
     let inserted = state.loop_handle.insert_source(source, move |_, _, state| {
+        if state.trace.is_enabled() {
+            state.trace.log(&format!("syncobj cleared {sid}"));
+        }
         let dh = state.display_handle.clone();
         state
             .client_compositor_state(&client)
