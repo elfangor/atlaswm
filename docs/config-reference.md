@@ -86,12 +86,12 @@ appearance {
     resize-highlight-width 4
     // Jump-to-window label overlay (the "jump-to-window" bind). font "" = the
     // bundled default; a path loads a TTF/OTF. label-keys = the alphabet
-    // offered to on-screen windows, in order (azerty home row by default).
+    // offered to on-screen windows, in order (all 26, azerty home row first).
     font ""
     label-size 24
     label-fg "#1a1b26"
     label-bg "#7aa1f7"
-    label-keys "qsdfghjklm"
+    label-keys "qsdfghjklmazertyuiopwxcvbn"
 }
 
 binds {

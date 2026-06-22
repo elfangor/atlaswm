@@ -111,12 +111,12 @@ appearance {
     resize-highlight-width 4
     // Jump-to-window label overlay (the "jump-to-window" bind). font "" = the
     // bundled default; a path loads a TTF/OTF. label-keys = the alphabet
-    // offered to on-screen windows, in order (azerty home row by default).
+    // offered to on-screen windows, in order (all 26, azerty home row first).
     font ""
     label-size 24
     label-fg "#1a1b26"
     label-bg "#7aa1f7"
-    label-keys "qsdfghjklm"
+    label-keys "qsdfghjklmazertyuiopwxcvbn"
 }
 
 binds {
@@ -335,7 +335,7 @@ pub struct Config {
     pub resize_highlight_width: i32,
     /// Jump-to-window label overlay. `font` "" = the bundled default, else a
     /// TTF/OTF path. `label_size` is the glyph height (px). `label_keys` is the
-    /// alphabet offered to windows, in order (azerty-aware default).
+    /// alphabet offered to windows, in order (all 26, azerty home row first).
     pub font: String,
     pub label_size: i32,
     pub label_fg: [f32; 4],
@@ -536,7 +536,9 @@ impl ScalarOverrides {
             // dark glyph (#1a1b26) on an accent chip (#7aa1f7).
             label_fg: self.label_fg.unwrap_or([0.10, 0.11, 0.15, 1.0]),
             label_bg: self.label_bg.unwrap_or([0.48, 0.63, 0.97, 1.0]),
-            label_keys: self.label_keys.unwrap_or_else(|| "qsdfghjklm".to_string()),
+            label_keys: self
+                .label_keys
+                .unwrap_or_else(|| "qsdfghjklmazertyuiopwxcvbn".to_string()),
             binds: Vec::new(),
             submaps: Vec::new(),
             rules: Vec::new(),
@@ -1835,7 +1837,7 @@ mod tests {
         assert_eq!(c.label_keys, "abc");
         assert_eq!(c.font, "/x.ttf");
         // defaults when unset
-        assert_eq!(Config::default().label_keys, "qsdfghjklm");
+        assert_eq!(Config::default().label_keys, "qsdfghjklmazertyuiopwxcvbn");
         assert_eq!(Config::default().label_size, 24);
         assert_eq!(Config::default().font, "");
     }
