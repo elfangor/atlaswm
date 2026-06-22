@@ -1178,23 +1178,59 @@ impl Layout {
         }
     }
 
+    /// Slide the whole single-column row `r` so its window's left edge snaps to
+    /// the previous/next column edge of a reference row (the row above if any,
+    /// else below). Clamped at the reference's first/last column. No-op when
+    /// there is no reference row (the top/main strip) — preserving the old
+    /// edge-move no-op. (Multi-column offset rows are left for a future pass.)
+    fn snap_row_offset(&mut self, r: usize, dir: Dir) {
+        if self.rows[r].columns.len() != 1 {
+            return;
+        }
+        let reference = if r > 0 {
+            Some(r - 1)
+        } else if r + 1 < self.rows.len() {
+            Some(r + 1)
+        } else {
+            None
+        };
+        let Some(ref_r) = reference else { return };
+        // Stops = absolute left edges of the reference row's columns.
+        let mut stops = Vec::new();
+        let mut x = self.rows[ref_r].x_offset;
+        for col in &self.rows[ref_r].columns {
+            stops.push(x);
+            x += col.width;
+        }
+        let cur = self.rows[r].x_offset; // single column => the row's left edge IS the window's
+        let target = match dir {
+            Dir::Left => stops.iter().rev().find(|&&s| s < cur).copied(),
+            Dir::Right => stops.iter().find(|&&s| s > cur).copied(),
+            _ => None,
+        };
+        if let Some(t) = target {
+            self.rows[r].x_offset = t;
+        }
+    }
+
     fn move_horizontal(&mut self, r: usize, c: usize, i: usize, dir: Dir) {
-        let width = self.default_column_width();
-        let row = &mut self.rows[r];
-        if row.columns[c].cells.len() == 1 {
-            // solo: the cell (possibly a tab group) IS its column — swap with the neighbor
-            let target = match dir {
-                Dir::Left if c > 0 => c - 1,
-                Dir::Right if c + 1 < row.columns.len() => c + 1,
-                _ => return,
-            };
-            row.columns.swap(c, target);
+        if self.rows[r].columns[c].cells.len() == 1 {
+            // solo: the cell IS its column — swap with the neighbour, or, at the
+            // row's edge with no neighbour, snap-slide the whole row's offset.
+            let len = self.rows[r].columns.len();
+            match dir {
+                Dir::Left if c > 0 => self.rows[r].columns.swap(c, c - 1),
+                Dir::Right if c + 1 < len => self.rows[r].columns.swap(c, c + 1),
+                Dir::Left | Dir::Right => self.snap_row_offset(r, dir),
+                _ => {}
+            }
         } else {
             // stacked: extract the node into a fresh column beside this one
             // (sole cell of a fresh column: weight resets to 1.0)
-            let cell = row.columns[c].cells.remove(i);
+            let width = self.default_column_width();
+            let cell = self.rows[r].columns[c].cells.remove(i);
             let new_c = if dir == Dir::Left { c } else { c + 1 };
-            row.columns.insert(
+            self.rows[r].columns.insert(
                 new_c,
                 Column {
                     width,
@@ -2960,6 +2996,39 @@ mod tests {
         // a focused FLOAT is not in the tiled tree → not tabbed
         let _float = l.insert_float(Rect::new(10, 10, 100, 100));
         assert!(!l.focused_is_tabbed());
+    }
+
+    #[test]
+    fn snap_slides_an_offset_row_under_adjacent_columns() {
+        let mut l = layout();
+        let a = l.insert_window();
+        let b = l.insert_window();
+        let c = l.insert_window();          // row0: A B C, focus C
+        l.move_window_dir(Dir::Down);       // C -> offset row1 at C's old left (right of B)
+        let ax = l.rect_of(a).unwrap().x;   // 0
+        let bx = l.rect_of(b).unwrap().x;   // 640
+        // reference row0 now = [A, B]; stops = [ax, bx]
+        l.move_window_dir(Dir::Left);       // snap under B
+        assert_eq!(l.rect_of(c).unwrap().x, bx, "C snaps under B");
+        l.move_window_dir(Dir::Left);       // snap under A
+        assert_eq!(l.rect_of(c).unwrap().x, ax, "C snaps under A");
+        l.move_window_dir(Dir::Left);       // clamped at the first column
+        assert_eq!(l.rect_of(c).unwrap().x, ax, "C clamped under A");
+        l.move_window_dir(Dir::Right);      // back under B
+        assert_eq!(l.rect_of(c).unwrap().x, bx, "C snaps back under B");
+        l.move_window_dir(Dir::Right);      // clamped at the last column
+        assert_eq!(l.rect_of(c).unwrap().x, bx, "C clamped under B");
+    }
+
+    #[test]
+    fn single_row_edge_move_is_still_a_noop() {
+        // Guard: with no adjacent row to snap against, an edge move stays a no-op.
+        let mut l = layout();
+        let _a = l.insert_window();
+        let b = l.insert_window();           // [a][b], focus b
+        l.move_window_dir(Dir::Left);        // [b][a]
+        l.move_window_dir(Dir::Left);        // edge, no reference row -> no-op
+        assert_eq!(l.rect_of(b).unwrap().x, 0);
     }
 
 }
