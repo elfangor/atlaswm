@@ -823,6 +823,32 @@ impl Layout {
         }
     }
 
+    /// Focus the leftmost column of the focused window's row (its top cell's
+    /// first visible leaf). No-op if nothing tiled is focused.
+    pub fn focus_row_first(&mut self) {
+        self.focus_row_edge(true);
+    }
+
+    /// Focus the rightmost column of the focused window's row.
+    pub fn focus_row_last(&mut self) {
+        self.focus_row_edge(false);
+    }
+
+    fn focus_row_edge(&mut self, first: bool) {
+        let Some(id) = self.focus else { return };
+        let Some((r, _, _)) = self.find(id) else { return };
+        if self.rows[r].columns.is_empty() {
+            return;
+        }
+        let c = if first { 0 } else { self.rows[r].columns.len() - 1 };
+        let Some(cell) = self.rows[r].columns[c].cells.first() else { return };
+        let mut leaves = Vec::new();
+        visible_leaves(&cell.node, &mut leaves);
+        if let Some(&w) = leaves.first() {
+            self.focus = Some(w);
+        }
+    }
+
     /// The leaf to focus when entering `node`'s tree moving in `dir`, coming
     /// from a window centered at `cursor`. Lands on the leaf touching the
     /// entry edge (the side of the cell we cross into) that is nearest the
@@ -3029,6 +3055,18 @@ mod tests {
         l.move_window_dir(Dir::Left);        // [b][a]
         l.move_window_dir(Dir::Left);        // edge, no reference row -> no-op
         assert_eq!(l.rect_of(b).unwrap().x, 0);
+    }
+
+    #[test]
+    fn focus_row_first_and_last_jump_to_row_edges() {
+        let mut l = layout();
+        let a = l.insert_window();
+        let _b = l.insert_window();
+        let c = l.insert_window(); // A B C, focus C
+        l.focus_row_first();
+        assert_eq!(l.focused(), Some(a));
+        l.focus_row_last();
+        assert_eq!(l.focused(), Some(c));
     }
 
 }

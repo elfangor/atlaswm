@@ -105,6 +105,9 @@ pub enum KeyAction {
     /// Maximize the focused window: full column width AND full row height
     /// (tiled-100%, neighbours pushed — NOT the `fullscreen` overlay).
     Maximize,
+    /// Focus the first / last column of the focused window's row.
+    FocusRowFirst,
+    FocusRowLast,
     /// Cycle the focused column width through the given fractions (nearest → next).
     WidthCycle(Vec<f32>),
     /// Cycle the focused row height through the given fractions (nearest → next).
@@ -1291,6 +1294,16 @@ impl AtlasState {
                 let layout = self.active_layout_mut();
                 layout.set_column_width_ratio(1.0);
                 layout.set_row_height_ratio(1.0);
+                self.scroll_to_focus();
+                self.sync_layout();
+            }
+            KeyAction::FocusRowFirst => {
+                self.active_layout_mut().focus_row_first();
+                self.scroll_to_focus();
+                self.sync_layout();
+            }
+            KeyAction::FocusRowLast => {
+                self.active_layout_mut().focus_row_last();
                 self.scroll_to_focus();
                 self.sync_layout();
             }

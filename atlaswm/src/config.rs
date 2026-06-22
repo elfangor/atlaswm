@@ -128,6 +128,9 @@ binds {
     "Mod+j" "focus-down"
     "Mod+k" "focus-up"
     "Mod+l" "focus-right"
+    // Jump focus to the first / last column of the row (no default bind):
+    // "Mod+Home" "focus-row-first"
+    // "Mod+End" "focus-row-last"
     "Mod+Shift+h" "move-left"
     "Mod+Shift+j" "move-down"
     "Mod+Shift+k" "move-up"
@@ -1542,6 +1545,8 @@ pub(crate) fn parse_action(s: &str, pan_step: i32) -> Result<KeyAction, String> 
         "focus-down" => KeyAction::Focus(Dir::Down),
         "focus-up" => KeyAction::Focus(Dir::Up),
         "focus-right" => KeyAction::Focus(Dir::Right),
+        "focus-row-first" => KeyAction::FocusRowFirst,
+        "focus-row-last" => KeyAction::FocusRowLast,
         "move-left" => KeyAction::Move(Dir::Left),
         "move-down" => KeyAction::Move(Dir::Down),
         "move-up" => KeyAction::Move(Dir::Up),
@@ -1907,6 +1912,8 @@ mod tests {
     fn actions_parse() {
         use crate::input::KeyAction;
         assert_eq!(parse_action("focus-left", 200).unwrap(), KeyAction::Focus(Dir::Left));
+        assert_eq!(parse_action("focus-row-first", 300).unwrap(), KeyAction::FocusRowFirst);
+        assert_eq!(parse_action("focus-row-last", 300).unwrap(), KeyAction::FocusRowLast);
         assert_eq!(parse_action("pan-down", 150).unwrap(), KeyAction::Pan(0, 150));
         assert_eq!(parse_action("quit", 200).unwrap(), KeyAction::Quit);
         assert!(parse_action("frobnicate", 200).is_err());

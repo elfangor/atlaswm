@@ -103,6 +103,9 @@ binds {
     "Mod+j" "focus-down"
     "Mod+k" "focus-up"
     "Mod+l" "focus-right"
+    // Jump focus to the first / last column of the row (no default bind):
+    // "Mod+Home" "focus-row-first"
+    // "Mod+End" "focus-row-last"
     "Mod+Shift+h" "move-left"
     "Mod+Shift+j" "move-down"
     "Mod+Shift+k" "move-up"
