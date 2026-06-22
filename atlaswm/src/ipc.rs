@@ -557,6 +557,31 @@ fn run_query(state: &mut AtlasState, query: &str) -> Response {
         "overview" => serde_json::json!(state.overview),
         "version" => serde_json::json!(env!("CARGO_PKG_VERSION")),
         "default-config" => serde_json::json!(crate::config::DEFAULT_CONFIG),
+        "scanout" => {
+            // Per-output direct-scanout state (DRM only; empty nested/winit).
+            // `rendered=false` means no frame observed yet for that output.
+            let mut rows = Vec::new();
+            if let Some(crate::backend::Backend::Drm(backend)) = state.backend.as_ref() {
+                for dev in backend.devices.values() {
+                    for surf in dev.surfaces.values() {
+                        let output = state
+                            .outputs
+                            .get(surf.output_idx)
+                            .map(|o| o.output.name())
+                            .unwrap_or_default();
+                        let s = surf.last_scanout;
+                        rows.push(serde_json::json!({
+                            "output": output,
+                            "primary_scanout": s.map(|s| s.primary_scanout).unwrap_or(false),
+                            "overlays": s.map(|s| s.overlays).unwrap_or(0),
+                            "cursor_plane": s.map(|s| s.cursor_plane).unwrap_or(false),
+                            "rendered": s.is_some(),
+                        }));
+                    }
+                }
+            }
+            serde_json::json!(rows)
+        }
         other => return Response::Err { error: format!("unknown query {other:?}") },
     };
     Response::Ok { ok }
