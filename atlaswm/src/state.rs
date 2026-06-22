@@ -1847,6 +1847,10 @@ impl AtlasState {
         if on {
             self.dismiss_scratchpads();
             self.set_fullscreen(None);
+            // Overview swallows touch without the normal-view TouchUp
+            // bookkeeping; drop any in-flight touch so fingers held across the
+            // transition don't strand a phantom latch on exit.
+            self.reset_touch_tracking();
         }
         self.overview = on;
         if self.trace.is_enabled() {
@@ -1943,14 +1947,16 @@ impl AtlasState {
                 })
                 .map(|(id, _)| id)
         });
-        // switch_plane no-ops if `plane` is already active; either way we
-        // still want to focus the hit window and leave overview below.
-        self.switch_plane(plane);
+        // A window hit jumps THROUGH focus_window so it resets to normal zoom
+        // and glides in — keeping the three overview "jump to a window"
+        // gestures (mouse click, keyboard label, touch tap) identical.
         if let Some(id) = target {
-            self.active_plane_layout_mut().set_focus(id);
+            self.focus_window(id);
+            return;
         }
-        // Leaves overview, syncs, and (via update_focus in sync_layout)
-        // picks up the set_focus above.
+        // Empty cell: a plain switch to that plane, leaving overview.
+        // switch_plane no-ops if `plane` is already active.
+        self.switch_plane(plane);
         self.overview_set(false);
     }
 

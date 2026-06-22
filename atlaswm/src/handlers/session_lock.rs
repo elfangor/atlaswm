@@ -24,6 +24,10 @@ impl SessionLockHandler for AtlasState {
 
     fn lock(&mut self, confirmation: SessionLocker) {
         self.locked = true;
+        // While locked, touch goes only to the lock surface without the
+        // normal-view TouchUp bookkeeping; drop any in-flight touch so fingers
+        // held across the lock don't strand a phantom latch on unlock.
+        self.reset_touch_tracking();
         // Drop keyboard focus from windows immediately; the lock surface takes
         // it when it arrives. While locked, keys are forwarded (no binds), so a
         // null focus means keystrokes go nowhere until the locker is up.

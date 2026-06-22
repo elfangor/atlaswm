@@ -351,6 +351,23 @@ impl AtlasState {
                 .zoom_set_around(z, now.centroid.x as i32 - off.x, now.centroid.y as i32 - off.y);
         }
         self.touch_gesture = Some(now);
+        // The gesture branch in `process_input_event` returns before the
+        // trailing `schedule_render()`, and rendering is on-demand — so the
+        // pan/pinch must drive a frame itself or the screen freezes until
+        // finger-lift.
+        self.schedule_render();
+    }
+
+    /// Drop all in-flight touch tracking. Called when entering a mode
+    /// (overview, lock) that swallows touch without running the normal-view
+    /// `TouchUp` bookkeeping: otherwise a finger still physically down gets
+    /// stranded in `touch_points`, and a later tap miscounts it into a phantom
+    /// two-finger latch that wedges single-finger touch until a hardware
+    /// `TouchCancel`.
+    pub(crate) fn reset_touch_tracking(&mut self) {
+        self.touch_points.clear();
+        self.touch_gesture = None;
+        self.touch_latched = false;
     }
 
     fn pointer_moved(
