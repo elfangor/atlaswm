@@ -574,6 +574,18 @@ Run it from a separate VT (`Ctrl+Alt+F3`), not from inside your desktop.
 Exit with `Mod+Shift+e` (quit), `Ctrl+C`, or a VT switch; it also auto-exits
 after the timeout so you can't get stuck.
 
+**Measure direct scanout.** To check whether a fullscreen window is handed
+straight to a KMS plane (direct scan-out) instead of being GPU-composited, run
+from a bare TTY:
+
+```sh
+scripts/test-scanout.sh        # 30s; runs atlaswm + a fullscreen mpv test pattern
+```
+
+It enables the scanout trace, drives a fullscreen client, and prints whether the
+primary plane scanned out — plus GPU-utilisation samples. Override the exercise
+client with `SCANOUT_CLIENT="<cmd>" scripts/test-scanout.sh`.
+
 **Install as a greeter session (NixOS flake).** The flake exposes a package
 that installs the binary plus a `share/wayland-sessions/atlaswm.desktop`
 entry, with the runtime libraries wrapped in:
