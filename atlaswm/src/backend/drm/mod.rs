@@ -27,6 +27,7 @@ use std::path::Path;
 
 mod render_state;
 mod gpu_health;
+mod scanout;
 pub(crate) use gpu_health::GpuHealth;
 
 use smithay::backend::{
