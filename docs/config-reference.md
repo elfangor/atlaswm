@@ -129,6 +129,13 @@ binds {
     "Mod+f" "fullscreen"
     "Mod+q" "close"
     "Mod+Shift+e" "quit"
+    // Switch virtual terminals (DRM session only; no-op nested).
+    "Ctrl+Alt+F1" "vt-switch:1"
+    "Ctrl+Alt+F2" "vt-switch:2"
+    "Ctrl+Alt+F3" "vt-switch:3"
+    "Ctrl+Alt+F4" "vt-switch:4"
+    "Ctrl+Alt+F5" "vt-switch:5"
+    "Ctrl+Alt+F6" "vt-switch:6"
     "Mod+w" "submap:pan"
     "Mod+r" "submap:resize"
     "Mod+period" "plane-next"

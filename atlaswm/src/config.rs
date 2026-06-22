@@ -154,6 +154,13 @@ binds {
     "Mod+f" "fullscreen"
     "Mod+q" "close"
     "Mod+Shift+e" "quit"
+    // Switch virtual terminals (DRM session only; no-op nested).
+    "Ctrl+Alt+F1" "vt-switch:1"
+    "Ctrl+Alt+F2" "vt-switch:2"
+    "Ctrl+Alt+F3" "vt-switch:3"
+    "Ctrl+Alt+F4" "vt-switch:4"
+    "Ctrl+Alt+F5" "vt-switch:5"
+    "Ctrl+Alt+F6" "vt-switch:6"
     "Mod+w" "submap:pan"
     "Mod+r" "submap:resize"
     "Mod+period" "plane-next"
@@ -1615,6 +1622,15 @@ pub(crate) fn parse_action(s: &str, pan_step: i32) -> Result<KeyAction, String> 
         other if other.starts_with("group-tag-remove:") => {
             KeyAction::GroupTagRemove(verb_arg(other, "group-tag-remove:")?)
         }
+        other if other.starts_with("vt-switch:") => {
+            let n: i32 = other["vt-switch:".len()..]
+                .parse()
+                .map_err(|_| format!("vt-switch: expected a VT number, got {other:?}"))?;
+            if n < 1 {
+                return Err("vt-switch: VTs are 1-based (use vt-switch:1 …)".into());
+            }
+            KeyAction::VtSwitch(n)
+        }
         other if other.starts_with("plane-switch:") => {
             let n: usize = other["plane-switch:".len()..]
                 .parse()
@@ -1943,7 +1959,7 @@ mod tests {
         assert_eq!(c.mod_key, ModKey::Auto);
         assert_eq!(c.repeat_delay, 200);
         assert_eq!(c.pan_step, 200);
-        assert_eq!(c.binds.len(), 36);
+        assert_eq!(c.binds.len(), 42);
         assert!(c.xkb_layout.is_empty());
     }
 
@@ -1964,7 +1980,7 @@ mod tests {
         assert_eq!(c.mod_key, ModKey::Super);
         assert_eq!(c.xkb_layout, "fr");
         assert_eq!(c.pan_step, 400);
-        assert_eq!(c.binds.len(), 37); // 36 defaults, Mod+q overridden, Mod+d added
+        assert_eq!(c.binds.len(), 43); // 42 defaults, Mod+q overridden, Mod+d added
         let q = c
             .binds
             .iter()
@@ -2388,6 +2404,13 @@ mod tests {
         assert_eq!(parse_action("window-to-plane-next", 200).unwrap(), KeyAction::WindowToPlaneNext);
         assert_eq!(parse_action("window-to-plane-prev", 200).unwrap(), KeyAction::WindowToPlanePrev);
         assert_eq!(parse_action("plane-switch:2", 200).unwrap(), KeyAction::PlaneSwitch(2));
+    }
+
+    #[test]
+    fn vt_switch_parses_and_rejects_bad() {
+        assert_eq!(parse_action("vt-switch:3", 200).unwrap(), KeyAction::VtSwitch(3));
+        assert!(parse_action("vt-switch:0", 200).is_err()); // 1-based
+        assert!(parse_action("vt-switch:x", 200).is_err());
     }
 
     #[test]

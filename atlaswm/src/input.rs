@@ -108,6 +108,9 @@ pub enum KeyAction {
     /// Focus the first / last column of the focused window's row.
     FocusRowFirst,
     FocusRowLast,
+    /// Switch to virtual terminal N (1-based), e.g. `Ctrl+Alt+F3`. DRM session
+    /// only — a no-op when nested (winit has no seat/VT).
+    VtSwitch(i32),
     /// Cycle the focused column width through the given fractions (nearest → next).
     WidthCycle(Vec<f32>),
     /// Cycle the focused row height through the given fractions (nearest → next).
@@ -1219,6 +1222,7 @@ impl AtlasState {
                 KeyAction::OverviewToggle
                     | KeyAction::ZoomLadder(false)
                     | KeyAction::Quit
+                    | KeyAction::VtSwitch(_)
                     | KeyAction::MarkJump(_)
                     | KeyAction::FocusWindow(_)
                     | KeyAction::JumpToWindow
@@ -1338,6 +1342,19 @@ impl AtlasState {
             }
             KeyAction::Quit => {
                 self.shutdown();
+            }
+            KeyAction::VtSwitch(n) => {
+                // Switch VT via the libseat session (DRM only). atlaswm pauses
+                // cleanly via the session notifier (PauseSession). No-op nested.
+                use smithay::backend::session::Session;
+                if let Some(crate::backend::Backend::Drm(backend)) = self.backend.as_mut() {
+                    if let Err(e) = backend.session.change_vt(n) {
+                        tracing::warn!("vt-switch to {n} failed: {e}");
+                    }
+                }
+                if self.trace.is_enabled() {
+                    self.trace.log(&format!("vt-switch {n}"));
+                }
             }
             KeyAction::ToggleTabs => {
                 self.active_layout_mut().toggle_tabbed();
