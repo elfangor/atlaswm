@@ -54,6 +54,9 @@ pub(crate) struct Column {
 #[derive(Debug, Clone)]
 pub(crate) struct Row {
     pub(crate) height: i32,
+    /// Plane px added to this row's left edge — free horizontal placement of
+    /// the row within its cluster. `0` = the original left-packed layout.
+    pub(crate) x_offset: i32,
     pub(crate) columns: Vec<Column>,
 }
 
@@ -163,6 +166,7 @@ impl Layout {
             if self.rows.is_empty() {
                 self.rows.push(Row {
                     height: self.reference_size.h,
+                    x_offset: 0,
                     columns: Vec::new(),
                 });
             }
@@ -178,7 +182,7 @@ impl Layout {
             }
             let row = &mut self.rows[r];
             let mut idx = row.columns.len();
-            let mut x = 0;
+            let mut x = row.x_offset;
             for (ci, col) in row.columns.iter().enumerate() {
                 if cx < x + col.width {
                     idx = ci;
@@ -267,6 +271,7 @@ impl Layout {
         self.active_origin = origin;
         self.rows = vec![Row {
             height: self.reference_size.h,
+            x_offset: 0,
             columns: vec![Column {
                 width: self.default_column_width(),
                 cells: vec![Weighted::new(Node::Window(id))],
@@ -386,6 +391,7 @@ impl Layout {
                 if self.rows.is_empty() {
                     self.rows.push(Row {
                         height: self.reference_size.h,
+                        x_offset: 0,
                         columns: Vec::new(),
                     });
                 }
@@ -411,6 +417,7 @@ impl Layout {
                 if self.rows.is_empty() {
                     self.rows.push(Row {
                         height: self.reference_size.h,
+                        x_offset: 0,
                         columns: Vec::new(),
                     });
                 }
@@ -569,7 +576,7 @@ impl Layout {
     ) {
         let mut y = origin.y;
         for row in rows {
-            let mut x = origin.x;
+            let mut x = origin.x + row.x_offset;
             for col in &row.columns {
                 let n = col.cells.len();
                 if n == 0 {
@@ -1401,6 +1408,7 @@ impl Layout {
                         0,
                         Row {
                             height: self.reference_size.h,
+                            x_offset: 0,
                             columns: Vec::new(),
                         },
                     );
@@ -1413,6 +1421,7 @@ impl Layout {
                 if at_bottom {
                     self.rows.push(Row {
                         height: self.reference_size.h,
+                        x_offset: 0,
                         columns: Vec::new(),
                     });
                     self.rows.len() - 1
@@ -1439,14 +1448,14 @@ impl Layout {
     /// X-center of column `c` in row `r`, in plane coordinates.
     fn column_center_x(&self, r: usize, c: usize) -> i32 {
         let row = &self.rows[r];
-        let x: i32 = row.columns[..c].iter().map(|col| col.width).sum();
+        let x: i32 = row.x_offset + row.columns[..c].iter().map(|col| col.width).sum::<i32>();
         x + row.columns[c].width / 2
     }
 
     /// Index of the column in `row` whose x-range contains `x`; when `x`
     /// lies past the last column, the append index (== columns.len()).
     fn column_at_x(row: &Row, x: i32) -> usize {
-        let mut cx = 0;
+        let mut cx = row.x_offset;
         for (idx, col) in row.columns.iter().enumerate() {
             cx += col.width;
             if x < cx {
@@ -1549,6 +1558,17 @@ mod tests {
 
     fn layout() -> Layout {
         Layout::new(Size { w: 1280, h: 720 })
+    }
+
+    #[test]
+    fn row_x_offset_defaults_to_zero_and_geometry_unchanged() {
+        let mut l = layout();
+        let a = l.insert_window();
+        let b = l.insert_window(); // [a][b]
+        assert!(l.rows.iter().all(|row| row.x_offset == 0), "offsets default to 0");
+        // geometry identical to pre-offset: a at x=0, b at x=640
+        assert_eq!(l.rect_of(a).unwrap().x, 0);
+        assert_eq!(l.rect_of(b).unwrap().x, 640);
     }
 
     #[test]
