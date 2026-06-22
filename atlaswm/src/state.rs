@@ -2700,6 +2700,21 @@ impl AtlasState {
         }
     }
 
+    /// The `(pan, zoom)` to start a jump-out-of-overview glide from, so the
+    /// target plane appears to zoom up out of its overview cell instead of from
+    /// the persisted zoom. Active output's grid; `None` if the plane has no cell
+    /// (shouldn't happen while in overview).
+    fn overview_glide_start(&self, plane: PlaneId) -> Option<(atlas_layout::Point, f32)> {
+        let idx = self.active_output;
+        let out = self.output_size(idx);
+        let planes: Vec<_> = self.planes.iter().map(|p| (p.id, p.layout.placements())).collect();
+        let grid =
+            crate::overview::overview_grid(&planes, atlas_layout::Size { w: out.w, h: out.h });
+        let cell = grid.iter().find(|c| c.plane == plane)?;
+        let off = self.outputs.get(idx).map(|o| o.usable.loc).unwrap_or_default();
+        Some(crate::overview::overview_start_view(cell, atlas_layout::Point { x: off.x, y: off.y }))
+    }
+
     /// Go to a window by id: leave overview/scratchpads, make its home plane
     /// active, focus it, and center the viewport on it. The shared "jump to
     /// this window" primitive (marks now, label overlay later). Unknown id →
@@ -2711,12 +2726,21 @@ impl AtlasState {
         if self.trace.is_enabled() {
             self.trace.log(&format!("focus-window {}", id.raw()));
         }
-        // Capture the currently-displayed view BEFORE moving it, so the jump
-        // GLIDES (e.g. zooming in from overview / fit onto the target) instead of
-        // snapping — same capture→apply→animate pattern as the zoom verbs.
+        // Capture the view the glide eases FROM, BEFORE moving it, so the jump
+        // GLIDES instead of snapping (the capture→apply→animate pattern of the
+        // zoom verbs). Jumping OUT of the overview should appear to zoom up out
+        // of the cell the window sat in, so seed the start from that plane's
+        // overview cell; otherwise (normal view / fit) ease from the
+        // currently-displayed view. Either way the glide ends at the
+        // reset-zoom, centred-on-target view set below.
         let now = self.start_time.elapsed();
-        let old_pan = self.viewport().animated_pan(now);
-        let old_zoom = self.viewport().animated_zoom(now);
+        let (old_pan, old_zoom) = self
+            .overview
+            .then(|| self.overview_glide_start(plane))
+            .flatten()
+            .unwrap_or_else(|| {
+                (self.viewport().animated_pan(now), self.viewport().animated_zoom(now))
+            });
         if self.overview {
             self.overview_set(false);
         }

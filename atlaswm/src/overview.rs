@@ -111,6 +111,26 @@ pub fn overview_label_pos(grid: &[OverviewCell], plane: PlaneId, rect: Rect) -> 
     })
 }
 
+/// The normal-view `(pan, zoom)` that reproduces how this cell's plane is
+/// drawn in the overview, given the active output's `content_offset`
+/// (`usable.loc`). Used to seed a jump-OUT-of-overview glide so the plane
+/// appears to zoom up out of the cell it sat in, rather than from the
+/// persisted zoom. Inverts the cell's forward map
+/// `screen = content_origin + (q - bbox.origin)·scale` against the normal-view
+/// map `screen = (q - pan)·zoom + content_offset`:
+///   zoom = scale,  pan = bbox.origin - (content_origin - content_offset)/scale
+/// (the `content_offset` cancels in the round-trip — the overview renders at
+/// the screen origin, the normal view inset by the bar, and `pan` absorbs the
+/// difference). `scale` is floored so a degenerate cell can't divide by zero.
+pub fn overview_start_view(cell: &OverviewCell, content_offset: Point) -> (Point, f32) {
+    let s = cell.scale.max(1e-4);
+    let pan = Point {
+        x: cell.bbox.x - ((cell.content_origin.x - content_offset.x) as f32 / s) as i32,
+        y: cell.bbox.y - ((cell.content_origin.y - content_offset.y) as f32 / s) as i32,
+    };
+    (pan, cell.scale)
+}
+
 /// The plane spatially nearest `current` in direction `dir` within the grid —
 /// its cell centre must be in the directional half-plane; nearest by
 /// primary-axis distance plus an off-axis penalty (so a same-row/column
@@ -234,6 +254,29 @@ mod tests {
         assert!((hc.y - 400).abs() <= tol, "y {} ~ 400 (tol {tol})", hc.y);
         // Unknown plane → None.
         assert_eq!(overview_label_pos(&g, pid(99), rect), None);
+    }
+
+    #[test]
+    fn start_view_reproduces_the_overview_screen_position() {
+        let output = Size { w: 1920, h: 1080 };
+        let ids = wids(1);
+        let wrect = Rect::new(100, 50, 1280, 800);
+        let planes = vec![(pid(0), vec![(ids[0], wrect)])];
+        let g = overview_grid(&planes, output);
+        let c = g[0];
+        let center = Point { x: wrect.x + wrect.w / 2, y: wrect.y + wrect.h / 2 };
+        let overview_screen = overview_label_pos(&g, pid(0), wrect).unwrap();
+        // For ANY content offset, rendering the window centre normally at the
+        // derived (pan, zoom) — screen = (q - pan)·zoom + offset — must land
+        // where the overview drew it (the offset cancels). Within rounding.
+        for off in [Point { x: 0, y: 0 }, Point { x: 24, y: 40 }] {
+            let (pan, zoom) = overview_start_view(&c, off);
+            assert!((zoom - c.scale).abs() < 1e-6, "zoom matches the cell scale");
+            let nx = ((center.x - pan.x) as f32 * zoom) as i32 + off.x;
+            let ny = ((center.y - pan.y) as f32 * zoom) as i32 + off.y;
+            assert!((nx - overview_screen.x).abs() <= 3, "x {nx} ~ {}", overview_screen.x);
+            assert!((ny - overview_screen.y).abs() <= 3, "y {ny} ~ {}", overview_screen.y);
+        }
     }
 
     #[test]
