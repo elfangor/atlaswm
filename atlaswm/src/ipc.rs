@@ -580,7 +580,19 @@ fn run_query(state: &mut AtlasState, query: &str) -> Response {
                     }
                 }
             }
-            serde_json::json!(rows)
+            // Fullscreen scanout diagnostic: why is the fullscreen window not
+            // directly scanned out? Null when no window is fullscreen.
+            // Read-only; behaviour-neutral (no render decision uses this).
+            let fullscreen = state.fullscreen_diag().map(|d| serde_json::json!({
+                "id": d.id,
+                "buffer": [d.buffer.0, d.buffer.1],
+                "output": [d.output.0, d.output.1],
+                "spans": d.spans,
+                "opaque": d.opaque,
+                "format": d.format,
+                "modifier": d.modifier,
+            }));
+            serde_json::json!({ "outputs": rows, "fullscreen": fullscreen })
         }
         other => return Response::Err { error: format!("unknown query {other:?}") },
     };

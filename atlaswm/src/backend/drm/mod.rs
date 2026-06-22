@@ -29,6 +29,7 @@ mod render_state;
 mod gpu_health;
 mod scanout;
 pub(crate) use gpu_health::GpuHealth;
+pub(crate) use scanout::FullscreenDiag;
 
 use smithay::backend::{
     allocator::gbm::{GbmAllocator, GbmBufferFlags, GbmDevice},

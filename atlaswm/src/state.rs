@@ -2160,6 +2160,115 @@ impl AtlasState {
         self.lock_surfaces.iter().find(|(n, _)| n == name).map(|(_, s)| s)
     }
 
+    /// Compute a diagnostic record explaining why the fullscreen window is NOT
+    /// being directly scanned out. Returns `None` when there is no fullscreen
+    /// window. Called on-demand from `atlasctl query scanout` (read-only,
+    /// behaviour-neutral).
+    ///
+    /// Direct scan-out (primary-plane promotion) requires the client buffer to
+    /// span the output exactly AND the surface to be fully opaque AND the
+    /// dmabuf format+modifier to be accepted by the KMS plane. This captures
+    /// the first two conditions from the surface state and the third as
+    /// format/modifier strings to cross-check manually.
+    ///
+    /// Buffer and output sizes are in LOGICAL units (the compositor's coordinate
+    /// space, matching the viewport and window placements). For non-HiDPI
+    /// outputs logical == physical pixels; for a 2× HiDPI output the logical
+    /// size is half the raw mode size. `buffer_size()` from smithay gives the
+    /// logical view of the buffer (applies scale + transform).
+    pub(crate) fn fullscreen_diag(&self) -> Option<crate::backend::drm::FullscreenDiag> {
+        use smithay::backend::renderer::{buffer_type, BufferType};
+        use smithay::backend::renderer::utils::{
+            RendererSurfaceStateUserData, with_renderer_surface_state,
+        };
+
+        let fs_id = self.fullscreen?;
+        let window = self.window_for(fs_id)?;
+        let surface = window.wl_surface()?;
+        let surface = surface.as_ref();
+
+        // Logical size of the active output (same coordinate space as buffer_size).
+        let out_sz = self.output_size(self.active_output);
+        let (out_w, out_h) = (out_sz.w, out_sz.h);
+
+        // Read buffer size, opaque regions from the RendererSurfaceState
+        // (populated by on_commit_buffer_handler when the surface commits).
+        let (buf_w, buf_h, opaque) = with_renderer_surface_state(surface, |rss| {
+            // Logical buffer size (scale + transform applied). Matches the
+            // coordinate space used for layout / output sizing.
+            let (bw, bh) = rss.buffer_size().map(|s| (s.w, s.h)).unwrap_or((0, 0));
+            // Logical surface size (may differ from buffer_size when a
+            // wp_viewport dst is set). Opaque regions are in logical coords.
+            let (sw, sh) = rss.surface_size().map(|s| (s.w, s.h)).unwrap_or((0, 0));
+            // Opaque: any declared region that fully covers the surface is
+            // sufficient. The common case for a fullscreen client is a single
+            // region equal to the surface size.
+            let opaque = if sw > 0 && sh > 0 {
+                rss.opaque_regions()
+                    .map(|regions| {
+                        regions.iter().any(|r| {
+                            r.loc.x <= 0
+                                && r.loc.y <= 0
+                                && r.loc.x + r.size.w >= sw
+                                && r.loc.y + r.size.h >= sh
+                        })
+                    })
+                    .unwrap_or(false)
+            } else {
+                false
+            };
+            (bw, bh, opaque)
+        })
+        .unwrap_or((0, 0, false));
+
+        // Format and modifier: read the WlBuffer from RendererSurfaceState and
+        // probe it with buffer_type + get_dmabuf (mirrors screencopy.rs).
+        // The `Buffer` trait must be in scope for `dmabuf.format()`.
+        use smithay::backend::allocator::Buffer as AllocBuffer;
+        let (format, modifier) = smithay::wayland::compositor::with_states(surface, |states| {
+            // with_states returns T directly; our closure returns Option<(String,String)>.
+            let rss = states.data_map.get::<RendererSurfaceStateUserData>();
+            let guard = rss.and_then(|r| r.lock().ok());
+            let Some(guard) = guard else {
+                return ("none".into(), "n/a".into());
+            };
+            let Some(buf) = guard.buffer() else {
+                return ("none".into(), "n/a".into());
+            };
+            // buf: &smithay::backend::renderer::utils::Buffer which Derefs to WlBuffer.
+            let wl_buf: &smithay::reexports::wayland_server::protocol::wl_buffer::WlBuffer =
+                buf;
+            match buffer_type(wl_buf) {
+                Some(BufferType::Dma) => {
+                    match smithay::wayland::dmabuf::get_dmabuf(wl_buf) {
+                        Ok(dmabuf) => {
+                            let fmt_code = dmabuf.format().code;
+                            let modi_val = dmabuf.format().modifier;
+                            let fmt = format!("{}", fmt_code);
+                            let modi = format!("{:#018x}", u64::from(modi_val));
+                            (fmt, modi)
+                        }
+                        Err(_) => ("dma-err".into(), "n/a".into()),
+                    }
+                }
+                Some(BufferType::Shm) => ("shm".into(), "n/a".into()),
+                _ => ("unknown".into(), "n/a".into()),
+            }
+        });
+
+        let spans = buf_w >= out_w && buf_h >= out_h && out_w > 0 && out_h > 0;
+
+        Some(crate::backend::drm::FullscreenDiag {
+            id: fs_id.raw(),
+            buffer: (buf_w, buf_h),
+            output: (out_w, out_h),
+            spans,
+            opaque,
+            format,
+            modifier,
+        })
+    }
+
     /// Find the surface under the pointer and the focus location to pass to
     /// `pointer.motion`. `pos` is in PLANE coords (the unzoom+pan transform
     /// output, what windows are mapped in); `screen` is the raw OUTPUT/SCREEN
