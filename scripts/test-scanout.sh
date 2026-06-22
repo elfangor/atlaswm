@@ -24,6 +24,8 @@ STATE="$TMP/state"          # -> XDG_STATE_HOME (clean trace.log)
 SESSION_LOG="$TMP/session.log"
 GPU_LOG="$TMP/gpu.log"
 TRACE="$STATE/atlaswm/trace.log"
+# Fixed (non-temp) path so you can `cat` the verdict after your desktop is back.
+RESULT="/tmp/atlas-scanout-result.log"
 
 # Default exercise client: a fullscreen, looping generated test pattern. mpv
 # plays an ffmpeg lavfi source with no file needed; it requests xdg-fullscreen
@@ -76,6 +78,8 @@ cleanup() {
   [ -n "$DM" ] && sudo systemctl start "$DM" 2>/dev/null
 
   echo
+  # Tee the verdict to a FIXED file so you can read/paste it after relogin.
+  {
   echo "==================== SCANOUT MEASUREMENT ===================="
   # Trace lines are prefixed with a `[+   t.ttt] ` timestamp by trace.rs, so the
   # match is UNANCHORED ('scanout ', not '^scanout ').
@@ -103,6 +107,8 @@ cleanup() {
   fi
   echo "Temp dir (trace/session/gpu logs) kept for inspection: $TMP"
   echo "============================================================"
+  } | tee "$RESULT"
+  echo "▶ Saved to $RESULT — cat it once your desktop is back, then paste it here."
 }
 trap cleanup EXIT INT TERM
 
