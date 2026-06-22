@@ -1375,6 +1375,10 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
     let cursor_count = cursor_elements.len();
     let elements: Vec<LayerElement> = cursor_elements.into_iter().chain(elements).collect();
 
+    // [TEMP DIAGNOSTIC — new-window-render bug] state when this render ran.
+    let entry_state = surface.render_state;
+    let elem_count = elements.len();
+
     let mut scanout_this_frame: Option<ScanoutState> = None;
     let (presented, render_ok) = match surface.compositor.render_frame(
         &mut device.renderer,
@@ -1433,6 +1437,19 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
             state.trace.log(&format!("scanout {conn_name}: {new}   (was {prev})"));
         }
         surface.last_scanout = Some(new);
+    }
+
+    // [TEMP DIAGNOSTIC — new-window-render bug] One line per render: the state
+    // it ran in, element count, and the present outcome. Smoking guns:
+    //   committed=true presented=false ok=true  → a client commit triggered this
+    //     render but it found NO damage (window not in the frame / damage lost).
+    //   (no render line at all after a spawn) → the commit never armed a render.
+    //   presented=true but the window still isn't visible → flip/vblank issue.
+    // Remove this block once the bug is found.
+    if trace_on {
+        state.trace.log(&format!(
+            "render {conn_name} state={entry_state:?} elems={elem_count} presented={presented} ok={render_ok} committed={client_committed} anim={animating}"
+        ));
     }
 
     // wlr-screencopy: fill any parked captures for THIS output from the frame
