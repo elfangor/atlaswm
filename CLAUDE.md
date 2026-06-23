@@ -104,8 +104,9 @@ second-row move/eject** (`move` slides the row as a unit, `eject` pops a window
 into its own row).
 
 Open / watch:
-- **Animations remaining:** window open/close, and move/swap/eject **reflow**
-  (each rides the shipped animation enabler).
+- **Animations remaining:** window **close** (needs a buffer snapshot — open
+  shipped 2026-06-23), and move/swap/eject **reflow** (each rides the shipped
+  animation enabler).
 - **Direct scanout (gaming/perf):** fullscreen currently *composites* rather
   than scanning out on the RTX 3080 — phase-3 fix open (opaque region /
   modifier). See the `scanout-fullscreen-composites` memory.
@@ -122,8 +123,8 @@ Open / watch:
 - **Keybind redesign** — the M2-era chords (`Mod+Ctrl+Shift+…` "force", etc.)
   are empirical placeholders, not the final UX. Do the full redesign now the
   verb set is largely complete; `mod "auto"` + submaps already exist.
-- **Eye candy (remaining):** window open/close + reflow animations; urgent
-  border colour. (Pan/zoom/window-move/size easing already shipped.)
+- **Eye candy (remaining):** window **close** + reflow animations; urgent
+  border colour. (Pan/zoom/window-move/size easing + window **open** shipped.)
 - **Interaction-feedback:** the visual layer (resize-target + seam highlights)
   and the bar half (`atlasctl subscribe` + `contrib/waybar/atlas-submap`) ship;
   optional polish = a numeric size readout, a "you are gathering tag X" affordance.

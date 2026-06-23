@@ -23,6 +23,11 @@ a formal acceptance pass.
 - **`fit-toggle` verb** — one key flips standard ↔ per-plane fit-plane (fit if
   not fit, else reset to 100%). Documented in DEFAULT_CONFIG; pairs with
   `overview-toggle` for a clean two-key overview UX.
+- **Window open animation ("pop in")** — a newly-mapped app window fades +
+  scales in (0.9→1.0, alpha 0→1); reuses `animations{}`; `OpenAnim`
+  (atlas-layout) + `window_open_anims` + the 3b per-window render path. Open
+  only — close stays out of scope (needs a buffer snapshot). Spec/plan:
+  `…/2026-06-23-window-open-animation*`.
 
 ## 2026-06-17
 - **#8 dmabuf global re-shipped + TTY-validated** — DRM now advertises
