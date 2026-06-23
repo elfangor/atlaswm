@@ -133,6 +133,15 @@ Open / watch:
 - **Gaming/perf:** direct scanout (above); **tearing-control deferred** —
   smithay 0.7's `DrmCompositor` can't async-flip, so `wp_tearing_control` would
   be a cosmetic no-op; needs upstream smithay support first.
+- **Per-window / per-app screen-share:** today's capture is whole-output only
+  (`zwlr_screencopy`), so a screencast picker offers monitors, never individual
+  windows (confirmed: Discord shares the full screen, not a selected app).
+  Window-selection needs `ext-image-copy-capture-v1` (toplevel capture sources)
+  + `ext-foreign-toplevel-list-v1` (so the portal can enumerate windows) + a
+  portal speaking the newer protocol (xdpw 0.8.2 is wlr-screencopy/output-only).
+  Side-benefit: `foreign-toplevel-list` also unlocks taskbar/window-switcher
+  clients and the "fullscreen detection" the session.log warns about. Medium
+  protocol addition. Workaround meanwhile: fullscreen the app + share the monitor.
 - **Resize content-lag:** mouse-resized client *content* fills in only on
   release — primary suspect is kitty's `resize_debounce_time` (compositor sends
   a configure every frame). Config-throttling configures is good hygiene but
