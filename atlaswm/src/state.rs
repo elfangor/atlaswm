@@ -671,12 +671,6 @@ impl AtlasState {
             .insert_source(
                 Generic::new(display, Interest::READ, Mode::Level),
                 |_, display, state| {
-                    // TEMP diag: is the wayland display fd waking the loop during
-                    // the startup freeze? If `dispatch` is absent from the trace
-                    // gap, client socket activity is NOT waking poll. Remove later.
-                    if state.trace.is_enabled() {
-                        state.trace.log("dispatch");
-                    }
                     // Safety: we don't drop the display
                     unsafe {
                         display.get_mut().dispatch_clients(state).unwrap();
