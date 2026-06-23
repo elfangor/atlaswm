@@ -176,8 +176,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         state.adopt_child(child);
     }
 
-    event_loop.run(None, &mut state, move |_| {
-        // atlaswm is running
+    event_loop.run(None, &mut state, move |state| {
+        // Flush queued protocol events to clients every loop iteration.
+        // `flush_clients` otherwise only runs inside `render_surface`, which
+        // only happens on a surface commit — but the INITIAL handshake (a
+        // client's `get_registry` → the compositor advertising its globals,
+        // incl. xdg-shell → the first `xdg` configure) all happens BEFORE any
+        // surface commit. Without an unconditional flush those responses sit
+        // queued forever: the client hits "failed to find xdg-shell", never
+        // creates a surface, never commits, so nothing maps (grey screen) until
+        // an input event forces a render+flush. The Ping renders committed
+        // buffers on an idle loop; this delivers the handshake that gets a
+        // client to that first commit.
+        let _ = state.display_handle.flush_clients();
     })?;
 
     Ok(())
