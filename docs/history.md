@@ -1,0 +1,127 @@
+# atlaswm — shipped history
+
+Condensed changelog. Full detail for each item lives in its dated spec/plan
+under `docs/superpowers/{specs,plans}/` (same `YYYY-MM-DD-<slug>` name) and in
+git; hard-won runtime findings live in the Claude memory files. Newest first.
+
+Status note: items are recorded here once shipped. atlaswm is **validated
+through daily use**, not per-item checklists — so "shipped" here does not imply
+a formal acceptance pass.
+
+## 2026-06-23
+- **Per-output render scheduling** — a client committing on one monitor no
+  longer forces every monitor into a 60 fps empty-frame loop. Per-output
+  `committed_since_render` + `schedule_commit_render` (resolves a surface to its
+  window's plane, arms only the outputs showing it). `fa8ba69`
+- **Multi-column second-row move/eject** — `move` (Mod+Shift+h/l) slides a
+  two-window second row as a unit under the top columns; `eject`/force pops a
+  window out into its own row. Generalised `snap_row_offset`. `92611e8`
+
+## 2026-06-17
+- **#8 dmabuf global re-shipped + TTY-validated** — DRM now advertises
+  `zwp_linux_dmabuf_v1` **with** its required companion `wp_linux_drm_syncobj`
+  (explicit sync); without the latter, advertising dmabuf broke nvidia EGL
+  (kitty wouldn't spawn — see `955a19a` revert). `e02e68f`. Meet screen-share
+  confirmed working in-session. (`handlers/syncobj.rs`, `create_drm_syncobj_global`.)
+- **explicit-sync acquire-fence blocker (Phase 2)** — per-surface pre-commit
+  hook defers a commit until its acquire fence signals; fixes intermittent
+  tearing/blinking. `93b3f01`
+- **Window size scale (3b)** — a tiled window whose slot size changes scales its
+  content old→new, composing with 3a's slide. `…/2026-06-17-window-size-scale-3b-design.md`
+- **tearing-control** — investigated and **deferred**: smithay 0.7's
+  `DrmCompositor` can't async-flip, so `wp_tearing_control` would be a cosmetic
+  no-op. Don't advertise until atlaswm can actually tear.
+
+## 2026-06-16
+- **Render scheduling (#22+#23)** — render only when pixels change; replaced the
+  ~60 Hz DRM idle poll + winit per-frame redraw with `schedule_render` +
+  per-crtc `RenderState`. `…/2026-06-16-render-scheduling*`
+- **Animation enabler + viewport pan easing** — pure `atlas-layout::anim`
+  (`Easing`, `AnimClock`); scroll-to-focus pan glide. `…/2026-06-16-animation-enabler*`
+- **Zoom easing** — zoom ladder/fit/reset glide; pan+zoom unified under one
+  `ViewAnim`/`AnimClock`. `…/2026-06-16-zoom-easing*`
+- **Window position slide (3a)** — tiled windows slide to new positions on
+  move/swap/eject/reflow (`PointAnim`). `…/2026-06-16-window-move-slide*`
+- **GPU-hang resilience** — sustained render failure (>5 s, GPU-wide) exits
+  cleanly to greetd instead of an opaque freeze. `…/2026-06-16-gpu-hang-resilience*`
+- **Built-in auto-lock** — `idle { timeout command }` spawns a locker on idle
+  (idle-inhibit holds it off). `…/2026-06-16-auto-lock*`
+- **Screen sharing (wlr-screencopy)** — #1 shm output capture, #2 dmabuf
+  zero-copy, #3 cursor-exclusion (`overlay_cursor`), #4 portal activation-env
+  fix (`934c14d`). `…/2026-06-16-screencast-*`
+- **Screencopy version-gating + region capture** — grim (v1) + wf-recorder
+  confirmed in-session. `…/2026-06-16-screencast-region-and-version-gate*`
+
+## 2026-06-15
+- **Window marks** (vim-style, local/global scope) `…/2026-06-15-window-marks*`;
+  **text rendering + jump-to-window label overlay** (fontdue) `…/2026-06-15-jump-to-window*`.
+- **Resize ratios + cycles** (`width-set`/`height-set`/`*-cycle`) `…/2026-06-15-resize-ratios*`.
+- **Disconnected groups / free placement** `…/2026-06-15-disconnected-groups*`;
+  **group bulk-move + group tag** `…/2026-06-15-group-move-tag*`.
+- **Interaction-feedback visuals** — resize-target highlight
+  `…/2026-06-15-resize-target-highlight*`; seam/quadrant highlight
+  `…/2026-06-15-seam-highlight*`.
+- **Submap UX** — one-shot + toggle-exit `…/2026-06-15-submap-ux*`.
+- **Pointer constraints** (lock/confine, mouse-look) `…/2026-06-15-pointer-constraints*`;
+  **idle-notify + idle-inhibit** + the `CalloopData→AtlasState` loop refactor
+  `…/2026-06-15-idle-notify-inhibit*`.
+- **XWayland Phase 2** (fullscreen/move/resize requests, live titles) and
+  **Phase 3** (clipboard + primary selection bridged both ways). XWayland is
+  feature-complete (Phases 0–3).
+- **Close-edge empty-space fix** — `Viewport::settle_to_content`.
+
+## 2026-06-14
+- **🎉 Greeter session live (M5 end goal)** — atlaswm runs as the real
+  greetd-selected Wayland session on the RTX 3080; full dual-monitor daily-drive
+  confirmed (waybar, cursor, dunst, swaybg, per-monitor plane indicators).
+- **M5 multi-output (Phase 3)** — combined screen space + roaming pointer (3a,
+  `239bf1c`), config output positions (3c, `d4ec2cb`), per-output plane
+  attachment (3d, `2a9c58f`+`52400b6`), per-output plane over IPC (3d-3,
+  `e99d850`+`90ea1dd`). `…/2026-06-14-m5-phase3-*`
+- **M5 Phase 4** greeter session packaging (flake `packages.default`,
+  `wayland-sessions/atlaswm.desktop`, `start-atlaswm`). `7e10ff5`
+- **XWayland Phase 0+1** — server + `X11Wm`, X11 windows tile; nested-confirmed
+  (`2ad481b`+`2cd1e31`+`14e4839`). `…/2026-06-14-xwayland-design.md`, `…/2026-06-14-xwayland.md`
+- **wlr-layer-shell** (bars/panels/launchers anchor; exclusive zones) `…/2026-06-14-layer-shell-design.md`.
+- **spawn-at-startup** + **`spawn:<cmd>` bind** (`bdf3978`); **backend-aware
+  `mod "auto"`** (`62f949f`).
+- **Protocols** — primary-selection (`6d71dc0`), wlr-data-control (`9043596`),
+  wp_viewporter (`2385094`), relative-pointer (`7cfaa47`), xdg-system-bell,
+  secure lock screen / ext-session-lock (`6a29bad`).
+- **Appearance** — focus/unfocused borders + gaps (`f1b0a51`+`4a5a8ad`);
+  border/gaps consistency on divergent outputs (`b515017`).
+- **Fullscreen fix** (`d0f392d`); **frame callbacks to layer surfaces**
+  (`4ae546e`); fullscreen over IPC.
+
+## 2026-06-13
+- **M5 Phase 0** viewport extraction (`Viewport` off per-plane `Layout` onto
+  one output-owned value) `…/2026-06-13-m5-phase0-viewport-extraction.md`;
+  **Phase 1+2 Part A** backend abstraction (`Backend` enum, `Vec<OutputState>`);
+  **Part B** DRM bring-up (libseat/udev/GBM/EGL/GLES, modeset, libinput, cursor,
+  VT switch) — hardware-confirmed on the RTX 3080. `…/2026-06-13-m5-phase12-drm-bringup.md`
+- **M4** — multiple planes (4a, `…-m4a-planes*`), tags (4b), gather (4c),
+  summon (4c-2), global overview + drag (4d-1/4d-2), window rules + auto-tagging
+  (4-rules, map-on-commit refactor). `…/2026-06-13-m4*`
+- **plane-anchors** (named viewport positions) `…/2026-06-13-plane-anchors*`.
+
+## 2026-06-12
+- **M3** — resize (3c, `…-m3c-resize*`), IPC + `atlasctl` (3d, `…-m3d-ipc*`),
+  zoom ladder + fit-plane overview (3e, `…-m3e-zoom*`), action trace
+  (`…-action-trace*`).
+
+## 2026-06-11
+- **M1** nested winit compositor — `atlas-layout` pure core + `atlaswm` shell
+  (Smithay 0.7, ported from smallvil). `…/2026-06-11-m1-nested-compositor*`;
+  core model spec `…/2026-06-11-core-model-design.md`.
+- **M2** — client polish/SSD/dmabuf (2a), 2D sheet + keyboard move (2b), WM tabs
+  (2c), recursive split/tab trees (2d), floating + fullscreen + pointer grabs
+  (2e).
+- **M3a** KDL config + live reload (`…-m3a-config*`); **M3b** submaps
+  (`…-m3b-submaps*`).
+
+## Notable reverts / lessons
+- `365aa9a` dmabuf global **reverted** (`955a19a`) — broke nvidia EGL without
+  explicit sync; re-shipped correctly as `e02e68f`. glvnd nvidia-pin (`d518538`)
+  reverted (`cd4b3f1`), stays reverted. **Lesson:** never ship a blind GPU/EGL
+  change testable only via full rebuild+relogin — iterate on a TTY via
+  `scripts/test-drm.sh`, one change at a time, reading `session.log`.

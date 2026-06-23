@@ -620,6 +620,8 @@ To just build it: `nix build .#atlaswm` → `./result/bin/atlaswm`.
   default, reproduced from `DEFAULT_CONFIG` (a test keeps it from drifting).
 - [Contributing](CONTRIBUTING.md) — dev environment, the test gate, and the
   testing strategy (TDD in the pure crates, manual acceptance for the shell).
+- [Shipped history](docs/history.md) — condensed changelog of milestones and
+  features, each pointing at its design spec/plan.
 - Design specs and implementation plans: [`docs/superpowers/`](docs/superpowers/).
 
 ## Stack
