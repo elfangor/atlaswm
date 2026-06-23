@@ -111,8 +111,11 @@ Open / watch:
   modifier). See the `scanout-fullscreen-composites` memory.
 - **Render-scheduling idle win** is real but the idle-wakeup *drop* is still
   unmeasured end-to-end (`render-scheduling-idle-test-pending` memory).
-- **Discord native-Wayland stability** was under investigation (2026-06-14);
-  re-check now that XWayland + explicit-sync fixes have landed.
+- ~~Discord native-Wayland stability~~ **looks resolved (2026-06-23):** Discord
+  ran native-Wayland (`--ozone-platform=wayland`) for 27 min, tiled + tracked,
+  zero crashes — the 2026-06-14 ~10 s freeze is gone (almost certainly the
+  explicit-sync acquire-fence blocker `93b3f01` + dmabuf-with-syncobj `e02e68f`).
+  Keep an eye on it, but no longer an open investigation.
 
 ## Roadmap (forward-looking; user-requested beyond the spec)
 
