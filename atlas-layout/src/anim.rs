@@ -154,6 +154,39 @@ impl SizeAnim {
     }
 }
 
+/// A window "pop in": eased progress drives a fade (`alpha`) and a subtle grow
+/// (`scale`) from `START_SCALE` to 1.0. Presentation only (no geometry) — the
+/// render path multiplies the window's alpha and rescales it around its centre.
+/// Time-based like the other anims (computed from the absolute `now`). `Copy`.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct OpenAnim {
+    clock: AnimClock,
+    easing: Easing,
+}
+
+impl OpenAnim {
+    /// Scale at the start of the pop (grows to 1.0).
+    pub const START_SCALE: f32 = 0.9;
+
+    pub fn new(now: Duration, duration: Duration, easing: Easing) -> Self {
+        Self { clock: AnimClock::new(now, duration), easing }
+    }
+
+    /// Eased grow `START_SCALE..1.0` (settles to 1.0 once finished).
+    pub fn scale(&self, now: Duration) -> f32 {
+        lerp_f32(Self::START_SCALE, 1.0, self.clock.eased(now, self.easing))
+    }
+
+    /// Eased fade `0.0..1.0` (settles to 1.0 once finished).
+    pub fn alpha(&self, now: Duration) -> f32 {
+        self.clock.eased(now, self.easing)
+    }
+
+    pub fn finished(&self, now: Duration) -> bool {
+        self.clock.finished(now)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -283,5 +316,32 @@ mod tests {
         // Mid-glide eased value also clamped (never below 1).
         let (w, h) = a.current(ms(199));
         assert!(w >= 1 && h >= 1, "eased dims clamped: ({w}, {h})");
+    }
+
+    #[test]
+    fn open_anim_scales_and_fades_from_start_to_one() {
+        let d = Duration::from_millis(100);
+        let a = OpenAnim::new(Duration::ZERO, d, Easing::Linear);
+        // start: 0.9 scale, 0 alpha
+        assert!((a.scale(Duration::ZERO) - 0.9).abs() < 1e-6);
+        assert!((a.alpha(Duration::ZERO) - 0.0).abs() < 1e-6);
+        // half (linear): 0.95 scale, 0.5 alpha
+        assert!((a.scale(Duration::from_millis(50)) - 0.95).abs() < 1e-3);
+        assert!((a.alpha(Duration::from_millis(50)) - 0.5).abs() < 1e-3);
+        // end: settles to 1.0 / 1.0
+        assert!((a.scale(d) - 1.0).abs() < 1e-6);
+        assert!((a.alpha(d) - 1.0).abs() < 1e-6);
+        assert!(a.finished(d));
+    }
+
+    #[test]
+    fn open_anim_clamps_and_zero_duration_is_instant() {
+        let a = OpenAnim::new(Duration::ZERO, Duration::from_millis(100), Easing::Linear);
+        assert!((a.scale(Duration::from_millis(500)) - 1.0).abs() < 1e-6);
+        assert!((a.alpha(Duration::from_millis(500)) - 1.0).abs() < 1e-6);
+        let z = OpenAnim::new(Duration::ZERO, Duration::ZERO, Easing::Linear);
+        assert!((z.scale(Duration::ZERO) - 1.0).abs() < 1e-6);
+        assert!((z.alpha(Duration::ZERO) - 1.0).abs() < 1e-6);
+        assert!(z.finished(Duration::ZERO));
     }
 }
