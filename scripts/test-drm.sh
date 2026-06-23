@@ -27,6 +27,14 @@ TIMEOUT="${1:-120}"
 LOG="/tmp/atlas-drm.log"
 BIN="$REPO/target/debug/atlaswm"
 
+# Redirect atlaswm's state dir (action trace + session.log) into /tmp for the
+# duration of the test. Without this the trace lands in ~/.local/state/atlaswm/
+# trace.log, which the relogin into your normal session TRUNCATES — so a
+# hands-off test run's trace would be gone before you could read it. Keeping it
+# in /tmp means `/tmp/atlas-drm-state/atlaswm/trace.log` survives the relogin.
+export XDG_STATE_HOME="/tmp/atlas-drm-state"
+TRACE="$XDG_STATE_HOME/atlaswm/trace.log"
+
 # 1. Don't run inside a graphical session — stopping the DM would kill us.
 if [ -n "${WAYLAND_DISPLAY:-}" ] || [ -n "${DISPLAY:-}" ]; then
   echo "✗ You're inside a graphical session (WAYLAND_DISPLAY/DISPLAY is set)."
@@ -60,6 +68,7 @@ cleanup() {
   pkill -x atlaswm 2>/dev/null
   [ -n "$DM" ] && sudo systemctl start "$DM"
   echo "  log saved to $LOG"
+  echo "  action trace saved to $TRACE  (survives relogin)"
 }
 trap cleanup EXIT
 
