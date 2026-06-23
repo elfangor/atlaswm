@@ -136,6 +136,9 @@ pub enum KeyAction {
     ZoomFit,
     /// Jump straight back to 100%.
     ZoomReset,
+    /// Toggle between fit-plane (the per-plane overview) and 100%: fit if not
+    /// already fit, else reset to 100%. One key for the whole standard↔fit flip.
+    FitToggle,
     /// Switch the active plane forward/back through the pool order.
     PlaneNext,
     PlanePrev,
@@ -1518,6 +1521,29 @@ impl AtlasState {
                 if self.trace.is_enabled() {
                     self.trace.log("  -> zoom 1.00");
                 }
+                self.sync_layout();
+            }
+            KeyAction::FitToggle => {
+                // One key flips standard <-> fit-plane: reset to 100% if already
+                // fit, else fit (centers on the content bbox). Mirrors the
+                // ZoomFit / ZoomReset arms with the eased glide.
+                let now = self.start_time.elapsed();
+                let old_pan = self.viewport().animated_pan(now);
+                let old_zoom = self.viewport().animated_zoom(now);
+                if self.viewport().at_fit() {
+                    self.viewport_mut().zoom_reset();
+                    self.settle_pan_to_focus();
+                    if self.trace.is_enabled() {
+                        self.trace.log("  -> fit-toggle: zoom 1.00");
+                    }
+                } else {
+                    let bbox = self.active_layout().content_bbox();
+                    let f = self.viewport_mut().zoom_fit(bbox);
+                    if self.trace.is_enabled() {
+                        self.trace.log(&format!("  -> fit-toggle: zoom fit {f:.2}"));
+                    }
+                }
+                self.animate_view_from(old_pan, old_zoom, now);
                 self.sync_layout();
             }
             KeyAction::GroupNext => {

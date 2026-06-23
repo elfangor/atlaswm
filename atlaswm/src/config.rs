@@ -190,7 +190,10 @@ binds {
     //   "Mod+F3" "summon-toggle:comms"
     // Global overview (all planes as a grid). Also reachable by zooming out
     // past fit-plane (Mod+z). e.g.:
-    //   "Mod+Tab" "overview-toggle"   // Mod+Tab is tab-next by default
+    //   "Mod+Shift+Tab" "overview-toggle"   // Mod+Shift+Tab is tab-prev by default
+    // Per-plane overview: fit the whole current plane to the screen, one key to
+    // flip standard <-> fit (or the one-shot "zoom-fit" / "zoom-reset"), e.g.:
+    //   "Mod+Tab" "fit-toggle"        // Mod+Tab is tab-next by default
     // Window marks (vim-style): a lowercase name is local (per-plane), an
     // UPPERCASE name is global (jumps across planes). No defaults; wire a set
     // submap + a jump submap, e.g.:
@@ -1578,6 +1581,7 @@ pub(crate) fn parse_action(s: &str, pan_step: i32) -> Result<KeyAction, String> 
         "zoom-in" => KeyAction::ZoomLadder(false),
         "zoom-fit" => KeyAction::ZoomFit,
         "zoom-reset" => KeyAction::ZoomReset,
+        "fit-toggle" => KeyAction::FitToggle,
         "toggle-tabs" => KeyAction::ToggleTabs,
         "tab-next" => KeyAction::TabCycle(true),
         "tab-prev" => KeyAction::TabCycle(false),
@@ -2386,6 +2390,7 @@ mod tests {
         assert_eq!(parse_action("zoom-in", 200).unwrap(), KeyAction::ZoomLadder(false));
         assert_eq!(parse_action("zoom-fit", 200).unwrap(), KeyAction::ZoomFit);
         assert_eq!(parse_action("zoom-reset", 200).unwrap(), KeyAction::ZoomReset);
+        assert_eq!(parse_action("fit-toggle", 200).unwrap(), KeyAction::FitToggle);
     }
 
     #[test]

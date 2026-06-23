@@ -20,6 +20,9 @@ a formal acceptance pass.
   Background layer (swaybg) full-size behind the plane mini-canvases, so empty
   planes / gaps / behind-windows show the wallpaper instead of black
   (`render::overview_backdrop`). `57a6db1`
+- **`fit-toggle` verb** — one key flips standard ↔ per-plane fit-plane (fit if
+  not fit, else reset to 100%). Documented in DEFAULT_CONFIG; pairs with
+  `overview-toggle` for a clean two-key overview UX.
 
 ## 2026-06-17
 - **#8 dmabuf global re-shipped + TTY-validated** — DRM now advertises

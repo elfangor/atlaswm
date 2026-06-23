@@ -165,7 +165,10 @@ binds {
     //   "Mod+F3" "summon-toggle:comms"
     // Global overview (all planes as a grid). Also reachable by zooming out
     // past fit-plane (Mod+z). e.g.:
-    //   "Mod+Tab" "overview-toggle"   // Mod+Tab is tab-next by default
+    //   "Mod+Shift+Tab" "overview-toggle"   // Mod+Shift+Tab is tab-prev by default
+    // Per-plane overview: fit the whole current plane to the screen, one key to
+    // flip standard <-> fit (or the one-shot "zoom-fit" / "zoom-reset"), e.g.:
+    //   "Mod+Tab" "fit-toggle"        // Mod+Tab is tab-next by default
     // Window marks (vim-style): a lowercase name is local (per-plane), an
     // UPPERCASE name is global (jumps across planes). No defaults; wire a set
     // submap + a jump submap, e.g.:
