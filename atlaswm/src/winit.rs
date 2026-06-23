@@ -74,6 +74,7 @@ pub fn init_winit(
         // winit is a single output at the screen origin, showing the active plane.
         global_pos: (0, 0).into(),
         attached: state.active,
+        committed_since_render: false,
     });
     state.active_output = 0;
     state.set_reference_size_all(atlas_layout::Size {

@@ -794,6 +794,7 @@ fn connector_connected(
         usable: smithay::utils::Rectangle::from_size((0, 0).into()),
         global_pos,
         attached,
+        committed_since_render: false,
     });
     // Re-derive the viewport/usable extent from the LOGICAL (transform-aware)
     // size, so a portrait monitor sizes its view to H×W.
@@ -867,6 +868,31 @@ pub(crate) fn schedule_render(state: &mut AtlasState) {
     // ping is harmless but pointless). The borrow of `drm` is fine here:
     // `render_ping` and `devices`/`pending_renders` are disjoint fields, and the
     // mutable iteration above has ended.
+    if armed {
+        drm.render_ping.ping();
+    }
+}
+
+/// Like [`schedule_render`] but arms only the crtcs whose `output_idx` is in
+/// `outputs` — the per-output refinement so a client committing on one monitor
+/// doesn't force every monitor to render. An empty slice arms nothing. Same
+/// coalescing/flip-awareness as `schedule_render` (via `on_schedule`).
+pub(crate) fn schedule_render_for_outputs(state: &mut AtlasState, outputs: &[usize]) {
+    if outputs.is_empty() {
+        return;
+    }
+    let Some(crate::backend::Backend::Drm(drm)) = state.backend.as_mut() else {
+        return;
+    };
+    let mut armed = false;
+    for (node, device) in drm.devices.iter_mut() {
+        for (crtc, surface) in device.surfaces.iter_mut() {
+            if outputs.contains(&surface.output_idx) && surface.render_state.on_schedule() {
+                drm.pending_renders.push((*node, *crtc));
+                armed = true;
+            }
+        }
+    }
     if armed {
         drm.render_ping.ping();
     }
@@ -1111,15 +1137,15 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
     // (reads state.space/windows, disjoint from state.backend).
     let size_scales = state.window_size_scales(now);
 
-    // Frame-callback pacing: did a client commit since the last render? If the
-    // frame below turns out empty (no damage), a true here means a
-    // callback-driven client (Firefox/swaylock) is driving frames and is owed a
-    // paced `wl_surface.frame`, so we re-arm at the refresh interval instead of
-    // idling. Read + cleared here (before the backend borrow); a global flag is
-    // fine for the active-output case (multi-output precision is out of scope,
-    // a #22 follow-up). `frame_duration` is the active mode's refresh period.
-    let client_committed = state.client_committed_since_render;
-    state.client_committed_since_render = false;
+    // Frame-callback pacing: did a client shown on THIS output commit since its
+    // last render? If the frame below turns out empty (no damage), a true here
+    // means a callback-driven client (Firefox/swaylock) is driving frames on this
+    // monitor and is owed a paced `wl_surface.frame`, so we re-arm at the refresh
+    // interval instead of idling. Per-output (set by `schedule_commit_render`),
+    // so a chatty client on another monitor doesn't pace this one. Read + cleared
+    // here, before the backend borrow (out_state's borrow ended above).
+    // `frame_duration` is the active mode's refresh period.
+    let client_committed = std::mem::take(&mut state.outputs[output_idx].committed_since_render);
     // A running animation also drives frames: when its eased value has visually
     // settled but the clock hasn't expired, frames go empty — pace those at the
     // refresh interval too (via PaceRepaint), instead of the `is_animating ->

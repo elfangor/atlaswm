@@ -17,7 +17,7 @@ use smithay::{
     },
     utils::{Logical, Point, Rectangle},
     wayland::{
-        compositor::{CompositorClientState, CompositorState},
+        compositor::{get_parent, CompositorClientState, CompositorState},
         dmabuf::{DmabufGlobal, DmabufState},
         drm_syncobj::DrmSyncobjState,
         idle_inhibit::IdleInhibitManagerState,
@@ -81,6 +81,13 @@ pub struct OutputState {
     /// 3d-1 only TRACKS it (render still follows the global active plane);
     /// 3d-2 makes a non-active output render its own attached plane.
     pub attached: PlaneId,
+    /// Set when a client whose surface is shown on THIS output commits — the
+    /// per-output replacement for the old global `client_committed_since_render`.
+    /// `render_surface` reads + clears it to decide whether an empty (no-damage)
+    /// frame paces a `wl_surface.frame` repaint (a callback-driven client like
+    /// Firefox/WebRender) or goes idle. Per-output so a chatty client on one
+    /// monitor doesn't drive every monitor into a 60 fps empty-frame loop.
+    pub committed_since_render: bool,
 }
 
 /// One plane in the pool: its own layout (sheet/floats/focus — the
@@ -324,15 +331,6 @@ pub struct AtlasState {
     /// suppresses single-finger client forwarding in the gesture's aftermath
     /// (e.g. lifting one finger of a pinch while the other stays down).
     pub touch_latched: bool,
-
-    /// DRM frame-callback pacing: set true whenever a client commits, read +
-    /// cleared by each `render_surface`. An empty (no-damage) frame that
-    /// follows a client commit means a callback-driven client (Firefox /
-    /// swaylock / GTK) is actively driving frames and is owed a paced
-    /// `wl_surface.frame` callback, so the render paces a refresh-interval
-    /// repaint instead of going idle. False at render time = nothing is driving
-    /// frames → go fully idle (preserves the #22 zero-idle-wakeup win).
-    pub client_committed_since_render: bool,
 
     /// Per-session action trace (no-op unless `debug { trace #true }`).
     pub trace: crate::trace::Trace,
@@ -628,7 +626,6 @@ impl AtlasState {
             touch_points: std::collections::HashMap::new(),
             touch_gesture: None,
             touch_latched: false,
-            client_committed_since_render: false,
 
             trace,
 
@@ -2400,6 +2397,75 @@ impl AtlasState {
                 .request_redraw();
         } else if matches!(self.backend, Some(crate::backend::Backend::Drm(_))) {
             crate::backend::drm::schedule_render(self);
+        }
+    }
+
+    /// Like [`schedule_render`](Self::schedule_render) but arms only the crtcs
+    /// backing the given output indices. An empty slice arms nothing. winit
+    /// (single output) just redraws if anything is targeted.
+    fn schedule_render_for_outputs(&mut self, outputs: &[usize]) {
+        if matches!(self.backend, Some(crate::backend::Backend::Winit(_))) {
+            if !outputs.is_empty() {
+                self.schedule_render();
+            }
+        } else if matches!(self.backend, Some(crate::backend::Backend::Drm(_))) {
+            crate::backend::drm::schedule_render_for_outputs(self, outputs);
+        }
+    }
+
+    /// Commit-driven render scheduling that targets only the output(s) actually
+    /// showing the committing surface — the per-output refinement of
+    /// [`schedule_render`](Self::schedule_render). A callback-driven client
+    /// (Firefox/WebRender) that commits every frame then re-renders just its own
+    /// monitor(s) instead of forcing every monitor into a 60 fps empty-frame loop
+    /// (the all-outputs amplification). Also sets the per-output
+    /// `committed_since_render` flag the DRM render reads for frame-callback pacing.
+    ///
+    /// Complex view modes (overview / gather / summon / lock) and any surface not
+    /// resolvable to a managed window fall back to ALL outputs — safe, since
+    /// over-scheduling only wastes a frame whereas under-scheduling would leave a
+    /// real change unpainted.
+    pub fn schedule_commit_render(&mut self, surface: &WlSurface) {
+        // In a complex view mode any plane may be on screen on any output; don't
+        // try to localise — schedule everything (the prior behaviour).
+        let plane = if self.overview || self.gather.is_some() || self.summon.is_some() || self.locked
+        {
+            None
+        } else {
+            // Resolve the committing (sub)surface to its toplevel, then to the
+            // managed window's home plane.
+            let mut root = surface.clone();
+            while let Some(parent) = get_parent(&root) {
+                root = parent;
+            }
+            self.id_for_surface(&root).and_then(|id| self.window_plane.get(&id).copied())
+        };
+
+        match plane {
+            Some(plane) => {
+                // Only outputs whose attached plane matches show this window
+                // (active output: `attached == active`; divergent outputs: their
+                // own attached). If none do, the window is off-screen — arm
+                // nothing; withholding its frame callback is correct, and a later
+                // plane switch re-renders it via `sync_layout`.
+                let idxs: Vec<usize> = self
+                    .outputs
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, o)| o.attached == plane)
+                    .map(|(i, _)| i)
+                    .collect();
+                for &i in &idxs {
+                    self.outputs[i].committed_since_render = true;
+                }
+                self.schedule_render_for_outputs(&idxs);
+            }
+            None => {
+                for o in &mut self.outputs {
+                    o.committed_since_render = true;
+                }
+                self.schedule_render();
+            }
         }
     }
 
