@@ -16,6 +16,10 @@ a formal acceptance pass.
 - **Multi-column second-row move/eject** — `move` (Mod+Shift+h/l) slides a
   two-window second row as a unit under the top columns; `eject`/force pops a
   window out into its own row. Generalised `snap_row_offset`. `92611e8`
+- **Overview wallpaper backdrop** — the global overview now renders the
+  Background layer (swaybg) full-size behind the plane mini-canvases, so empty
+  planes / gaps / behind-windows show the wallpaper instead of black
+  (`render::overview_backdrop`). `57a6db1`
 
 ## 2026-06-17
 - **#8 dmabuf global re-shipped + TTY-validated** — DRM now advertises
