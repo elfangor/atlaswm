@@ -483,6 +483,11 @@ pub fn init_winit(
                         }
                     }
 
+                    // Wallpaper backdrop (bottom-most): the Background layer
+                    // full-size, so empty planes + gaps + behind windows show
+                    // the wallpaper instead of the clear colour.
+                    elements.extend(crate::render::overview_backdrop(renderer, &output));
+
                     damage_tracker
                         .render_output(
                             renderer,

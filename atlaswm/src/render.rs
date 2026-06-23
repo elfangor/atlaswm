@@ -616,6 +616,32 @@ pub fn fullscreen_elements(
     elements
 }
 
+/// Wallpaper backdrop for the global overview: the output's Background layer
+/// surface(s) (e.g. swaybg) rendered full-size at the screen origin. Drawn as
+/// the BOTTOM of the overview so the gaps, the empty planes and the area behind
+/// every plane's windows show the wallpaper instead of black `CLEAR_COLOR`.
+///
+/// Returns the inner [`ZoomedElement`]s (identity rescale, screen-space): the
+/// DRM path wraps each in an identity `Relocate` to get a `LayerElement`; winit
+/// uses them directly. Empty when no Background layer (no wallpaper) is set, so
+/// a wallpaper-less desktop is unchanged (still `CLEAR_COLOR`).
+pub fn overview_backdrop(renderer: &mut GlesRenderer, output: &Output) -> Vec<ZoomedElement> {
+    let origin = Point::<i32, Physical>::from((0, 0));
+    let backgrounds: Vec<DesktopLayer> = {
+        let map = layer_map_for_output(output);
+        map.layers_on(WlrLayer::Background).cloned().collect()
+    };
+    let mut out: Vec<ZoomedElement> = Vec::new();
+    for layer in &backgrounds {
+        let elems: Vec<WaylandSurfaceRenderElement<GlesRenderer>> =
+            layer.render_elements(renderer, origin, Scale::from(1.0), 1.0);
+        out.extend(elems.into_iter().map(|e| {
+            RescaleRenderElement::from_element(AtlasRenderElement::Window(e), origin, 1.0)
+        }));
+    }
+    out
+}
+
 /// Render the session-lock screen for one output: ONLY the lock surface (the
 /// locker's UI), drawn screen-space at the output origin. `None` (the locker
 /// hasn't covered this output yet, or died while locked) renders nothing — the

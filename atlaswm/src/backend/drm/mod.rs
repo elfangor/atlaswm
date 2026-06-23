@@ -1295,6 +1295,14 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
                 }
             }
         }
+        // Wallpaper backdrop (bottom-most): the output's Background layer drawn
+        // full-size, so the gaps, the empty planes and the area behind every
+        // plane's windows show the wallpaper instead of black CLEAR_COLOR.
+        ov.extend(
+            crate::render::overview_backdrop(&mut device.renderer, &output)
+                .into_iter()
+                .map(ov_layer),
+        );
         ov
     } else if let Some(ref w) = fs_window {
         // Fullscreen window owns this output: screen-space, full-output,
