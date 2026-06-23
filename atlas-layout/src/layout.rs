@@ -1204,15 +1204,19 @@ impl Layout {
         }
     }
 
-    /// Slide the whole single-column row `r` so its window's left edge snaps to
-    /// the previous/next column edge of a reference row (the row above if any,
-    /// else below). Clamped at the reference's first/last column. No-op when
-    /// there is no reference row (the top/main strip) — preserving the old
-    /// edge-move no-op. (Multi-column offset rows are left for a future pass.)
+    /// Slide the whole offset row `r` so it snaps to the previous/next column
+    /// edge of a reference row (the row above if any, else below). The row's
+    /// left edge lands on a reference column's left edge; for a multi-column row
+    /// the landing is clamped so all of its columns stay within the reference
+    /// span (the row never slides off the side). No-op when there is no
+    /// reference row (the top/main strip) — preserving the old edge no-op.
+    ///
+    /// A single-column row is the K=1 case: every reference column edge is a
+    /// valid stop, identical to the original behaviour. A multi-column row
+    /// (e.g. a second row `E F` under `A B C D`) slides as a unit — the windows
+    /// stay adjacent; this is what `move` does at the row's edge. (`eject`
+    /// instead breaks a window out into its own row — see `eject_to_own_row`.)
     fn snap_row_offset(&mut self, r: usize, dir: Dir) {
-        if self.rows[r].columns.len() != 1 {
-            return;
-        }
         let reference = if r > 0 {
             Some(r - 1)
         } else if r + 1 < self.rows.len() {
@@ -1228,10 +1232,19 @@ impl Layout {
             stops.push(x);
             x += col.width;
         }
-        let cur = self.rows[r].x_offset; // single column => the row's left edge IS the window's
+        if stops.is_empty() {
+            return;
+        }
+        // The sliding row's left edge may land on stops[0 ..= N-K], so all K of
+        // its columns stay within the reference's N columns. K=1 ⇒ every stop is
+        // valid (the original single-column behaviour).
+        let k = self.rows[r].columns.len();
+        let max_i = stops.len().saturating_sub(k).min(stops.len() - 1);
+        let valid = &stops[..=max_i];
+        let cur = self.rows[r].x_offset; // the row's left edge (= its leftmost window's)
         let target = match dir {
-            Dir::Left => stops.iter().rev().find(|&&s| s < cur).copied(),
-            Dir::Right => stops.iter().find(|&&s| s > cur).copied(),
+            Dir::Left => valid.iter().rev().find(|&&s| s < cur).copied(),
+            Dir::Right => valid.iter().find(|&&s| s > cur).copied(),
             _ => None,
         };
         if let Some(t) = target {
@@ -1323,9 +1336,21 @@ impl Layout {
             // split leaf: eject in the pressed direction (axis-aware)
             self.eject_one_level(r, c, i, &path, dir);
         } else {
-            // bare cell-root window: join an adjacent group or plain move
+            // bare cell-root window: join an adjacent group, break out of a
+            // shared offset row, or plain move.
             if let Some((tc, ti, as_first)) = self.adjacent_group(r, c, i, dir) {
                 self.force_join(r, c, i, tc, ti, as_first);
+            } else if matches!(dir, Dir::Left | Dir::Right)
+                && self.rows.len() > 1
+                && self.rows[r].columns.len() > 1
+                && self.rows[r].columns[c].cells.len() == 1
+            {
+                // The window shares a multi-column secondary row (e.g. `E F`
+                // under `A B C D`): eject it into its own row so it can be
+                // positioned independently, rather than sliding the pair (that
+                // is what `move` does). Single-row `[a b]` keeps the old
+                // swap/move (guarded by `rows.len() > 1`).
+                self.eject_to_own_row(r, c, dir);
             } else {
                 self.move_window_dir(dir);
             }
@@ -1361,6 +1386,33 @@ impl Layout {
         let at = if forward { idx + 1 } else { idx };
         let wt = mean_w(children);
         children.insert(at, Weighted { w: wt, node: Node::Window(w) });
+    }
+
+    /// Pop a bare window that shares a multi-column offset row out into its own
+    /// new single-column row, inserted directly above the source row (which
+    /// drops down), then snap that fresh row one column toward `dir`. The
+    /// companion to `move`'s slide-as-a-unit: `eject` *separates* a window from
+    /// the row it shares so it can be placed independently (the now-single-column
+    /// row then slides via the normal `snap_row_offset` path). Caller guarantees
+    /// the window owns its column (solo cell) and the row has another column.
+    fn eject_to_own_row(&mut self, r: usize, c: usize, dir: Dir) {
+        let src_left = self.column_left_x(r, c);
+        let width = self.rows[r].columns[c].width;
+        // The window owns its column (solo cell) — take the whole column.
+        let col = self.rows[r].columns.remove(c);
+        let node = col.cells.into_iter().next().expect("solo column has one cell").node;
+        // Its own new row directly above the source row; the source row (still
+        // holding its other columns) shifts to r+1.
+        self.rows.insert(
+            r,
+            Row {
+                height: self.reference_size.h,
+                x_offset: src_left,
+                columns: vec![Column { width, cells: vec![Weighted::new(node)] }],
+            },
+        );
+        // Snap the fresh single-column row one column toward the press direction.
+        self.snap_row_offset(r, dir);
     }
 
     /// If the cell adjacent to (r, c, i) in `dir` is a tab group, return
@@ -3055,6 +3107,112 @@ mod tests {
         l.move_window_dir(Dir::Left);        // [b][a]
         l.move_window_dir(Dir::Left);        // edge, no reference row -> no-op
         assert_eq!(l.rect_of(b).unwrap().x, 0);
+    }
+
+    /// Build row 0 = [a b c] and a second row holding two columns (push d then e
+    /// down). Helper for the multi-column-second-row move/eject tests below.
+    fn two_column_second_row() -> (Layout, WindowId, WindowId) {
+        let mut l = layout();
+        let _a = l.insert_window();
+        let _b = l.insert_window();
+        let _c = l.insert_window(); // row 0: a b c (stops 0, 640, 1280)
+        let d = l.insert_window();
+        let e = l.insert_window();
+        l.set_focus(d);
+        l.move_window_dir(Dir::Down); // row 1: [d]
+        l.set_focus(e);
+        l.move_window_dir(Dir::Down); // row 1: [d, e] — two columns
+        assert_eq!(l.rows.len(), 2);
+        assert_eq!(l.rows[1].columns.len(), 2, "second row has two columns");
+        // Return the LEFT and RIGHT windows of the second row (column order vs
+        // x is left-to-right; join order within the row is otherwise a non-goal).
+        if l.rect_of(d).unwrap().x <= l.rect_of(e).unwrap().x {
+            (l, d, e)
+        } else {
+            (l, e, d)
+        }
+    }
+
+    #[test]
+    fn move_slides_a_multi_column_second_row_as_a_unit() {
+        // The reported bug: with two windows in a second row, moving an edge
+        // window outward used to be a no-op (snap_row_offset bailed on
+        // multi-column rows). It now slides the whole row under the reference
+        // columns, the pair staying adjacent.
+        let (mut l, left, right) = two_column_second_row();
+        let gap = l.rect_of(right).unwrap().x - l.rect_of(left).unwrap().x;
+        let y = l.rect_of(left).unwrap().y;
+        l.set_focus(left);
+
+        let before = l.rect_of(left).unwrap().x;
+        l.move_window_dir(Dir::Left);
+        let after = l.rect_of(left).unwrap().x;
+        assert!(after < before, "the multi-column row slides left (was a no-op before)");
+        assert_eq!(
+            l.rect_of(right).unwrap().x - l.rect_of(left).unwrap().x,
+            gap,
+            "the two windows stay adjacent — the row slides as a unit"
+        );
+        assert_eq!(l.rect_of(left).unwrap().y, y, "still one row (no vertical change)");
+        assert_eq!(l.rect_of(right).unwrap().y, y, "right window stays on the same row");
+
+        // Slide to the left clamp: the left window lands under the first
+        // reference column and goes no further (the row never slides off).
+        l.move_window_dir(Dir::Left);
+        l.move_window_dir(Dir::Left);
+        l.move_window_dir(Dir::Left);
+        assert_eq!(l.rect_of(left).unwrap().x, 0, "clamped under the first column");
+        assert_eq!(l.rect_of(right).unwrap().x, 640, "right still adjacent, under the 2nd column");
+
+        // Now slide the other way via the RIGHT edge window: it reaches the last
+        // reference column and clamps there — the row can't slide off the right
+        // (the analog of "F can't go past the last column").
+        l.set_focus(right);
+        l.move_window_dir(Dir::Right);
+        assert_eq!(l.rect_of(right).unwrap().x, 1280, "right window slides under the last column");
+        assert_eq!(l.rect_of(left).unwrap().x, 640, "left follows, still adjacent");
+        l.move_window_dir(Dir::Right); // clamp
+        assert_eq!(l.rect_of(right).unwrap().x, 1280, "clamped under the last column");
+    }
+
+    #[test]
+    fn eject_pops_a_shared_second_row_window_into_its_own_row() {
+        // The companion: `eject` (force) on an edge window of a shared second
+        // row breaks it OUT into its own row (vs `move`, which slides the pair).
+        let (mut l, left, right) = two_column_second_row();
+        let left_x0 = l.rect_of(left).unwrap().x;
+        let shared_y = l.rect_of(left).unwrap().y;
+        l.set_focus(left);
+
+        l.eject_dir(Dir::Left);
+
+        assert_eq!(l.rows.len(), 3, "a new row was created for the ejected window");
+        assert_ne!(
+            l.rect_of(left).unwrap().y,
+            l.rect_of(right).unwrap().y,
+            "the ejected window is on its own row, not beside the other"
+        );
+        assert!(
+            l.rect_of(right).unwrap().y > shared_y,
+            "the other window dropped to its own row below"
+        );
+        assert!(
+            l.rect_of(left).unwrap().x < left_x0,
+            "the ejected window snapped toward the press direction (left)"
+        );
+    }
+
+    #[test]
+    fn eject_on_a_single_row_pair_still_swaps() {
+        // Guard: the break-out only applies to a shared SECONDARY row. A plain
+        // single-row [a b] keeps the old eject-is-a-move (swap) behaviour.
+        let mut l = layout();
+        let a = l.insert_window();
+        let b = l.insert_window(); // [a][b], focus b
+        l.eject_dir(Dir::Left);    // single row -> swap, not break-out
+        assert_eq!(l.rows.len(), 1, "no new row on a single-row eject");
+        assert_eq!(l.rect_of(b).unwrap().x, 0);
+        assert_eq!(l.rect_of(a).unwrap().x, 640);
     }
 
     #[test]
