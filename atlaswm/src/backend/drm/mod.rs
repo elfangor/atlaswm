@@ -1136,6 +1136,7 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
     // batch path (byte-identical). Captured before the &mut backend borrow
     // (reads state.space/windows, disjoint from state.backend).
     let size_scales = state.window_size_scales(now);
+    let open_scales = state.window_open_scales(now);
 
     // Frame-callback pacing: did a client shown on THIS output commit since its
     // last render? If the frame below turns out empty (no damage), a true here
@@ -1324,6 +1325,7 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
                     &state.space,
                     &state.windows,
                     &size_scales,
+                    &open_scales,
                     &strips,
                     &override_redirect,
                     pan,

@@ -179,6 +179,7 @@ pub fn output_elements(
     space: &smithay::desktop::Space<Window>,
     windows: &[(WindowId, Window)],
     size_scales: &HashMap<WindowId, (f64, f64)>,
+    open: &HashMap<WindowId, (f32, f32)>,
     tab_strips: &[(atlas_layout::Point, SolidColorBuffer)],
     override_redirect: &[(Window, Point<i32, Logical>)],
     pan: atlas_layout::Point,
@@ -223,7 +224,7 @@ pub fn output_elements(
         ))
     }));
 
-    if size_scales.is_empty() {
+    if size_scales.is_empty() && open.is_empty() {
         // COMMON CASE — no window is size-animating. Byte-identical to the
         // pre-3b path: collect all windows as ONE flat batch via the Space.
         //
@@ -279,28 +280,42 @@ pub fn output_elements(
                 loc_logical.x - geo_loc.x - pan.x,
                 loc_logical.y - geo_loc.y - pan.y,
             ));
+            // Resolve this window's id once (for both scale lookups).
+            let id = windows.iter().find(|(_, w)| w == window).map(|(wid, _)| *wid);
+            let open_anim = id.and_then(|id| open.get(&id).copied()); // (scale, alpha)
+            let alpha = open_anim.map(|(_, a)| a).unwrap_or(1.0);
             let win_elems: Vec<WaylandSurfaceRenderElement<GlesRenderer>> = window
                 .render_elements::<WaylandSurfaceRenderElement<GlesRenderer>>(
                     renderer,
                     loc,
                     Scale::from(1.0),
-                    1.0,
+                    alpha,
                 );
-            // Look up this window's size scale (if it's animating). The
-            // size-rescale origin is the window's top-left in content space
-            // (its `element_location` minus pan), so it scales in place.
-            let scale = windows
-                .iter()
-                .find(|(_, w)| w == window)
-                .and_then(|(id, _)| size_scales.get(id).copied());
+            let size_scale = id.and_then(|id| size_scales.get(&id).copied());
+            // Size-rescale origin = the window's top-left in content space.
             let size_origin =
                 Point::<i32, Physical>::from((loc_logical.x - pan.x, loc_logical.y - pan.y));
+            // Open-rescale origin = the window's centre (grow from the middle).
+            let geo_size = window.geometry().size;
+            let open_origin = Point::<i32, Physical>::from((
+                size_origin.x + geo_size.w / 2,
+                size_origin.y + geo_size.h / 2,
+            ));
             content.extend(win_elems.into_iter().map(|elem| {
-                let inner = match scale {
-                    Some((sx, sy)) => AtlasRenderElement::ScaledWindow(
-                        RescaleRenderElement::from_element(elem, size_origin, (sx, sy)),
-                    ),
-                    None => AtlasRenderElement::Window(elem),
+                let inner = if let Some((s, _)) = open_anim {
+                    AtlasRenderElement::ScaledWindow(RescaleRenderElement::from_element(
+                        elem,
+                        open_origin,
+                        (s as f64, s as f64),
+                    ))
+                } else if let Some((sx, sy)) = size_scale {
+                    AtlasRenderElement::ScaledWindow(RescaleRenderElement::from_element(
+                        elem,
+                        size_origin,
+                        (sx, sy),
+                    ))
+                } else {
+                    AtlasRenderElement::Window(elem)
                 };
                 content_relocate(RescaleRenderElement::from_element(inner, origin, zoom))
             }));

@@ -226,6 +226,7 @@ pub fn init_winit(
                     // takes the flat-batch path (byte-identical). Captured before
                     // the &mut backend borrow (reads state.space/windows).
                     let size_scales = state.window_size_scales(now);
+                    let open_scales = state.window_open_scales(now);
                     let backend = state.backend.as_mut().unwrap().winit_mut();
                     let (renderer, mut framebuffer) = backend.bind().unwrap();
                     let elements = if let Some(lock) = lock {
@@ -245,6 +246,7 @@ pub fn init_winit(
                             &state.space,
                             &state.windows,
                             &size_scales,
+                            &open_scales,
                             &strips,
                             &override_redirect,
                             vp,
