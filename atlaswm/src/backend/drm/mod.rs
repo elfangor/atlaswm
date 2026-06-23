@@ -62,6 +62,7 @@ use smithay::reexports::input::Libinput;
 use smithay::output::{Mode as WlMode, Output, PhysicalProperties, Subpixel};
 use smithay::reexports::{
     calloop::{
+        ping::{make_ping, Ping},
         timer::{TimeoutAction, Timer},
         EventLoop, LoopHandle,
     },
@@ -111,6 +112,16 @@ pub struct DrmBackend {
     /// calloop event source (which holds a clone) and so Task 7 can call
     /// `suspend()`/`resume()` on VT switch.
     pub libinput: Libinput,
+    /// Wake-the-loop primitive that drives `schedule_render`. A
+    /// `Timer::immediate()` inserted from inside a callback is NOT serviced on
+    /// an otherwise-idle loop (only an fd wake — libinput — flushes it), which
+    /// froze the desktop at startup / left a new window invisible until the
+    /// mouse moved. A `Ping` is an fd source, so `ping()` reliably wakes
+    /// `poll()` from anywhere; its source drains `pending_renders`.
+    pub render_ping: Ping,
+    /// crtcs that `schedule_render` armed (the `Idle -> Queued` edge) and the
+    /// ping source will render. Replaces the per-call immediate `Timer`.
+    pub pending_renders: Vec<(DrmNode, crtc::Handle)>,
 }
 
 /// Per-DRM-device resources. `surfaces` holds one `DrmCompositor` per
@@ -337,6 +348,17 @@ pub fn init_drm(
         .map_err(|e| format!("failed to insert the libinput event source: {e}"))?;
     tracing::info!("DRM backend: libinput wired (seat {})", session.seat());
 
+    // 4b. The render wake-up: a `Ping` whose source renders every crtc that
+    //     `schedule_render` armed. This replaces driving each render off a
+    //     fresh `Timer::immediate()`, which does not fire on an idle loop.
+    let (render_ping, render_ping_source) = make_ping()
+        .map_err(|e| format!("failed to create the render ping: {e}"))?;
+    handle
+        .insert_source(render_ping_source, |_, _, state| {
+            drain_pending_renders(state);
+        })
+        .map_err(|e| format!("failed to insert the render ping source: {e}"))?;
+
     // 5. Stash the (empty) backend into the state FIRST, so connector
     //    bring-up (which needs `&mut AtlasState`) can reach it, then open
     //    the primary device + modeset its connectors immediately.
@@ -345,6 +367,8 @@ pub fn init_drm(
         primary_gpu,
         devices: HashMap::new(),
         libinput: libinput_context,
+        render_ping,
+        pending_renders: Vec::new(),
     }));
     // Load the cursor sprite once (no renderer needed — the texture is
     // imported lazily on first render). winit leaves this None (the host
@@ -813,40 +837,55 @@ fn connector_connected(
 }
 
 /// Ensure each crtc surface renders once for a pixel-changing event. For every
-/// surface currently `Idle`, transition to `Queued` and arm an immediate
-/// calloop timer that runs `render_surface`; a flip already in flight just
-/// records `pending` (the next vblank re-renders). Repeated calls in one loop
-/// iteration coalesce to a single render per surface (the `on_schedule` edge).
+/// surface currently `Idle`, transition to `Queued`, record it in
+/// `pending_renders`, and `ping()` so the loop wakes and renders it; a flip
+/// already in flight just records `pending` (the next vblank re-renders).
+/// Repeated calls in one loop iteration coalesce to a single render per surface
+/// (the `on_schedule` edge) and a single ping (calloop coalesces pings).
+///
+/// The render is driven by a `Ping` (an fd source), NOT a fresh
+/// `Timer::immediate()`: a timer inserted from inside a callback is not
+/// serviced on an otherwise-idle loop — only an fd wake flushes it — which
+/// froze the desktop until the mouse moved. See `DrmBackend::render_ping`.
 ///
 /// Called via `AtlasState::schedule_render` from the pixel-changing choke
 /// points (sync_layout / commit / input / cursor image / screencopy).
 pub(crate) fn schedule_render(state: &mut AtlasState) {
-    // Collect the surfaces to arm under a short backend borrow, then arm their
-    // timers with `state.loop_handle` after the borrow ends (both live under
-    // `state`, so they cannot be borrowed mutably at once).
-    let mut to_arm: Vec<(DrmNode, crtc::Handle)> = Vec::new();
-    {
-        let Some(crate::backend::Backend::Drm(drm)) = state.backend.as_mut() else {
-            return;
-        };
-        for (node, device) in drm.devices.iter_mut() {
-            for (crtc, surface) in device.surfaces.iter_mut() {
-                if surface.render_state.on_schedule() {
-                    to_arm.push((*node, *crtc));
-                }
+    let Some(crate::backend::Backend::Drm(drm)) = state.backend.as_mut() else {
+        return;
+    };
+    let mut armed = false;
+    for (node, device) in drm.devices.iter_mut() {
+        for (crtc, surface) in device.surfaces.iter_mut() {
+            if surface.render_state.on_schedule() {
+                drm.pending_renders.push((*node, *crtc));
+                armed = true;
             }
         }
     }
-    for (node, crtc) in to_arm {
-        if let Err(err) = state.loop_handle.insert_source(
-            Timer::immediate(),
-            move |_, _, data: &mut AtlasState| {
-                render_surface(data, node, crtc);
-                TimeoutAction::Drop
-            },
-        ) {
-            tracing::warn!(?node, ?crtc, "failed to arm render timer: {err}");
-        }
+    // Only wake the loop if something actually went `Idle -> Queued` (an empty
+    // ping is harmless but pointless). The borrow of `drm` is fine here:
+    // `render_ping` and `devices`/`pending_renders` are disjoint fields, and the
+    // mutable iteration above has ended.
+    if armed {
+        drm.render_ping.ping();
+    }
+}
+
+/// The render ping's source: render every crtc that `schedule_render` armed.
+/// Runs on a real loop wake (the ping is an fd), so it fires even on an
+/// otherwise-idle loop. `on_schedule` already coalesced duplicates (a surface
+/// is `Queued` after its first push, so a second push can't happen before this
+/// drains), so no dedup is needed.
+fn drain_pending_renders(state: &mut AtlasState) {
+    let pending = {
+        let Some(crate::backend::Backend::Drm(drm)) = state.backend.as_mut() else {
+            return;
+        };
+        std::mem::take(&mut drm.pending_renders)
+    };
+    for (node, crtc) in pending {
+        render_surface(state, node, crtc);
     }
 }
 
