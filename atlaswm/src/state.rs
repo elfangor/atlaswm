@@ -239,6 +239,10 @@ pub struct AtlasState {
     /// (position is a Space remap; size is render-only — see `window_size_scales`).
     /// Detected in `sync_layout`, dropped on finish / close / unmap.
     pub window_size_anims: std::collections::HashMap<WindowId, atlas_layout::SizeAnim>,
+    /// Per-window "pop in" (open) animation: a fade+scale started in
+    /// `map_window`, read by the per-window render path, dropped on finish /
+    /// close / unmap. Mirrors `window_size_anims`.
+    pub window_open_anims: std::collections::HashMap<WindowId, atlas_layout::OpenAnim>,
     /// Global window marks (name → window id), shared across all planes.
     pub global_marks: crate::marks::MarkMap,
     /// Active gather view (M4c): a transient layout adopting a tag's
@@ -597,6 +601,7 @@ impl AtlasState {
             window_tags: std::collections::HashMap::new(),
             window_anims: std::collections::HashMap::new(),
             window_size_anims: std::collections::HashMap::new(),
+            window_open_anims: std::collections::HashMap::new(),
             global_marks: crate::marks::MarkMap::new(),
             gather: None,
             summon: None,
@@ -1087,6 +1092,7 @@ impl AtlasState {
         self.outputs.iter().any(|o| o.viewport.is_view_animating(now))
             || self.window_anims.values().any(|a| !a.finished(now))
             || self.window_size_anims.values().any(|a| !a.finished(now))
+            || self.window_open_anims.values().any(|a| !a.finished(now))
     }
 
     /// Drop finished glides (called once per frame by each backend's render).
@@ -1096,6 +1102,7 @@ impl AtlasState {
         }
         self.window_anims.retain(|_, a| !a.finished(now));
         self.window_size_anims.retain(|_, a| !a.finished(now));
+        self.window_open_anims.retain(|_, a| !a.finished(now));
     }
 
     /// Per-axis render scale `(sx, sy)` for each size-animating window this frame.
@@ -1127,6 +1134,24 @@ impl AtlasState {
             }
             let (ew, eh) = anim.current(now);
             out.insert(*id, (ew as f64 / settled.w as f64, eh as f64 / settled.h as f64));
+        }
+        out
+    }
+
+    /// Per-window `(scale, alpha)` for each open-animating window this frame.
+    /// EMPTY ⇒ no window is popping in ⇒ the render takes the flat batch
+    /// (byte-identical — the safety property). The render path applies `alpha`
+    /// to the surface and rescales by `scale` around the window's centre.
+    pub fn window_open_scales(
+        &self,
+        now: std::time::Duration,
+    ) -> std::collections::HashMap<WindowId, (f32, f32)> {
+        let mut out = std::collections::HashMap::new();
+        for (id, anim) in &self.window_open_anims {
+            if anim.finished(now) {
+                continue;
+            }
+            out.insert(*id, (anim.scale(now), anim.alpha(now)));
         }
         out
     }
@@ -1471,6 +1496,19 @@ impl AtlasState {
         }
 
         self.windows.push((id, window));
+        // Window open animation (pop in): a newly-mapped app window fades +
+        // scales in. Disabled / duration 0 => no clock (byte-identical). Layer
+        // surfaces never reach map_window, so bars/launchers are excluded.
+        if self.config.animations_enable && !self.config.animation_duration.is_zero() {
+            self.window_open_anims.insert(
+                id,
+                atlas_layout::OpenAnim::new(
+                    self.start_time.elapsed(),
+                    self.config.animation_duration,
+                    self.config.animation_easing,
+                ),
+            );
+        }
         self.ipc
             .emit(&atlas_ipc::Event::Window { id: id.raw(), change: "mapped".into() });
         for tag in applied {
@@ -1534,6 +1572,7 @@ impl AtlasState {
         self.window_tags.remove(&id);
         self.window_anims.remove(&id);
         self.window_size_anims.remove(&id);
+        self.window_open_anims.remove(&id);
         // Drop any marks pointing at this window (global + every plane's local).
         self.global_marks.retain(|_, wid| *wid != id);
         for p in &mut self.planes {
@@ -2520,6 +2559,7 @@ impl AtlasState {
             if self.fullscreen == Some(*id) {
                 self.window_anims.remove(id);
                 self.window_size_anims.remove(id);
+                self.window_open_anims.remove(id);
                 continue;
             }
             let Some(window) = self.window_for(*id).cloned() else {
@@ -2572,6 +2612,7 @@ impl AtlasState {
                 self.space.unmap_elem(window);
                 self.window_anims.remove(id);
                 self.window_size_anims.remove(id);
+                self.window_open_anims.remove(id);
             }
         }
 
