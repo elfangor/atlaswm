@@ -2762,12 +2762,12 @@ impl AtlasState {
                         .current_mode()
                         .map(|m| ((m.size.w, m.size.h), o.viewport.pan_point()))
                 });
-                if let Some(((w, h), vp)) = home_geo {
-                    // X11 needs a position to configure to (it lives at plane
-                    // coords); use the HOME output's viewport origin. Identical
-                    // full-output size for both kinds; the Wayland arm only uses
-                    // the size.
-                    Self::configure_window(&window, vp.x, vp.y, w, h);
+                if let Some(((w, h), _vp)) = home_geo {
+                    // Fullscreen renders screen-space at the output origin
+                    // (`fullscreen_elements`), so configure the X11 window at the
+                    // X-screen origin — that places its pointer mapping correctly.
+                    // The Wayland arm uses only the size.
+                    Self::configure_window(&window, 0, 0, w, h);
                 }
                 // On the active plane, map it at the viewport origin at full
                 // size so POINTER hit-testing (surface_under, via the Space)
