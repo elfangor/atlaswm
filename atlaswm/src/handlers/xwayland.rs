@@ -313,7 +313,11 @@ impl XwmHandlerImpl for AtlasState {
                         })
                 });
             if let Some(rect) = slot {
-                let r = Rectangle::new((rect.x, rect.y).into(), (rect.w, rect.h).into());
+                // Reply with the OUTPUT-LOCAL position (matching sync_layout) so
+                // the client lands inside the X screen, not at plane coords.
+                let (cx, cy) =
+                    self.x11_screen_pos(id, atlas_layout::Point { x: rect.x, y: rect.y });
+                let r = Rectangle::new((cx, cy).into(), (rect.w, rect.h).into());
                 if let Err(e) = surface.configure(Some(r)) {
                     tracing::warn!("X11 configure (slot) failed: {e}");
                 }

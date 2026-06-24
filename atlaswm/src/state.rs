@@ -2136,7 +2136,7 @@ impl AtlasState {
     /// plane (other plane / hidden tab) — atlaswm never delivers pointer events
     /// there, so the exact spot only guards against X-server-side overlap.
     /// Wayland windows never call this (their configure ignores the position).
-    fn x11_screen_pos(&self, id: WindowId, slot: atlas_layout::Point) -> (i32, i32) {
+    pub(crate) fn x11_screen_pos(&self, id: WindowId, slot: atlas_layout::Point) -> (i32, i32) {
         let plane = self.window_plane.get(&id).copied();
         let out = if plane == Some(self.active) {
             self.outputs.get(self.active_output)
