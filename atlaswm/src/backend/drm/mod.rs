@@ -58,7 +58,8 @@ use smithay::input::pointer::{CursorImageStatus, CursorImageSurfaceData};
 use smithay::wayland::compositor::with_states;
 use smithay::wayland::dmabuf::{DmabufFeedbackBuilder, DmabufState};
 use smithay::wayland::drm_syncobj::{supports_syncobj_eventfd, DrmSyncobjState};
-use smithay::reexports::input::Libinput;
+use smithay::backend::input::InputEvent;
+use smithay::reexports::input::{Device, DeviceCapability, Led, Libinput};
 use smithay::output::{Mode as WlMode, Output, PhysicalProperties, Subpixel};
 use smithay::reexports::{
     calloop::{
@@ -122,6 +123,11 @@ pub struct DrmBackend {
     /// crtcs that `schedule_render` armed (the `Idle -> Queued` edge) and the
     /// ping source will render. Replaces the per-call immediate `Timer`.
     pub pending_renders: Vec<(DrmNode, crtc::Handle)>,
+    /// Keyboard libinput devices, tracked on DeviceAdded/Removed so the LED
+    /// state (Num/Caps/Scroll Lock) can be pushed to them via `led_update` when
+    /// smithay's `led_state_changed` fires. A real session owns the physical
+    /// keyboard, so the compositor (not the host) must drive its LEDs.
+    pub keyboards: Vec<Device>,
 }
 
 /// Per-DRM-device resources. `surfaces` holds one `DrmCompositor` per
@@ -343,6 +349,7 @@ pub fn init_drm(
     let libinput_backend = LibinputInputBackend::new(libinput_context.clone());
     handle
         .insert_source(libinput_backend, move |event, _, data: &mut AtlasState| {
+            track_keyboard_device(data, &event);
             data.process_input_event(event);
         })
         .map_err(|e| format!("failed to insert the libinput event source: {e}"))?;
@@ -369,6 +376,7 @@ pub fn init_drm(
         libinput: libinput_context,
         render_ping,
         pending_renders: Vec::new(),
+        keyboards: Vec::new(),
     }));
     // Load the cursor sprite once (no renderer needed — the texture is
     // imported lazily on first render). winit leaves this None (the host
@@ -849,6 +857,48 @@ fn connector_connected(
 /// serviced on an otherwise-idle loop — only an fd wake flushes it — which
 /// froze the desktop until the mouse moved. See `DrmBackend::render_ping`.
 ///
+/// Track keyboard libinput devices (DeviceAdded/Removed) so the LED state can
+/// be pushed to them. Called from the libinput event closure, where the device
+/// is the concrete `input::Device`. A newly-added keyboard immediately gets the
+/// current LED state so it lights correctly on hotplug.
+fn track_keyboard_device(state: &mut AtlasState, event: &InputEvent<LibinputInputBackend>) {
+    match event {
+        InputEvent::DeviceAdded { device }
+            if device.has_capability(DeviceCapability::Keyboard) =>
+        {
+            let leds = state.seat.get_keyboard().map(|k| led_flags(k.led_state()));
+            if let Some(crate::backend::Backend::Drm(drm)) = state.backend.as_mut() {
+                let mut device = device.clone();
+                if let Some(leds) = leds {
+                    device.led_update(leds);
+                }
+                drm.keyboards.push(device);
+            }
+        }
+        InputEvent::DeviceRemoved { device } => {
+            if let Some(crate::backend::Backend::Drm(drm)) = state.backend.as_mut() {
+                drm.keyboards.retain(|d| d != device);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Map smithay's `LedState` to the libinput `Led` bitflags (set = LED on).
+pub(crate) fn led_flags(s: smithay::input::keyboard::LedState) -> Led {
+    let mut leds = Led::empty();
+    if s.num == Some(true) {
+        leds |= Led::NUMLOCK;
+    }
+    if s.caps == Some(true) {
+        leds |= Led::CAPSLOCK;
+    }
+    if s.scroll == Some(true) {
+        leds |= Led::SCROLLLOCK;
+    }
+    leds
+}
+
 /// Called via `AtlasState::schedule_render` from the pixel-changing choke
 /// points (sync_layout / commit / input / cursor image / screencopy).
 pub(crate) fn schedule_render(state: &mut AtlasState) {

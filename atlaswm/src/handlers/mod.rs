@@ -61,6 +61,22 @@ impl SeatHandler for AtlasState {
         // the same way the clipboard does.
         set_primary_focus(dh, seat, client);
     }
+
+    fn led_state_changed(
+        &mut self,
+        _seat: &Seat<Self>,
+        led_state: smithay::input::keyboard::LedState,
+    ) {
+        // A real (DRM) session owns the physical keyboard, so push the LED state
+        // (Num/Caps/Scroll Lock) to every tracked keyboard device. winit no-ops
+        // — the host compositor owns the LEDs when nested.
+        if let Some(crate::backend::Backend::Drm(drm)) = self.backend.as_mut() {
+            let leds = crate::backend::drm::led_flags(led_state);
+            for kbd in &mut drm.keyboards {
+                kbd.led_update(leds);
+            }
+        }
+    }
 }
 
 delegate_seat!(AtlasState);
