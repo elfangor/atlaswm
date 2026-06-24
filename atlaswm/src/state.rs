@@ -2649,7 +2649,15 @@ impl AtlasState {
             // same pre-remap window as the position capture below) — this is the
             // old slot the window is shown at; the new slot is `rect`.
             let old_size = self.space.element_geometry(&window).map(|g| g.size);
-            Self::configure_window(&window, rect.x, rect.y, rect.w, rect.h);
+            // Wayland windows ignore the configure x/y; X11 windows are placed
+            // at their OUTPUT-LOCAL position so they fall inside the X screen
+            // (the Space mapping below keeps plane coords for hit-testing).
+            let (cx, cy) = if window.x11_surface().is_some() {
+                self.x11_screen_pos(*id, atlas_layout::Point { x: rect.x, y: rect.y })
+            } else {
+                (rect.x, rect.y)
+            };
+            Self::configure_window(&window, cx, cy, rect.w, rect.h);
             // Tiled window slide (3a) + size scale (3b): glide position from
             // where it's displayed now to the new slot, and scale its content
             // from the old slot size to the new. Floats (drag = direct
