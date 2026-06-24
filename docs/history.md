@@ -8,6 +8,15 @@ Status note: items are recorded here once shipped. atlaswm is **validated
 through daily use**, not per-item checklists — so "shipped" here does not imply
 a formal acceptance pass.
 
+## 2026-06-24
+- **`focus-output:N` verb** — keyboard "select screen N" (1-based): sets the
+  active output so focus/spawn/pan/zoom act on it, mirroring a pointer-cross
+  (active plane follows) without warping the cursor. `021b455`
+- **Keyboard LEDs (Num/Caps/Scroll Lock)** — the DRM session now drives the
+  physical keyboard LEDs: `SeatHandler::led_state_changed` (was a no-op) →
+  libinput `led_update` on keyboards tracked via DeviceAdded/Removed. winit
+  no-ops (host owns LEDs). `41bfa4f`
+
 ## 2026-06-23
 - **Per-output render scheduling** — a client committing on one monitor no
   longer forces every monitor into a 60 fps empty-frame loop. Per-output
