@@ -1097,12 +1097,18 @@ impl AtlasState {
 
     /// Drop finished glides (called once per frame by each backend's render).
     pub fn advance_animations(&mut self, now: std::time::Duration) {
+        let was_animating = self.outputs.iter().any(|o| o.viewport.is_view_animating(now));
         for o in self.outputs.iter_mut() {
             o.viewport.advance_view(now);
         }
         self.window_anims.retain(|_, a| !a.finished(now));
         self.window_size_anims.retain(|_, a| !a.finished(now));
         self.window_open_anims.retain(|_, a| !a.finished(now));
+        // A view glide just finished → on-screen positions changed; re-place X11.
+        let now_animating = self.outputs.iter().any(|o| o.viewport.is_view_animating(now));
+        if was_animating && !now_animating {
+            self.reconfigure_x11_positions();
+        }
     }
 
     /// Per-axis render scale `(sx, sy)` for each size-animating window this frame.
@@ -2159,6 +2165,48 @@ impl AtlasState {
         }
     }
 
+    /// Re-issue `configure` for every mapped, managed X11 window at its current
+    /// output-local position. Cheap (X11 windows are few) and idempotent — used
+    /// after the viewport pans/zooms (which moves on-screen positions without a
+    /// layout change). No-op for sessions without X11 windows.
+    fn reconfigure_x11_positions(&mut self) {
+        let targets: Vec<(WindowId, Window)> = self
+            .windows
+            .iter()
+            .filter(|(_, w)| w.x11_surface().is_some())
+            .map(|(id, w)| (*id, w.clone()))
+            .collect();
+        for (id, window) in targets {
+            // Skip the fullscreen window (pinned to the screen origin in sync_layout).
+            if self.fullscreen == Some(id) {
+                continue;
+            }
+            let Some(rect) = self
+                .active_layout()
+                .placements()
+                .into_iter()
+                .find(|(p, _)| *p == id)
+                .map(|(_, r)| r)
+                .or_else(|| {
+                    self.window_plane
+                        .get(&id)
+                        .and_then(|pl| self.planes.iter().find(|p| p.id == *pl))
+                        .and_then(|p| {
+                            p.layout
+                                .placements()
+                                .into_iter()
+                                .find(|(pp, _)| *pp == id)
+                                .map(|(_, r)| r)
+                        })
+                })
+            else {
+                continue;
+            };
+            let (cx, cy) = self.x11_screen_pos(id, atlas_layout::Point { x: rect.x, y: rect.y });
+            Self::configure_window(&window, cx, cy, rect.w, rect.h);
+        }
+    }
+
     /// Push a slot size onto a window, surface-kind-aware. Xdg toplevels get a
     /// pending `size` + a configure (only when it actually changed — diffing
     /// avoids redundant configures); X11 windows are configured to the full
@@ -2809,6 +2857,10 @@ impl AtlasState {
             self.ipc.last_focus = Some(focus_now);
             self.ipc.emit(&atlas_ipc::Event::Focus { id: focus_now.map(|w| w.raw()) });
         }
+
+        // Refresh X11 window positions; panning/zooming changes on-screen coords
+        // without a layout change, so a final pass here keeps them current.
+        self.reconfigure_x11_positions();
 
         // Layout / decoration / focus changed — render once (commit-driven).
         self.schedule_render();
