@@ -2128,6 +2128,37 @@ impl AtlasState {
         }
     }
 
+    /// The position to hand XWayland (`x11.configure`) for a managed X11 window
+    /// whose layout slot is at plane `slot`. Returns its OUTPUT-LOCAL position on
+    /// the output currently showing the window's plane (active output preferred),
+    /// so it lands inside the (origin-stacked) X screen and its pointer maps
+    /// correctly. Parks off the right edge of the screen when no output shows the
+    /// plane (other plane / hidden tab) — atlaswm never delivers pointer events
+    /// there, so the exact spot only guards against X-server-side overlap.
+    /// Wayland windows never call this (their configure ignores the position).
+    fn x11_screen_pos(&self, id: WindowId, slot: atlas_layout::Point) -> (i32, i32) {
+        let plane = self.window_plane.get(&id).copied();
+        let out = if plane == Some(self.active) {
+            self.outputs.get(self.active_output)
+        } else {
+            self.outputs.iter().find(|o| Some(o.attached) == plane)
+        };
+        match out {
+            Some(o) => {
+                let s = o.viewport.plane_to_screen(slot);
+                (s.x + o.usable.loc.x, s.y + o.usable.loc.y)
+            }
+            None => {
+                let w = self
+                    .outputs
+                    .get(self.active_output)
+                    .map(|o| o.viewport.size().w)
+                    .unwrap_or(1920);
+                (w, 0)
+            }
+        }
+    }
+
     /// Push a slot size onto a window, surface-kind-aware. Xdg toplevels get a
     /// pending `size` + a configure (only when it actually changed — diffing
     /// avoids redundant configures); X11 windows are configured to the full
