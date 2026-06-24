@@ -9,6 +9,12 @@ through daily use**, not per-item checklists — so "shipped" here does not impl
 a formal acceptance pass.
 
 ## 2026-06-24
+- **Fullscreen pointer hit-test fix** — a fullscreen window is rendered
+  screen-space at the output origin (over the bar), but `surface_under` routed
+  it through the plane transform `(local - content_offset)/zoom`, so clicks /
+  text selection landed ~a waybar-height too high. Now hit-tested in
+  output-local `screen` coords like a layer surface (also fixes the zoomed
+  case). `5e65447`
 - **`focus-output:N` verb** — keyboard "select screen N" (1-based): sets the
   active output so focus/spawn/pan/zoom act on it, mirroring a pointer-cross
   (active plane follows) without warping the cursor. `021b455`
