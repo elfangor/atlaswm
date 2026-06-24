@@ -169,6 +169,10 @@ binds {
     // Per-plane overview: fit the whole current plane to the screen, one key to
     // flip standard <-> fit (or the one-shot "zoom-fit" / "zoom-reset"), e.g.:
     //   "Mod+Tab" "fit-toggle"        // Mod+Tab is tab-next by default
+    // Select a screen/monitor by number (1-based; the cursor is NOT moved —
+    // only the active context, so focus/spawn/pan/zoom act on that screen), e.g.:
+    //   "Mod+Shift+1" "focus-output:1"   // NB on azerty the digit row needs the
+    //                                    // symbol name, e.g. "Mod+Shift+ampersand"
     // Window marks (vim-style): a lowercase name is local (per-plane), an
     // UPPERCASE name is global (jumps across planes). No defaults; wire a set
     // submap + a jump submap, e.g.:

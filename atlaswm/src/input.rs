@@ -167,6 +167,10 @@ pub enum KeyAction {
     GroupTagClear,
     /// Switch to the n-th plane (1-based), creating planes up to n.
     PlaneSwitch(usize),
+    /// Select the n-th output/screen (1-based) as active, so keyboard verbs
+    /// (focus / spawn / pan / zoom) act on it — like a pointer-cross, but the
+    /// cursor is not moved. No-op for an out-of-range screen.
+    FocusOutput(usize),
     /// Toggle / set / unset a free-form tag on the focused window.
     TagToggle(String),
     TagAdd(String),
@@ -1607,6 +1611,9 @@ impl AtlasState {
             KeyAction::PlaneSwitch(n) => {
                 self.switch_plane_n(n);
                 self.trace_plane("switch-n");
+            }
+            KeyAction::FocusOutput(n) => {
+                self.focus_output(n);
             }
             KeyAction::TagToggle(name) => self.tag_focused(crate::state::TagVerb::Toggle(name)),
             KeyAction::TagAdd(name) => self.tag_focused(crate::state::TagVerb::Add(name)),

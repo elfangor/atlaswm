@@ -1258,6 +1258,39 @@ impl AtlasState {
         self.switch_plane(target);
     }
 
+    /// Keyboard "select screen N" (`focus-output:N`, 1-based): make the N-th
+    /// output active so subsequent keyboard verbs (focus / spawn / pan / zoom)
+    /// act on it — mirrors a pointer-cross (the active plane follows the
+    /// monitor it shows), but the cursor is NOT warped. No-op for an
+    /// out-of-range N. Kept as a small separate block rather than refactoring
+    /// the pointer-cross hot path in `pointer_moved` (a shared
+    /// `activate_output` would be a possible future DRY).
+    pub fn focus_output(&mut self, n: usize) {
+        let Some(idx) = n.checked_sub(1) else { return };
+        if idx >= self.outputs.len() {
+            return;
+        }
+        let prev = self.active_output;
+        self.active_output = idx;
+        if self.trace.is_enabled() {
+            self.trace.log(&format!("focus-output {n} -> output {idx}"));
+        }
+        // Crossing to a monitor showing a DIFFERENT plane makes that plane
+        // active (keyboard verbs act on it) and re-maps the Space. No-op when
+        // the target shows the same plane (just the active-output context moves).
+        if idx != prev {
+            let attached = self.outputs[idx].attached;
+            if attached != self.active {
+                self.active = attached;
+                self.sync_layout();
+                self.ipc.emit(&atlas_ipc::Event::Plane {
+                    change: "switch".into(),
+                    id: self.active.0,
+                });
+            }
+        }
+    }
+
     /// Ensure at least `n` planes exist (1-based), creating empty planes to
     /// fill any gap, and return the n-th plane's id. Does NOT switch the
     /// active plane (unlike [`switch_plane_n`]) — window rules use this to
