@@ -2433,12 +2433,14 @@ impl AtlasState {
             let Some(x11) = window.x11_surface() else {
                 continue;
             };
+            // OR geometry is OUTPUT-LOCAL now → hit-test in `screen` coords and
+            // return the surface origin in `pos` space (so `pos - origin` =
+            // surface-local), mirroring `layer_hit` and the fullscreen path.
             let location = x11.geometry().loc - window.geometry().loc;
-            if let Some(hit) = window
-                .surface_under(pos - location.to_f64(), WindowSurfaceType::ALL)
-                .map(|(s, p)| (s, (p + location).to_f64()))
-            {
-                return Some(hit);
+            let local = screen - location.to_f64();
+            if let Some((s, sp)) = window.surface_under(local, WindowSurfaceType::ALL) {
+                let surface_local = local - sp.to_f64();
+                return Some((s, pos - surface_local));
             }
         }
         // A fullscreen window is rendered screen-space at the output origin,
