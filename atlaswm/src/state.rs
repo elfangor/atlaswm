@@ -2410,6 +2410,22 @@ impl AtlasState {
                 return Some(hit);
             }
         }
+        // A fullscreen window is rendered screen-space at the output origin,
+        // full output size (`fullscreen_elements`) — it ignores pan/zoom AND
+        // the exclusive-zone offset, exactly like a layer surface. So hit-test
+        // it in output-local `screen` coords, like `layer_hit` above, NOT via
+        // the Space (plane) path below: that path applies
+        // `(local - content_offset)/zoom`, which lands the pointer a bar's
+        // height (content_offset) off — the "selection off by ~waybar height"
+        // bug. Mirror `layer_hit`'s return with the layer origin at (0,0):
+        // surface origin in `pos` space is `pos - (screen - sp)`. The window
+        // covers the output, so it occludes everything beneath (return on a
+        // miss too).
+        if let Some(window) = self.fullscreen_for_plane(self.active) {
+            return window
+                .surface_under(screen, WindowSurfaceType::ALL)
+                .map(|(s, sp)| (s, pos - screen + sp.to_f64()));
+        }
         // Windows (the plane).
         if let Some(hit) = self.space.element_under(pos).and_then(|(window, location)| {
             window
