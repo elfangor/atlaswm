@@ -49,6 +49,18 @@ impl Viewport {
     pub fn at_fit(&self) -> bool {
         self.at_fit
     }
+
+    /// Output-local pixel position (before the exclusive-zone `content_offset`)
+    /// where a plane point is drawn. The exact inverse of the screen→plane
+    /// transform input uses (`(local - content_offset) / zoom + pan`): caller
+    /// adds its own `content_offset`. At `zoom == 1` this is exactly `plane - pan`;
+    /// at other zooms it is best-effort (rounded), matching the renderer.
+    pub fn plane_to_screen(&self, plane: Point) -> Point {
+        Point {
+            x: (((plane.x - self.pan.x) as f32) * self.zoom).round() as i32,
+            y: (((plane.y - self.pan.y) as f32) * self.zoom).round() as i32,
+        }
+    }
     pub fn size(&self) -> Size {
         self.size
     }
@@ -496,5 +508,27 @@ mod tests {
         assert_eq!(v.animated_zoom(Duration::from_millis(500)), 0.5, "past end");
         v.advance_view(Duration::from_millis(500));
         assert_eq!(v.animated_zoom(Duration::from_millis(600)), v.zoom(), "no anim -> settled zoom");
+    }
+
+    #[test]
+    fn plane_to_screen_at_zoom_1_is_offset_by_pan() {
+        let mut vp = Viewport::new(Size { w: 1920, h: 1080 });
+        vp.pan(100, 40); // pan takes screen px; at zoom 1 pan_point == (100, 40)
+        // A window at plane (1920, 0) appears 1920-100 = 1820 px right of the origin.
+        let s = vp.plane_to_screen(Point { x: 1920, y: 0 });
+        assert_eq!(s, Point { x: 1820, y: -40 });
+    }
+
+    #[test]
+    fn plane_to_screen_round_trips_screen_to_plane_inverse() {
+        // Forward must invert the established input transform:
+        //   plane = local / zoom + pan   (with content_offset 0)
+        let mut vp = Viewport::new(Size { w: 1920, h: 1080 });
+        vp.pan(300, 0);
+        let plane = Point { x: 2200, y: 17 };
+        let s = vp.plane_to_screen(plane); // == local at content_offset 0
+        let pan = vp.pan_point();
+        let back = Point { x: s.x + pan.x, y: s.y + pan.y }; // local/1 + pan
+        assert_eq!(back, plane);
     }
 }
