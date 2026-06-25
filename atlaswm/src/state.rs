@@ -279,6 +279,15 @@ pub struct AtlasState {
     /// `map_window`, read by the per-window render path, dropped on finish /
     /// close / unmap. Mirrors `window_size_anims`.
     pub window_open_anims: std::collections::HashMap<WindowId, atlas_layout::OpenAnim>,
+    /// Last slot size `(w, h)` assigned to each placed window, captured every
+    /// `sync_layout`. The size-scale anim (`window_size_anims`) fires only when
+    /// THIS changes between syncs — i.e. the layout actually resized the slot.
+    /// We can't compare against the window's live `space` geometry like the
+    /// position slide does (the Space honours our mapped position exactly), because
+    /// an X11 client may clamp to its own size and ignore part of our `configure`
+    /// (Steam does): that mismatch is PERMANENT, so a live-vs-slot test would
+    /// re-fire the scale on every focus change. Dropped on close / unmap.
+    pub prev_slot_size: std::collections::HashMap<WindowId, (i32, i32)>,
     /// Global window marks (name → window id), shared across all planes.
     pub global_marks: crate::marks::MarkMap,
     /// Active gather view (M4c): a transient layout adopting a tag's
@@ -640,6 +649,7 @@ impl AtlasState {
             window_anims: std::collections::HashMap::new(),
             window_size_anims: std::collections::HashMap::new(),
             window_open_anims: std::collections::HashMap::new(),
+            prev_slot_size: std::collections::HashMap::new(),
             global_marks: crate::marks::MarkMap::new(),
             gather: None,
             summon: None,
@@ -1698,6 +1708,7 @@ impl AtlasState {
         self.window_anims.remove(&id);
         self.window_size_anims.remove(&id);
         self.window_open_anims.remove(&id);
+        self.prev_slot_size.remove(&id);
         // Drop any marks pointing at this window (global + every plane's local).
         self.global_marks.retain(|_, wid| *wid != id);
         for p in &mut self.planes {
@@ -2811,6 +2822,11 @@ impl AtlasState {
                 (rect.x, rect.y)
             };
             Self::configure_window(&window, cx, cy, rect.w, rect.h);
+            // Record the slot assigned THIS sync (unconditionally, so the test
+            // below is valid even after animations were toggled off then on).
+            // `insert` returns last sync's slot for this window — `None` on its
+            // first placement.
+            let prev_slot = self.prev_slot_size.insert(*id, (rect.w, rect.h));
             // Tiled window slide (3a) + size scale (3b): glide position from
             // where it's displayed now to the new slot, and scale its content
             // from the old slot size to the new. Floats (drag = direct
@@ -2828,14 +2844,22 @@ impl AtlasState {
                             );
                         }
                     }
-                    if let Some(old_size) = old_size {
-                        let from = (old_size.w, old_size.h);
-                        let to = (rect.w, rect.h);
-                        if from != to {
-                            self.window_size_anims.insert(
-                                *id,
-                                atlas_layout::SizeAnim::new(from, to, now, duration, easing),
-                            );
+                    // Fire the size scale only when the SLOT actually changed
+                    // since last sync (`prev_slot` seen and differs) — a real
+                    // resize/reflow. Comparing the live `space` geometry to the
+                    // slot instead would misfire forever for an X11 client that
+                    // clamps to its own size (Steam), re-bouncing on every focus
+                    // change. `from` stays the displayed size (what's on screen).
+                    let to = (rect.w, rect.h);
+                    if prev_slot.is_some_and(|p| p != to) {
+                        if let Some(old_size) = old_size {
+                            let from = (old_size.w, old_size.h);
+                            if from != to {
+                                self.window_size_anims.insert(
+                                    *id,
+                                    atlas_layout::SizeAnim::new(from, to, now, duration, easing),
+                                );
+                            }
                         }
                     }
                 }
@@ -2854,6 +2878,7 @@ impl AtlasState {
                 self.window_anims.remove(id);
                 self.window_size_anims.remove(id);
                 self.window_open_anims.remove(id);
+                self.prev_slot_size.remove(id);
             }
         }
 
