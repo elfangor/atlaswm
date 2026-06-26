@@ -281,6 +281,31 @@ pub fn handle_commit(state: &mut AtlasState, surface: &WlSurface) {
         }
     }
 
+    // A float that resizes ITSELF — e.g. Firefox restoring its previous
+    // session size on launch — changes its committed buffer size with no
+    // configure from us and no resize drag, so nothing above adopts it. Pull
+    // the new size into the layout's float rect (origin kept) so the
+    // compositor-drawn border tracks it; otherwise the border stays at the old
+    // size while the content renders at the new one. Skipped during an
+    // interactive resize (`pending_float_anchor`), which drives size itself.
+    if state.pending_float_anchor.is_none() {
+        if let Some(id) = state.id_for_surface(surface) {
+            if state.active_layout().is_floating(id) {
+                if let (Some(committed), Some(mut rect)) = (
+                    state.window_for(id).map(|w| w.geometry().size),
+                    state.active_layout().float_rect(id),
+                ) {
+                    if (rect.w, rect.h) != (committed.w, committed.h) {
+                        rect.w = committed.w;
+                        rect.h = committed.h;
+                        state.active_layout_mut().set_float_rect(id, rect);
+                        state.sync_layout();
+                    }
+                }
+            }
+        }
+    }
+
     // Handle popup commits.
     state.popups.commit(surface);
     if let Some(popup) = state.popups.find_popup(surface) {
