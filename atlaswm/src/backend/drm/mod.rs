@@ -230,6 +230,13 @@ pub fn init_drm(
                         device.drm.pause();
                     }
                 }
+                // Stop the GPU-hang watchdog from counting render failures while
+                // the session is paused: a render attempted on a paused device
+                // fails with "device paused", which is expected, not a wedge.
+                // Without this, sitting on another VT for >5s while anything
+                // drives renders trips the watchdog and exits to the login
+                // manager. Cleared again by `reset()` on ActivateSession.
+                data.gpu_health.pause();
             }
             SessionEvent::ActivateSession => {
                 // VT switch BACK: resume input, reactivate each DRM device

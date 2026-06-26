@@ -20,11 +20,15 @@ use std::time::Duration;
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct GpuHealth {
     failing_since: Option<Duration>,
+    /// True while the DRM session is paused (VT switched away). Renders
+    /// attempted on a paused device fail, but those failures are expected, not
+    /// a GPU wedge — so they must not count toward give-up.
+    paused: bool,
 }
 
 impl GpuHealth {
     pub fn new() -> Self {
-        Self { failing_since: None }
+        Self { failing_since: None, paused: false }
     }
 
     /// A render succeeded — the GPU is alive; clear any failure streak.
@@ -35,8 +39,17 @@ impl GpuHealth {
     /// Forget any failure streak (used on VT-resume, where a stray render on a
     /// paused device may have failed). Same effect as a success.
     pub fn reset(&mut self) {
-        // Intentionally identical to record_success; the distinct name documents
-        // the different call site (VT-resume vs a normal successful render).
+        // Clears the streak and the paused flag: VT-resume both restarts
+        // rendering and re-arms the watchdog for a genuine post-resume wedge.
+        self.failing_since = None;
+        self.paused = false;
+    }
+
+    /// VT switch away: the DRM session is paused. Renders attempted while paused
+    /// fail with "device paused" — that is NOT a GPU fault, so stop counting
+    /// them (and drop any in-flight streak) until the session is resumed.
+    pub fn pause(&mut self) {
+        self.paused = true;
         self.failing_since = None;
     }
 
@@ -45,6 +58,10 @@ impl GpuHealth {
     /// unrecoverable and the caller should exit. The first failure of a streak
     /// starts the clock and returns `false`.
     pub fn record_failure(&mut self, now: Duration, give_up_after: Duration) -> bool {
+        if self.paused {
+            // Paused-device render failures are expected, not a GPU wedge.
+            return false;
+        }
         let since = *self.failing_since.get_or_insert(now);
         now.saturating_sub(since) > give_up_after
     }
@@ -111,6 +128,47 @@ mod tests {
         assert!(!h.record_failure(s(100), GIVE_UP));
         h.reset();
         assert!(!h.record_failure(s(110), GIVE_UP), "reset cleared -> clock restarts at 110");
+    }
+
+    #[test]
+    fn paused_failures_do_not_give_up() {
+        // On a VT switch away the device is paused; renders attempted while
+        // paused fail with "device paused". Those must never trip the watchdog,
+        // no matter how long the user stays on another VT.
+        let mut h = GpuHealth::new();
+        h.pause();
+        assert!(!h.record_failure(s(100), GIVE_UP), "first paused failure");
+        assert!(
+            !h.record_failure(s(200), GIVE_UP),
+            "100s of paused failures must not give up"
+        );
+    }
+
+    #[test]
+    fn pause_clears_an_existing_streak() {
+        // A streak already running when the VT switch happens must be dropped,
+        // so the paused interval cannot be counted toward give-up.
+        let mut h = GpuHealth::new();
+        assert!(!h.record_failure(s(100), GIVE_UP)); // clock starts at 100
+        h.pause();
+        assert!(
+            !h.record_failure(s(110), GIVE_UP),
+            "10s later but paused -> must not give up"
+        );
+    }
+
+    #[test]
+    fn reset_clears_paused() {
+        // VT-resume calls reset(); after that the watchdog must work normally
+        // again (a genuine GPU wedge after resume still triggers an exit).
+        let mut h = GpuHealth::new();
+        h.pause();
+        h.reset();
+        assert!(!h.record_failure(s(100), GIVE_UP)); // fresh clock at 100
+        assert!(
+            h.record_failure(s(106), GIVE_UP),
+            "after resume a real 6s streak gives up again"
+        );
     }
 
     #[test]
