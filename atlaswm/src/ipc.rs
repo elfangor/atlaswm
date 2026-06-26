@@ -468,11 +468,10 @@ fn output_plane_infos(state: &AtlasState) -> Vec<atlas_ipc::OutputPlaneInfo> {
     state
         .outputs
         .iter()
-        .enumerate()
-        .map(|(i, o)| atlas_ipc::OutputPlaneInfo {
+        .map(|o| atlas_ipc::OutputPlaneInfo {
             name: o.output.name(),
             plane: o.attached.0,
-            active: i == state.active_output,
+            active: o.id == state.active_output,
         })
         .collect()
 }

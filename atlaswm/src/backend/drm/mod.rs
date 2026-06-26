@@ -822,7 +822,7 @@ fn connector_connected(
         smithay::utils::Rectangle::from_size((logical.w, logical.h).into());
     // The first output is the active one; its size is the layout reference.
     if output_idx == 0 {
-        state.active_output = 0;
+        state.active_output = id;
         // Phase 3d: the active plane is the active output's attached plane, so
         // its configured startup plane (if any) is what shows. Keeps the
         // invariant `outputs[active_output].attached == active`.

@@ -78,7 +78,7 @@ pub fn init_winit(
         attached: state.active,
         committed_since_render: false,
     });
-    state.active_output = 0;
+    state.active_output = id;
     state.set_reference_size_all(atlas_layout::Size {
         w: mode.size.w,
         h: mode.size.h,

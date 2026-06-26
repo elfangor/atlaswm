@@ -44,7 +44,7 @@ impl WlrLayerShellHandler for AtlasState {
         let output = wl_output
             .as_ref()
             .and_then(Output::from_resource)
-            .or_else(|| self.outputs.get(self.active_output).map(|o| o.output.clone()));
+            .or_else(|| self.output_by_id(self.active_output).map(|o| o.output.clone()));
         let Some(output) = output else {
             tracing::warn!("layer surface {namespace:?} arrived with no output; dropping");
             return;

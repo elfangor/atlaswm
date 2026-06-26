@@ -418,12 +418,13 @@ impl AtlasState {
         // The output containing the pointer becomes active (fall back to the
         // current one if the point lands in a gap between outputs).
         let prev = self.active_output;
-        let idx = self.output_at_global(global).unwrap_or(self.active_output);
-        self.active_output = idx;
+        let idx = self.output_at_global(global)
+            .unwrap_or_else(|| self.index_of_output(self.active_output).unwrap_or(0));
+        self.active_output = self.outputs[idx].id;
         // Phase 3d: crossing to a monitor that shows a DIFFERENT plane makes
         // that plane active (keyboard verbs act on the monitor the mouse is
         // on) and re-maps the Space to it. No-op when both share a plane.
-        if idx != prev {
+        if self.active_output != prev {
             // The new monitor may be a different size; keep the tiling
             // reference (maximize / width-set) tracking the active output.
             self.sync_reference_to_active_output();
@@ -1046,7 +1047,7 @@ impl AtlasState {
                 if self.outputs.is_empty() {
                     return;
                 }
-                let idx = self.active_output;
+                let idx = self.index_of_output(self.active_output).unwrap_or(0);
                 let local = event.position_transformed(self.output_size(idx));
                 let serial = SERIAL_COUNTER.next_serial();
                 let time = event.time_msec();
@@ -1121,7 +1122,7 @@ impl AtlasState {
                 if self.outputs.is_empty() || self.overview {
                     return;
                 }
-                let idx = self.active_output;
+                let idx = self.index_of_output(self.active_output).unwrap_or(0);
                 let local = event.position_transformed(self.output_size(idx));
                 let time = event.time_msec();
                 let slot = event.slot();

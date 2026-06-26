@@ -229,9 +229,9 @@ pub struct AtlasState {
     /// All outputs (monitors). winit = exactly 1; DRM = one per connected
     /// connector. Non-empty after backend init.
     pub outputs: Vec<OutputState>,
-    /// Index into `outputs` of the active output (keyboard focus / verb
-    /// target). Always valid after init.
-    pub active_output: usize,
+    /// `OutputId` of the active output (keyboard focus / verb target).
+    /// Always a live camera after init.
+    pub active_output: OutputId,
     /// Monotonic source of `OutputId`s. Never reused within a session.
     pub next_output_id: u64,
 
@@ -610,7 +610,7 @@ impl AtlasState {
             // outputs is empty until the backend pushes an OutputState
             // (winit: one push in init_winit; DRM: one per connector).
             outputs: Vec::new(),
-            active_output: 0,
+            active_output: OutputId(0),
             next_output_id: 0,
 
             planes: vec![first],
@@ -722,11 +722,12 @@ impl AtlasState {
     }
 
     pub fn active_output_state(&self) -> &OutputState {
-        &self.outputs[self.active_output]
+        self.output_by_id(self.active_output)
+            .unwrap_or_else(|| &self.outputs[0])
     }
 
     pub fn active_output_state_mut(&mut self) -> &mut OutputState {
-        let i = self.active_output;
+        let i = self.index_of_output(self.active_output).unwrap_or(0);
         &mut self.outputs[i]
     }
 
@@ -1264,7 +1265,8 @@ impl AtlasState {
         // their own attached plane. Emit a per-output event so a per-monitor
         // bar can track just its own output's plane (it ignores the global
         // `plane switch` below, which only follows the active output).
-        if let Some(o) = self.outputs.get_mut(self.active_output) {
+        let active_idx = self.index_of_output(self.active_output).unwrap_or(0);
+        if let Some(o) = self.outputs.get_mut(active_idx) {
             o.attached = id;
             let name = o.output.name();
             self.ipc.emit(&atlas_ipc::Event::OutputPlane { output: name, plane: id.0 });
@@ -1308,14 +1310,14 @@ impl AtlasState {
             return;
         }
         let prev = self.active_output;
-        self.active_output = idx;
+        self.active_output = self.outputs[idx].id;
         if self.trace.is_enabled() {
             self.trace.log(&format!("focus-output {n} -> output {idx}"));
         }
         // Crossing to a monitor showing a DIFFERENT plane makes that plane
         // active (keyboard verbs act on it) and re-maps the Space. No-op when
         // the target shows the same plane (just the active-output context moves).
-        if idx != prev {
+        if self.active_output != prev {
             // The target monitor may be a different size; keep the tiling
             // reference (maximize / width-set) tracking the active output.
             self.sync_reference_to_active_output();
@@ -2087,7 +2089,7 @@ impl AtlasState {
         self.outputs[idx].usable = usable;
         let size = atlas_layout::Size { w: usable.size.w, h: usable.size.h };
         self.outputs[idx].viewport.set_size(size);
-        if idx == self.active_output {
+        if self.outputs[idx].id == self.active_output {
             self.set_reference_size_all(size);
         }
     }
@@ -2139,7 +2141,8 @@ impl AtlasState {
                     smithay::utils::Rectangle::from_size((sz.w, sz.h).into());
                 self.outputs[idx].viewport.set_size(size);
             }
-            let active_sz = self.output_size(self.active_output);
+            let active_idx = self.index_of_output(self.active_output).unwrap_or(0);
+            let active_sz = self.output_size(active_idx);
             self.set_reference_size_all(atlas_layout::Size {
                 w: active_sz.w,
                 h: active_sz.h,
@@ -2168,7 +2171,8 @@ impl AtlasState {
     /// the external monitor uses whichever output last set the reference (the
     /// laptop), not the monitor the window is actually on.
     pub fn sync_reference_to_active_output(&mut self) {
-        let usable = self.outputs[self.active_output].usable.size;
+        let idx = self.index_of_output(self.active_output).unwrap_or(0);
+        let usable = self.outputs[idx].usable.size;
         self.set_reference_size_all(LayoutSize { w: usable.w, h: usable.h });
     }
 
@@ -2192,7 +2196,7 @@ impl AtlasState {
     pub(crate) fn x11_screen_pos(&self, id: WindowId, slot: atlas_layout::Point) -> (i32, i32) {
         let plane = self.window_plane.get(&id).copied();
         let out = if plane == Some(self.active) {
-            self.outputs.get(self.active_output)
+            self.output_by_id(self.active_output)
         } else {
             self.outputs.iter().find(|o| Some(o.attached) == plane)
         };
@@ -2203,8 +2207,7 @@ impl AtlasState {
             }
             None => {
                 let w = self
-                    .outputs
-                    .get(self.active_output)
+                    .output_by_id(self.active_output)
                     .map(|o| o.viewport.size().w)
                     .unwrap_or(1920);
                 (w, 0)
@@ -2383,7 +2386,7 @@ impl AtlasState {
         let surface = surface.as_ref();
 
         // Logical size of the active output (same coordinate space as buffer_size).
-        let out_sz = self.output_size(self.active_output);
+        let out_sz = self.output_size(self.index_of_output(self.active_output).unwrap_or(0));
         let (out_w, out_h) = (out_sz.w, out_sz.h);
 
         // Read buffer size, opaque regions from the RendererSurfaceState
@@ -2484,7 +2487,7 @@ impl AtlasState {
         // Layer hit in `screen` space → return ITS surface, with a location
         // expressed in `pos` space (see the doc note above).
         let layer_hit = |which: &[WlrLayer]| -> Option<(WlSurface, Point<f64, Logical>)> {
-            let output = &self.outputs.get(self.active_output)?.output;
+            let output = &self.output_by_id(self.active_output)?.output;
             let map = smithay::desktop::layer_map_for_output(output);
             for &layer in which {
                 if let Some(surface) = map.layer_under(layer, screen) {
@@ -2847,12 +2850,12 @@ impl AtlasState {
                 // output showing it — so it's sized to and configured at THAT
                 // monitor's viewport origin, not the active one's.
                 let home = if fs_plane == Some(self.active) {
-                    self.outputs.get(self.active_output)
+                    self.output_by_id(self.active_output)
                 } else {
                     self.outputs
                         .iter()
                         .find(|o| Some(o.attached) == fs_plane)
-                        .or_else(|| self.outputs.get(self.active_output))
+                        .or_else(|| self.output_by_id(self.active_output))
                 };
                 let home_geo = home.and_then(|o| {
                     o.output
@@ -3110,7 +3113,7 @@ impl AtlasState {
     /// the persisted zoom. Active output's grid; `None` if the plane has no cell
     /// (shouldn't happen while in overview).
     fn overview_glide_start(&self, plane: PlaneId) -> Option<(atlas_layout::Point, f32)> {
-        let idx = self.active_output;
+        let idx = self.index_of_output(self.active_output).unwrap_or(0);
         let out = self.output_size(idx);
         let planes: Vec<_> = self.planes.iter().map(|p| (p.id, p.layout.placements())).collect();
         let grid =
