@@ -1285,6 +1285,9 @@ impl AtlasState {
         // active (keyboard verbs act on it) and re-maps the Space. No-op when
         // the target shows the same plane (just the active-output context moves).
         if idx != prev {
+            // The target monitor may be a different size; keep the tiling
+            // reference (maximize / width-set) tracking the active output.
+            self.sync_reference_to_active_output();
             let attached = self.outputs[idx].attached;
             if attached != self.active {
                 self.active = attached;
@@ -2123,6 +2126,19 @@ impl AtlasState {
         for p in &mut self.planes {
             p.layout.set_reference_size(size);
         }
+    }
+
+    /// Refresh the layout `reference_size` to the ACTIVE output's usable area.
+    /// The reference (maximize / width-set / height-set ratios) tracks the
+    /// active output, but is otherwise only refreshed when that output's
+    /// usable zone changes (`recompute_usable_area_for`). Crossing to a
+    /// different-size monitor changes `active_output` without such an event, so
+    /// call this right after `active_output` changes — otherwise maximizing on
+    /// the external monitor uses whichever output last set the reference (the
+    /// laptop), not the monitor the window is actually on.
+    pub fn sync_reference_to_active_output(&mut self) {
+        let usable = self.outputs[self.active_output].usable.size;
+        self.set_reference_size_all(LayoutSize { w: usable.w, h: usable.h });
     }
 
     /// Send a configure only after the initial one (which `handle_commit`

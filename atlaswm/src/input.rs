@@ -424,6 +424,9 @@ impl AtlasState {
         // that plane active (keyboard verbs act on the monitor the mouse is
         // on) and re-maps the Space to it. No-op when both share a plane.
         if idx != prev {
+            // The new monitor may be a different size; keep the tiling
+            // reference (maximize / width-set) tracking the active output.
+            self.sync_reference_to_active_output();
             let attached = self.outputs[idx].attached;
             if attached != self.active {
                 self.active = attached;
