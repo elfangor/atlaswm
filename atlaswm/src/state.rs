@@ -62,6 +62,15 @@ pub struct PlaneId(pub u64);
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct OutputId(pub u64);
 
+/// Allocate the next OutputId from a monotonic counter, advancing it.
+/// Pure (counter in, id out) so the allocation invariant is unit-testable
+/// without constructing an AtlasState.
+pub(crate) fn alloc_output_id(counter: &mut u64) -> OutputId {
+    let id = OutputId(*counter);
+    *counter += 1;
+    id
+}
+
 /// One output (monitor): its Smithay `Output`, and the view (pan/zoom)
 /// INTO whatever plane it shows. Output-owned viewport (M5). Phase 3 adds
 /// `attached: PlaneId` + `global_pos`; the DRM backend keys its
@@ -731,9 +740,7 @@ impl AtlasState {
     }
 
     pub fn next_output_id(&mut self) -> OutputId {
-        let id = OutputId(self.next_output_id);
-        self.next_output_id += 1;
-        id
+        alloc_output_id(&mut self.next_output_id)
     }
 
     pub fn output_by_id(&self, id: OutputId) -> Option<&OutputState> {
@@ -3376,12 +3383,14 @@ mod tests {
 
     #[test]
     fn output_ids_are_unique_and_monotonic() {
-        let mut next = 0u64;
-        let mut alloc = || { let id = OutputId(next); next += 1; id };
-        let a = alloc();
-        let b = alloc();
-        assert_ne!(a, b);
+        let mut counter = 0u64;
+        let a = alloc_output_id(&mut counter);
+        let b = alloc_output_id(&mut counter);
+        let c = alloc_output_id(&mut counter);
         assert_eq!(a, OutputId(0));
         assert_eq!(b, OutputId(1));
+        assert_eq!(c, OutputId(2));
+        assert_ne!(a, b);
+        assert_eq!(counter, 3, "counter advanced once per allocation");
     }
 }
