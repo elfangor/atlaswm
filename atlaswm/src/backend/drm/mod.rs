@@ -75,6 +75,7 @@ use smithay::utils::DeviceFd;
 use crate::render::{
     fullscreen_elements, output_elements, AtlasRenderElement, LayerElement, ZoomedElement,
 };
+use crate::state::OutputId;
 use crate::AtlasState;
 use render_state::{PostPresent, RenderState};
 use scanout::ScanoutState;
@@ -156,12 +157,13 @@ pub struct DeviceData {
 /// Per-crtc render state: the `DrmCompositor` that owns the swapchain +
 /// scanout for this connector, and which `state.outputs` entry it drives.
 /// All surfaces currently show the active plane (per-output plane
-/// attachment is Phase 3); `output_idx` is the index into
-/// `AtlasState.outputs` whose `viewport` (pan/zoom) + `output` (mode/
-/// geometry) this surface renders.
+/// attachment is Phase 3); `output_id` is the stable `OutputId` of the
+/// `AtlasState.outputs` camera whose `viewport` (pan/zoom) + `output`
+/// (mode/geometry) this surface renders.
 pub struct SurfaceData {
     pub compositor: AtlasDrmCompositor,
-    pub output_idx: usize,
+    /// `OutputId` of the `AtlasState.outputs` camera this surface drives.
+    pub output_id: OutputId,
     /// Commit-driven render scheduling for this crtc (replaces the old idle
     /// poll). Starts `Idle`; the first frame is armed by the `sync_layout`
     /// in `connector_connected` (which calls `schedule_render`).
@@ -837,7 +839,7 @@ fn connector_connected(
                 crtc,
                 SurfaceData {
                     compositor,
-                    output_idx,
+                    output_id: id,
                     render_state: RenderState::Idle,
                     last_scanout: None,
                 },
@@ -932,11 +934,11 @@ pub(crate) fn schedule_render(state: &mut AtlasState) {
     }
 }
 
-/// Like [`schedule_render`] but arms only the crtcs whose `output_idx` is in
+/// Like [`schedule_render`] but arms only the crtcs whose `output_id` is in
 /// `outputs` — the per-output refinement so a client committing on one monitor
 /// doesn't force every monitor to render. An empty slice arms nothing. Same
 /// coalescing/flip-awareness as `schedule_render` (via `on_schedule`).
-pub(crate) fn schedule_render_for_outputs(state: &mut AtlasState, outputs: &[usize]) {
+pub(crate) fn schedule_render_for_outputs(state: &mut AtlasState, outputs: &[OutputId]) {
     if outputs.is_empty() {
         return;
     }
@@ -946,7 +948,7 @@ pub(crate) fn schedule_render_for_outputs(state: &mut AtlasState, outputs: &[usi
     let mut armed = false;
     for (node, device) in drm.devices.iter_mut() {
         for (crtc, surface) in device.surfaces.iter_mut() {
-            if outputs.contains(&surface.output_idx) && surface.render_state.on_schedule() {
+            if outputs.contains(&surface.output_id) && surface.render_state.on_schedule() {
                 drm.pending_renders.push((*node, *crtc));
                 armed = true;
             }
@@ -1025,9 +1027,11 @@ type OverviewPrep = (
 /// as DISJOINT fields of `state` in one body — the same field-disjoint
 /// trick the winit Redraw uses.
 fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Handle) {
-    // Pull the per-output view (pan/zoom/size) up front — needs the
-    // surface's `output_idx`, so peek it first.
-    let output_idx = {
+    // Pull the per-output view (pan/zoom/size) up front — peek the stable
+    // `output_id` from the surface, then resolve it to a Vec index each
+    // frame so a hotplug-driven shift in `state.outputs` can't point this
+    // surface at the wrong camera.
+    let output_id = {
         let Some(crate::backend::Backend::Drm(backend)) = state.backend.as_ref() else {
             return;
         };
@@ -1035,9 +1039,12 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
             return;
         };
         match device.surfaces.get(&crtc) {
-            Some(s) => s.output_idx,
+            Some(s) => s.output_id,
             None => return,
         }
+    };
+    let Some(output_idx) = state.index_of_output(output_id) else {
+        return;
     };
     let Some(out_state) = state.outputs.get(output_idx) else {
         return;

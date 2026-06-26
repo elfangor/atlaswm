@@ -2623,9 +2623,9 @@ impl AtlasState {
     }
 
     /// Like [`schedule_render`](Self::schedule_render) but arms only the crtcs
-    /// backing the given output indices. An empty slice arms nothing. winit
+    /// backing the given output ids. An empty slice arms nothing. winit
     /// (single output) just redraws if anything is targeted.
-    fn schedule_render_for_outputs(&mut self, outputs: &[usize]) {
+    fn schedule_render_for_outputs(&mut self, outputs: &[OutputId]) {
         if matches!(self.backend, Some(crate::backend::Backend::Winit(_))) {
             if !outputs.is_empty() {
                 self.schedule_render();
@@ -2670,17 +2670,16 @@ impl AtlasState {
                 // own attached). If none do, the window is off-screen — arm
                 // nothing; withholding its frame callback is correct, and a later
                 // plane switch re-renders it via `sync_layout`.
-                let idxs: Vec<usize> = self
+                let ids: Vec<OutputId> = self
                     .outputs
                     .iter()
-                    .enumerate()
-                    .filter(|(_, o)| o.attached == plane)
-                    .map(|(i, _)| i)
+                    .filter(|o| o.attached == plane)
+                    .map(|o| o.id)
                     .collect();
-                for &i in &idxs {
-                    self.outputs[i].committed_since_render = true;
+                for o in self.outputs.iter_mut().filter(|o| o.attached == plane) {
+                    o.committed_since_render = true;
                 }
-                self.schedule_render_for_outputs(&idxs);
+                self.schedule_render_for_outputs(&ids);
             }
             None => {
                 for o in &mut self.outputs {

@@ -564,8 +564,8 @@ fn run_query(state: &mut AtlasState, query: &str) -> Response {
                 for dev in backend.devices.values() {
                     for surf in dev.surfaces.values() {
                         let output = state
-                            .outputs
-                            .get(surf.output_idx)
+                            .index_of_output(surf.output_id)
+                            .and_then(|i| state.outputs.get(i))
                             .map(|o| o.output.name())
                             .unwrap_or_default();
                         let s = surf.last_scanout;
