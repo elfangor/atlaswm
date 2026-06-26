@@ -63,8 +63,10 @@ pub fn init_winit(
     output.set_preferred(mode);
 
     state.space.map_output(&output, (0, 0));
+    let id = state.next_output_id();
     state.outputs.push(crate::state::OutputState {
         output: output.clone(),
+        id,
         viewport: atlas_layout::Viewport::new(atlas_layout::Size {
             w: mode.size.w,
             h: mode.size.h,

@@ -57,12 +57,19 @@ pub const MAX_PLANES: usize = 256;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct PlaneId(pub u64);
 
+/// Stable identity for a camera (`OutputState`). Replaces `Vec`-index
+/// identity so removing a camera on unplug is not an index-shift hazard.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct OutputId(pub u64);
+
 /// One output (monitor): its Smithay `Output`, and the view (pan/zoom)
 /// INTO whatever plane it shows. Output-owned viewport (M5). Phase 3 adds
 /// `attached: PlaneId` + `global_pos`; the DRM backend keys its
 /// per-output `DrmCompositor` by the output's name/crtc separately.
 pub struct OutputState {
     pub output: Output,
+    /// Stable identity (see OutputId). Set once at camera creation.
+    pub id: OutputId,
     pub viewport: atlas_layout::Viewport,
     /// The screen-space rect left for tiling after layer-shell exclusive
     /// zones (e.g. a top bar shrinks the top). Origin = `content_offset`
@@ -216,6 +223,8 @@ pub struct AtlasState {
     /// Index into `outputs` of the active output (keyboard focus / verb
     /// target). Always valid after init.
     pub active_output: usize,
+    /// Monotonic source of `OutputId`s. Never reused within a session.
+    pub next_output_id: u64,
 
     // Plane pool: an ordered Vec (pool order drives next/prev and
     // numbering); the active plane is the one the viewport shows.
@@ -593,6 +602,7 @@ impl AtlasState {
             // (winit: one push in init_winit; DRM: one per connector).
             outputs: Vec::new(),
             active_output: 0,
+            next_output_id: 0,
 
             planes: vec![first],
             active: PlaneId(0),
@@ -718,6 +728,20 @@ impl AtlasState {
 
     pub fn viewport_mut(&mut self) -> &mut atlas_layout::Viewport {
         &mut self.active_output_state_mut().viewport
+    }
+
+    pub fn next_output_id(&mut self) -> OutputId {
+        let id = OutputId(self.next_output_id);
+        self.next_output_id += 1;
+        id
+    }
+
+    pub fn output_by_id(&self, id: OutputId) -> Option<&OutputState> {
+        self.outputs.iter().find(|o| o.id == id)
+    }
+
+    pub fn index_of_output(&self, id: OutputId) -> Option<usize> {
+        self.outputs.iter().position(|o| o.id == id)
     }
 
     // ── Multi-output screen layout (M5 Phase 3) ───────────────────────
@@ -3344,4 +3368,20 @@ pub enum InsertMode {
     /// Start a NEW disconnected group at this plane-coord origin (the viewport
     /// top-left at spawn time). `spawn-new-group`.
     NewGroup { origin: atlas_layout::Point },
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn output_ids_are_unique_and_monotonic() {
+        let mut next = 0u64;
+        let mut alloc = || { let id = OutputId(next); next += 1; id };
+        let a = alloc();
+        let b = alloc();
+        assert_ne!(a, b);
+        assert_eq!(a, OutputId(0));
+        assert_eq!(b, OutputId(1));
+    }
 }

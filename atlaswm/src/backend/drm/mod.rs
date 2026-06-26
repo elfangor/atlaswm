@@ -800,8 +800,10 @@ fn connector_connected(
         Some(n) => state.ensure_plane(n),
         None => state.active,
     };
+    let id = state.next_output_id();
     state.outputs.push(crate::state::OutputState {
         output: output.clone(),
+        id,
         // Placeholder size; re-derived from the TRANSFORMED logical size below
         // (a 90/270 panel is H×W) via output_size, which reads the transform
         // already set on `output` at change_current_state.
