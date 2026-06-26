@@ -1265,7 +1265,10 @@ impl AtlasState {
         // their own attached plane. Emit a per-output event so a per-monitor
         // bar can track just its own output's plane (it ignores the global
         // `plane switch` below, which only follows the active output).
-        let active_idx = self.index_of_output(self.active_output).unwrap_or(0);
+        let Some(active_idx) = self.index_of_output(self.active_output) else {
+            tracing::warn!(active = ?self.active_output, "switch_plane: active_output id not found; skipping");
+            return;
+        };
         if let Some(o) = self.outputs.get_mut(active_idx) {
             o.attached = id;
             let name = o.output.name();
