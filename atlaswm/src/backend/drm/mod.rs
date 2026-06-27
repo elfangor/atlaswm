@@ -1712,3 +1712,46 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
         state.shutdown();
     }
 }
+
+/// Remove one camera (its DRM surface, wl_output global, Space mapping, and
+/// OutputState). The scene (planes/windows) is untouched. If the removed
+/// camera was active, focus moves to the first surviving camera in creation
+/// order WITHOUT changing that camera's view (pure model).
+#[allow(dead_code)] // wired into UdevEvent::Changed in Task 6
+fn teardown_camera(
+    state: &mut crate::AtlasState,
+    node: DrmNode,
+    crtc: crtc::Handle,
+    id: crate::state::OutputId,
+) {
+    let Some(idx) = state.index_of_output(id) else { return }; // idempotent
+    let out = &state.outputs[idx];
+    let name = out.output.name();
+    // 1. Snapshot last-known view for replug restore.
+    state.remembered.insert(
+        name.clone(),
+        crate::state::RememberedView { attached: out.attached, viewport: out.viewport },
+    );
+    let output = out.output.clone();
+    // 2. Fix active BEFORE removal so active_output never dangles.
+    if state.active_output == id {
+        if let Some(surv) = state.survivor_after_removing(id) {
+            state.active_output = surv;
+            // Keep the invariant active.attached == survivor.attached.
+            if let Some(s) = state.output_by_id(surv) { state.active = s.attached; }
+        }
+    }
+    // 3. Drop the DRM surface (frees the crtc for reuse).
+    if let Some(crate::backend::Backend::Drm(backend)) = state.backend.as_mut() {
+        if let Some(device) = backend.devices.get_mut(&node) {
+            device.surfaces.remove(&crtc);
+        }
+    }
+    // 4. Unmap from the Space + remove the camera. Dropping the OutputState
+    //    drops its wl_output global (created in connector_connected).
+    state.space.unmap_output(&output);
+    state.outputs.remove(idx);
+    // 5. Truth back into Wayland + redraw survivors.
+    state.sync_layout();
+    state.schedule_render();
+}
