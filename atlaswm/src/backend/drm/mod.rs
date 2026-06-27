@@ -333,7 +333,10 @@ pub fn init_drm(
                     }
                 }
                 UdevEvent::Changed { device_id } => {
-                    tracing::debug!("udev device changed: {device_id} (rescan is Task 5+)");
+                    match DrmNode::from_dev_id(device_id) {
+                        Ok(node) => hotplug_rescan(data, node),
+                        Err(err) => tracing::error!("ignoring udev change {device_id}: {err}"),
+                    }
                 }
                 UdevEvent::Removed { device_id } => {
                     tracing::debug!("udev device removed: {device_id} (teardown is Task 5+)");
@@ -795,12 +798,18 @@ fn connector_connected(
     let global_pos = state
         .configured_output_pos(&name)
         .unwrap_or_else(|| (state.next_global_x(), 0).into());
-    // Startup plane (Phase 3d): config `outputs { "<name>" plane=N }`
+    // Startup plane (Phase 3d): a remembered view from a prior session wins
+    // (restored on replug); otherwise config `outputs { "<name>" plane=N }`
     // (1-based, autocreated) or the active plane by default.
-    let cfg_plane = state.configured_output_plane(&name);
-    let attached = match cfg_plane {
-        Some(n) => state.ensure_plane(n),
-        None => state.active,
+    let (attached, restored_viewport) = match state.view_for_new_camera(&name) {
+        Some(v) => (v.attached, Some(v.viewport)),
+        None => {
+            let attached = match state.configured_output_plane(&name) {
+                Some(n) => state.ensure_plane(n),
+                None => state.active,
+            };
+            (attached, None)
+        }
     };
     let id = state.next_output_id();
     state.outputs.push(crate::state::OutputState {
@@ -820,6 +829,15 @@ fn connector_connected(
     let logical = state.output_size(output_idx);
     let log_size = atlas_layout::Size { w: logical.w, h: logical.h };
     state.outputs[output_idx].viewport.set_size(log_size);
+    // Restore pan/zoom from a remembered view (replug path). Size is always
+    // re-derived from the live mode; only pan and zoom are restored.
+    if let Some(v) = restored_viewport {
+        let vp = &mut state.outputs[output_idx].viewport;
+        let cur = vp.pan_point();
+        let want = v.pan_point();
+        vp.pan(want.x - cur.x, want.y - cur.y);
+        vp.zoom_set(v.zoom());
+    }
     state.outputs[output_idx].usable =
         smithay::utils::Rectangle::from_size((logical.w, logical.h).into());
     // The first output is the active one; its size is the layout reference.
@@ -1717,7 +1735,6 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
 /// OutputState). The scene (planes/windows) is untouched. If the removed
 /// camera was active, focus moves to the first surviving camera in creation
 /// order WITHOUT changing that camera's view (pure model).
-#[allow(dead_code)] // wired into UdevEvent::Changed in Task 6
 fn teardown_camera(
     state: &mut crate::AtlasState,
     node: DrmNode,
@@ -1754,4 +1771,49 @@ fn teardown_camera(
     // 5. Truth back into Wayland + redraw survivors.
     state.sync_layout();
     state.schedule_render();
+}
+
+/// A connector on an already-open device changed (monitor plugged/unplugged).
+/// Diff the currently-connected set against the live cameras for this device:
+/// bring up newly-connected connectors, tear down vanished ones.
+fn hotplug_rescan(state: &mut crate::AtlasState, node: DrmNode) {
+    // (a) currently-connected (connector, crtc) for this device.
+    let connected: Vec<(connector::Info, crtc::Handle)> = {
+        let Some(crate::backend::Backend::Drm(backend)) = state.backend.as_ref() else { return };
+        let Some(device) = backend.devices.get(&node) else { return };
+        assign_crtcs(&device.drm)
+    };
+    let connected_names: std::collections::HashSet<String> = connected
+        .iter()
+        .map(|(c, _)| format!("{}-{}", c.interface().as_str(), c.interface_id()))
+        .collect();
+
+    // (b) live cameras whose surface is on THIS device, by (OutputId, crtc, name).
+    let live: Vec<(OutputId, crtc::Handle, String)> = {
+        let Some(crate::backend::Backend::Drm(backend)) = state.backend.as_ref() else { return };
+        let Some(device) = backend.devices.get(&node) else { return };
+        device.surfaces.iter().filter_map(|(crtc, s)| {
+            state.output_by_id(s.output_id)
+                .map(|o| (s.output_id, *crtc, o.output.name()))
+        }).collect()
+    };
+
+    // (c) vanished: live but no longer connected -> teardown.
+    for (id, crtc, name) in &live {
+        if !connected_names.contains(name) {
+            teardown_camera(state, node, *crtc, *id);
+        }
+    }
+
+    // (d) new: connected but no live camera with that name -> bring up.
+    let live_names: std::collections::HashSet<String> =
+        state.outputs.iter().map(|o| o.output.name()).collect();
+    for (connector, crtc) in connected {
+        let name = format!("{}-{}", connector.interface().as_str(), connector.interface_id());
+        if !live_names.contains(&name) {
+            if let Err(err) = connector_connected(state, node, connector, crtc) {
+                tracing::error!(?node, ?crtc, "hotplug bring-up failed: {err}");
+            }
+        }
+    }
 }
