@@ -833,10 +833,11 @@ fn connector_connected(
     // re-derived from the live mode; only pan and zoom are restored.
     if let Some(v) = restored_viewport {
         let vp = &mut state.outputs[output_idx].viewport;
-        let cur = vp.pan_point();
-        let want = v.pan_point();
-        vp.pan(want.x - cur.x, want.y - cur.y);
+        // Restore zoom first, then re-center on the remembered viewport center.
+        // center_on is zoom-invariant, so this restores the view correctly even
+        // when the remembered zoom != 1.0 (pan-then-zoom_set would shift it).
         vp.zoom_set(v.zoom());
+        vp.center_on(v.viewport_center());
     }
     state.outputs[output_idx].usable =
         smithay::utils::Rectangle::from_size((logical.w, logical.h).into());
