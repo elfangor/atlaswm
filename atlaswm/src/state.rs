@@ -2885,9 +2885,8 @@ impl AtlasState {
         // Headless guard: if the last camera was just torn down there is nothing
         // to position or focus on-screen.  All output-independent work above
         // (window placements, tab strips, float z-order) has already run;
-        // skip only the camera-dependent tail so no code path indexes an empty
-        // `outputs` Vec (active_output_state / viewport both fall back to
-        // outputs[0], which panics when the Vec is empty).
+        // skip only the camera-dependent tail (active_output_state / viewport
+        // return None when outputs is empty).
         if self.outputs.is_empty() {
             return;
         }
