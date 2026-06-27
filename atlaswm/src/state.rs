@@ -740,43 +740,28 @@ impl AtlasState {
         self.config.resolved_mod_for(self.is_session())
     }
 
-    /// Returns the state for the active output, falling back to `outputs[0]`.
+    /// Returns the state for the active output.
     ///
-    /// # Precondition — callers MUST guard against headless state
-    ///
-    /// The `outputs[0]` fallback **panics** when `self.outputs` is empty (i.e.
-    /// the last monitor was unplugged and not yet re-plugged).  Every code path
-    /// that can be reached while headless must guard with:
-    ///
-    /// ```ignore
-    /// if self.outputs.is_empty() { return; }
-    /// ```
-    ///
-    /// Guarded call sites (reference list — keep it current):
-    /// - `sync_layout` (state.rs) — the canonical choke point
-    /// - `pointer_moved` / `TouchDown` / `TouchMotion` (input.rs)
-    /// - `handle_action` (input.rs)
-    /// - IPC `"viewport"` query arm (ipc.rs)
-    ///
-    /// A full refactor to `Option`-returning accessors is out of scope; use the
-    /// guard pattern above instead.
-    pub fn active_output_state(&self) -> &OutputState {
+    /// Returns `None` when headless (the last monitor was unplugged and
+    /// not yet re-plugged). Callers must handle `None` as a no-op — the
+    /// compiler enforces it. In every normal (non-headless) scenario
+    /// `active_output` is a live id so this returns `Some`.
+    pub fn active_output_state(&self) -> Option<&OutputState> {
         self.output_by_id(self.active_output)
-            .unwrap_or_else(|| &self.outputs[0])
     }
 
-    pub fn active_output_state_mut(&mut self) -> &mut OutputState {
-        let i = self.index_of_output(self.active_output).unwrap_or(0);
-        &mut self.outputs[i]
+    pub fn active_output_state_mut(&mut self) -> Option<&mut OutputState> {
+        let i = self.index_of_output(self.active_output)?;
+        Some(&mut self.outputs[i])
     }
 
-    /// The active output's view. Replaces the old `self.viewport` field.
-    pub fn viewport(&self) -> &atlas_layout::Viewport {
-        &self.active_output_state().viewport
+    /// The active output's view. Returns `None` when headless.
+    pub fn viewport(&self) -> Option<&atlas_layout::Viewport> {
+        Some(&self.active_output_state()?.viewport)
     }
 
-    pub fn viewport_mut(&mut self) -> &mut atlas_layout::Viewport {
-        &mut self.active_output_state_mut().viewport
+    pub fn viewport_mut(&mut self) -> Option<&mut atlas_layout::Viewport> {
+        Some(&mut self.active_output_state_mut()?.viewport)
     }
 
     pub fn next_output_id(&mut self) -> OutputId {
@@ -1133,7 +1118,9 @@ impl AtlasState {
             layout.focused().and_then(|id| layout.rect_of(id))
         };
         if let Some(rect) = rect {
-            self.viewport_mut().scroll_to(rect);
+            if let Some(vp) = self.viewport_mut() {
+                vp.scroll_to(rect);
+            }
         }
     }
 
@@ -1151,7 +1138,7 @@ impl AtlasState {
             return;
         }
         let (sp, sz) = {
-            let vp = self.viewport();
+            let Some(vp) = self.viewport() else { return; };
             (vp.pan_point(), vp.zoom())
         };
         if old_pan == sp && old_zoom == sz {
@@ -1159,15 +1146,19 @@ impl AtlasState {
         }
         let duration = self.config.animation_duration;
         let easing = self.config.animation_easing;
-        self.viewport_mut().start_view_anim(old_pan, old_zoom, now, duration, easing);
+        if let Some(vp) = self.viewport_mut() {
+            vp.start_view_anim(old_pan, old_zoom, now, duration, easing);
+        }
     }
 
     /// Scroll the active output so the focused window is visible, easing the pan
     /// (focus travel). Zoom is unchanged here, so only the pan glides.
     pub fn scroll_to_focus(&mut self) {
         let now = self.start_time.elapsed();
-        let old_pan = self.viewport().animated_pan(now);
-        let old_zoom = self.viewport().animated_zoom(now);
+        let (old_pan, old_zoom) = {
+            let Some(vp) = self.viewport() else { return; };
+            (vp.animated_pan(now), vp.animated_zoom(now))
+        };
         self.settle_pan_to_focus();
         self.animate_view_from(old_pan, old_zoom, now);
     }
@@ -1271,7 +1262,9 @@ impl AtlasState {
     pub fn settle_viewport_to_content(&mut self) {
         let bbox = self.active_layout().content_bbox();
         if let Some(bbox) = bbox {
-            self.viewport_mut().settle_to_content(bbox);
+            if let Some(vp) = self.viewport_mut() {
+                vp.settle_to_content(bbox);
+            }
         }
         self.scroll_to_focus();
     }
@@ -1557,8 +1550,8 @@ impl AtlasState {
         // A rule-floated window centers in the output's visible region;
         // read the (output-owned) viewport before the &mut layout borrow.
         let placement = placement_for(&resolved, mode);
-        let float_vp = self.viewport().pan_point();
-        let float_visible = self.viewport().visible_size();
+        let (float_vp, float_visible) = self.viewport().map(|vp| (vp.pan_point(), vp.visible_size()))
+            .unwrap_or((atlas_layout::Point { x: 0, y: 0 }, atlas_layout::Size { w: 0, h: 0 }));
         let layout = &mut self
             .planes
             .iter_mut()
@@ -1967,8 +1960,10 @@ impl AtlasState {
             }
             return;
         }
-        let viewport = self.viewport().pan_point();
-        let visible = self.viewport().visible_size();
+        let (viewport, visible) = {
+            let Some(vp) = self.viewport() else { return; };
+            (vp.pan_point(), vp.visible_size())
+        };
         let rects = crate::summon::summon_rects(viewport, visible, ids.len());
         self.set_fullscreen(None);
         for (id, rect) in ids.iter().zip(rects) {
@@ -2064,8 +2059,10 @@ impl AtlasState {
                 .collect()
         } else {
             // Normal view: only windows intersecting the viewport.
-            let pan = self.viewport().pan_point();
-            let vis = self.viewport().visible_size();
+            let (pan, vis) = {
+                let Some(vp) = self.viewport() else { return; };
+                (vp.pan_point(), vp.visible_size())
+            };
             let view = atlas_layout::Rect { x: pan.x, y: pan.y, w: vis.w, h: vis.h };
             let mut wins: Vec<(WindowId, atlas_layout::Rect)> = self
                 .active_layout()
@@ -2866,9 +2863,11 @@ impl AtlasState {
         self.tab_strips = decoration;
 
         if !self.outputs.is_empty() {
-            let output = self.active_output_state().output.clone();
-            let vp = self.viewport().pan_point();
-            self.space.map_output(&output, (vp.x, vp.y));
+            if let (Some(os), Some(vp)) = (self.active_output_state(), self.viewport()) {
+                let output = os.output.clone();
+                let pan = vp.pan_point();
+                self.space.map_output(&output, (pan.x, pan.y));
+            }
         }
 
         // Floats stack above the sheet (focused window is raised later
@@ -2945,9 +2944,11 @@ impl AtlasState {
                 // above already removed it (it isn't in the active placements);
                 // the pointer can't be over it without making it active.
                 if fs_plane == Some(self.active) {
-                    let vp = self.viewport().pan_point();
-                    self.space.map_element(window.clone(), (vp.x, vp.y), false);
-                    self.space.raise_element(&window, false);
+                    if let Some(vp) = self.viewport() {
+                        let pan = vp.pan_point();
+                        self.space.map_element(window.clone(), (pan.x, pan.y), false);
+                        self.space.raise_element(&window, false);
+                    }
                 }
             }
         }
@@ -3103,7 +3104,10 @@ impl AtlasState {
     /// captures the real plane.
     pub fn anchor_set(&mut self, name: String) {
         self.dismiss_scratchpads();
-        let point = self.viewport().viewport_center();
+        let point = {
+            let Some(vp) = self.viewport() else { return; };
+            vp.viewport_center()
+        };
         let plane = self.active;
         if let Some(p) = self.planes.iter_mut().find(|p| p.id == plane) {
             p.anchors.insert(name.clone(), point);
@@ -3133,7 +3137,9 @@ impl AtlasState {
             .and_then(|p| p.anchors.get(&name).copied());
         match point {
             Some(pt) => {
-                self.viewport_mut().center_on(pt);
+                if let Some(vp) = self.viewport_mut() {
+                    vp.center_on(pt);
+                }
                 if self.trace.is_enabled() {
                     self.trace.log(&format!("anchor jump {name} -> ({},{})", pt.x, pt.y));
                 }
@@ -3213,7 +3219,9 @@ impl AtlasState {
             .then(|| self.overview_glide_start(plane))
             .flatten()
             .unwrap_or_else(|| {
-                (self.viewport().animated_pan(now), self.viewport().animated_zoom(now))
+                self.viewport()
+                    .map(|v| (v.animated_pan(now), v.animated_zoom(now)))
+                    .unwrap_or((atlas_layout::Point { x: 0, y: 0 }, 1.0_f32))
             });
         if self.overview {
             self.overview_set(false);
@@ -3226,10 +3234,14 @@ impl AtlasState {
         // "Go to this window" should land at normal working zoom centred on it —
         // not stuck zoomed-out from overview/fit. Reset zoom, then centre; the
         // glide below eases from the captured (zoomed-out) view into it.
-        self.viewport_mut().zoom_reset();
+        if let Some(vp) = self.viewport_mut() {
+            vp.zoom_reset();
+        }
         if let Some(rect) = self.active_plane_layout().rect_of(id) {
             let center = atlas_layout::Point { x: rect.x + rect.w / 2, y: rect.y + rect.h / 2 };
-            self.viewport_mut().center_on(center);
+            if let Some(vp) = self.viewport_mut() {
+                vp.center_on(center);
+            }
         }
         self.animate_view_from(old_pan, old_zoom, now);
         self.sync_layout();

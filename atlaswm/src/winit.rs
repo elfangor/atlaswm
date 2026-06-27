@@ -162,8 +162,10 @@ pub fn init_winit(
                     // Read the output's view (viewport + zoom) up front:
                     // capture into locals before the later `backend` mutable
                     // borrow off state.
-                    let vp = state.viewport().animated_pan(now);
-                    let zoom = state.viewport().animated_zoom(now) as f64;
+                    let (vp, zoom) = {
+                        let Some(viewport) = state.viewport() else { return; };
+                        (viewport.animated_pan(now), viewport.animated_zoom(now) as f64)
+                    };
                     // A fullscreen window covering this output (single output
                     // nested, so its plane is the active plane) takes the
                     // dedicated screen-space, full-output path.
@@ -171,7 +173,10 @@ pub fn init_winit(
                     // Screen-space content offset: the usable rect's origin
                     // (e.g. a top bar shifts content down). (0,0) with no
                     // exclusive zone — the Relocate is then the identity.
-                    let usable_loc = state.active_output_state().usable.loc;
+                    let usable_loc = {
+                        let Some(os) = state.active_output_state() else { return; };
+                        os.usable.loc
+                    };
                     let content_offset =
                         Point::<i32, Physical>::from((usable_loc.x, usable_loc.y));
 

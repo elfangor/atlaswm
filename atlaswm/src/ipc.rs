@@ -507,17 +507,13 @@ fn run_query(state: &mut AtlasState, query: &str) -> Response {
             windows_json(&entries, &layouts, focused, state.fullscreen)
         }
         "focused" => serde_json::json!(state.active_layout().focused().map(|w| w.raw())),
-        // Guard: active_output_state() falls back to outputs[0] which panics
-        // headless.  Bar clients (waybar/noctalia) poll IPC continuously, so
-        // this arm is the most reachable crash while the last monitor is
-        // disconnected.
-        "viewport" => {
-            if state.outputs.is_empty() {
-                serde_json::Value::Null
-            } else {
-                viewport_json(state.viewport())
-            }
-        }
+        // viewport() returns None when headless (last monitor unplugged).
+        // Bar clients (waybar/noctalia) poll IPC continuously, so this arm
+        // is the most reachable path while the last monitor is disconnected.
+        "viewport" => match state.viewport() {
+            Some(vp) => viewport_json(vp),
+            None => serde_json::Value::Null,
+        },
         "submap" => serde_json::json!(state.active_submap),
         "mod" => serde_json::json!(mod_name(state.resolved_mod())),
         "planes" => {

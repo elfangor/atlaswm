@@ -347,21 +347,29 @@ impl AtlasState {
         let (Some(prev), Some(now)) = (self.touch_gesture, self.touch_gesture_baseline()) else {
             return;
         };
-        self.viewport_mut().cancel_view_anim();
+        if let Some(vp) = self.viewport_mut() {
+            vp.cancel_view_anim();
+        }
         // Pan: content follows the fingers (centroid right → content right →
         // pan decreases). `pan` takes screen px and divides by zoom internally.
         let dcx = (now.centroid.x - prev.centroid.x) as i32;
         let dcy = (now.centroid.y - prev.centroid.y) as i32;
         if dcx != 0 || dcy != 0 {
-            self.viewport_mut().pan(-dcx, -dcy);
+            if let Some(vp) = self.viewport_mut() {
+                vp.pan(-dcx, -dcy);
+            }
         }
         // Pinch: zoom by the spread ratio, around the centroid (focal point).
         let ratio = (now.spread / prev.spread) as f32;
         if (ratio - 1.0).abs() > 0.001 {
-            let z = self.viewport().zoom() * ratio;
+            let z = {
+                let Some(vp) = self.viewport() else { return; };
+                vp.zoom() * ratio
+            };
             let off = self.outputs[idx].usable.loc;
-            self.viewport_mut()
-                .zoom_set_around(z, now.centroid.x as i32 - off.x, now.centroid.y as i32 - off.y);
+            if let Some(vp) = self.viewport_mut() {
+                vp.zoom_set_around(z, now.centroid.x as i32 - off.x, now.centroid.y as i32 - off.y);
+            }
         }
         self.touch_gesture = Some(now);
         // The gesture branch in `process_input_event` returns before the
@@ -771,7 +779,13 @@ impl AtlasState {
                         self.planes.iter().map(|p| (p.id, p.layout.placements())).collect();
                     let grid = crate::overview::overview_grid(&planes, out);
                     // global -> active-output-local (the grid is drawn per output).
-                    let opos = self.active_output_state().global_pos;
+                    let opos = {
+                        let Some(os) = self.active_output_state() else {
+                            pointer.frame(self);
+                            return;
+                        };
+                        os.global_pos
+                    };
                     let screen = self.last_pointer_screen - opos.to_f64();
                     let spt = atlas_layout::Point { x: screen.x as i32, y: screen.y as i32 };
                     self.overview_drag = crate::overview::overview_hit(&grid, spt).map(|(plane, coord)| {
@@ -802,7 +816,10 @@ impl AtlasState {
                         let planes: Vec<_> =
                             self.planes.iter().map(|p| (p.id, p.layout.placements())).collect();
                         let grid = crate::overview::overview_grid(&planes, out);
-                        let opos = self.active_output_state().global_pos;
+                        let opos = {
+                            let Some(os) = self.active_output_state() else { return; };
+                            os.global_pos
+                        };
                         let screen = self.last_pointer_screen - opos.to_f64();
                         let ept = atlas_layout::Point { x: screen.x as i32, y: screen.y as i32 };
                         let hit = crate::overview::overview_hit(&grid, ept);
@@ -1265,7 +1282,10 @@ impl AtlasState {
             }
             KeyAction::SpawnNewGroup => {
                 // New group anchored at the active output's viewport top-left.
-                let origin = self.viewport().pan_point();
+                let origin = {
+                    let Some(vp) = self.viewport() else { return; };
+                    vp.pan_point()
+                };
                 self.next_insert = crate::state::InsertMode::NewGroup { origin };
                 let child = spawn_terminal();
                 self.adopt_child(child);
@@ -1345,7 +1365,9 @@ impl AtlasState {
                 self.sync_layout();
             }
             KeyAction::Pan(dx, dy) => {
-                self.viewport_mut().pan(dx, dy);
+                if let Some(vp) = self.viewport_mut() {
+                    vp.pan(dx, dy);
+                }
                 self.sync_layout();
             }
             KeyAction::Close => {
@@ -1493,7 +1515,7 @@ impl AtlasState {
                     }
                     return;
                 }
-                if forward && self.viewport().at_fit() {
+                if forward && self.viewport().is_some_and(|vp| vp.at_fit()) {
                     // already at the fit rung → next step out is overview
                     self.overview_set(true);
                     return;
@@ -1504,16 +1526,21 @@ impl AtlasState {
                 // Capture the displayed view before the op so the zoom (and the
                 // pan that moves with it) glide together from where it is now.
                 let now = self.start_time.elapsed();
-                let old_pan = self.viewport().animated_pan(now);
-                let old_zoom = self.viewport().animated_zoom(now);
-                let f = self.viewport_mut().zoom_ladder(forward, &steps, bbox);
+                let (old_pan, old_zoom) = {
+                    let Some(vp) = self.viewport() else { return; };
+                    (vp.animated_pan(now), vp.animated_zoom(now))
+                };
+                let f = {
+                    let Some(vp) = self.viewport_mut() else { return; };
+                    vp.zoom_ladder(forward, &steps, bbox)
+                };
                 // Step rungs scroll to focus; the fit rung centers on the bbox.
-                if !self.viewport().at_fit() {
+                if !self.viewport().is_some_and(|vp| vp.at_fit()) {
                     self.settle_pan_to_focus();
                 }
                 self.animate_view_from(old_pan, old_zoom, now);
                 if self.trace.is_enabled() {
-                    let fit = if self.viewport().at_fit() { " (fit)" } else { "" };
+                    let fit = if self.viewport().is_some_and(|vp| vp.at_fit()) { " (fit)" } else { "" };
                     self.trace.log(&format!("  -> zoom {f:.2}{fit}"));
                 }
                 self.sync_layout();
@@ -1522,9 +1549,14 @@ impl AtlasState {
                 // fit centers on the content bbox — no scroll-to-focus.
                 let bbox = self.active_layout().content_bbox();
                 let now = self.start_time.elapsed();
-                let old_pan = self.viewport().animated_pan(now);
-                let old_zoom = self.viewport().animated_zoom(now);
-                let f = self.viewport_mut().zoom_fit(bbox);
+                let (old_pan, old_zoom) = {
+                    let Some(vp) = self.viewport() else { return; };
+                    (vp.animated_pan(now), vp.animated_zoom(now))
+                };
+                let f = {
+                    let Some(vp) = self.viewport_mut() else { return; };
+                    vp.zoom_fit(bbox)
+                };
                 self.animate_view_from(old_pan, old_zoom, now);
                 if self.trace.is_enabled() {
                     self.trace.log(&format!("  -> zoom fit {f:.2}"));
@@ -1533,9 +1565,13 @@ impl AtlasState {
             }
             KeyAction::ZoomReset => {
                 let now = self.start_time.elapsed();
-                let old_pan = self.viewport().animated_pan(now);
-                let old_zoom = self.viewport().animated_zoom(now);
-                self.viewport_mut().zoom_reset();
+                let (old_pan, old_zoom) = {
+                    let Some(vp) = self.viewport() else { return; };
+                    (vp.animated_pan(now), vp.animated_zoom(now))
+                };
+                if let Some(vp) = self.viewport_mut() {
+                    vp.zoom_reset();
+                }
                 self.settle_pan_to_focus();
                 self.animate_view_from(old_pan, old_zoom, now);
                 if self.trace.is_enabled() {
@@ -1548,17 +1584,24 @@ impl AtlasState {
                 // fit, else fit (centers on the content bbox). Mirrors the
                 // ZoomFit / ZoomReset arms with the eased glide.
                 let now = self.start_time.elapsed();
-                let old_pan = self.viewport().animated_pan(now);
-                let old_zoom = self.viewport().animated_zoom(now);
-                if self.viewport().at_fit() {
-                    self.viewport_mut().zoom_reset();
+                let (old_pan, old_zoom) = {
+                    let Some(vp) = self.viewport() else { return; };
+                    (vp.animated_pan(now), vp.animated_zoom(now))
+                };
+                if self.viewport().is_some_and(|vp| vp.at_fit()) {
+                    if let Some(vp) = self.viewport_mut() {
+                        vp.zoom_reset();
+                    }
                     self.settle_pan_to_focus();
                     if self.trace.is_enabled() {
                         self.trace.log("  -> fit-toggle: zoom 1.00");
                     }
                 } else {
                     let bbox = self.active_layout().content_bbox();
-                    let f = self.viewport_mut().zoom_fit(bbox);
+                    let f = {
+                        let Some(vp) = self.viewport_mut() else { return; };
+                        vp.zoom_fit(bbox)
+                    };
                     if self.trace.is_enabled() {
                         self.trace.log(&format!("  -> fit-toggle: zoom fit {f:.2}"));
                     }
