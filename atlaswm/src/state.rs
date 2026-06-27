@@ -71,6 +71,20 @@ pub(crate) fn alloc_output_id(counter: &mut u64) -> OutputId {
     id
 }
 
+/// The view a connector was last showing, stored on unplug so the same plane
+/// and pan/zoom can be restored when the monitor is reconnected (Tasks 5–6).
+#[derive(Debug, Clone, Copy)]
+pub struct RememberedView {
+    pub attached: PlaneId,
+    pub viewport: atlas_layout::Viewport,
+}
+
+/// Return the lowest-id surviving output after removing `removed`.
+/// Pure fn (testable without AtlasState).
+pub(crate) fn pick_survivor(ids: &[OutputId], removed: OutputId) -> Option<OutputId> {
+    ids.iter().copied().filter(|&id| id != removed).min_by_key(|id| id.0)
+}
+
 /// One output (monitor): its Smithay `Output`, and the view (pan/zoom)
 /// INTO whatever plane it shows. Output-owned viewport (M5). Phase 3 adds
 /// `attached: PlaneId` + `global_pos`; the DRM backend keys its
@@ -234,6 +248,10 @@ pub struct AtlasState {
     pub active_output: OutputId,
     /// Monotonic source of `OutputId`s. Never reused within a session.
     pub next_output_id: u64,
+    /// Per-connector view memory: the plane + viewport a connector was showing
+    /// at unplug time. Keyed by connector name (e.g. "HDMI-A-1"). Populated by
+    /// the hotplug teardown path (Task 5); read by the replug path (Task 6).
+    pub remembered: std::collections::HashMap<String, RememberedView>,
 
     // Plane pool: an ordered Vec (pool order drives next/prev and
     // numbering); the active plane is the one the viewport shows.
@@ -612,6 +630,7 @@ impl AtlasState {
             outputs: Vec::new(),
             active_output: OutputId(0),
             next_output_id: 0,
+            remembered: std::collections::HashMap::new(),
 
             planes: vec![first],
             active: PlaneId(0),
@@ -750,6 +769,21 @@ impl AtlasState {
 
     pub fn index_of_output(&self, id: OutputId) -> Option<usize> {
         self.outputs.iter().position(|o| o.id == id)
+    }
+
+    // ── Remembered-view store (hotplug, Tasks 5–6) ────────────────────
+
+    /// Look up the saved view for a connector by name. Returns `None` if the
+    /// connector has never been seen or was never unplugged cleanly.
+    pub fn view_for_new_camera(&self, name: &str) -> Option<RememberedView> {
+        self.remembered.get(name).copied()
+    }
+
+    /// The lowest-id surviving output after `removed` is gone. Used by the
+    /// hotplug teardown path to elect a new active output.
+    pub fn survivor_after_removing(&self, removed: OutputId) -> Option<OutputId> {
+        let ids: Vec<OutputId> = self.outputs.iter().map(|o| o.id).collect();
+        pick_survivor(&ids, removed)
     }
 
     // ── Multi-output screen layout (M5 Phase 3) ───────────────────────
@@ -3397,5 +3431,15 @@ mod tests {
         assert_eq!(c, OutputId(2));
         assert_ne!(a, b);
         assert_eq!(counter, 3, "counter advanced once per allocation");
+    }
+
+    #[test]
+    fn survivor_is_lowest_remaining_output_id() {
+        // ids present: 0,1,2 ; remove 0 -> survivor 1 ; remove 1 -> survivor 0
+        let ids = vec![OutputId(0), OutputId(1), OutputId(2)];
+        assert_eq!(pick_survivor(&ids, OutputId(0)), Some(OutputId(1)));
+        assert_eq!(pick_survivor(&ids, OutputId(1)), Some(OutputId(0)));
+        // removing the only one -> None
+        assert_eq!(pick_survivor(&[OutputId(0)], OutputId(0)), None);
     }
 }
