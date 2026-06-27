@@ -98,6 +98,12 @@ resize, zoom, IPC + waybar integration, layer-shell, XWayland (feature-complete
 0–3), secure lock + auto-lock, screen sharing (Meet confirmed), and viewport +
 window-move/size **animations** all work. See `docs/history.md` for the full log.
 
+Recently shipped (2026-06-26): **monitor hotplug** — connector add/remove handled
+at runtime; pure camera model (unplug never moves the survivor's view or the
+scene); stable `OutputId`; last-known view (plane + pan/zoom) restored on replug,
+keyed by connector name; whole-GPU removal + empty-output guard. Also: **watchdog
+VT-pause fix** — the GPU-hang watchdog no longer trips while sitting on a TTY.
+
 Recently shipped (2026-06-23): **per-output render scheduling** (a chatty client
 on one monitor no longer drives every monitor at 60 fps) and **multi-column
 second-row move/eject** (`move` slides the row as a unit, `eject` pops a window

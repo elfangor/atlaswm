@@ -8,6 +8,21 @@ Status note: items are recorded here once shipped. atlaswm is **validated
 through daily use**, not per-item checklists — so "shipped" here does not imply
 a formal acceptance pass.
 
+## 2026-06-26
+- **Monitor hotplug** — connector add/remove now handled at runtime. The model
+  is: planes are the persistent scene; outputs are cameras. Unplugging a monitor
+  tears down its camera and never touches the scene — a surviving output's view
+  never moves, windows never move. Outputs carry a stable `OutputId` (replaces
+  Vec-index identity), so each connector's last-known view (attached plane +
+  pan/zoom) is remembered and restored automatically on replug, keyed by
+  connector name. Whole-GPU removal (`UdevEvent::Removed`) tears every camera
+  cleanly; an empty-output guard makes the last-monitor teardown a safe headless
+  no-op rather than a panic.
+- **Watchdog VT-pause fix** — the GPU-hang watchdog no longer counts render
+  failures while the DRM session is paused (VT switched away), so sitting on a
+  TTY no longer accumulates failures and trips the "GPU unrecoverable" exit to
+  greetd. `d9ff707`
+
 ## 2026-06-24
 - **Fullscreen pointer hit-test fix** — a fullscreen window is rendered
   screen-space at the output origin (over the bar), but `surface_under` routed
