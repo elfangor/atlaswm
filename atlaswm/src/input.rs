@@ -1214,6 +1214,18 @@ impl AtlasState {
             };
             self.trace.log(&format!("{src} {action:?}{ctx}"));
         }
+        // Headless guard: while the last output is disconnected, outputs is
+        // empty and active_output_state() / viewport() both fall back to
+        // outputs[0], which panics.  Allow only output-independent verbs
+        // (Quit, VtSwitch) so the user can still exit cleanly; no-op all
+        // others.  pointer_moved / TouchDown / TouchMotion are already guarded
+        // at their own call sites.  sync_layout also guards with the same
+        // pattern.
+        if self.outputs.is_empty()
+            && !matches!(action, KeyAction::Quit | KeyAction::VtSwitch(_))
+        {
+            return;
+        }
         // While locked, no action runs — not even from an IPC client (keybinds
         // are already swallowed by the locked guard in the key filter).
         if self.locked {

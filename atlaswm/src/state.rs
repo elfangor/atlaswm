@@ -740,6 +740,26 @@ impl AtlasState {
         self.config.resolved_mod_for(self.is_session())
     }
 
+    /// Returns the state for the active output, falling back to `outputs[0]`.
+    ///
+    /// # Precondition — callers MUST guard against headless state
+    ///
+    /// The `outputs[0]` fallback **panics** when `self.outputs` is empty (i.e.
+    /// the last monitor was unplugged and not yet re-plugged).  Every code path
+    /// that can be reached while headless must guard with:
+    ///
+    /// ```ignore
+    /// if self.outputs.is_empty() { return; }
+    /// ```
+    ///
+    /// Guarded call sites (reference list — keep it current):
+    /// - `sync_layout` (state.rs) — the canonical choke point
+    /// - `pointer_moved` / `TouchDown` / `TouchMotion` (input.rs)
+    /// - `handle_action` (input.rs)
+    /// - IPC `"viewport"` query arm (ipc.rs)
+    ///
+    /// A full refactor to `Option`-returning accessors is out of scope; use the
+    /// guard pattern above instead.
     pub fn active_output_state(&self) -> &OutputState {
         self.output_by_id(self.active_output)
             .unwrap_or_else(|| &self.outputs[0])
