@@ -2863,6 +2863,16 @@ impl AtlasState {
             }
         }
 
+        // Headless guard: if the last camera was just torn down there is nothing
+        // to position or focus on-screen.  All output-independent work above
+        // (window placements, tab strips, float z-order) has already run;
+        // skip only the camera-dependent tail so no code path indexes an empty
+        // `outputs` Vec (active_output_state / viewport both fall back to
+        // outputs[0], which panics when the Vec is empty).
+        if self.outputs.is_empty() {
+            return;
+        }
+
         // Fullscreen: size the window to its HOME output (whichever output
         // shows its plane) and keep it OUT of the Space — the per-output
         // render draws it directly, screen-space + full-output, above the bar

@@ -339,7 +339,20 @@ pub fn init_drm(
                     }
                 }
                 UdevEvent::Removed { device_id } => {
-                    tracing::debug!("udev device removed: {device_id} (teardown is Task 5+)");
+                    let Ok(node) = DrmNode::from_dev_id(device_id) else { return };
+                    // Tear down every camera on this device, then drop it.
+                    let victims: Vec<(OutputId, crtc::Handle)> =
+                        if let Some(crate::backend::Backend::Drm(backend)) = data.backend.as_ref() {
+                            backend.devices.get(&node)
+                                .map(|d| d.surfaces.iter().map(|(c, s)| (s.output_id, *c)).collect())
+                                .unwrap_or_default()
+                        } else { Vec::new() };
+                    for (id, crtc) in victims {
+                        teardown_camera(data, node, crtc, id);
+                    }
+                    if let Some(crate::backend::Backend::Drm(backend)) = data.backend.as_mut() {
+                        backend.devices.remove(&node);
+                    }
                 }
             }
         })
