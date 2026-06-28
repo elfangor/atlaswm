@@ -723,8 +723,8 @@ fn assign_crtcs(drm: &DrmDevice) -> Vec<(connector::Info, crtc::Handle)> {
 /// the mode), map the output into the space, and kick off the first frame
 /// (which starts the vblank render cycle).
 ///
-/// All outputs are stacked at the same origin for now and show the active
-/// plane; per-output positioning + plane attachment is Phase 3.
+/// Each output advertises its `global_pos` (laid out left-to-right) as its
+/// logical position and shows its attached plane.
 fn connector_connected(
     state: &mut crate::AtlasState,
     node: DrmNode,
@@ -756,16 +756,26 @@ fn connector_connected(
         },
     );
     let _global = output.create_global::<crate::AtlasState>(&state.display_handle);
-    // Stack every output at (0,0) for now; multi-output positioning is
-    // Phase 3. The transform comes from the per-output config
+    // The output's origin in the combined screen space: an explicit config
+    // position (`outputs { "<name>" x=.. y=.. }`) wins; otherwise lay it out
+    // left-to-right where the others end. This is what `wl_output.geometry` /
+    // `xdg-output.logical_position` advertise, so multi-output clients (grim,
+    // slurp) see the monitors side-by-side instead of stacked — and it matches
+    // the `global_pos` the pointer already roams (stored on OutputState below).
+    let global_pos = state
+        .configured_output_pos(&name)
+        .unwrap_or_else(|| (state.next_global_x(), 0).into());
+    // The transform comes from the per-output config
     // (`outputs { "<name>" transform="90" }`); Normal is the native pass-
     // through. DrmCompositor (built with &output below) rotates scan-out for
     // a 90/180/270 panel.
-    let position = (0, 0);
     let transform = state.configured_output_transform(&name);
     output.set_preferred(wl_mode);
-    output.change_current_state(Some(wl_mode), Some(transform), None, Some(position.into()));
-    state.space.map_output(&output, position);
+    output.change_current_state(Some(wl_mode), Some(transform), None, Some(global_pos));
+    // The Space mapping stays at origin here; `sync_layout` remaps the active
+    // output to its viewport pan (for surface enter/leave + render culling),
+    // which is a separate concern from the advertised position above.
+    state.space.map_output(&output, (0, 0));
 
     // Create the DrmSurface + DrmCompositor for this crtc. The renderer's
     // dmabuf formats drive the scan-out format intersection; the allocator
@@ -804,13 +814,7 @@ fn connector_connected(
     // Register the OutputState (output-owned viewport, sized to the mode)
     // and remember its index.
     let output_idx = state.outputs.len();
-    // Position in the combined screen space (Phase 3): an explicit config
-    // position (`outputs { "<name>" x=.. y=.. }`) wins; otherwise lay it out
-    // left-to-right where the others end. (Space/wl_output stay at origin for
-    // now — only the pointer/cursor use global_pos.)
-    let global_pos = state
-        .configured_output_pos(&name)
-        .unwrap_or_else(|| (state.next_global_x(), 0).into());
+    // `global_pos` was computed above (and advertised via change_current_state).
     // Startup plane (Phase 3d): a remembered view from a prior session wins
     // (restored on replug); otherwise config `outputs { "<name>" plane=N }`
     // (1-based, autocreated) or the active plane by default.

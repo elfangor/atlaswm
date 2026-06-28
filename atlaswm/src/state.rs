@@ -2188,10 +2188,13 @@ impl AtlasState {
                 );
                 geometry_changed = true;
             }
-            // Position: an explicit config x/y wins; recompute global_pos.
+            // Position: an explicit config x/y wins; recompute global_pos and
+            // re-advertise it (wl_output.geometry / xdg-output.logical_position)
+            // so multi-output clients (grim, slurp) follow a live reposition.
             if let Some(pos) = self.configured_output_pos(&name) {
                 if self.outputs[idx].global_pos != pos {
                     self.outputs[idx].global_pos = pos;
+                    self.outputs[idx].output.change_current_state(None, None, None, Some(pos));
                     geometry_changed = true;
                 }
             }
