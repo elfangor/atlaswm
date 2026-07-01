@@ -508,6 +508,7 @@ impl AtlasState {
                     .get_keyboard()
                     .unwrap()
                     .current_focus()
+                    .and_then(|f| f.wl_surface().map(|c| c.into_owned()))
                     .as_ref()
                     == Some(&surface);
                 if focused_here {
@@ -965,12 +966,13 @@ impl AtlasState {
                             }
                         } else {
                             self.space.raise_element(&window, true);
-                            // `wl_surface()` covers both Wayland and X11; an X11
-                            // override-redirect surface CAN take keyboard focus
-                            // here (e.g. a menu wanting key events).
+                            // Focus by surface kind: an X11 window (incl. an
+                            // override-redirect menu wanting key events) is
+                            // focused as an X11Surface so smithay sets the X11
+                            // input focus / take-focus; Wayland as before.
                             keyboard.set_focus(
                                 self,
-                                window.wl_surface().map(|s| s.into_owned()),
+                                crate::focus::KeyboardFocusTarget::for_window(&window),
                                 serial,
                             );
                         }
@@ -985,7 +987,11 @@ impl AtlasState {
                                 }
                             }
                         });
-                        keyboard.set_focus(self, Option::<WlSurface>::None, serial);
+                        keyboard.set_focus(
+                            self,
+                            Option::<crate::focus::KeyboardFocusTarget>::None,
+                            serial,
+                        );
                     }
                 };
 

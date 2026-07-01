@@ -448,10 +448,12 @@ impl XwmHandlerImpl for AtlasState {
         // Only an X client whose window currently holds keyboard focus may read
         // the Wayland selection (and only for this xwm) — a background X app
         // shouldn't be able to snoop the clipboard.
+        use smithay::wayland::seat::WaylandFocus;
         let Some(keyboard) = self.seat.get_keyboard() else {
             return false;
         };
-        let Some(surface) = keyboard.current_focus() else {
+        let Some(surface) = keyboard.current_focus().and_then(|f| f.wl_surface().map(|c| c.into_owned()))
+        else {
             return false;
         };
         self.id_for_surface(&surface)

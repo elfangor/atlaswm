@@ -77,7 +77,7 @@ impl SessionLockHandler for AtlasState {
         // Give it keyboard focus so the user can type their password.
         let keyboard = self.seat.get_keyboard().unwrap();
         let serial = SERIAL_COUNTER.next_serial();
-        keyboard.set_focus(self, Some(surface.wl_surface().clone()), serial);
+        keyboard.set_focus(self, Some(surface.wl_surface().clone().into()), serial);
         if let Some(name) = name {
             // Replace any prior surface for this output (re-lock / re-create).
             self.lock_surfaces.retain(|(n, _)| n != &name);

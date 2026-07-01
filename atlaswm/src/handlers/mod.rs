@@ -35,7 +35,7 @@ use smithay::{
 };
 
 impl SeatHandler for AtlasState {
-    type KeyboardFocus = WlSurface;
+    type KeyboardFocus = crate::focus::KeyboardFocusTarget;
     type PointerFocus = WlSurface;
     type TouchFocus = WlSurface;
 
@@ -53,9 +53,15 @@ impl SeatHandler for AtlasState {
         self.schedule_render();
     }
 
-    fn focus_changed(&mut self, seat: &Seat<Self>, focused: Option<&WlSurface>) {
+    fn focus_changed(&mut self, seat: &Seat<Self>, focused: Option<&Self::KeyboardFocus>) {
+        use smithay::wayland::seat::WaylandFocus;
         let dh = &self.display_handle;
-        let client = focused.and_then(|s| dh.get_client(s.id()).ok());
+        // The selection follows the focused surface's client; an X11 focus
+        // target resolves to its backing wl_surface (None until XWayland binds
+        // one, which is fine — no client, no selection focus).
+        let client = focused
+            .and_then(|f| f.wl_surface())
+            .and_then(|s| dh.get_client(s.id()).ok());
         set_data_device_focus(dh, seat, client.clone());
         // The primary selection (middle-click paste) follows keyboard focus
         // the same way the clipboard does.

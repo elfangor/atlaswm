@@ -5,6 +5,7 @@ mod autolock;
 mod backend;
 mod config;
 mod cursor;
+mod focus;
 mod gather;
 mod grabs;
 mod handlers;

@@ -3416,20 +3416,22 @@ impl AtlasState {
 
         let keyboard = self.seat.get_keyboard().unwrap();
         let serial = smithay::utils::SERIAL_COUNTER.next_serial();
-        // The focus target is the window's wl_surface (WaylandFocus), so an X11
-        // window can hold keyboard focus too once XWayland lands. Identical for
-        // Wayland windows.
+        // Focus the window as a `KeyboardFocusTarget`, dispatching on its
+        // surface kind: an X11 window is focused as an `X11Surface` so smithay
+        // sets the X11 input focus / sends WM_TAKE_FOCUS per the ICCCM input
+        // model (a globally-active game like PoE2 gets keys only this way); a
+        // Wayland window focuses via its wl_surface exactly as before.
         let target = focused
             .as_ref()
-            .and_then(|w| w.wl_surface().map(|c| c.into_owned()));
-        // set_focus consumes `target`; keep a copy for the escape-hatch check.
-        let target_for_unlock = target.clone();
+            .and_then(crate::focus::KeyboardFocusTarget::for_window);
+        // Keep the focused wl_surface for the escape-hatch check below.
+        let focused_surface = target.as_ref().and_then(|t| t.wl_surface().map(|c| c.into_owned()));
         keyboard.set_focus(self, target, serial);
 
         // Escape hatch: a focus change off the constrained surface frees the
         // pointer (the keyboard is never locked, so any focus keybind works).
         if let Some(s) = self.constrained_pointer_surface.clone() {
-            if target_for_unlock.as_ref() != Some(&s) {
+            if focused_surface.as_ref() != Some(&s) {
                 self.deactivate_pointer_constraint();
             }
         }

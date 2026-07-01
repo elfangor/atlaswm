@@ -163,7 +163,7 @@ pub fn handle_layer_commit(state: &mut AtlasState, surface: &WlSurface) {
     if exclusive {
         if let Some(keyboard) = state.seat.get_keyboard() {
             let serial = smithay::utils::SERIAL_COUNTER.next_serial();
-            keyboard.set_focus(state, Some(surface.clone()), serial);
+            keyboard.set_focus(state, Some(surface.clone().into()), serial);
         }
     }
 }
