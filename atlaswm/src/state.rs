@@ -2321,7 +2321,8 @@ impl AtlasState {
                 continue;
             };
             let (cx, cy) = self.x11_screen_pos(id, atlas_layout::Point { x: rect.x, y: rect.y });
-            Self::configure_window(&window, cx, cy, rect.w, rect.h);
+            // X11-only path (filtered above); the tiled flag is a no-op here.
+            Self::configure_window(&window, cx, cy, rect.w, rect.h, false);
         }
     }
 
@@ -2330,15 +2331,39 @@ impl AtlasState {
     /// avoids redundant configures); X11 windows are configured to the full
     /// plane-space rect `(x, y, w, h)` (they don't self-size and live at plane
     /// coordinates, the same coords the Space maps the `Window` to — the
-    /// renderer offsets by the viewport). The Wayland arm is byte-identical to
-    /// the inline code it replaces.
-    pub(crate) fn configure_window(window: &Window, x: i32, y: i32, w: i32, h: i32) {
+    /// renderer offsets by the viewport).
+    ///
+    /// `tiled` sets the four `Tiled*` edge states on the toplevel. A bare
+    /// configure size is only a *hint*: a plain toplevel (Firefox, native
+    /// Wayland) may ignore it and keep its own remembered size, leaving the
+    /// slot-drawn border out of sync with the content. Advertising all four
+    /// tiled edges makes the size binding so the client fills its tile. Floats
+    /// (and the fullscreen window) pass `false` to keep those states clear —
+    /// they self-size. The flag only affects Wayland toplevels; X11 windows are
+    /// sized authoritatively and ignore it.
+    pub(crate) fn configure_window(window: &Window, x: i32, y: i32, w: i32, h: i32, tiled: bool) {
+        use smithay::reexports::wayland_protocols::xdg::shell::server::xdg_toplevel::State as XdgState;
         match window.underlying_surface() {
             smithay::desktop::WindowSurface::Wayland(toplevel) => {
                 let new_size = Some((w, h).into());
                 let changed = toplevel.with_pending_state(|s| {
-                    let changed = s.size != new_size;
+                    let mut changed = s.size != new_size;
                     s.size = new_size;
+                    // set/unset return whether they mutated the set, so a
+                    // float↔tile transition re-triggers a configure even when
+                    // the size is unchanged.
+                    for edge in [
+                        XdgState::TiledLeft,
+                        XdgState::TiledRight,
+                        XdgState::TiledTop,
+                        XdgState::TiledBottom,
+                    ] {
+                        changed |= if tiled {
+                            s.states.set(edge)
+                        } else {
+                            s.states.unset(edge)
+                        };
+                    }
                     changed
                 });
                 if changed {
@@ -2824,7 +2849,10 @@ impl AtlasState {
             } else {
                 (rect.x, rect.y)
             };
-            Self::configure_window(&window, cx, cy, rect.w, rect.h);
+            // A tiled window is told it's tiled so the client honors the slot
+            // size; a float self-sizes (its border is tracked on commit).
+            let tiled = !self.active_layout().is_floating(*id);
+            Self::configure_window(&window, cx, cy, rect.w, rect.h, tiled);
             // Record the slot assigned THIS sync (unconditionally, so the test
             // below is valid even after animations were toggled off then on).
             // `insert` returns last sync's slot for this window — `None` on its
@@ -2958,8 +2986,9 @@ impl AtlasState {
                     // Fullscreen renders screen-space at the output origin
                     // (`fullscreen_elements`), so configure the X11 window at the
                     // X-screen origin — that places its pointer mapping correctly.
-                    // The Wayland arm uses only the size.
-                    Self::configure_window(&window, 0, 0, w, h);
+                    // The Wayland arm uses only the size. Not tiled: the
+                    // fullscreen window carries the Fullscreen state instead.
+                    Self::configure_window(&window, 0, 0, w, h, false);
                 }
                 // On the active plane, map it at the viewport origin at full
                 // size so POINTER hit-testing (surface_under, via the Space)
