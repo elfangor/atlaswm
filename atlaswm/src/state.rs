@@ -823,9 +823,10 @@ impl AtlasState {
     // ── Multi-output screen layout (M5 Phase 3) ───────────────────────
 
     /// An output's LOGICAL size: the raw mode rotated by the output transform
-    /// (a 90/270 transform makes it H×W — a portrait monitor). This is what
-    /// the combined-screen layout, the pointer clamp, and the viewport all use
-    /// — never the raw mode. Normal/180 = the raw mode (byte-identical).
+    /// (a 90/270 transform makes it H×W — a portrait monitor) and divided by
+    /// the output scale. This is what the combined-screen layout, the pointer
+    /// clamp, and the viewport all use — never the raw mode. Normal/180 +
+    /// scale 1 = the raw mode (byte-identical).
     pub fn output_size(&self, idx: usize) -> smithay::utils::Size<i32, Logical> {
         let Some(o) = self.outputs.get(idx) else {
             return (0, 0).into();
@@ -840,7 +841,16 @@ impl AtlasState {
             Transform::_90 | Transform::_270 | Transform::Flipped90 | Transform::Flipped270
         );
         let s = atlas_layout::rotated_output_size(m.size.w, m.size.h, quarter);
-        (s.w, s.h).into()
+        let scale = o.output.current_scale().integer_scale();
+        (s.w / scale, s.h / scale).into()
+    }
+
+    /// An output's integer scale (1 if none advertised). Physical size = logical × this.
+    pub fn output_scale(&self, idx: usize) -> i32 {
+        self.outputs
+            .get(idx)
+            .map(|o| o.output.current_scale().integer_scale())
+            .unwrap_or(1)
     }
 
     /// An output's rect in the combined screen space.

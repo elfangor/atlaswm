@@ -1105,11 +1105,13 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
     // Replaces the raw mode size for the cursor hit-test and region extent.
     // CAUTION (Task 6): whether the region extent should be logical or physical
     // on a rotated output is confirmed on hardware — logical matches the content
-    // layout space.
+    // layout space. physical = logical × scale (state.output_size is logical;
+    // this backend derives the physical extent by multiplying back up).
     let logical_size = state.output_size(output_idx);
+    let scale = state.output_scale(output_idx);
     let size = smithay::utils::Size::<i32, smithay::utils::Physical>::from((
-        logical_size.w,
-        logical_size.h,
+        logical_size.w * scale,
+        logical_size.h * scale,
     ));
 
     // A fullscreen window whose home plane is the one THIS output shows
