@@ -846,7 +846,10 @@ impl AtlasState {
         let scale = o.output.current_scale().integer_scale();
         // Truncating division: expected modes are even multiples of the
         // configured scale, so no runtime guard for a non-exact remainder.
-        (s.w / scale, s.h / scale).into()
+        // Floor each dimension at 1: an absurd configured scale larger than the
+        // mode would otherwise yield a 0-sized logical canvas (never valid), so
+        // clamp rather than propagate a degenerate size into the layout.
+        ((s.w / scale).max(1), (s.h / scale).max(1)).into()
     }
 
     /// An output's integer scale (1 if none advertised). Physical size = logical × this.
