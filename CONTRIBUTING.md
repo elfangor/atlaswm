@@ -43,6 +43,27 @@ atlaswm splits cleanly into "pure, provable" and "needs a running compositor"
 A change that "passes tests" but only touches the shell still needs a manual
 run. Say so honestly in the commit/PR if a manual gate is pending.
 
+### `atlas-layout` panic policy: document-and-keep
+
+`atlas-layout` asserts its invariants with `unwrap`/`expect`/`debug_assert!` —
+these are part of its TDD discipline, flagging "the tests were supposed to
+guarantee this can't happen." But the crate runs **in-process in the shell**,
+so a layout panic reached via `handle_action` crashes the whole session.
+
+We deliberately **do not** wrap the per-action layout call in
+`catch_unwind`: after a panic in a `&mut self` method the layout may be left
+half-mutated, and resuming from inconsistent state is worse than a clean exit.
+A crash beats silent corruption.
+
+So the policy is **document-and-keep, with convert-on-first-sighting**:
+
+- Keep the invariant panics in the pure crate — they earn their place.
+- The **first time** a layout panic is actually hit by real input in daily
+  use, convert *that specific path* to a graceful `debug_assert!` +
+  early-return. Treat the first real crash as the signal to harden that path —
+  not as a reason to blanket-soften every invariant, and not as something to
+  pre-emptively audit away.
+
 ## Feature workflow
 
 Non-trivial features go spec → plan → implement:
