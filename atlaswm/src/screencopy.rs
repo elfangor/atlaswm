@@ -90,6 +90,14 @@ pub fn is_full_output(region: Rectangle<i32, BufferCoord>, out_w: i32, out_h: i3
 /// transform (a 90/270 panel captures H×W). `OutputDamageTracker::from_output`
 /// renders at exactly this size, so the advertised + allocated buffers must
 /// match it. Normal/180 = the raw mode.
+///
+/// This is deliberately PHYSICAL (full-resolution), not logical: the raw
+/// `current_mode()` size is never divided by the output scale (unlike
+/// `AtlasState::output_size`). wlr-screencopy captures at native output
+/// resolution regardless of scale — that's the convention every wlr-screencopy
+/// client (grim, wf-recorder, xdg-desktop-portal-wlr) expects, and matches
+/// what `OutputDamageTracker::from_output` renders into (it also reads the
+/// raw mode). At scale 1, physical == logical (no-op).
 fn capture_size(output: &Output) -> Option<Size<i32, BufferCoord>> {
     let mode = output.current_mode()?;
     let t = output.current_transform();
@@ -137,7 +145,12 @@ impl Dispatch<ZwlrScreencopyManagerV1, ()> for AtlasState {
                 width,
                 height,
             } => {
-                let region = Rectangle::new(Point::from((x, y)), Size::from((width, height)));
+                // Per wlr-screencopy-unstable-v1: "The region is given in
+                // output logical coordinates, see xdg_output.logical_size" —
+                // NOT buffer/physical coordinates. Tagged `Logical` here;
+                // `begin_screencopy` converts to the physical capture buffer's
+                // `BufferCoord` space once the output (and its scale) resolves.
+                let region = Rectangle::<i32, Logical>::new(Point::from((x, y)), Size::from((width, height)));
                 state.begin_screencopy(frame, overlay_cursor != 0, output, Some(region), data_init);
             }
             zwlr_screencopy_manager_v1::Request::Destroy => {}
@@ -156,7 +169,7 @@ impl AtlasState {
         frame: New<ZwlrScreencopyFrameV1>,
         overlay_cursor: bool,
         output: smithay::reexports::wayland_server::protocol::wl_output::WlOutput,
-        region_req: Option<Rectangle<i32, BufferCoord>>,
+        region_req: Option<Rectangle<i32, Logical>>,
         data_init: &mut DataInit<'_, Self>,
     ) {
         let resolved = Output::from_resource(&output);
@@ -168,7 +181,22 @@ impl AtlasState {
             .and_then(capture_size)
             .map(|s| Rectangle::new(Point::from((0, 0)), s))
             .unwrap_or_else(|| Rectangle::new(Point::from((0, 0)), Size::from((0, 0))));
-        let region = region_req.unwrap_or(full);
+        // `region_req` arrives in OUTPUT LOGICAL coordinates (the protocol's
+        // contract — see the comment at the `CaptureOutputRegion` match arm);
+        // `capture_size`/`full` above are PHYSICAL (buffer) coordinates. Scale
+        // the request up by the output's integer scale before using it as a
+        // `BufferCoord` region against the physical capture. Unresolved output
+        // → 1 (irrelevant: `resolved` being `None` fails the frame right below
+        // regardless of what `region` computed to). At scale 1 this is the
+        // identity — logical == physical.
+        let scale = resolved.as_ref().map(|o| o.current_scale().integer_scale()).unwrap_or(1);
+        let region = match region_req {
+            Some(r) => Rectangle::new(
+                Point::from((r.loc.x * scale, r.loc.y * scale)),
+                Size::from((r.size.w * scale, r.size.h * scale)),
+            ),
+            None => full,
+        };
         let frame = data_init.init(
             frame,
             ScreencopyFrameData { output: resolved.clone(), overlay_cursor, region },

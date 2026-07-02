@@ -301,7 +301,19 @@ pub fn init_winit(
                     // RescaleRenderElement that maps a window at `loc` to
                     // `content_origin + loc * scale` (origin =
                     // content_origin / (1 - scale), the rescale fixed point).
-                    let out_size = atlas_layout::Size { w: size.w, h: size.h };
+                    //
+                    // `overview_grid` is pure LOGICAL math (see its doc
+                    // comment), so it's fed the LOGICAL output size —
+                    // `state.output_size(0)` — NOT the raw physical `size`
+                    // above (that's the winit window's physical pixel size,
+                    // `size.w/h = logical.w/h * scale`; feeding it here would
+                    // mix physical cell extents against the logical window
+                    // `Rect`s `plane_bbox` reads, corrupting the content-fit
+                    // ratio at scale != 1). This also keeps the grid in sync
+                    // with the hit-test grid (`input.rs`'s
+                    // `active_plane_layout().reference_size()`, also logical).
+                    let out_logical = state.output_size(0);
+                    let out_size = atlas_layout::Size { w: out_logical.w, h: out_logical.h };
                     let planes: Vec<(
                         crate::state::PlaneId,
                         Vec<(atlas_layout::WindowId, atlas_layout::Rect)>,
@@ -320,6 +332,10 @@ pub fn init_winit(
                     // the hovered cell index up front (off `state.overview_drag`
                     // + `state.last_pointer_screen`), BEFORE the renderer is
                     // bound, so the highlight buffers below can fold it in.
+                    // HIT-TEST, not a render position: `state.last_pointer_screen`
+                    // is LOGICAL (input never sees output scale) and `grid` is now
+                    // LOGICAL too (see above) — deliberately UNSCALED, logical vs
+                    // logical, matching `input.rs`'s `overview_hit` calls.
                     let drag_target: Option<usize> = state.overview_drag.as_ref().and_then(|d| {
                         let s = state.last_pointer_screen;
                         let moved = (s.x as i32 - d.start_screen.x).abs()
@@ -343,8 +359,12 @@ pub fn init_winit(
                     // BEFORE binding the renderer, so the per-window render
                     // loop never borrows `state.windows` while the renderer
                     // (off `state.backend`) is live. Window is Arc-backed —
-                    // clone is cheap. Pairs run parallel to `grid`.
-                    let cell_windows: Vec<Vec<(Point<i32, Physical>, Window)>> = grid
+                    // clone is cheap. Pairs run parallel to `grid`. `loc` is
+                    // LOGICAL (a delta between two logical `Rect`s from
+                    // `atlas_layout`) — `atlas_layout::Point`, not a
+                    // `smithay` `Physical` point; converted at each render
+                    // use site below via `logical_to_physical`.
+                    let cell_windows: Vec<Vec<(atlas_layout::Point, Window)>> = grid
                         .iter()
                         .zip(planes.iter())
                         .map(|(cell, (_pid, placements))| {
@@ -357,10 +377,10 @@ pub fn init_winit(
                                         .find(|(w, _)| w == id)
                                         .map(|(_, w)| {
                                             (
-                                                Point::<i32, Physical>::from((
-                                                    prect.x - cell.bbox.x,
-                                                    prect.y - cell.bbox.y,
-                                                )),
+                                                atlas_layout::Point {
+                                                    x: prect.x - cell.bbox.x,
+                                                    y: prect.y - cell.bbox.y,
+                                                },
                                                 w.clone(),
                                             )
                                         })
@@ -379,7 +399,13 @@ pub fn init_winit(
                     // harmless (the bars overlap exactly).
                     const HL: i32 = 3;
                     let frame_bars = |r: atlas_layout::Rect| {
-                        // top, bottom, left, right (output coords).
+                        // top, bottom, left, right (LOGICAL output coords —
+                        // `r` = a grid cell, now logical). Position converts
+                        // to physical here; the buffer's (w, h) STAYS logical
+                        // — `SolidColorRenderElement::from_buffer` below is
+                        // handed `scale` and expands the buffer's logical
+                        // size to physical itself (same contract as the
+                        // tab-strip buffers in `output_elements`).
                         [
                             (r.x, r.y, r.w, HL),
                             (r.x, r.y + r.h - HL, r.w, HL),
@@ -389,7 +415,7 @@ pub fn init_winit(
                         .into_iter()
                         .map(|(x, y, w, h)| {
                             (
-                                Point::<i32, Physical>::from((x, y)),
+                                crate::render::logical_to_physical((x, y), scale),
                                 SolidColorBuffer::new((w, h), accent),
                             )
                         })
@@ -425,7 +451,7 @@ pub fn init_winit(
                                     .layout
                                     .rect_of(e.window)?;
                                 let p = crate::overview::overview_label_pos(&grid, plane, r)?;
-                                Some((e.label, Point::<i32, Physical>::from((p.x, p.y))))
+                                Some((e.label, crate::render::logical_to_physical((p.x, p.y), scale)))
                             })
                             .collect();
                         label_badges(&mut state.font, &placed, sz, fg, bg)
@@ -444,7 +470,7 @@ pub fn init_winit(
                         let solid = SolidColorRenderElement::from_buffer(
                             buffer,
                             *pos,
-                            1.0,
+                            scale as f64,
                             1.0,
                             Kind::Unspecified,
                         );
@@ -472,22 +498,30 @@ pub fn init_winit(
                             continue;
                         }
                         for (loc, window) in windows {
+                            // `cell.content_origin` and `loc` (this window's
+                            // offset within the plane's content bbox) are both
+                            // LOGICAL — convert to physical here, at the render
+                            // site, same as the main path.
                             let (render_loc, origin, rescale) = if s >= NEAR_ONE {
                                 (
-                                    Point::<i32, Physical>::from((
-                                        cell.content_origin.x + loc.x,
-                                        cell.content_origin.y + loc.y,
-                                    )),
+                                    crate::render::logical_to_physical(
+                                        (cell.content_origin.x + loc.x, cell.content_origin.y + loc.y),
+                                        scale,
+                                    ),
                                     Point::<i32, Physical>::from((0, 0)),
                                     1.0_f64,
                                 )
                             } else {
+                                let content_origin_phys = crate::render::logical_to_physical(
+                                    (cell.content_origin.x, cell.content_origin.y),
+                                    scale,
+                                );
                                 let denom = 1.0 - s;
                                 let origin = Point::<i32, Physical>::from((
-                                    (cell.content_origin.x as f64 / denom) as i32,
-                                    (cell.content_origin.y as f64 / denom) as i32,
+                                    (content_origin_phys.x as f64 / denom) as i32,
+                                    (content_origin_phys.y as f64 / denom) as i32,
                                 ));
-                                (*loc, origin, s)
+                                (crate::render::logical_to_physical((loc.x, loc.y), scale), origin, s)
                             };
                             let win_elems: Vec<WaylandSurfaceRenderElement<GlesRenderer>> = window
                                 .render_elements(renderer, render_loc, Scale::from(scale as f64), 1.0);

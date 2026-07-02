@@ -46,6 +46,17 @@ pub fn plane_bbox(placements: &[(WindowId, Rect)]) -> Rect {
 }
 
 /// Grid layout for `planes` (in pool order) on an `output`-sized screen.
+///
+/// Pure LOGICAL-space math throughout: `output` is the output's LOGICAL size
+/// (`AtlasState::output_size`), and every `OverviewCell` field it returns
+/// (`cell`, `bbox`, `content_origin`) is a LOGICAL coordinate — this module
+/// never sees the output scale. Render sites (winit.rs / backend/drm/mod.rs)
+/// convert a cell's positions to PHYSICAL via `crate::render::logical_to_physical`
+/// at the point they're handed to the renderer; input sites (input.rs) hit-test
+/// directly in logical space against the (also logical) pointer position. Kept
+/// this way deliberately — the "logical-canonical, scale applied only at the
+/// render boundary" split documented in
+/// `docs/superpowers/specs/2026-07-02-output-scale-design.md`.
 pub fn overview_grid(planes: &[(PlaneId, Vec<(WindowId, Rect)>)], output: Size) -> Vec<OverviewCell> {
     let n = planes.len();
     if n == 0 {

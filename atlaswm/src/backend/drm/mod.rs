@@ -1059,10 +1059,13 @@ fn frame_finished(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
 type OvPoint = smithay::utils::Point<i32, smithay::utils::Physical>;
 /// Pre-resolved global-overview render data (grid cells, per-cell cloned
 /// windows + offsets, active-plane accent-frame buffers), captured before the
-/// renderer borrow. `None` unless the overview is open.
+/// renderer borrow. `None` unless the overview is open. The per-cell window
+/// offsets are `atlas_layout::Point` (LOGICAL — a delta between two logical
+/// `Rect`s), converted to `OvPoint` (physical) at the render use site; the
+/// accent-frame positions are already `OvPoint` (converted at construction).
 type OverviewPrep = (
     Vec<crate::overview::OverviewCell>,
-    Vec<Vec<(OvPoint, smithay::desktop::Window)>>,
+    Vec<Vec<(atlas_layout::Point, smithay::desktop::Window)>>,
     Vec<(OvPoint, SolidColorBuffer)>,
 );
 
@@ -1203,7 +1206,13 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
         let placed: Vec<(char, smithay::utils::Point<i32, smithay::utils::Physical>)> =
             if state.overview {
                 // Overview: each badge at its window's centre in the grid cell.
-                let out_size = atlas_layout::Size { w: size.w, h: size.h };
+                // `overview_grid` is pure LOGICAL math (see its doc comment) —
+                // feed it the LOGICAL output size (`logical_size`, computed
+                // above), not the PHYSICAL `size` (= logical * scale); mixing
+                // physical cell extents against the logical window `Rect`s
+                // `plane_bbox` reads would corrupt the content-fit ratio at
+                // scale != 1.
+                let out_size = atlas_layout::Size { w: logical_size.w, h: logical_size.h };
                 let planes: Vec<(
                     crate::state::PlaneId,
                     Vec<(atlas_layout::WindowId, atlas_layout::Rect)>,
@@ -1219,7 +1228,7 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
                         let plane = *state.window_plane.get(&e.window)?;
                         let r = state.planes.iter().find(|p| p.id == plane)?.layout.rect_of(e.window)?;
                         let p = crate::overview::overview_label_pos(&grid, plane, r)?;
-                        Some((e.label, smithay::utils::Point::from((p.x, p.y))))
+                        Some((e.label, crate::render::logical_to_physical((p.x, p.y), scale)))
                     })
                     .collect()
             } else {
@@ -1284,7 +1293,9 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
     // the same ordering the winit overview render uses. `None` unless the
     // overview is open; the active plane gets a thin accent frame.
     let overview_prep: Option<OverviewPrep> = if state.overview {
-        let out_size = atlas_layout::Size { w: size.w, h: size.h };
+        // LOGICAL output size — see the comment on the label pre-resolution
+        // block above (same fix, same reasoning).
+        let out_size = atlas_layout::Size { w: logical_size.w, h: logical_size.h };
         let planes: Vec<(
             crate::state::PlaneId,
             Vec<(atlas_layout::WindowId, atlas_layout::Rect)>,
@@ -1294,7 +1305,10 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
             .map(|p| (p.id, p.layout.placements()))
             .collect();
         let grid = crate::overview::overview_grid(&planes, out_size);
-        let cell_windows: Vec<Vec<(OvPoint, smithay::desktop::Window)>> = grid
+        // `loc` (window offset within the plane's content bbox) is LOGICAL —
+        // `atlas_layout::Point`, not a `smithay` `Physical` point; converted
+        // at each render use site below via `logical_to_physical`.
+        let cell_windows: Vec<Vec<(atlas_layout::Point, smithay::desktop::Window)>> = grid
             .iter()
             .zip(planes.iter())
             .map(|(cell, (_pid, placements))| {
@@ -1303,7 +1317,10 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
                     .filter_map(|(id, prect)| {
                         state.windows.iter().find(|(w, _)| w == id).map(|(_, w)| {
                             (
-                                OvPoint::from((prect.x - cell.bbox.x, prect.y - cell.bbox.y)),
+                                atlas_layout::Point {
+                                    x: prect.x - cell.bbox.x,
+                                    y: prect.y - cell.bbox.y,
+                                },
                                 w.clone(),
                             )
                         })
@@ -1312,6 +1329,11 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
             })
             .collect();
         // Active-plane accent frame: four thin bars around its cell.
+        // `r` (a grid cell) is LOGICAL; convert the bar's position to
+        // physical here, at construction — the buffer's (w, h) STAYS
+        // logical, expanded to physical by `from_buffer`'s scale arg at the
+        // render use site below (same contract as `output_elements`'s tab
+        // strips and the winit overview render).
         const HL: i32 = 3;
         let accent = state.config.tab_active;
         let mut highlights: Vec<(OvPoint, SolidColorBuffer)> = Vec::new();
@@ -1323,7 +1345,10 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
                 (r.x, r.y, HL, r.h),
                 (r.x + r.w - HL, r.y, HL, r.h),
             ] {
-                highlights.push((OvPoint::from((x, y)), SolidColorBuffer::new((w, h), accent)));
+                highlights.push((
+                    crate::render::logical_to_physical((x, y), scale),
+                    SolidColorBuffer::new((w, h), accent),
+                ));
             }
         }
         Some((grid, cell_windows, highlights))
@@ -1360,10 +1385,17 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
             RelocateRenderElement::from_element(ze, identity, Relocate::Relative)
         };
         let mut ov: Vec<LayerElement> = Vec::new();
-        // Accent frame first (topmost).
+        // Accent frame first (topmost). `pos` was converted to physical at
+        // construction (above), so the buffer's LOGICAL (w, h) is what needs
+        // expanding here — `scale`, not the `1.0` identity.
         for (pos, buffer) in highlights {
-            let solid =
-                SolidColorRenderElement::from_buffer(buffer, *pos, 1.0, 1.0, Kind::Unspecified);
+            let solid = SolidColorRenderElement::from_buffer(
+                buffer,
+                *pos,
+                scale as f64,
+                1.0,
+                Kind::Unspecified,
+            );
             ov.push(ov_layer(RescaleRenderElement::from_element(
                 AtlasRenderElement::Solid(solid),
                 identity,
@@ -1380,22 +1412,28 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
                 continue;
             }
             for (loc, window) in windows {
+                // `cell.content_origin` and `loc` are LOGICAL — convert to
+                // physical here, at the render site, same as the main path.
                 let (render_loc, origin_pt, rescale) = if s >= NEAR_ONE {
                     (
-                        OvPoint::from((
-                            cell.content_origin.x + loc.x,
-                            cell.content_origin.y + loc.y,
-                        )),
+                        crate::render::logical_to_physical(
+                            (cell.content_origin.x + loc.x, cell.content_origin.y + loc.y),
+                            scale,
+                        ),
                         identity,
                         1.0_f64,
                     )
                 } else {
+                    let content_origin_phys = crate::render::logical_to_physical(
+                        (cell.content_origin.x, cell.content_origin.y),
+                        scale,
+                    );
                     let denom = 1.0 - s;
                     let origin_pt = OvPoint::from((
-                        (cell.content_origin.x as f64 / denom) as i32,
-                        (cell.content_origin.y as f64 / denom) as i32,
+                        (content_origin_phys.x as f64 / denom) as i32,
+                        (content_origin_phys.y as f64 / denom) as i32,
                     ));
-                    (*loc, origin_pt, s)
+                    (crate::render::logical_to_physical((loc.x, loc.y), scale), origin_pt, s)
                 };
                 let win_elems: Vec<WaylandSurfaceRenderElement<GlesRenderer>> = window
                     .render_elements(
