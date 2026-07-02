@@ -305,10 +305,14 @@ submaps {
 // 3d: each monitor can show its own plane; omit = the shared active plane).
 // Optional transform="90"/"180"/"270" rotates that monitor (portrait); a
 // 90/270 monitor's logical size becomes H×W. (DRM session only.)
+// Optional scale=N (integer, default 1) sets HiDPI output scale; the mode is
+// N× the logical size, so a scale-2 4K (3840x2160) monitor occupies 1920x1080
+// logical — a neighbour to its right sits at x=1920, not x=3840.
 //
 // outputs {
 //     "DP-1"     x=0    y=0    plane=1
 //     "HDMI-A-1" x=1080 y=0    plane=2  transform="90"
+//     "DP-2"     x=1920 y=0    scale=2  // HiDPI: mode is 2× the logical size
 // }
 
 // Built-in auto-lock: after `timeout` seconds with no input, run `command`
@@ -390,7 +394,7 @@ pub struct Config {
     pub animation_easing: atlas_layout::Easing,
 }
 
-/// Per-output configuration (`outputs { "<name>" x=.. y=.. plane=N transform="90" }`).
+/// Per-output configuration (`outputs { "<name>" x=.. y=.. plane=N transform="90" scale=N }`).
 #[derive(Debug, Clone, PartialEq)]
 pub struct OutputCfg {
     pub name: String,
@@ -403,6 +407,10 @@ pub struct OutputCfg {
     /// are out of scope (v1). A 90/270 transform makes the output's *logical*
     /// size H×W.
     pub transform: smithay::utils::Transform,
+    /// Integer output scale (HiDPI). 1 = native (default). n means the mode is
+    /// n× the logical size; `wl_output.scale = n` is advertised so clients draw
+    /// n× buffers. Fractional is out of scope (v1).
+    pub scale: i32,
 }
 
 impl Default for Config {
@@ -1169,10 +1177,11 @@ fn collect(text: &str) -> Result<CollectResult, String> {
                     let mut y: Option<i32> = None;
                     let mut plane: Option<usize> = None;
                     let mut transform = smithay::utils::Transform::Normal;
+                    let mut scale: i32 = 1;
                     for entry in out_node.entries() {
                         let Some(key) = entry.name() else {
                             return Err(format!(
-                                "output {name:?}: expected x=/y=/plane=/transform= properties, not a bare argument"
+                                "output {name:?}: expected x=/y=/plane=/transform=/scale= properties, not a bare argument"
                             ));
                         };
                         match key.value() {
@@ -1204,6 +1213,13 @@ fn collect(text: &str) -> Result<CollectResult, String> {
                                 })?;
                                 transform = transform_from_str(&name, s)?;
                             }
+                            "scale" => {
+                                let v = parse_i32_entry(&format!("output {name} scale"), entry.value())?;
+                                if v < 1 {
+                                    return Err(format!("output {name:?}: scale must be >= 1, got {v}"));
+                                }
+                                scale = v;
+                            }
                             other => return Err(format!("output {name:?}: unknown key {other:?}")),
                         }
                     }
@@ -1214,6 +1230,7 @@ fn collect(text: &str) -> Result<CollectResult, String> {
                         pos: atlas_layout::Point { x, y },
                         plane,
                         transform,
+                        scale,
                     });
                 }
                 scalars.outputs = Some(out);
@@ -2137,12 +2154,14 @@ mod tests {
                     pos: atlas_layout::Point { x: 0, y: 0 },
                     plane: None,
                     transform: smithay::utils::Transform::Normal,
+                    scale: 1,
                 },
                 OutputCfg {
                     name: "HDMI-A-1".to_string(),
                     pos: atlas_layout::Point { x: 1920, y: 0 },
                     plane: Some(2),
                     transform: smithay::utils::Transform::Normal,
+                    scale: 1,
                 },
             ]
         );
@@ -2184,6 +2203,21 @@ mod tests {
         assert!(Config::parse("outputs { \"X\" x=0 y=0 transform=\"flipped\" }").is_err());
         // a non-string transform value is an error (transform=90 bare integer)
         assert!(Config::parse("outputs { \"X\" x=0 y=0 transform=90 }").is_err());
+    }
+
+    #[test]
+    fn output_scale_parses_and_defaults_to_one() {
+        let c = Config::parse(r##"outputs { "DP-1" x=0 y=0 scale=2 }"##).unwrap();
+        let o = c.outputs.iter().find(|o| o.name == "DP-1").unwrap();
+        assert_eq!(o.scale, 2);
+        let c2 = Config::parse(r##"outputs { "DP-1" x=0 y=0 }"##).unwrap();
+        assert_eq!(c2.outputs[0].scale, 1); // default
+    }
+
+    #[test]
+    fn output_scale_rejects_below_one() {
+        assert!(Config::parse(r##"outputs { "DP-1" x=0 y=0 scale=0 }"##).is_err());
+        assert!(Config::parse(r##"outputs { "DP-1" x=0 y=0 scale=-1 }"##).is_err());
     }
 
     #[test]

@@ -280,10 +280,14 @@ submaps {
 // 3d: each monitor can show its own plane; omit = the shared active plane).
 // Optional transform="90"/"180"/"270" rotates that monitor (portrait); a
 // 90/270 monitor's logical size becomes H×W. (DRM session only.)
+// Optional scale=N (integer, default 1) sets HiDPI output scale; the mode is
+// N× the logical size, so a scale-2 4K (3840x2160) monitor occupies 1920x1080
+// logical — a neighbour to its right sits at x=1920, not x=3840.
 //
 // outputs {
 //     "DP-1"     x=0    y=0    plane=1
 //     "HDMI-A-1" x=1080 y=0    plane=2  transform="90"
+//     "DP-2"     x=1920 y=0    scale=2  // HiDPI: mode is 2× the logical size
 // }
 
 // Built-in auto-lock: after `timeout` seconds with no input, run `command`

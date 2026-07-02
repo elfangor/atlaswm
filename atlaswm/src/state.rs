@@ -916,6 +916,17 @@ impl AtlasState {
             .unwrap_or(smithay::utils::Transform::Normal)
     }
 
+    /// An output's explicitly-configured integer scale (`outputs { "<name>"
+    /// scale=N }`), 1 if the config doesn't name it.
+    pub fn configured_output_scale(&self, name: &str) -> i32 {
+        self.config
+            .outputs
+            .iter()
+            .find(|o| o.name == name)
+            .map(|o| o.scale)
+            .unwrap_or(1)
+    }
+
     // ── Plane pool ────────────────────────────────────────────────────
 
     /// The layout currently VIEWED/interacted-with: the gather layout
