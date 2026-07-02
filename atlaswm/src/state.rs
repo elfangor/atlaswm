@@ -842,10 +842,15 @@ impl AtlasState {
         );
         let s = atlas_layout::rotated_output_size(m.size.w, m.size.h, quarter);
         let scale = o.output.current_scale().integer_scale();
+        // Truncating division: expected modes are even multiples of the
+        // configured scale, so no runtime guard for a non-exact remainder.
         (s.w / scale, s.h / scale).into()
     }
 
     /// An output's integer scale (1 if none advertised). Physical size = logical × this.
+    /// This is the LIVE advertised scale (set from `configured_output_scale`
+    /// at output creation and re-applied on live config reload), not the
+    /// config lookup itself.
     pub fn output_scale(&self, idx: usize) -> i32 {
         self.outputs
             .get(idx)
@@ -927,7 +932,9 @@ impl AtlasState {
     }
 
     /// An output's explicitly-configured integer scale (`outputs { "<name>"
-    /// scale=N }`), 1 if the config doesn't name it.
+    /// scale=N }`), 1 if the config doesn't name it. The live advertised
+    /// value (which this is threaded into at creation/reload) is read back
+    /// via `output_scale`.
     pub fn configured_output_scale(&self, name: &str) -> i32 {
         self.config
             .outputs
@@ -2224,6 +2231,22 @@ impl AtlasState {
                     mode,
                     Some(want_transform),
                     None,
+                    None,
+                );
+                geometry_changed = true;
+            }
+            // Scale: an explicit config `outputs { "<name>" scale=N }` wins;
+            // re-advertise it the same way as transform above (mode/transform
+            // are re-read from the output rather than passed through, so this
+            // block doesn't clobber a transform change made just above).
+            let want_scale = self.configured_output_scale(&name);
+            let cur_scale = self.outputs[idx].output.current_scale().integer_scale();
+            if want_scale != cur_scale {
+                let mode = self.outputs[idx].output.current_mode();
+                self.outputs[idx].output.change_current_state(
+                    mode,
+                    None,
+                    Some(smithay::output::Scale::Integer(want_scale)),
                     None,
                 );
                 geometry_changed = true;

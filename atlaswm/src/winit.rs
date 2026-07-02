@@ -54,10 +54,11 @@ pub fn init_winit(
         },
     );
     let _global = output.create_global::<AtlasState>(display_handle);
+    let scale = state.configured_output_scale(&output.name());
     output.change_current_state(
         Some(mode),
         Some(Transform::Flipped180),
-        None,
+        Some(smithay::output::Scale::Integer(scale)),
         Some((0, 0).into()),
     );
     output.set_preferred(mode);
@@ -128,13 +129,17 @@ pub fn init_winit(
 
         match event {
             WinitEvent::Resized { size, .. } => {
+                // Preserve the live scale (winit is single-output) — a bare
+                // `None` here would reset the advertised scale to 1 on every
+                // host resize.
+                let scale = state.output_scale(0);
                 output.change_current_state(
                     Some(Mode {
                         size,
                         refresh: 60_000,
                     }),
                     None,
-                    None,
+                    Some(smithay::output::Scale::Integer(scale)),
                     None,
                 );
                 // Re-anchor layer surfaces to the new output size, then

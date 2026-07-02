@@ -770,8 +770,17 @@ fn connector_connected(
     // through. DrmCompositor (built with &output below) rotates scan-out for
     // a 90/180/270 panel.
     let transform = state.configured_output_transform(&name);
+    // The scale comes from the per-output config (`outputs { "<name>" scale=N
+    // }`); 1 (unset) advertises the smithay default, byte-identical to before
+    // this was threaded through.
+    let scale = state.configured_output_scale(&name);
     output.set_preferred(wl_mode);
-    output.change_current_state(Some(wl_mode), Some(transform), None, Some(global_pos));
+    output.change_current_state(
+        Some(wl_mode),
+        Some(transform),
+        Some(smithay::output::Scale::Integer(scale)),
+        Some(global_pos),
+    );
     // The Space mapping stays at origin here; `sync_layout` remaps the active
     // output to its viewport pan (for surface enter/leave + render culling),
     // which is a separate concern from the advertised position above.
