@@ -95,6 +95,8 @@ appearance {
 }
 
 binds {
+    // Bind a key to "none" to UNBIND it: the default (or an earlier) bind for
+    // that key is dropped and the key does nothing (works in submaps too).
     "Mod+Return" "spawn-column"
     "Mod+Shift+Return" "spawn-below"
     "Mod+Ctrl+Return" "spawn-split-h"

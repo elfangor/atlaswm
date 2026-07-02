@@ -120,6 +120,8 @@ appearance {
 }
 
 binds {
+    // Bind a key to "none" to UNBIND it: the default (or an earlier) bind for
+    // that key is dropped and the key does nothing (works in submaps too).
     "Mod+Return" "spawn-column"
     "Mod+Shift+Return" "spawn-below"
     "Mod+Ctrl+Return" "spawn-split-h"
@@ -1317,6 +1319,10 @@ impl Config {
         let mut binds: Vec<Bind> = Vec::new();
         for (key, action) in default_binds.iter().chain(user_binds.iter()) {
             let pattern = parse_key_pattern(key)?;
+            if is_unbind(action) {
+                binds.retain(|b| b.pattern != pattern);
+                continue;
+            }
             let action = parse_action(action, pan_step)?;
             if let Some(existing) = binds.iter_mut().find(|b| b.pattern == pattern) {
                 existing.action = action; // user override
@@ -1333,6 +1339,10 @@ impl Config {
             let mut submap_binds: Vec<Bind> = Vec::new();
             for (key, action) in pairs {
                 let pattern = parse_key_pattern(key)?;
+                if is_unbind(action) {
+                    submap_binds.retain(|b| b.pattern != pattern);
+                    continue;
+                }
                 let action = parse_action(action, pan_step)?;
                 submap_binds.push(Bind { pattern, action });
             }
@@ -1344,6 +1354,10 @@ impl Config {
                 existing.oneshot = *oneshot;
                 for (key, action) in pairs {
                     let pattern = parse_key_pattern(key)?;
+                    if is_unbind(action) {
+                        existing.binds.retain(|b| b.pattern != pattern);
+                        continue;
+                    }
                     let action = parse_action(action, pan_step)?;
                     if let Some(b) = existing.binds.iter_mut().find(|b| b.pattern == pattern) {
                         b.action = action;
@@ -1356,6 +1370,10 @@ impl Config {
                 let mut submap_binds: Vec<Bind> = Vec::new();
                 for (key, action) in pairs {
                     let pattern = parse_key_pattern(key)?;
+                    if is_unbind(action) {
+                        submap_binds.retain(|b| b.pattern != pattern);
+                        continue;
+                    }
                     let action = parse_action(action, pan_step)?;
                     submap_binds.push(Bind { pattern, action });
                 }
@@ -1500,6 +1518,14 @@ pub(crate) fn parse_color(s: &str) -> Result<[f32; 4], String> {
         u8::from_str_radix(&hex[i..i + 2], 16).expect("validated hex") as f32 / 255.0
     };
     Ok([chan(0), chan(2), chan(4), 1.0])
+}
+
+/// The bare `none` action unbinds a key: at merge time it removes any existing
+/// bind for that pattern (a default, or an earlier entry) and adds nothing, so
+/// the key is left doing nothing. Only the exact verb unbinds — `none:...` with
+/// an argument falls through to `parse_action`, which rejects it as unknown.
+fn is_unbind(action: &str) -> bool {
+    action.trim() == "none"
 }
 
 pub(crate) fn parse_key_pattern(s: &str) -> Result<KeyPattern, String> {
@@ -2013,6 +2039,38 @@ mod tests {
             .find(|b| b.pattern.sym == Keysym::l && b.pattern.ctrl && !b.pattern.shift)
             .unwrap();
         assert_eq!(pan.action, crate::input::KeyAction::Pan(400, 0));
+    }
+
+    #[test]
+    fn none_unbinds_a_default_bind() {
+        // "Mod+q" defaults to `close`; binding it to "none" removes it entirely.
+        let c = Config::parse(r##"binds { "Mod+q" "none" }"##).unwrap();
+        assert_eq!(c.binds.len(), 41, "the Mod+q default is removed, nothing added");
+        assert!(
+            !c.binds
+                .iter()
+                .any(|b| b.pattern.sym == Keysym::q && b.pattern.use_mod && !b.pattern.shift),
+            "Mod+q must be unbound"
+        );
+    }
+
+    #[test]
+    fn none_unbind_of_an_unbound_key_is_a_noop() {
+        // Unbinding a key with no existing bind neither errors nor adds one.
+        let c = Config::parse(r##"binds { "Mod+F12" "none" }"##).unwrap();
+        assert_eq!(c.binds.len(), 42, "no bind added or removed");
+    }
+
+    #[test]
+    fn none_unbinds_a_submap_bind() {
+        // The pan submap binds h/j/k/l + Escape/Return (6). "none" drops one.
+        let c = Config::parse(r##"submaps { pan { "h" "none" } }"##).unwrap();
+        let pan = c.submap("pan").expect("pan submap exists");
+        assert_eq!(pan.binds.len(), 5, "one submap bind removed");
+        assert!(
+            !pan.binds.iter().any(|b| b.pattern.sym == Keysym::h),
+            "pan `h` must be unbound"
+        );
     }
 
     #[test]
