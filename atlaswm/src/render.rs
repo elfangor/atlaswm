@@ -65,6 +65,14 @@ pub type LayerElement = RelocateRenderElement<ZoomedElement>;
 pub(crate) type LabelBadge =
     (smithay::backend::renderer::element::memory::MemoryRenderBuffer, Point<i32, Physical>);
 
+/// The single logical→physical conversion for output-scale. Physical = logical
+/// × scale (integer). Every render coordinate that used to be built as
+/// `Point::<Physical>::from((logical…))` routes through here so no site is
+/// missed when scale ≠ 1. At scale 1 this is the identity.
+pub(crate) fn logical_to_physical(p: (i32, i32), scale: i32) -> Point<i32, Physical> {
+    Point::from((p.0 * scale, p.1 * scale))
+}
+
 /// Config colour (RGBA 0..1) → packed `[r, g, b, a]` bytes for the rasterizer.
 pub(crate) fn rgba_u8(c: [f32; 4]) -> [u8; 4] {
     [
@@ -187,8 +195,9 @@ pub fn output_elements(
     size: smithay::utils::Size<i32, Physical>,
     output: &Output,
     content_offset: Point<i32, Physical>,
+    scale: i32,
 ) -> Vec<LayerElement> {
-    let origin = Point::<i32, Physical>::from((0, 0));
+    let origin = logical_to_physical((0, 0), scale);
 
     // A fullscreen window is no longer drawn here — it has its own
     // screen-space, full-output path (`fullscreen_elements`), chosen by the
@@ -198,8 +207,8 @@ pub fn output_elements(
         .map(|(pos, buffer)| {
             SolidColorRenderElement::from_buffer(
                 buffer,
-                Point::<i32, Physical>::from((pos.x - pan.x, pos.y - pan.y)),
-                1.0,
+                logical_to_physical((pos.x - pan.x, pos.y - pan.y), scale),
+                scale as f64,
                 1.0,
                 Kind::Unspecified,
             )
@@ -249,7 +258,7 @@ pub fn output_elements(
                 .into(),
         );
         let space_elems: Vec<WaylandSurfaceRenderElement<GlesRenderer>> =
-            space.render_elements_for_region(renderer, &region, 1.0, 1.0);
+            space.render_elements_for_region(renderer, &region, scale as f64, 1.0);
         content.extend(space_elems.into_iter().map(|elem| {
             content_relocate(RescaleRenderElement::from_element(
                 AtlasRenderElement::Window(elem),
@@ -276,10 +285,10 @@ pub fn output_elements(
                 continue;
             };
             let geo_loc = window.geometry().loc;
-            let loc = Point::<i32, Physical>::from((
-                loc_logical.x - geo_loc.x - pan.x,
-                loc_logical.y - geo_loc.y - pan.y,
-            ));
+            let loc = logical_to_physical(
+                (loc_logical.x - geo_loc.x - pan.x, loc_logical.y - geo_loc.y - pan.y),
+                scale,
+            );
             // Resolve this window's id once (for both scale lookups).
             let id = windows.iter().find(|(_, w)| w == window).map(|(wid, _)| *wid);
             let open_anim = id.and_then(|id| open.get(&id).copied()); // (scale, alpha)
@@ -288,19 +297,25 @@ pub fn output_elements(
                 .render_elements::<WaylandSurfaceRenderElement<GlesRenderer>>(
                     renderer,
                     loc,
-                    Scale::from(1.0),
+                    Scale::from(scale as f64),
                     alpha,
                 );
             let size_scale = id.and_then(|id| size_scales.get(&id).copied());
             // Size-rescale origin = the window's top-left in content space.
             let size_origin =
-                Point::<i32, Physical>::from((loc_logical.x - pan.x, loc_logical.y - pan.y));
+                logical_to_physical((loc_logical.x - pan.x, loc_logical.y - pan.y), scale);
             // Open-rescale origin = the window's centre (grow from the middle).
+            // Computed from LOGICAL values (not `size_origin + geo_size/2`) so the
+            // half-size offset is scaled too — `geo_size` is the window's logical
+            // geometry size, untouched by output scale.
             let geo_size = window.geometry().size;
-            let open_origin = Point::<i32, Physical>::from((
-                size_origin.x + geo_size.w / 2,
-                size_origin.y + geo_size.h / 2,
-            ));
+            let open_origin = logical_to_physical(
+                (
+                    loc_logical.x - pan.x + geo_size.w / 2,
+                    loc_logical.y - pan.y + geo_size.h / 2,
+                ),
+                scale,
+            );
             content.extend(win_elems.into_iter().map(|elem| {
                 let inner = if let Some((s, _)) = open_anim {
                     AtlasRenderElement::ScaledWindow(RescaleRenderElement::from_element(
@@ -333,7 +348,7 @@ pub fn output_elements(
         map.layers_on(which)
             .filter_map(|layer| {
                 map.layer_geometry(layer)
-                    .map(|geo| (layer.clone(), geo.loc.to_physical_precise_round(1.0)))
+                    .map(|geo| (layer.clone(), logical_to_physical((geo.loc.x, geo.loc.y), scale)))
             })
             .collect()
     };
@@ -354,7 +369,7 @@ pub fn output_elements(
                           renderer: &mut GlesRenderer|
      -> Vec<LayerElement> {
         let elems: Vec<WaylandSurfaceRenderElement<GlesRenderer>> =
-            layer.render_elements(renderer, loc, Scale::from(1.0), 1.0);
+            layer.render_elements(renderer, loc, Scale::from(scale as f64), 1.0);
         elems
             .into_iter()
             .map(|e| {
@@ -371,7 +386,7 @@ pub fn output_elements(
     // surfaces and the cursor. Plane-space (pan+zoom), NOT screen-space — see
     // `override_redirect_elements`. No-op (empty Vec) when there are none, so
     // the common case is byte-identical.
-    let or_elements = override_redirect_elements(renderer, override_redirect);
+    let or_elements = override_redirect_elements(renderer, override_redirect, scale);
 
     let mut elements: Vec<LayerElement> = Vec::new();
     for (layer, loc) in &above {
@@ -402,16 +417,17 @@ pub fn output_elements_for_plane(
     zoom: f64,
     output: &Output,
     content_offset: Point<i32, Physical>,
+    scale: i32,
 ) -> Vec<LayerElement> {
-    let origin = Point::<i32, Physical>::from((0, 0));
+    let origin = logical_to_physical((0, 0), scale);
 
     let strips: Vec<SolidColorRenderElement> = tab_strips
         .iter()
         .map(|(pos, buffer)| {
             SolidColorRenderElement::from_buffer(
                 buffer,
-                Point::<i32, Physical>::from((pos.x - pan.x, pos.y - pan.y)),
-                1.0,
+                logical_to_physical((pos.x - pan.x, pos.y - pan.y), scale),
+                scale as f64,
                 1.0,
                 Kind::Unspecified,
             )
@@ -444,20 +460,17 @@ pub fn output_elements_for_plane(
     let mut win_elems: Vec<AtlasRenderElement<GlesRenderer>> = Vec::new();
     for (id, window, rect) in placements {
         let geo_loc = window.geometry().loc;
-        let loc = Point::<i32, Physical>::from((
-            rect.x - geo_loc.x - pan.x,
-            rect.y - geo_loc.y - pan.y,
-        ));
+        let loc = logical_to_physical((rect.x - geo_loc.x - pan.x, rect.y - geo_loc.y - pan.y), scale);
         let elems: Vec<WaylandSurfaceRenderElement<GlesRenderer>> = window
             .render_elements::<WaylandSurfaceRenderElement<GlesRenderer>>(
                 renderer,
                 loc,
-                Scale::from(1.0),
+                Scale::from(scale as f64),
                 1.0,
             );
-        let scale = size_scales.get(id).copied();
-        let size_origin = Point::<i32, Physical>::from((rect.x - pan.x, rect.y - pan.y));
-        win_elems.extend(elems.into_iter().map(|elem| match scale {
+        let size_scale = size_scales.get(id).copied();
+        let size_origin = logical_to_physical((rect.x - pan.x, rect.y - pan.y), scale);
+        win_elems.extend(elems.into_iter().map(|elem| match size_scale {
             Some((sx, sy)) => AtlasRenderElement::ScaledWindow(
                 RescaleRenderElement::from_element(elem, size_origin, (sx, sy)),
             ),
@@ -485,7 +498,7 @@ pub fn output_elements_for_plane(
         map.layers_on(which)
             .filter_map(|layer| {
                 map.layer_geometry(layer)
-                    .map(|geo| (layer.clone(), geo.loc.to_physical_precise_round(1.0)))
+                    .map(|geo| (layer.clone(), logical_to_physical((geo.loc.x, geo.loc.y), scale)))
             })
             .collect()
     };
@@ -502,7 +515,7 @@ pub fn output_elements_for_plane(
                           renderer: &mut GlesRenderer|
      -> Vec<LayerElement> {
         let elems: Vec<WaylandSurfaceRenderElement<GlesRenderer>> =
-            layer.render_elements(renderer, loc, Scale::from(1.0), 1.0);
+            layer.render_elements(renderer, loc, Scale::from(scale as f64), 1.0);
         elems
             .into_iter()
             .map(|e| {
@@ -538,8 +551,9 @@ pub fn output_elements_for_plane(
 pub fn override_redirect_elements(
     renderer: &mut GlesRenderer,
     windows: &[(Window, Point<i32, Logical>)],
+    scale: i32,
 ) -> Vec<LayerElement> {
-    let origin = Point::<i32, Physical>::from((0, 0));
+    let origin = logical_to_physical((0, 0), scale);
     let wrap = |e: WaylandSurfaceRenderElement<GlesRenderer>| -> LayerElement {
         RelocateRenderElement::from_element(
             RescaleRenderElement::from_element(AtlasRenderElement::Window(e), origin, 1.0),
@@ -553,9 +567,9 @@ pub fn override_redirect_elements(
         // that position minus the window's own geometry().loc (CSD offset),
         // like the fullscreen / layer-surface path — no plane pan/zoom/offset.
         let win_geo = window.geometry().loc;
-        let loc = Point::<i32, Physical>::from((geo_loc.x - win_geo.x, geo_loc.y - win_geo.y));
+        let loc = logical_to_physical((geo_loc.x - win_geo.x, geo_loc.y - win_geo.y), scale);
         let win_elems: Vec<WaylandSurfaceRenderElement<GlesRenderer>> =
-            window.render_elements(renderer, loc, Scale::from(1.0), 1.0);
+            window.render_elements(renderer, loc, Scale::from(scale as f64), 1.0);
         elements.extend(win_elems.into_iter().map(wrap));
     }
     elements
@@ -574,8 +588,9 @@ pub fn fullscreen_elements(
     renderer: &mut GlesRenderer,
     window: &Window,
     output: &Output,
+    scale: i32,
 ) -> Vec<LayerElement> {
-    let origin = Point::<i32, Physical>::from((0, 0));
+    let origin = logical_to_physical((0, 0), scale);
 
     // Wrap any surface element as a screen-space LayerElement (identity zoom
     // + identity content offset), matching the layer-surface wrapping.
@@ -594,7 +609,7 @@ pub fn fullscreen_elements(
         map.layers_on(WlrLayer::Overlay)
             .filter_map(|layer| {
                 map.layer_geometry(layer)
-                    .map(|geo| (layer.clone(), geo.loc.to_physical_precise_round(1.0)))
+                    .map(|geo| (layer.clone(), logical_to_physical((geo.loc.x, geo.loc.y), scale)))
             })
             .collect()
     };
@@ -602,11 +617,11 @@ pub fn fullscreen_elements(
     let mut elements: Vec<LayerElement> = Vec::new();
     for (layer, loc) in &overlay {
         let elems: Vec<WaylandSurfaceRenderElement<GlesRenderer>> =
-            layer.render_elements(renderer, *loc, Scale::from(1.0), 1.0);
+            layer.render_elements(renderer, *loc, Scale::from(scale as f64), 1.0);
         elements.extend(elems.into_iter().map(wrap));
     }
     let win_elems: Vec<WaylandSurfaceRenderElement<GlesRenderer>> =
-        window.render_elements(renderer, origin, Scale::from(1.0), 1.0);
+        window.render_elements(renderer, origin, Scale::from(scale as f64), 1.0);
     elements.extend(win_elems.into_iter().map(wrap));
     elements
 }
@@ -620,8 +635,8 @@ pub fn fullscreen_elements(
 /// DRM path wraps each in an identity `Relocate` to get a `LayerElement`; winit
 /// uses them directly. Empty when no Background layer (no wallpaper) is set, so
 /// a wallpaper-less desktop is unchanged (still `CLEAR_COLOR`).
-pub fn overview_backdrop(renderer: &mut GlesRenderer, output: &Output) -> Vec<ZoomedElement> {
-    let origin = Point::<i32, Physical>::from((0, 0));
+pub fn overview_backdrop(renderer: &mut GlesRenderer, output: &Output, scale: i32) -> Vec<ZoomedElement> {
+    let origin = logical_to_physical((0, 0), scale);
     let backgrounds: Vec<DesktopLayer> = {
         let map = layer_map_for_output(output);
         map.layers_on(WlrLayer::Background).cloned().collect()
@@ -629,7 +644,7 @@ pub fn overview_backdrop(renderer: &mut GlesRenderer, output: &Output) -> Vec<Zo
     let mut out: Vec<ZoomedElement> = Vec::new();
     for layer in &backgrounds {
         let elems: Vec<WaylandSurfaceRenderElement<GlesRenderer>> =
-            layer.render_elements(renderer, origin, Scale::from(1.0), 1.0);
+            layer.render_elements(renderer, origin, Scale::from(scale as f64), 1.0);
         out.extend(elems.into_iter().map(|e| {
             RescaleRenderElement::from_element(AtlasRenderElement::Window(e), origin, 1.0)
         }));
@@ -645,13 +660,20 @@ pub fn overview_backdrop(renderer: &mut GlesRenderer, output: &Output) -> Vec<Zo
 pub fn lock_elements(
     renderer: &mut GlesRenderer,
     lock: Option<&LockSurface>,
+    scale: i32,
 ) -> Vec<LayerElement> {
-    let origin = Point::<i32, Physical>::from((0, 0));
+    let origin = logical_to_physical((0, 0), scale);
     let Some(lock) = lock else {
         return Vec::new();
     };
-    let surf: Vec<WaylandSurfaceRenderElement<GlesRenderer>> =
-        render_elements_from_surface_tree(renderer, lock.wl_surface(), origin, 1.0, 1.0, Kind::Unspecified);
+    let surf: Vec<WaylandSurfaceRenderElement<GlesRenderer>> = render_elements_from_surface_tree(
+        renderer,
+        lock.wl_surface(),
+        origin,
+        scale as f64,
+        1.0,
+        Kind::Unspecified,
+    );
     surf.into_iter()
         .map(|e| {
             RelocateRenderElement::from_element(
@@ -661,4 +683,15 @@ pub fn lock_elements(
             )
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn logical_to_physical_multiplies_by_scale() {
+        assert_eq!(logical_to_physical((10, 20), 2), (20, 40).into());
+        assert_eq!(logical_to_physical((5, 7), 1), (5, 7).into());
+    }
 }

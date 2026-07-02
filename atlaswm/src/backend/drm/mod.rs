@@ -1226,8 +1226,8 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
                         let r = layout.rect_of(e.window)?;
                         let cx = r.x + r.w / 2;
                         let cy = r.y + r.h / 2;
-                        let sx = ((cx - pan.x) as f64 * zoom) as i32 + usable_loc.x;
-                        let sy = ((cy - pan.y) as f64 * zoom) as i32 + usable_loc.y;
+                        let sx = ((cx - pan.x) as f64 * zoom * scale as f64) as i32 + usable_loc.x * scale;
+                        let sy = ((cy - pan.y) as f64 * zoom * scale as f64) as i32 + usable_loc.y * scale;
                         Some((e.label, smithay::utils::Point::from((sx, sy))))
                     })
                     .collect()
@@ -1340,10 +1340,10 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
     };
 
     let content_offset =
-        smithay::utils::Point::<i32, smithay::utils::Physical>::from((usable_loc.x, usable_loc.y));
+        crate::render::logical_to_physical((usable_loc.x, usable_loc.y), scale);
     let elements: Vec<LayerElement> = if let Some(lock) = lock {
         // Session locked: only the lock surface (or black).
-        crate::render::lock_elements(&mut device.renderer, lock.as_ref())
+        crate::render::lock_elements(&mut device.renderer, lock.as_ref(), scale)
     } else if let Some((grid, cell_windows, highlights)) = overview_prep.as_ref() {
         // Global overview: every plane as a scaled mini-canvas in a grid, the
         // active plane framed. Mirrors the winit overview render; each window's
@@ -1397,7 +1397,7 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
                     .render_elements(
                         &mut device.renderer,
                         render_loc,
-                        smithay::utils::Scale::from(1.0),
+                        smithay::utils::Scale::from(scale as f64),
                         1.0,
                     );
                 for e in win_elems {
@@ -1413,7 +1413,7 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
         // full-size, so the gaps, the empty planes and the area behind every
         // plane's windows show the wallpaper instead of black CLEAR_COLOR.
         ov.extend(
-            crate::render::overview_backdrop(&mut device.renderer, &output)
+            crate::render::overview_backdrop(&mut device.renderer, &output, scale)
                 .into_iter()
                 .map(ov_layer),
         );
@@ -1421,7 +1421,7 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
     } else if let Some(ref w) = fs_window {
         // Fullscreen window owns this output: screen-space, full-output,
         // above the bar.
-        fullscreen_elements(&mut device.renderer, w, &output)
+        fullscreen_elements(&mut device.renderer, w, &output, scale)
     } else {
         match &divergent {
             // Active output (or any output on state.active): the Space path.
@@ -1446,6 +1446,7 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
                     size,
                     &output,
                     content_offset,
+                    scale,
                 )
             }
             // Non-active output on its own plane: render that plane directly.
@@ -1458,6 +1459,7 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
                 zoom,
                 &output,
                 content_offset,
+                scale,
             ),
         }
     };
@@ -1520,7 +1522,7 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
                     &mut device.renderer,
                     cursor_surface,
                     loc,
-                    1.0,
+                    scale as f64,
                     1.0,
                     Kind::Cursor,
                 );

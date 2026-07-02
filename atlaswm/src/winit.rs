@@ -162,6 +162,9 @@ pub fn init_winit(
                 let damage = Rectangle::from_size(size);
                 let now = state.start_time.elapsed();
                 state.apply_window_anims(now);
+                // winit is single-output; the render scale threaded into every
+                // element builder below (both branches).
+                let scale = state.output_scale(0);
 
                 if !state.overview {
                     // Read the output's view (viewport + zoom) up front:
@@ -183,7 +186,7 @@ pub fn init_winit(
                         os.usable.loc
                     };
                     let content_offset =
-                        Point::<i32, Physical>::from((usable_loc.x, usable_loc.y));
+                        crate::render::logical_to_physical((usable_loc.x, usable_loc.y), scale);
 
                     // Jump-to-window label badges (normal view): screen-centre
                     // each labelled window via the viewport transform and
@@ -204,8 +207,8 @@ pub fn init_winit(
                                     let r = layout.rect_of(e.window)?;
                                     let cx = r.x + r.w / 2;
                                     let cy = r.y + r.h / 2;
-                                    let sx = ((cx - vp.x) as f64 * zoom) as i32 + content_offset.x;
-                                    let sy = ((cy - vp.y) as f64 * zoom) as i32 + content_offset.y;
+                                    let sx = ((cx - vp.x) as f64 * zoom * scale as f64) as i32 + content_offset.x;
+                                    let sy = ((cy - vp.y) as f64 * zoom * scale as f64) as i32 + content_offset.y;
                                     Some((e.label, Point::<i32, Physical>::from((sx, sy))))
                                 })
                                 .collect()
@@ -242,9 +245,9 @@ pub fn init_winit(
                     let backend = state.backend.as_mut().unwrap().winit_mut();
                     let (renderer, mut framebuffer) = backend.bind().unwrap();
                     let elements = if let Some(lock) = lock {
-                        lock_elements(renderer, lock.as_ref())
+                        lock_elements(renderer, lock.as_ref(), scale)
                     } else if let Some(ref w) = fs_window {
-                        fullscreen_elements(renderer, w, &output)
+                        fullscreen_elements(renderer, w, &output, scale)
                     } else {
                         let strips: Vec<_> = state
                             .tab_strips
@@ -266,6 +269,7 @@ pub fn init_winit(
                             size,
                             &output,
                             content_offset,
+                            scale,
                         )
                     };
                     // Prepend label badges (topmost) when label mode is active.
@@ -486,7 +490,7 @@ pub fn init_winit(
                                 (*loc, origin, s)
                             };
                             let win_elems: Vec<WaylandSurfaceRenderElement<GlesRenderer>> = window
-                                .render_elements(renderer, render_loc, Scale::from(1.0), 1.0);
+                                .render_elements(renderer, render_loc, Scale::from(scale as f64), 1.0);
                             for e in win_elems {
                                 elements.push(RescaleRenderElement::from_element(
                                     AtlasRenderElement::Window(e),
@@ -500,7 +504,7 @@ pub fn init_winit(
                     // Wallpaper backdrop (bottom-most): the Background layer
                     // full-size, so empty planes + gaps + behind windows show
                     // the wallpaper instead of the clear colour.
-                    elements.extend(crate::render::overview_backdrop(renderer, &output));
+                    elements.extend(crate::render::overview_backdrop(renderer, &output, scale));
 
                     damage_tracker
                         .render_output(
