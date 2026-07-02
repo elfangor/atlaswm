@@ -92,6 +92,10 @@ impl Subscriber {
                     // (and it's not WouldBlock) — treat as a hard failure and
                     // drop, not as live progress (else a stalled subscriber
                     // lingers with unchanged queued output forever).
+                    tracing::warn!(
+                        subscriber = self.id,
+                        "IPC subscriber flush wrote 0 bytes (peer not accepting), dropping"
+                    );
                     let _ = self.stream.shutdown(std::net::Shutdown::Both);
                     return false;
                 }
@@ -102,9 +106,13 @@ impl Subscriber {
                     return true; // partial write: stop, stay alive
                 }
                 Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => return true,
-                Err(_) => {
+                Err(e) => {
                     // Hard write error: shut down so the read source
                     // sees EOF and removes itself (see push_line).
+                    tracing::warn!(
+                        subscriber = self.id,
+                        "IPC subscriber flush write failed, dropping: {e}"
+                    );
                     let _ = self.stream.shutdown(std::net::Shutdown::Both);
                     return false;
                 }
@@ -371,7 +379,13 @@ fn process_lines(
             let mut out = serde_json::to_string(&reply).expect("Response serializes");
             out.push('\n');
             let mut writer: &UnixStream = stream;
-            if writer.write_all(out.as_bytes()).is_err() {
+            if let Err(e) = writer.write_all(out.as_bytes()) {
+                // A one-shot query client that won't accept its reply
+                // (near-unreachable: tiny reply, large socket buffer). Fast-fail
+                // by dropping — there's no outbox to retry into, so keeping it
+                // would only hang the client on a partial reply. WouldBlock is
+                // logged distinctly so a real occurrence is diagnosable.
+                tracing::warn!(client = id, "IPC reply write failed, dropping client: {e}");
                 return false;
             }
         }
