@@ -3401,14 +3401,17 @@ impl AtlasState {
         }
     }
 
-    /// Remember a spawned child and reap any that already exited
-    /// (non-blocking), so closed terminals don't linger as zombies.
+    /// Non-blocking reap of children that already exited, so closed terminals
+    /// don't linger as zombies. Runs both on `adopt_child` and on the 1 Hz tick
+    /// — a child that exits while nothing new is being spawned would otherwise
+    /// sit as a zombie until the next spawn (or shutdown).
+    pub fn reap_children(&mut self) {
+        reap_exited(&mut self.children);
+    }
+
+    /// Remember a spawned child, reaping any that already exited first.
     pub fn adopt_child(&mut self, child: Option<std::process::Child>) {
-        // Keep running children AND ones whose status check errored —
-        // dropping an un-waited handle would leave a zombie; shutdown's
-        // kill+wait pass still gets a chance to reap them.
-        self.children
-            .retain_mut(|c| !matches!(c.try_wait(), Ok(Some(_))));
+        self.reap_children();
         self.children.extend(child);
     }
 
@@ -3500,6 +3503,15 @@ fn rects_intersect(a: atlas_layout::Rect, b: atlas_layout::Rect) -> bool {
     a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
 }
 
+/// Drop handles for children that have already exited (non-blocking).
+/// Keeps running children AND ones whose status check *errored* — dropping an
+/// un-waited handle would leak a zombie, and shutdown's kill+wait pass still
+/// gets a chance to reap those. Free fn so it's unit-testable without a full
+/// `AtlasState`.
+fn reap_exited(children: &mut Vec<std::process::Child>) {
+    children.retain_mut(|c| !matches!(c.try_wait(), Ok(Some(_))));
+}
+
 #[derive(Default)]
 pub struct ClientState {
     pub compositor_state: CompositorClientState,
@@ -3563,5 +3575,29 @@ mod tests {
         assert_eq!(pick_survivor(&ids, OutputId(1)), Some(OutputId(0)));
         // removing the only one -> None
         assert_eq!(pick_survivor(&[OutputId(0)], OutputId(0)), None);
+    }
+
+    #[test]
+    fn reap_exited_removes_finished_keeps_running() {
+        // `wait()` guarantees the child has exited and caches its status, so the
+        // subsequent `try_wait()` in `reap_exited` deterministically sees Some
+        // (documented: wait/try_wait cache the status) — no sleep-and-hope race.
+        let mut finished = std::process::Command::new("true").spawn().expect("spawn true");
+        finished.wait().expect("wait for true to exit");
+
+        let running = std::process::Command::new("sleep")
+            .arg("30")
+            .spawn()
+            .expect("spawn sleep");
+
+        let mut children = vec![finished, running];
+        reap_exited(&mut children);
+        assert_eq!(children.len(), 1, "the exited child is reaped, the running one kept");
+
+        // Don't leak the sleep for 30s.
+        for mut c in children {
+            let _ = c.kill();
+            let _ = c.wait();
+        }
     }
 }

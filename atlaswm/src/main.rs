@@ -152,6 +152,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     event_loop
         .handle()
         .insert_source(timer, |_, _, data| {
+            data.reap_children();
             data.maybe_reload_config();
             data.maybe_autolock();
             smithay::reexports::calloop::timer::TimeoutAction::ToDuration(
