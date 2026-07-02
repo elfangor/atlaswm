@@ -155,3 +155,46 @@ The gate before any commit:
 nix develop -c cargo test --workspace
 nix develop -c cargo clippy --workspace --all-targets   # warning-clean
 ```
+
+## Security model
+
+### The IPC socket is a full-trust control surface
+
+The `atlasctl` Unix socket (`atlas-ipc`) can drive **every** action verb and
+query — spawn, close, quit, lock, tag, move, etc. There is no per-client
+capability scoping: a connection that can talk to the socket can do anything a
+keybind can.
+
+The trust boundary is therefore **"same user," enforced two ways**:
+
+- The socket lives in the per-user `XDG_RUNTIME_DIR` (mode `0700`, owned by the
+  user), so other users can't reach it.
+- The accept path additionally checks the peer's uid (`peer_uid_ok` in
+  `ipc.rs`, defence in depth) and **fails closed** on any mismatch.
+
+**Consequence / caveat:** any process running as the same uid can drive the
+compositor — *including a sandboxed app* (flatpak/snap) that isn't isolated
+from the runtime dir. We accept this today: the same "no client filter"
+posture applies to `ext-session-lock-v1` (see the `SessionLockManagerState`
+note in `state.rs`) and other privileged globals, and it matches wlroots'
+current behaviour.
+
+**Future fix:** a `wp_security_context_v1` filter to distinguish sandboxed
+clients and gate privileged protocols + IPC on the security context. This is
+the same mechanism the session-lock note defers to; do them together.
+
+### Environment exports to children
+
+Children (terminals → scripts → `atlasctl`) find the session through inherited
+env, set two different ways depending on *when* the value is known:
+
+- `ATLASWM_SOCKET` and `WAYLAND_DISPLAY` are exported **once at startup, before
+  any backend/EGL thread exists** (`ipc.rs` / backend init), so a plain
+  `std::env::set_var` is sound there — the process is still single-threaded.
+- `DISPLAY` becomes known only when XWayland reports `Ready`, **mid-session**,
+  when driver threads are already running. `set_var` would be UB then, so it is
+  recorded on `AtlasState.xdisplay` and handed to each child via
+  `Command::env` instead (see `handlers/xwayland.rs`, `input.rs`).
+
+The startup `set_var`s rely on the main-init ordering staying single-threaded;
+that's a discipline to preserve, not a guarantee the type system enforces.
