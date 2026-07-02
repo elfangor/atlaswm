@@ -710,10 +710,15 @@ impl AtlasState {
 
         loop_handle
             .insert_source(listening_socket, move |client_stream, _, state| {
-                state
+                // A client that fails to connect (fd exhaustion / EMFILE, a
+                // half-closed stream) must not take the whole session down —
+                // drop this one stream and keep serving everyone else.
+                if let Err(err) = state
                     .display_handle
                     .insert_client(client_stream, Arc::new(ClientState::default()))
-                    .unwrap();
+                {
+                    tracing::warn!("failed to accept a Wayland client: {err}");
+                }
             })
             .expect("Failed to init the wayland event source.");
 
@@ -722,8 +727,16 @@ impl AtlasState {
                 Generic::new(display, Interest::READ, Mode::Level),
                 |_, display, state| {
                     // Safety: we don't drop the display
-                    unsafe {
-                        display.get_mut().dispatch_clients(state).unwrap();
+                    let res = unsafe { display.get_mut().dispatch_clients(state) };
+                    if let Err(err) = res {
+                        // A dispatch failure means the Wayland display itself is
+                        // broken — unrecoverable. Logging and continuing would
+                        // spin at 100% CPU (Level mode re-fires while the fd
+                        // stays readable), so tear down cleanly rather than
+                        // panicking or busy-looping.
+                        tracing::error!("fatal Wayland dispatch error, shutting down: {err}");
+                        state.shutdown();
+                        return Ok(PostAction::Remove);
                     }
                     Ok(PostAction::Continue)
                 },
