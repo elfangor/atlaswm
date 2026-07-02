@@ -65,25 +65,23 @@ pub fn init_winit(
 
     state.space.map_output(&output, (0, 0));
     let id = state.next_output_id();
+    // LOGICAL output size (mode.size / scale) — feeds the viewport, usable
+    // rect, and layout reference size, which all work in logical px. Mirrors
+    // the DRM init path's `state.output_size(idx)`. At scale 1 == mode.size.
+    let logical = atlas_layout::Size { w: mode.size.w / scale, h: mode.size.h / scale };
     state.outputs.push(crate::state::OutputState {
         output: output.clone(),
         id,
-        viewport: atlas_layout::Viewport::new(atlas_layout::Size {
-            w: mode.size.w,
-            h: mode.size.h,
-        }),
+        viewport: atlas_layout::Viewport::new(logical),
         // Full output rect until a layer surface reserves an exclusive zone.
-        usable: Rectangle::from_size((mode.size.w, mode.size.h).into()),
+        usable: Rectangle::from_size((logical.w, logical.h).into()),
         // winit is a single output at the screen origin, showing the active plane.
         global_pos: (0, 0).into(),
         attached: state.active,
         committed_since_render: false,
     });
     state.active_output = id;
-    state.set_reference_size_all(atlas_layout::Size {
-        w: mode.size.w,
-        h: mode.size.h,
-    });
+    state.set_reference_size_all(logical);
 
     // dmabuf global: v4 with default feedback when we can identify the
     // render node (required for Mesa clients to go hardware-accelerated),
