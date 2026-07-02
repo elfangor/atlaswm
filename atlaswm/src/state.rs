@@ -321,8 +321,10 @@ pub struct AtlasState {
     /// (winit lets the host draw the cursor, so it ignores this).
     pub cursor_status: smithay::input::pointer::CursorImageStatus,
     /// The themed (xcursor) fallback cursor sprite for the named cursor,
-    /// loaded once by the DRM backend (`None` under winit — the host draws
-    /// the cursor there).
+    /// loaded at DRM-backend startup and reloaded by the render path whenever
+    /// the active output's scale differs from the sprite's (`CursorState.scale`)
+    /// so it stays crisp on a hi-dpi output (`None` under winit — the host
+    /// draws the cursor there).
     pub cursor: Option<crate::cursor::CursorState>,
     /// Loaded label font (jump-to-window overlay), built from `config.font` at
     /// startup and rebuilt on live reload when the configured path changes.

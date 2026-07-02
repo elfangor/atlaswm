@@ -403,10 +403,14 @@ pub fn init_drm(
         pending_renders: Vec::new(),
         keyboards: Vec::new(),
     }));
-    // Load the cursor sprite once (no renderer needed — the texture is
-    // imported lazily on first render). winit leaves this None (the host
-    // draws the cursor); the DRM backend must rasterize its own.
-    data.cursor = Some(crate::cursor::load_cursor());
+    // Load the cursor sprite once, at scale 1 (no output — hence no scale —
+    // is known yet at this point in startup; no renderer needed either, the
+    // texture is imported lazily on first render). winit leaves this None
+    // (the host draws the cursor); the DRM backend must rasterize its own.
+    // The render path (below) reloads this at the active output's scale the
+    // first time it draws a Named cursor there, so a scale != 1 output gets
+    // a crisp sprite well before the first frame is visible.
+    data.cursor = Some(crate::cursor::load_cursor(1));
 
     if let Some((device_id, path)) = primary_device {
         match DrmNode::from_dev_id(device_id) {
@@ -1513,10 +1517,21 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
                     .map(|d| d.lock().unwrap().hotspot)
                     .unwrap_or_default()
             });
-            let loc = smithay::utils::Point::<i32, smithay::utils::Physical>::from((
-                cur.x as i32 - hotspot.x,
-                cur.y as i32 - hotspot.y,
-            ));
+            // `hotspot` is LOGICAL (client-set via wl_pointer.set_cursor in
+            // surface-local coords — smithay's `CursorImageAttributes::hotspot:
+            // Point<i32, Logical>`), same space as `cur`. So:
+            //   physical_pos = (logical_pointer_pos - logical_hotspot) * output_scale
+            // — the same `logical_to_physical` conversion every window-location
+            // site in this file uses (see `usable_loc`/window `loc` above).
+            // `render_elements_from_surface_tree`'s `location` parameter is a
+            // root PHYSICAL point — only the surface tree's per-child view
+            // offsets get scaled internally (via the `scale` arg passed below),
+            // the root itself is taken as-is — so `loc` must already be
+            // physical here, not left logical-typed-as-physical.
+            let loc = crate::render::logical_to_physical(
+                (cur.x as i32 - hotspot.x, cur.y as i32 - hotspot.y),
+                scale,
+            );
             let surf: Vec<WaylandSurfaceRenderElement<GlesRenderer>> =
                 render_elements_from_surface_tree(
                     &mut device.renderer,
@@ -1535,10 +1550,26 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
             }));
         }
         CursorImageStatus::Named(_) => {
+            // v1 scope: cache exactly one CursorState, sized for whichever
+            // output currently draws it (this render path runs per-output,
+            // and the cursor is only drawn `on_this_output`, so `scale` here
+            // already IS that output's scale — see `state.output_scale`
+            // above). Mixed-scale outputs will thrash-reload on pointer
+            // crossing; deferred per-output cache is a follow-up, not needed
+            // for today's single/matched-scale setups.
+            if state.cursor.as_ref().map(|c| c.scale) != Some(scale) {
+                state.cursor = Some(crate::cursor::load_cursor(scale));
+            }
             if let Some(cursor) = state.cursor.as_ref() {
+                // physical_pos = logical_pointer_pos * output_scale - hotspot.
+                // `cursor.hotspot` is already in the buffer's NATIVE pixel
+                // coords (part A / `cursor.rs`'s doc comment), and since the
+                // buffer's `buffer_scale` is kept equal to this output's
+                // `scale` by the reload above, those native pixels ARE
+                // physical pixels here — only `cur` (logical) needs scaling.
                 let loc = smithay::utils::Point::<f64, smithay::utils::Physical>::from((
-                    cur.x - cursor.hotspot.x as f64,
-                    cur.y - cursor.hotspot.y as f64,
+                    cur.x * scale as f64 - cursor.hotspot.x as f64,
+                    cur.y * scale as f64 - cursor.hotspot.y as f64,
                 ));
                 if let Ok(elem) = MemoryRenderBufferRenderElement::from_buffer(
                     &mut device.renderer,
