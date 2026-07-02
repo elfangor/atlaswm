@@ -3119,7 +3119,7 @@ impl AtlasState {
     }
 
     /// 1 Hz poll: reload the config when the file's mtime changes.
-    /// A broken file keeps the last good config (and logs why).
+    /// A broken *or unreadable* file keeps the last good config (and logs why).
     pub fn maybe_reload_config(&mut self) {
         let path = crate::config::Config::path();
         let mtime = std::fs::metadata(&path).and_then(|m| m.modified()).ok();
@@ -3128,7 +3128,16 @@ impl AtlasState {
         }
         self.config_mtime = mtime;
         match std::fs::read_to_string(&path) {
-            Err(_) => self.apply_config(crate::config::Config::default()),
+            // Any read failure keeps the last-good config rather than flashing
+            // defaults for a tick. The dominant trigger is a transient ENOENT
+            // during an editor's write-temp-then-rename save; EACCES/EIO or a
+            // genuine delete land here too. A user who wants defaults truncates
+            // the file to empty (which reads fine and parses to defaults), so
+            // there's no behaviour worth the extra "missing => defaults" branch.
+            Err(e) => {
+                tracing::error!("config unreadable, keeping the previous one: {e}");
+                self.trace.log(&format!("config unreadable, kept last-good: {e}"));
+            }
             Ok(text) => match crate::config::Config::parse(&text) {
                 Ok(cfg) => self.apply_config(cfg),
                 Err(e) => {
