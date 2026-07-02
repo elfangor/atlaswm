@@ -89,11 +89,16 @@ impl AtlasState {
 
 /// Spawn the XWayland server and insert its calloop source. On
 /// `XWaylandEvent::Ready` it starts the `X11Wm` (stored on `AtlasState.xwm`)
-/// and exports `DISPLAY=:N` into atlaswm's env — so any child launched later
-/// from a bind / startup / the auto-terminal (via `input::spawn_command`,
-/// which inherits the parent env) finds the X server. On `Error` it logs and
-/// leaves native Wayland untouched. Backend-agnostic: works nested (winit) and
-/// in a real DRM session.
+/// and records `DISPLAY=:N` on `AtlasState.xdisplay` — so any child launched
+/// later from a bind (via `input::spawn_terminal`/`spawn_command`) gets it via
+/// `Command::env` and finds the X server. On `Error` it logs and leaves native
+/// Wayland untouched. Backend-agnostic: works nested (winit) and in a real DRM
+/// session.
+///
+/// Note: `spawn-at-startup` commands and the auto-terminal run before the event
+/// loop, so they fire before `Ready` and never see `DISPLAY` — pre-existing
+/// (the old `set_var` also hadn't run yet at that point), and fine in practice
+/// since those are Wayland-native.
 pub fn start_xwayland(
     loop_handle: &smithay::reexports::calloop::LoopHandle<'static, AtlasState>,
     state: &mut AtlasState,
@@ -128,13 +133,11 @@ pub fn start_xwayland(
             match X11Wm::start_wm(wm_handle.clone(), x11_socket, data.client_for_xwayland()) {
                 Ok(wm) => {
                     data.xwm = Some(wm);
-                    // Export DISPLAY so spawned children (binds / startup /
-                    // terminal) reach the X server. SAFETY: set once on the
-                    // compositor's main thread before any child is spawned that
-                    // would read it concurrently.
-                    unsafe {
-                        std::env::set_var("DISPLAY", format!(":{display_number}"));
-                    }
+                    // Record DISPLAY so binds that spawn children reach the X
+                    // server — handed over per-child via `Command::env`, NOT
+                    // `std::env::set_var` (which is UB in a process with driver
+                    // background threads reading the environment concurrently).
+                    data.xdisplay = Some(format!(":{display_number}"));
                 }
                 Err(e) => tracing::warn!("failed to start the X11 WM: {e}"),
             }

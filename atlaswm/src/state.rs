@@ -217,6 +217,11 @@ pub struct AtlasState {
     /// The `XWayland` server handle itself is owned by the calloop loop (the
     /// inserted event source), which keeps it alive for the session.
     pub xwayland_client: Option<smithay::reexports::wayland_server::Client>,
+    /// The X server's `DISPLAY` value (`:N`), recorded once XWayland reports
+    /// `Ready`. Passed to spawned children via `Command::env` so X11 apps find
+    /// the server — we deliberately never `std::env::set_var` it mid-session
+    /// (that's UB in a process with driver background threads).
+    pub xdisplay: Option<String>,
     /// The calloop loop handle, kept so handlers that need to register async
     /// transfers can reach it — notably `X11Wm::send_selection` (clipboard
     /// X11→Wayland), which drives the copy on the event loop.
@@ -627,6 +632,7 @@ impl AtlasState {
             xwayland_shell_state,
             xwm: None,
             xwayland_client: None,
+            xdisplay: None,
             loop_handle: event_loop.handle(),
             idle_notifier,
             idle_inhibit_manager,
@@ -3170,7 +3176,8 @@ impl AtlasState {
             self.autolock_fired,
             cmd.is_empty(),
         ) {
-            let child = crate::input::spawn_command(&["sh".into(), "-c".into(), cmd]);
+            let child =
+                crate::input::spawn_command(&["sh".into(), "-c".into(), cmd], self.xdisplay.as_deref());
             self.adopt_child(child);
             self.autolock_fired = true;
             self.trace.log("auto-lock fired");

@@ -42,19 +42,33 @@ pub struct TouchGesture {
 /// for it to count as a drag (otherwise it's a click → jump).
 pub(crate) const OVERVIEW_DRAG_THRESHOLD: i32 = 10;
 
+/// Build a `Command` with `DISPLAY` exported to the child when XWayland is up
+/// (`display` = `AtlasState.xdisplay`). WAYLAND_DISPLAY / ATLASWM_SOCKET are
+/// inherited from our own env (set by the backend), so only DISPLAY needs
+/// explicit plumbing — we never `set_var` it mid-session (UB with driver
+/// threads).
+fn command_with_display(program: &str, display: Option<&str>) -> std::process::Command {
+    let mut cmd = std::process::Command::new(program);
+    if let Some(d) = display {
+        cmd.env("DISPLAY", d);
+    }
+    cmd
+}
+
 /// Spawn the user's terminal: $ATLASWM_TERM if set, else the first of a
 /// fallback list found on PATH. Children inherit WAYLAND_DISPLAY (set to
-/// our socket in winit.rs) and so connect to atlaswm. Returns the child
-/// process handle so the compositor can reap it on shutdown.
-pub fn spawn_terminal() -> Option<std::process::Child> {
+/// our socket in winit.rs) and so connect to atlaswm; `display` (the X
+/// `DISPLAY`, once XWayland is ready) is passed through for X11 terminals.
+/// Returns the child process handle so the compositor can reap it on shutdown.
+pub fn spawn_terminal(display: Option<&str>) -> Option<std::process::Child> {
     if let Ok(term) = std::env::var("ATLASWM_TERM") {
-        match std::process::Command::new(&term).spawn() {
+        match command_with_display(&term, display).spawn() {
             Ok(child) => return Some(child),
             Err(_) => tracing::warn!(term, "ATLASWM_TERM failed to spawn, trying fallbacks"),
         }
     }
     for term in ["foot", "alacritty", "kitty", "weston-terminal"] {
-        if let Ok(child) = std::process::Command::new(term).spawn() {
+        if let Ok(child) = command_with_display(term, display).spawn() {
             return Some(child);
         }
     }
@@ -64,11 +78,12 @@ pub fn spawn_terminal() -> Option<std::process::Child> {
 
 /// Spawn an arbitrary command (argv: program + args), used by the
 /// `spawn-at-startup` config and the `spawn:<command>` bind action. Children
-/// inherit WAYLAND_DISPLAY / ATLASWM_SOCKET so they connect to this session.
-/// Returns the child handle so it can be reaped on shutdown.
-pub fn spawn_command(argv: &[String]) -> Option<std::process::Child> {
+/// inherit WAYLAND_DISPLAY / ATLASWM_SOCKET so they connect to this session;
+/// `display` (the X `DISPLAY`, once XWayland is ready) is passed through for
+/// X11 apps. Returns the child handle so it can be reaped on shutdown.
+pub fn spawn_command(argv: &[String], display: Option<&str>) -> Option<std::process::Child> {
     let (program, args) = argv.split_first()?;
-    match std::process::Command::new(program).args(args).spawn() {
+    match command_with_display(program, display).args(args).spawn() {
         Ok(child) => Some(child),
         Err(e) => {
             tracing::warn!(program, "spawn failed: {e}");
@@ -1282,7 +1297,7 @@ impl AtlasState {
         match action {
             KeyAction::Spawn { mode } => {
                 self.next_insert = mode;
-                let child = spawn_terminal();
+                let child = spawn_terminal(self.xdisplay.as_deref());
                 self.adopt_child(child);
             }
             KeyAction::SpawnNewGroup => {
@@ -1292,14 +1307,14 @@ impl AtlasState {
                     vp.pan_point()
                 };
                 self.next_insert = crate::state::InsertMode::NewGroup { origin };
-                let child = spawn_terminal();
+                let child = spawn_terminal(self.xdisplay.as_deref());
                 self.adopt_child(child);
             }
             KeyAction::SpawnCmd(cmd) => {
                 // Run through the shell so a launcher's args/quoting work like
                 // Hyprland's `exec`. The child inherits WAYLAND_DISPLAY /
                 // ATLASWM_SOCKET, so it connects to this session.
-                let child = spawn_command(&["sh".into(), "-c".into(), cmd]);
+                let child = spawn_command(&["sh".into(), "-c".into(), cmd], self.xdisplay.as_deref());
                 self.adopt_child(child);
             }
             KeyAction::Focus(dir) => {
