@@ -6,3 +6,11 @@ members = ["atlas-layout", "atlas-ipc", "atlasctl", "atlaswm"]
 version = "0.1.0"
 edition = "2021"
 license = "MIT"
+
+# smithay 0.7.0 + one fix: a stale synthetic (ICCCM-withdraw) UnmapNotify
+# arriving after a rapid unmap->remap tore down the fresh mapping and
+# cascaded until the X11 window was permanently unmanaged (lost Wine/Electron
+# windows at login->main transitions, e.g. the RSI Launcher). Drop the patch
+# once the fix ships in a smithay release.
+[patch.crates-io]
+smithay = { git = "https://github.com/elfangor/smithay", rev = "3f741a933ba8b76b5de2a58bdb21c78b154d3dde" }
