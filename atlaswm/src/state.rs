@@ -1456,6 +1456,10 @@ impl AtlasState {
             self.sync_reference_to_active_output();
             let attached = self.outputs[idx].attached;
             if attached != self.active {
+                // Switching the active plane; dismiss any scratchpad first (as
+                // every plane verb does) so its floats leave the plane they live
+                // on instead of being stranded when `self.active` moves. (BUG-06.)
+                self.dismiss_scratchpads();
                 self.active = attached;
                 self.sync_layout();
                 self.ipc.emit(&atlas_ipc::Event::Plane {

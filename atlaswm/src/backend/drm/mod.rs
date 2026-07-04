@@ -1876,6 +1876,13 @@ fn teardown_camera(
             state.active_output = surv;
             // Keep the invariant active.attached == survivor.attached.
             if let Some(s) = state.output_by_id(surv) { state.active = s.attached; }
+            // active_output changed — re-point the tiling reference at the
+            // survivor's size, or maximize / width-set / column defaults keep
+            // sizing to the (now-gone) unplugged monitor until an unrelated
+            // event resets them. Reference size is a layout property, not the
+            // camera view, so this doesn't move the survivor's pan (pure model).
+            // (BUG-07.)
+            state.sync_reference_to_active_output();
         }
     }
     // 3. Drop the DRM surface (frees the crtc for reuse).

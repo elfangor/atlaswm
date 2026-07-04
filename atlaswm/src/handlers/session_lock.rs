@@ -65,12 +65,20 @@ impl SessionLockHandler for AtlasState {
     }
 
     fn new_surface(&mut self, surface: LockSurface, output: WlOutput) {
-        // Size the lock surface to fill its output, then configure it.
+        // Size the lock surface to the output's LOGICAL size (scale- and
+        // transform-aware), then configure it. The raw physical mode would be
+        // `scale`× too large on a HiDPI output and mis-oriented on a 90/270
+        // panel; `output_size` applies the transform and divides by the scale
+        // exactly as the rest of the layout does. (BUG-08.)
         let resolved = Output::from_resource(&output);
         let name = resolved.as_ref().map(|o| o.name());
-        if let Some(mode) = resolved.as_ref().and_then(|o| o.current_mode()) {
+        let logical = name
+            .as_ref()
+            .and_then(|n| self.outputs.iter().position(|os| os.output.name() == *n))
+            .map(|idx| self.output_size(idx));
+        if let Some(size) = logical {
             surface.with_pending_state(|s| {
-                s.size = Some((mode.size.w as u32, mode.size.h as u32).into());
+                s.size = Some((size.w as u32, size.h as u32).into());
             });
             surface.send_configure();
         }
