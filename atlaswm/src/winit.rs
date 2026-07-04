@@ -53,7 +53,7 @@ pub fn init_winit(
             model: "Winit".into(),
         },
     );
-    let _global = output.create_global::<AtlasState>(display_handle);
+    let global = output.create_global::<AtlasState>(display_handle);
     let scale = state.configured_output_scale(&output.name());
     output.change_current_state(
         Some(mode),
@@ -71,6 +71,7 @@ pub fn init_winit(
     let logical = atlas_layout::Size { w: mode.size.w / scale, h: mode.size.h / scale };
     state.outputs.push(crate::state::OutputState {
         output: output.clone(),
+        global,
         id,
         viewport: atlas_layout::Viewport::new(logical),
         // Full output rect until a layer surface reserves an exclusive zone.

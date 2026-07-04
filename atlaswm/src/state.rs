@@ -106,6 +106,12 @@ pub(crate) fn repoint_plane(current: PlaneId, dead: PlaneId, replacement: PlaneI
 /// per-output `DrmCompositor` by the output's name/crtc separately.
 pub struct OutputState {
     pub output: Output,
+    /// The wl_output global's id, kept so `teardown_camera` can `remove_global`
+    /// it on unplug. Dropping this id — or the whole OutputState — does NOT
+    /// retire the global: smithay's global user-data holds a strong `Output`
+    /// clone, so the global (and everything clients bind through it) would
+    /// otherwise leak, and a replug would advertise a duplicate. (BUG-03.)
+    pub global: smithay::reexports::wayland_server::backend::GlobalId,
     /// Stable identity (see OutputId). Set once at camera creation.
     pub id: OutputId,
     pub viewport: atlas_layout::Viewport,

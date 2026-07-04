@@ -660,7 +660,8 @@ fn scan_connectors(state: &mut crate::AtlasState, node: DrmNode) {
         let Some(device) = backend.devices.get(&node) else {
             return;
         };
-        assign_crtcs(&device.drm)
+        let occupied: Vec<crtc::Handle> = device.surfaces.keys().copied().collect();
+        assign_crtcs(&device.drm, &occupied)
     };
 
     for (connector, crtc) in assignment {
@@ -674,7 +675,17 @@ fn scan_connectors(state: &mut crate::AtlasState, node: DrmNode) {
 /// Standard DRM dance: for each connector, walk its encoders, intersect
 /// each encoder's `possible_crtcs` with the device's crtc list, and take
 /// the first crtc not already claimed by an earlier connector.
-fn assign_crtcs(drm: &DrmDevice) -> Vec<(connector::Info, crtc::Handle)> {
+///
+/// `occupied` seeds the claimed set with crtcs already driven by LIVE surfaces
+/// so a newly-plugged, earlier-enumerated connector isn't handed a crtc that
+/// `create_surface` would then reject — which left the new monitor black.
+/// A vanished connector arrives as its own rescan and is torn down (freeing its
+/// crtc) before that crtc is reused, so reserving survivors here is safe.
+/// (BUG-05.)
+fn assign_crtcs(
+    drm: &DrmDevice,
+    occupied: &[crtc::Handle],
+) -> Vec<(connector::Info, crtc::Handle)> {
     let resources = match drm.resource_handles() {
         Ok(r) => r,
         Err(err) => {
@@ -683,7 +694,7 @@ fn assign_crtcs(drm: &DrmDevice) -> Vec<(connector::Info, crtc::Handle)> {
         }
     };
 
-    let mut used: Vec<crtc::Handle> = Vec::new();
+    let mut used: Vec<crtc::Handle> = occupied.to_vec();
     let mut out: Vec<(connector::Info, crtc::Handle)> = Vec::new();
 
     for conn_handle in resources.connectors() {
@@ -759,7 +770,6 @@ fn connector_connected(
             model: name.clone(),
         },
     );
-    let _global = output.create_global::<crate::AtlasState>(&state.display_handle);
     // The output's origin in the combined screen space: an explicit config
     // position (`outputs { "<name>" x=.. y=.. }`) wins; otherwise lay it out
     // left-to-right where the others end. This is what `wl_output.geometry` /
@@ -785,17 +795,16 @@ fn connector_connected(
         Some(smithay::output::Scale::Integer(scale)),
         Some(global_pos),
     );
-    // The Space mapping stays at origin here; `sync_layout` remaps the active
-    // output to its viewport pan (for surface enter/leave + render culling),
-    // which is a separate concern from the advertised position above.
-    state.space.map_output(&output, (0, 0));
-
-    // Create the DrmSurface + DrmCompositor for this crtc. The renderer's
-    // dmabuf formats drive the scan-out format intersection; the allocator
-    // and gbm device are cloned out of the DeviceData (DrmCompositor takes
-    // them by value). DrmCompositor::new does NOT borrow the renderer
-    // mutably (only its FORMATS), so this is a short immutable backend
-    // borrow.
+    // Create the DrmSurface + DrmCompositor for this crtc FIRST — it is the
+    // fallible step, so a failure here (occupied/bad crtc, allocator, modeset)
+    // leaves NOTHING registered: no wl_output global, no Space mapping, no
+    // OutputState. Advertising the output only after the crtc is confirmed
+    // usable avoids a phantom output that clients can bind but that never
+    // renders (and, with the global leak, could not be removed). (BUG-04.)
+    // The renderer's dmabuf formats drive the scan-out format intersection; the
+    // allocator and gbm device are cloned out of the DeviceData (DrmCompositor
+    // takes them by value). DrmCompositor::new does NOT borrow the renderer
+    // mutably (only its FORMATS), so this is a short immutable backend borrow.
     let compositor = {
         let Some(crate::backend::Backend::Drm(backend)) = state.backend.as_mut() else {
             return Err("DRM backend missing during connector bring-up".into());
@@ -824,6 +833,15 @@ fn connector_connected(
         )?
     };
 
+    // The crtc is confirmed usable — now advertise the output. Keep the
+    // GlobalId so `teardown_camera` can retire the global on unplug (see
+    // OutputState.global / BUG-03).
+    let global = output.create_global::<crate::AtlasState>(&state.display_handle);
+    // The Space mapping stays at origin here; `sync_layout` remaps the active
+    // output to its viewport pan (for surface enter/leave + render culling),
+    // which is a separate concern from the advertised position above.
+    state.space.map_output(&output, (0, 0));
+
     // Register the OutputState (output-owned viewport, sized to the mode)
     // and remember its index.
     let output_idx = state.outputs.len();
@@ -844,6 +862,7 @@ fn connector_connected(
     let id = state.next_output_id();
     state.outputs.push(crate::state::OutputState {
         output: output.clone(),
+        global,
         id,
         // Placeholder size; re-derived from the TRANSFORMED logical size below
         // (a 90/270 panel is H×W) via output_size, which reads the transform
@@ -1850,6 +1869,7 @@ fn teardown_camera(
         crate::state::RememberedView { attached: out.attached, viewport: out.viewport },
     );
     let output = out.output.clone();
+    let global = out.global.clone();
     // 2. Fix active BEFORE removal so active_output never dangles.
     if state.active_output == id {
         if let Some(surv) = state.survivor_after_removing(id) {
@@ -1864,9 +1884,13 @@ fn teardown_camera(
             device.surfaces.remove(&crtc);
         }
     }
-    // 4. Unmap from the Space + remove the camera. Dropping the OutputState
-    //    drops its wl_output global (created in connector_connected).
+    // 4. Unmap from the Space, retire the wl_output global, and remove the
+    //    camera. remove_global is REQUIRED: dropping the OutputState does not
+    //    retire the global (smithay's global user-data holds a strong Output
+    //    clone), so without this the monitor stays advertised to every client
+    //    and a replug adds a duplicate stale global. (BUG-03.)
     state.space.unmap_output(&output);
+    state.display_handle.remove_global::<crate::AtlasState>(global);
     state.outputs.remove(idx);
     // 5. Truth back into Wayland + redraw survivors.
     state.sync_layout();
@@ -1881,7 +1905,8 @@ fn hotplug_rescan(state: &mut crate::AtlasState, node: DrmNode) {
     let connected: Vec<(connector::Info, crtc::Handle)> = {
         let Some(crate::backend::Backend::Drm(backend)) = state.backend.as_ref() else { return };
         let Some(device) = backend.devices.get(&node) else { return };
-        assign_crtcs(&device.drm)
+        let occupied: Vec<crtc::Handle> = device.surfaces.keys().copied().collect();
+        assign_crtcs(&device.drm, &occupied)
     };
     let connected_names: std::collections::HashSet<String> = connected
         .iter()
