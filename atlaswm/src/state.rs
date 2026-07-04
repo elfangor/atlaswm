@@ -85,6 +85,21 @@ pub(crate) fn pick_survivor(ids: &[OutputId], removed: OutputId) -> Option<Outpu
     ids.iter().copied().filter(|&id| id != removed).min_by_key(|id| id.0)
 }
 
+/// Re-point one plane reference after a plane was destroyed: a reference still
+/// showing `dead` (a non-active output mirroring the closed plane, or a
+/// `RememberedView` for a disconnected monitor) follows to `replacement` (the
+/// plane the active output moved to); any other reference is left untouched.
+/// Pure fn (testable without AtlasState) — see `close_active_plane`. Missing
+/// this leaves a stale `PlaneId` that a later `self.active = output.attached`
+/// selects, panicking in `active_plane_layout`.
+pub(crate) fn repoint_plane(current: PlaneId, dead: PlaneId, replacement: PlaneId) -> PlaneId {
+    if current == dead {
+        replacement
+    } else {
+        current
+    }
+}
+
 /// One output (monitor): its Smithay `Output`, and the view (pan/zoom)
 /// INTO whatever plane it shows. Output-owned viewport (M5). Phase 3 adds
 /// `attached: PlaneId` + `global_pos`; the DRM backend keys its
@@ -1815,6 +1830,20 @@ impl AtlasState {
         }
         let dead = self.active;
         self.step_plane(true); // move active to a neighbor (syncs + emits switch)
+        // `step_plane` re-pointed the ACTIVE output to `self.active`, but any
+        // OTHER output mirroring the closed plane, and any RememberedView for a
+        // disconnected monitor, still reference `dead`. Re-point them to the
+        // plane the active output moved to; otherwise a later
+        // `self.active = output.attached` (pointer output-cross, focus-output,
+        // hotplug restore) selects a plane no longer in the pool and panics in
+        // `active_plane_layout`. (BUG-02: stale PlaneId session crash.)
+        let replacement = self.active;
+        for o in &mut self.outputs {
+            o.attached = repoint_plane(o.attached, dead, replacement);
+        }
+        for v in self.remembered.values_mut() {
+            v.attached = repoint_plane(v.attached, dead, replacement);
+        }
         let ev = atlas_ipc::Event::Plane { change: "closed".into(), id: dead.0 };
         self.ipc.emit(&ev);
         self.planes.retain(|p| p.id != dead);
@@ -3496,6 +3525,16 @@ impl AtlasState {
     }
 
     fn update_focus(&mut self) {
+        // While locked, keyboard focus stays pinned to the lock surface (set
+        // directly by session_lock's lock()/new_surface()). A sync_layout that
+        // fires while locked — a client mapping a new toplevel or layer surface,
+        // or a 1 Hz config reload — must NOT move focus onto a normal window, or
+        // the unlock password would be delivered to it. unlock() clears `locked`
+        // before its own sync_layout, so focus is restored on unlock. (BUG-01:
+        // session-lock keyboard-focus escape.)
+        if self.locked {
+            return;
+        }
         let focused = self.active_layout().focused().and_then(|id| self.window_for(id).cloned());
 
         let windows: Vec<Window> = self.space.elements().cloned().collect();
@@ -3631,6 +3670,20 @@ mod tests {
         assert_eq!(pick_survivor(&ids, OutputId(1)), Some(OutputId(0)));
         // removing the only one -> None
         assert_eq!(pick_survivor(&[OutputId(0)], OutputId(0)), None);
+    }
+
+    #[test]
+    fn repoint_plane_redirects_only_the_dead_reference() {
+        let dead = PlaneId(3);
+        let live = PlaneId(7);
+        // An output (or remembered view) still showing the destroyed plane
+        // follows to the replacement the active output moved to...
+        assert_eq!(repoint_plane(dead, dead, live), live);
+        // ...but one showing a different, surviving plane is left untouched —
+        // closing a plane must not yank an unrelated monitor's view.
+        assert_eq!(repoint_plane(PlaneId(5), dead, live), PlaneId(5));
+        // The replacement itself is stable (idempotent re-point).
+        assert_eq!(repoint_plane(live, dead, live), live);
     }
 
     #[test]

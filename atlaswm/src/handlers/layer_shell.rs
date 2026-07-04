@@ -160,7 +160,11 @@ pub fn handle_layer_commit(state: &mut AtlasState, surface: &WlSurface) {
         .layer_for_surface(surface, smithay::desktop::WindowSurfaceType::TOPLEVEL)
         .map(|l| l.cached_state().keyboard_interactivity == KeyboardInteractivity::Exclusive)
         .unwrap_or(false);
-    if exclusive {
+    // Never while the session is locked: an Exclusive layer surface committing
+    // during a lock would otherwise steal keyboard focus from the lock surface
+    // and receive the user's unlock password. (BUG-01: session-lock
+    // keyboard-focus escape.)
+    if exclusive && !state.locked {
         if let Some(keyboard) = state.seat.get_keyboard() {
             let serial = smithay::utils::SERIAL_COUNTER.next_serial();
             keyboard.set_focus(state, Some(surface.clone().into()), serial);
