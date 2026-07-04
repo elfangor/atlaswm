@@ -21,9 +21,9 @@ multi-output shell paths.
 | BUG-03 | 🟠 high | hotplug | `wl_output` global never destroyed on unplug | ✅ fixed 2026-07-05 |
 | BUG-04 | 🟠 high | hotplug | Non-atomic bring-up leaves phantom output | ✅ fixed 2026-07-05 |
 | BUG-05 | 🟠 high | hotplug | `assign_crtcs` hands out occupied crtc → black monitor | ✅ fixed 2026-07-05 |
-| BUG-06 | 🟠 high | plane/input | Pointer-cross skips `dismiss_scratchpads` → stranded floats | ☐ todo |
-| BUG-07 | 🟠 high | hotplug | Missing `sync_reference_to_active_output` on unplug | ☐ todo |
-| BUG-08 | 🟠 high | lock/scale | Lock surface sized in raw physical pixels | ☐ todo |
+| BUG-06 | 🟠 high | plane/input | Pointer-cross skips `dismiss_scratchpads` → stranded floats | ✅ fixed 2026-07-05 |
+| BUG-07 | 🟠 high | hotplug | Missing `sync_reference_to_active_output` on unplug | ✅ fixed 2026-07-05 |
+| BUG-08 | 🟠 high | lock/scale | Lock surface sized in raw physical pixels | ✅ fixed 2026-07-05 |
 | BUG-09 | 🟡 low | drm | Whole-GPU removal leaks DRM event source | ☐ todo |
 | BUG-10 | 🟡 low | screencopy | Region math overflows `i32` in debug builds | ☐ todo |
 | BUG-11 | 🟡 low | winit (dev) | `bind()/submit().unwrap()` crashes nested dev session | ☐ todo |
@@ -218,6 +218,14 @@ BUG-03..05 (the coupled hotplug cluster, do together) → BUG-08 → feature wor
   the summon happened on).
 - **Verify:** `atlas-layout` test for dismiss-targets-origin-plane; live repro of
   the cross-monitor summon/dismiss sequence.
+- **✅ Resolved 2026-07-05:** both plane-changing paths (pointer output-cross in
+  `input.rs`, `focus_output` in `state.rs`) now call `dismiss_scratchpads()`
+  before reassigning `self.active`, matching every plane verb (which already
+  dismiss before `switch_plane`). **Design choice recorded:** took the review's
+  primary option — dismiss-on-cross, consistent with the existing model — rather
+  than making summon/gather remember a home plane (which would introduce *new*
+  "scratchpad persists across a plane switch" behaviour the codebase doesn't have
+  today). Revisit if the persist-across-monitors UX is actually wanted.
 
 ## BUG-07 — Missing `sync_reference_to_active_output` on unplug
 
@@ -232,6 +240,11 @@ BUG-03..05 (the coupled hotplug cluster, do together) → BUG-08 → feature wor
   election in `teardown_camera`.
 - **Verify:** unplug the active monitor on a mixed-res dual setup; confirm
   maximize/width defaults immediately match the survivor.
+- **✅ Resolved 2026-07-05:** `teardown_camera` now calls
+  `sync_reference_to_active_output()` right after electing the survivor and
+  reassigning `active_output`/`active` (only when the removed camera was
+  active). Reference size is a layout property, not the camera view, so the
+  survivor's pan is untouched (pure model preserved).
 
 ## BUG-08 — Lock surface sized in raw physical mode pixels
 
@@ -245,6 +258,11 @@ BUG-03..05 (the coupled hotplug cluster, do together) → BUG-08 → feature wor
   (scale + transform applied), consistent with how other surfaces are sized.
 - **Verify:** part of the scale=2 nested run — lock and confirm the lock surface
   fills exactly one logical output.
+- **✅ Resolved 2026-07-05:** `session_lock::new_surface` now sizes the lock
+  surface from `output_size(idx)` (the shared transform- + scale-aware logical
+  size) found by output name, instead of the raw `current_mode()` physical size.
+  No-op at scale 1 / Normal transform. Still wants the scale=2 nested confirm
+  above — folds into [[output-scale-hidpi-pending-validation]]'s pending run.
 
 ---
 
