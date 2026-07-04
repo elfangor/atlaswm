@@ -18,9 +18,9 @@ multi-output shell paths.
 |----|-----|------|------|--------|
 | BUG-01 | 🔴 crit | lock/input | Keyboard focus escapes lock surface → password capture | ✅ fixed 2026-07-04 |
 | BUG-02 | 🔴 crit | plane/hotplug | Stale `PlaneId` → `.expect()` session crash | ✅ fixed 2026-07-04 |
-| BUG-03 | 🟠 high | hotplug | `wl_output` global never destroyed on unplug | ☐ todo |
-| BUG-04 | 🟠 high | hotplug | Non-atomic bring-up leaves phantom output | ☐ todo |
-| BUG-05 | 🟠 high | hotplug | `assign_crtcs` hands out occupied crtc → black monitor | ☐ todo |
+| BUG-03 | 🟠 high | hotplug | `wl_output` global never destroyed on unplug | ✅ fixed 2026-07-05 |
+| BUG-04 | 🟠 high | hotplug | Non-atomic bring-up leaves phantom output | ✅ fixed 2026-07-05 |
+| BUG-05 | 🟠 high | hotplug | `assign_crtcs` hands out occupied crtc → black monitor | ✅ fixed 2026-07-05 |
 | BUG-06 | 🟠 high | plane/input | Pointer-cross skips `dismiss_scratchpads` → stranded floats | ☐ todo |
 | BUG-07 | 🟠 high | hotplug | Missing `sync_reference_to_active_output` on unplug | ☐ todo |
 | BUG-08 | 🟠 high | lock/scale | Lock surface sized in raw physical pixels | ☐ todo |
@@ -155,6 +155,12 @@ BUG-03..05 (the coupled hotplug cluster, do together) → BUG-08 → feature wor
 - **Verify:** unplug/replug a monitor (or nested output add/remove); confirm via
   `wayland-info`/a bar that the old output disappears and no duplicate appears.
 - **Couples with:** BUG-04, BUG-05 (do the hotplug cluster together).
+- **✅ Resolved 2026-07-05:** `OutputState` now holds the `GlobalId`;
+  `connector_connected` stores it and `teardown_camera` calls
+  `display_handle.remove_global::<AtlasState>(global)` (also covers whole-GPU
+  `UdevEvent::Removed`, which routes through `teardown_camera`). Corrected the
+  false "dropping the OutputState drops its global" comment. winit stores its
+  global too for struct consistency.
 
 ## BUG-04 — Non-atomic bring-up leaves a phantom output
 
@@ -168,6 +174,12 @@ BUG-03..05 (the coupled hotplug cluster, do together) → BUG-08 → feature wor
   clean up everything created.
 - **Verify:** force `create_surface` to fail (occupied crtc via BUG-05, or a
   fault-injection flag) and confirm no output is advertised afterward.
+- **✅ Resolved 2026-07-05:** reordered `connector_connected` so the fallible
+  `create_surface`/`DrmCompositor::new` block runs BEFORE `create_global` +
+  `space.map_output` + the `OutputState` push. A failure now returns with
+  nothing registered (no global, no Space mapping, no OutputState) — no phantom
+  output. `change_current_state` still runs first; smithay stores it and
+  advertises on the later `create_global`.
 
 ## BUG-05 — `assign_crtcs` hands out an occupied crtc → replugged monitor black
 
@@ -181,6 +193,13 @@ BUG-03..05 (the coupled hotplug cluster, do together) → BUG-08 → feature wor
 - **Verify:** replug on a setup where connectors share crtc routing; confirm the
   new monitor lights. Hard to unit-test — reason through `assign_crtcs` with a
   seeded set + live check.
+- **✅ Resolved 2026-07-05:** `assign_crtcs` takes an `occupied: &[crtc::Handle]`
+  seed; both call sites (`scan_connectors`, `hotplug_rescan`) pass
+  `device.surfaces.keys()`, so crtcs held by live surfaces are reserved and a
+  new connector can't be handed one `create_surface` would reject. Safe against
+  swaps: a vanished monitor arrives as its own separate udev rescan and is torn
+  down (freeing its crtc) before reuse; already-live connectors are skipped in
+  bring-up by name regardless of the crtc `assign_crtcs` gives them.
 
 ## BUG-06 — Pointer-cross plane switch skips `dismiss_scratchpads` → stranded floats
 
