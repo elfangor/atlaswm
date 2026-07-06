@@ -59,7 +59,9 @@ use smithay::wayland::compositor::with_states;
 use smithay::wayland::dmabuf::{DmabufFeedbackBuilder, DmabufState};
 use smithay::wayland::drm_syncobj::{supports_syncobj_eventfd, DrmSyncobjState};
 use smithay::backend::input::InputEvent;
-use smithay::reexports::input::{Device, DeviceCapability, Led, Libinput};
+use smithay::reexports::input::{
+    AccelProfile as LibinputAccelProfile, Device, DeviceCapability, Led, Libinput,
+};
 use smithay::output::{Mode as WlMode, Output, PhysicalProperties, Subpixel};
 use smithay::reexports::{
     calloop::{
@@ -129,6 +131,11 @@ pub struct DrmBackend {
     /// smithay's `led_state_changed` fires. A real session owns the physical
     /// keyboard, so the compositor (not the host) must drive its LEDs.
     pub keyboards: Vec<Device>,
+    /// Pointer libinput devices + their mouse/touchpad classification,
+    /// tracked on DeviceAdded/Removed so a live config reload can re-apply
+    /// the `input { mouse {} touchpad {} }` accel settings (a libinput
+    /// context cannot enumerate its devices after the fact).
+    pub pointers: Vec<(Device, PointerKind)>,
 }
 
 /// Per-DRM-device resources. `surfaces` holds one `DrmCompositor` per
@@ -374,7 +381,7 @@ pub fn init_drm(
     let libinput_backend = LibinputInputBackend::new(libinput_context.clone());
     handle
         .insert_source(libinput_backend, move |event, _, data: &mut AtlasState| {
-            track_keyboard_device(data, &event);
+            track_input_device(data, &event);
             data.process_input_event(event);
         })
         .map_err(|e| format!("failed to insert the libinput event source: {e}"))?;
@@ -402,6 +409,7 @@ pub fn init_drm(
         render_ping,
         pending_renders: Vec::new(),
         keyboards: Vec::new(),
+        pointers: Vec::new(),
     }));
     // Load the cursor sprite once, at scale 1 (no output — hence no scale —
     // is known yet at this point in startup; no renderer needed either, the
@@ -936,27 +944,93 @@ fn connector_connected(
 /// serviced on an otherwise-idle loop — only an fd wake flushes it — which
 /// froze the desktop until the mouse moved. See `DrmBackend::render_ping`.
 ///
-/// Track keyboard libinput devices (DeviceAdded/Removed) so the LED state can
-/// be pushed to them. Called from the libinput event closure, where the device
-/// is the concrete `input::Device`. A newly-added keyboard immediately gets the
-/// current LED state so it lights correctly on hotplug.
-fn track_keyboard_device(state: &mut AtlasState, event: &InputEvent<LibinputInputBackend>) {
+/// Which `input {}` pointer section applies to a device. Classified once at
+/// DeviceAdded. libinput doesn't label device types; the heuristic (same as
+/// sway's) is that only touchpads support tap-to-click.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PointerKind {
+    Mouse,
+    Touchpad,
+}
+
+/// The classification rule, kept pure so it's unit-testable: a pointer
+/// device with a nonzero tap finger count is a touchpad.
+fn pointer_kind(tap_finger_count: u32) -> PointerKind {
+    if tap_finger_count > 0 {
+        PointerKind::Touchpad
+    } else {
+        PointerKind::Mouse
+    }
+}
+
+/// Push one pointer section's accel settings onto a libinput device. Every
+/// call is guarded on device support — trackpoints and virtual devices
+/// legitimately refuse — so an unsupported device is skipped with a debug
+/// log, never an error.
+pub(crate) fn apply_pointer_config(device: &mut Device, cfg: &crate::config::PointerConfig) {
+    if !device.config_accel_is_available() {
+        tracing::debug!("pointer {}: accel config unsupported, skipping", device.name());
+        return;
+    }
+    if let Err(e) = device.config_accel_set_speed(cfg.accel_speed) {
+        tracing::debug!("pointer {}: accel-speed rejected: {e:?}", device.name());
+    }
+    let profile = match cfg.accel_profile {
+        crate::config::AccelProfile::Adaptive => LibinputAccelProfile::Adaptive,
+        crate::config::AccelProfile::Flat => LibinputAccelProfile::Flat,
+    };
+    if device.config_accel_profiles().contains(&profile) {
+        if let Err(e) = device.config_accel_set_profile(profile) {
+            tracing::debug!("pointer {}: accel-profile rejected: {e:?}", device.name());
+        }
+    } else {
+        tracing::debug!(
+            "pointer {}: profile {profile:?} unsupported, skipping",
+            device.name()
+        );
+    }
+}
+
+/// Track libinput devices on DeviceAdded/Removed. Keyboards are kept so the
+/// LED state (Num/Caps/Scroll Lock) can be pushed to them via `led_update`
+/// when smithay's `led_state_changed` fires — a real session owns the
+/// physical keyboard, so the compositor (not the host) must drive its LEDs;
+/// a newly-added keyboard immediately gets the current LED state so it
+/// lights correctly on hotplug. Pointers are classified (mouse vs touchpad)
+/// and kept so the `input { mouse {} touchpad {} }` accel settings apply on
+/// add and re-apply on live config reload.
+fn track_input_device(state: &mut AtlasState, event: &InputEvent<LibinputInputBackend>) {
     match event {
-        InputEvent::DeviceAdded { device }
-            if device.has_capability(DeviceCapability::Keyboard) =>
-        {
+        InputEvent::DeviceAdded { device } => {
             let leds = state.seat.get_keyboard().map(|k| led_flags(k.led_state()));
-            if let Some(crate::backend::Backend::Drm(drm)) = state.backend.as_mut() {
+            // Copy the two pointer sections out before borrowing the backend.
+            let (mouse_cfg, touchpad_cfg) = (state.config.mouse, state.config.touchpad);
+            let Some(crate::backend::Backend::Drm(drm)) = state.backend.as_mut() else {
+                return;
+            };
+            if device.has_capability(DeviceCapability::Keyboard) {
                 let mut device = device.clone();
                 if let Some(leds) = leds {
                     device.led_update(leds);
                 }
                 drm.keyboards.push(device);
             }
+            if device.has_capability(DeviceCapability::Pointer) {
+                let mut device = device.clone();
+                let kind = pointer_kind(device.config_tap_finger_count());
+                tracing::debug!("pointer added: {} classified as {kind:?}", device.name());
+                let cfg = match kind {
+                    PointerKind::Mouse => mouse_cfg,
+                    PointerKind::Touchpad => touchpad_cfg,
+                };
+                apply_pointer_config(&mut device, &cfg);
+                drm.pointers.push((device, kind));
+            }
         }
         InputEvent::DeviceRemoved { device } => {
             if let Some(crate::backend::Backend::Drm(drm)) = state.backend.as_mut() {
                 drm.keyboards.retain(|d| d != device);
+                drm.pointers.retain(|(d, _)| d != device);
             }
         }
         _ => {}
@@ -1947,5 +2021,17 @@ fn hotplug_rescan(state: &mut crate::AtlasState, node: DrmNode) {
                 tracing::error!(?node, ?crtc, "hotplug bring-up failed: {err}");
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{pointer_kind, PointerKind};
+
+    #[test]
+    fn tap_capable_pointers_are_touchpads() {
+        assert_eq!(pointer_kind(0), PointerKind::Mouse);
+        assert_eq!(pointer_kind(2), PointerKind::Touchpad);
+        assert_eq!(pointer_kind(5), PointerKind::Touchpad);
     }
 }
