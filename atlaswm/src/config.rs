@@ -2511,6 +2511,9 @@ mod tests {
         // integer fallback as zoom-steps / step-share).
         let c = Config::parse("input { touchpad { accel-speed 1 } }").unwrap();
         assert_eq!(c.touchpad.accel_speed, 1.0);
+        // The inclusive lower bound is accepted too.
+        let c = Config::parse("input { mouse { accel-speed -1 } }").unwrap();
+        assert_eq!(c.mouse.accel_speed, -1.0);
     }
 
     #[test]
@@ -2518,6 +2521,8 @@ mod tests {
         // Speed out of libinput's normalized range.
         assert!(Config::parse("input { mouse { accel-speed 1.5 } }").is_err());
         assert!(Config::parse("input { mouse { accel-speed -2 } }").is_err());
+        // Non-finite floats are parseable KDL (#nan/#inf) but fail the range check.
+        assert!(Config::parse("input { mouse { accel-speed #nan } }").is_err());
         // Unknown profile string.
         assert!(Config::parse(r#"input { mouse { accel-profile "warp" } }"#).is_err());
         // Unknown key inside a pointer section (typo safety).

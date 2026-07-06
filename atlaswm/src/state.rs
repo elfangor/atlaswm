@@ -3148,7 +3148,8 @@ impl AtlasState {
 
     /// Swap in a new config at runtime: binds take effect immediately
     /// (next keypress reads the table), xkb/repeat re-apply to the
-    /// keyboard, colors re-sync.
+    /// keyboard, pointer accel re-applies to tracked DRM input devices,
+    /// colors re-sync.
     pub fn apply_config(&mut self, new: crate::config::Config) {
         let input_changed = new.xkb_layout != self.config.xkb_layout
             || new.xkb_variant != self.config.xkb_variant

@@ -932,18 +932,6 @@ fn connector_connected(
     Ok(())
 }
 
-/// Ensure each crtc surface renders once for a pixel-changing event. For every
-/// surface currently `Idle`, transition to `Queued`, record it in
-/// `pending_renders`, and `ping()` so the loop wakes and renders it; a flip
-/// already in flight just records `pending` (the next vblank re-renders).
-/// Repeated calls in one loop iteration coalesce to a single render per surface
-/// (the `on_schedule` edge) and a single ping (calloop coalesces pings).
-///
-/// The render is driven by a `Ping` (an fd source), NOT a fresh
-/// `Timer::immediate()`: a timer inserted from inside a callback is not
-/// serviced on an otherwise-idle loop — only an fd wake flushes it — which
-/// froze the desktop until the mouse moved. See `DrmBackend::render_ping`.
-///
 /// Which `input {}` pointer section applies to a device. Classified once at
 /// DeviceAdded. libinput doesn't label device types; the heuristic (same as
 /// sway's) is that only touchpads support tap-to-click.
@@ -1052,6 +1040,18 @@ pub(crate) fn led_flags(s: smithay::input::keyboard::LedState) -> Led {
     leds
 }
 
+/// Ensure each crtc surface renders once for a pixel-changing event. For every
+/// surface currently `Idle`, transition to `Queued`, record it in
+/// `pending_renders`, and `ping()` so the loop wakes and renders it; a flip
+/// already in flight just records `pending` (the next vblank re-renders).
+/// Repeated calls in one loop iteration coalesce to a single render per surface
+/// (the `on_schedule` edge) and a single ping (calloop coalesces pings).
+///
+/// The render is driven by a `Ping` (an fd source), NOT a fresh
+/// `Timer::immediate()`: a timer inserted from inside a callback is not
+/// serviced on an otherwise-idle loop — only an fd wake flushes it — which
+/// froze the desktop until the mouse moved. See `DrmBackend::render_ping`.
+///
 /// Called via `AtlasState::schedule_render` from the pixel-changing choke
 /// points (sync_layout / commit / input / cursor image / screencopy).
 pub(crate) fn schedule_render(state: &mut AtlasState) {
