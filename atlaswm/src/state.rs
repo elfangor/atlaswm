@@ -3155,6 +3155,8 @@ impl AtlasState {
             || new.xkb_options != self.config.xkb_options;
         let repeat_changed = new.repeat_delay != self.config.repeat_delay
             || new.repeat_rate != self.config.repeat_rate;
+        let pointer_changed =
+            new.mouse != self.config.mouse || new.touchpad != self.config.touchpad;
         // Clone the strings into locals before moving new into self.config,
         // so the XkbConfig borrows don't fight the &mut self argument.
         let layout = new.xkb_layout.clone();
@@ -3206,6 +3208,18 @@ impl AtlasState {
         }
         if repeat_changed {
             keyboard.change_repeat_info(repeat_delay, repeat_rate);
+        }
+        if pointer_changed {
+            let (mouse_cfg, touchpad_cfg) = (self.config.mouse, self.config.touchpad);
+            if let Some(crate::backend::Backend::Drm(drm)) = self.backend.as_mut() {
+                for (device, kind) in drm.pointers.iter_mut() {
+                    let cfg = match kind {
+                        crate::backend::drm::PointerKind::Mouse => mouse_cfg,
+                        crate::backend::drm::PointerKind::Touchpad => touchpad_cfg,
+                    };
+                    crate::backend::drm::apply_pointer_config(device, &cfg);
+                }
+            }
         }
         self.apply_output_config();
         self.sync_layout();
