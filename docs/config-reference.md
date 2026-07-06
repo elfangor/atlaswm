@@ -34,6 +34,20 @@ input {
     xkb-options ""
     repeat-delay 200
     repeat-rate 25
+    // Pointer acceleration, per device type (a touchpad is a pointer device
+    // that supports tap-to-click; everything else counts as a mouse).
+    // accel-speed is libinput's normalized -1.0 (slowest) .. 1.0 (fastest),
+    // 0.0 = default. accel-profile is "adaptive" (speed-dependent, libinput's
+    // default) or "flat" (constant — no acceleration curve). Real (DRM)
+    // session only: nested input arrives pre-accelerated from the host.
+    mouse {
+        accel-speed 0.0
+        accel-profile "adaptive"
+    }
+    touchpad {
+        accel-speed 0.0
+        accel-profile "adaptive"
+    }
 }
 
 pan-step 200

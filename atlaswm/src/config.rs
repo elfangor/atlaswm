@@ -59,6 +59,20 @@ input {
     xkb-options ""
     repeat-delay 200
     repeat-rate 25
+    // Pointer acceleration, per device type (a touchpad is a pointer device
+    // that supports tap-to-click; everything else counts as a mouse).
+    // accel-speed is libinput's normalized -1.0 (slowest) .. 1.0 (fastest),
+    // 0.0 = default. accel-profile is "adaptive" (speed-dependent, libinput's
+    // default) or "flat" (constant — no acceleration curve). Real (DRM)
+    // session only: nested input arrives pre-accelerated from the host.
+    mouse {
+        accel-speed 0.0
+        accel-profile "adaptive"
+    }
+    touchpad {
+        accel-speed 0.0
+        accel-profile "adaptive"
+    }
 }
 
 pan-step 200
@@ -327,6 +341,25 @@ submaps {
 // }
 "##;
 
+/// libinput pointer acceleration profile — config-side mirror, mapped to the
+/// libinput enum at the apply site (`backend/drm`) so parsing stays
+/// backend-free and unit-testable.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AccelProfile {
+    Adaptive,
+    Flat,
+}
+
+/// Pointer acceleration for one device type (`input { mouse {} touchpad {} }`).
+/// Defaults match libinput's own (speed 0.0, adaptive), so applying the
+/// compiled-in defaults to a device is a behavioural no-op.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PointerConfig {
+    /// libinput normalized speed: -1.0 (slowest) ..= 1.0 (fastest), 0.0 = default.
+    pub accel_speed: f64,
+    pub accel_profile: AccelProfile,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct Config {
     pub mod_key: ModKey,
@@ -335,6 +368,10 @@ pub struct Config {
     pub xkb_options: String,
     pub repeat_delay: i32,
     pub repeat_rate: i32,
+    /// Pointer acceleration per device type; DRM (real session) only — nested
+    /// winit input arrives pre-accelerated from the host compositor.
+    pub mouse: PointerConfig,
+    pub touchpad: PointerConfig,
     pub pan_step: i32,
     /// Spacing (px) between tiled windows. 0 = gapless (the default).
     pub gaps: i32,
@@ -427,6 +464,10 @@ struct ScalarOverrides {
     xkb_options: Option<String>,
     repeat_delay: Option<i32>,
     repeat_rate: Option<i32>,
+    mouse_accel_speed: Option<f64>,
+    mouse_accel_profile: Option<AccelProfile>,
+    touchpad_accel_speed: Option<f64>,
+    touchpad_accel_profile: Option<AccelProfile>,
     pan_step: Option<i32>,
     gaps: Option<i32>,
     zoom_steps: Option<Vec<f32>>,
@@ -464,6 +505,10 @@ impl ScalarOverrides {
             xkb_options: None,
             repeat_delay: None,
             repeat_rate: None,
+            mouse_accel_speed: None,
+            mouse_accel_profile: None,
+            touchpad_accel_speed: None,
+            touchpad_accel_profile: None,
             pan_step: None,
             gaps: None,
             zoom_steps: None,
@@ -502,6 +547,12 @@ impl ScalarOverrides {
             xkb_options: other.xkb_options.or(self.xkb_options),
             repeat_delay: other.repeat_delay.or(self.repeat_delay),
             repeat_rate: other.repeat_rate.or(self.repeat_rate),
+            mouse_accel_speed: other.mouse_accel_speed.or(self.mouse_accel_speed),
+            mouse_accel_profile: other.mouse_accel_profile.or(self.mouse_accel_profile),
+            touchpad_accel_speed: other.touchpad_accel_speed.or(self.touchpad_accel_speed),
+            touchpad_accel_profile: other
+                .touchpad_accel_profile
+                .or(self.touchpad_accel_profile),
             pan_step: other.pan_step.or(self.pan_step),
             gaps: other.gaps.or(self.gaps),
             zoom_steps: other.zoom_steps.or(self.zoom_steps),
@@ -542,6 +593,14 @@ impl ScalarOverrides {
             xkb_options: self.xkb_options.unwrap_or_default(),
             repeat_delay: self.repeat_delay.unwrap_or(200),
             repeat_rate: self.repeat_rate.unwrap_or(25),
+            mouse: PointerConfig {
+                accel_speed: self.mouse_accel_speed.unwrap_or(0.0),
+                accel_profile: self.mouse_accel_profile.unwrap_or(AccelProfile::Adaptive),
+            },
+            touchpad: PointerConfig {
+                accel_speed: self.touchpad_accel_speed.unwrap_or(0.0),
+                accel_profile: self.touchpad_accel_profile.unwrap_or(AccelProfile::Adaptive),
+            },
             pan_step: self.pan_step.unwrap_or(200),
             gaps: self.gaps.unwrap_or(0),
             zoom_steps: self.zoom_steps.unwrap_or_else(|| vec![1.0, 0.5]),
@@ -678,6 +737,58 @@ fn no_entries(node: &kdl::KdlNode, label: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// Parse a `mouse { … }` / `touchpad { … }` pointer section inside `input`.
+/// Returns the (accel-speed, accel-profile) overrides present in the block;
+/// keys absent from the block stay `None` so merge keeps earlier values.
+fn parse_pointer_section(
+    node: &kdl::KdlNode,
+    label: &str,
+) -> Result<(Option<f64>, Option<AccelProfile>), String> {
+    no_entries(node, label)?;
+    let children = node
+        .children()
+        .ok_or_else(|| format!("{label}: expected a children block"))?;
+    let mut speed = None;
+    let mut profile = None;
+    for child in children.nodes() {
+        match child.name().value() {
+            "accel-speed" => {
+                let key = format!("{label} accel-speed");
+                let val = single_arg(child, &key)?;
+                let s = val
+                    .as_float()
+                    // Integers fall back so "accel-speed 1" is the valid
+                    // speed 1.0, not a type error.
+                    .or_else(|| val.as_integer().map(|i| i as f64))
+                    .ok_or_else(|| format!("{key}: expected a number, got {val:?}"))?;
+                if !(-1.0..=1.0).contains(&s) {
+                    return Err(format!(
+                        "{key}: must be between -1.0 and 1.0 inclusive, got {s}"
+                    ));
+                }
+                speed = Some(s);
+            }
+            "accel-profile" => {
+                let key = format!("{label} accel-profile");
+                let v = single_arg(child, &key)?
+                    .as_string()
+                    .ok_or_else(|| format!("{key}: expected a string value"))?;
+                profile = Some(match v {
+                    "adaptive" => AccelProfile::Adaptive,
+                    "flat" => AccelProfile::Flat,
+                    other => {
+                        return Err(format!(
+                            "{key}: unknown value {other:?}, expected adaptive/flat"
+                        ))
+                    }
+                });
+            }
+            other => return Err(format!("{label}: unknown key {other:?}")),
+        }
+    }
+    Ok((speed, profile))
+}
+
 /// Raw (pattern, action) string pairs collected from one KDL document.
 type RawPairs = Vec<(String, String)>;
 /// Collected output from one KDL document: scalars, root bind pairs, submap pairs, rules, anchors.
@@ -760,6 +871,26 @@ fn collect(text: &str) -> Result<CollectResult, String> {
                         "repeat-rate" => {
                             let val = single_arg(child, "repeat-rate")?;
                             scalars.repeat_rate = Some(parse_non_negative("repeat-rate", val)?);
+                        }
+                        "mouse" => {
+                            let (speed, profile) =
+                                parse_pointer_section(child, "input mouse")?;
+                            if let Some(s) = speed {
+                                scalars.mouse_accel_speed = Some(s);
+                            }
+                            if let Some(p) = profile {
+                                scalars.mouse_accel_profile = Some(p);
+                            }
+                        }
+                        "touchpad" => {
+                            let (speed, profile) =
+                                parse_pointer_section(child, "input touchpad")?;
+                            if let Some(s) = speed {
+                                scalars.touchpad_accel_speed = Some(s);
+                            }
+                            if let Some(p) = profile {
+                                scalars.touchpad_accel_profile = Some(p);
+                            }
                         }
                         other => {
                             return Err(format!("input: unknown key {other:?}"));
@@ -2345,6 +2476,56 @@ mod tests {
     #[test]
     fn idle_rejects_unknown_key() {
         assert!(Config::parse("idle { nope 1 }").is_err());
+    }
+
+    #[test]
+    fn pointer_accel_defaults() {
+        let c = Config::default();
+        assert_eq!(c.mouse.accel_speed, 0.0);
+        assert_eq!(c.mouse.accel_profile, AccelProfile::Adaptive);
+        assert_eq!(c.touchpad.accel_speed, 0.0);
+        assert_eq!(c.touchpad.accel_profile, AccelProfile::Adaptive);
+    }
+
+    #[test]
+    fn pointer_accel_overrides() {
+        let c = Config::parse(
+            r#"input {
+                mouse {
+                    accel-speed -0.5
+                    accel-profile "flat"
+                }
+            }"#,
+        )
+        .unwrap();
+        assert_eq!(c.mouse.accel_speed, -0.5);
+        assert_eq!(c.mouse.accel_profile, AccelProfile::Flat);
+        // The untouched section keeps its defaults.
+        assert_eq!(c.touchpad.accel_speed, 0.0);
+        assert_eq!(c.touchpad.accel_profile, AccelProfile::Adaptive);
+    }
+
+    #[test]
+    fn pointer_accel_speed_integer_is_valid() {
+        // "accel-speed 1" is the valid speed 1.0, not a type error (same
+        // integer fallback as zoom-steps / step-share).
+        let c = Config::parse("input { touchpad { accel-speed 1 } }").unwrap();
+        assert_eq!(c.touchpad.accel_speed, 1.0);
+    }
+
+    #[test]
+    fn pointer_accel_rejects_bad_values() {
+        // Speed out of libinput's normalized range.
+        assert!(Config::parse("input { mouse { accel-speed 1.5 } }").is_err());
+        assert!(Config::parse("input { mouse { accel-speed -2 } }").is_err());
+        // Unknown profile string.
+        assert!(Config::parse(r#"input { mouse { accel-profile "warp" } }"#).is_err());
+        // Unknown key inside a pointer section (typo safety).
+        assert!(Config::parse("input { mouse { tap-to-click #true } }").is_err());
+        // Arity: extra argument.
+        assert!(Config::parse("input { touchpad { accel-speed 0.1 0.2 } }").is_err());
+        // A pointer section takes no value on the node itself.
+        assert!(Config::parse(r#"input { mouse "x" { accel-speed 0.1 } }"#).is_err());
     }
 
     #[test]
