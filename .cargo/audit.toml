@@ -1,0 +1,11 @@
+# cargo-audit policy. Run `nix develop -c cargo audit` periodically.
+[advisories]
+ignore = [
+    # quick-xml < 0.41 (DoS-class parser issues). Reached ONLY at build time:
+    # the sole dependent is the wayland-scanner proc macro, parsing trusted
+    # wayland protocol XML during compilation — no runtime/compositor path.
+    # The fix (0.41) is semver-incompatible; unblock when wayland-scanner
+    # releases against it, then drop these ignores.
+    "RUSTSEC-2026-0194",
+    "RUSTSEC-2026-0195",
+]

@@ -116,6 +116,7 @@
             rustfmt
             clippy
             rust-analyzer
+            cargo-audit # RUSTSEC advisory scan (run `cargo audit` periodically)
             pkg-config
           ];
 
