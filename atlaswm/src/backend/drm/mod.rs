@@ -178,6 +178,11 @@ pub struct SurfaceData {
     /// Last frame's scanout summary, for transition-only trace logging (so a
     /// steady-state 60 Hz stream stays quiet). `None` until the first frame.
     pub(crate) last_scanout: Option<ScanoutState>,
+    /// The frame queued for scan-out was rendered while `state.locked` — its
+    /// vblank confirms a locked frame reached the glass (ext-session-lock ack,
+    /// see `state.pending_lock_ack`). Set at queue time, consumed at vblank,
+    /// so a pre-lock frame's vblank can never count.
+    pub(crate) lock_frame_queued: bool,
 }
 
 /// Errors that can abort opening a single DRM device. Logged and skipped
@@ -918,6 +923,7 @@ fn connector_connected(
                     output_id: id,
                     render_state: RenderState::Idle,
                     last_scanout: None,
+                    lock_frame_queued: false,
                 },
             );
         }
@@ -1122,7 +1128,7 @@ fn drain_pending_renders(state: &mut AtlasState) {
 /// the next one (render-on-vblank). Tolerant of a missing device/surface
 /// (teardown races).
 fn frame_finished(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Handle) {
-    let should_render = {
+    let (should_render, locked_frame_output) = {
         let Some(crate::backend::Backend::Drm(backend)) = state.backend.as_mut() else {
             return;
         };
@@ -1135,14 +1141,31 @@ fn frame_finished(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
         if let Err(err) = surface.compositor.frame_submitted() {
             tracing::warn!(?node, ?crtc, "frame_submitted failed: {err}");
         }
+        // ext-session-lock ack: this vblank presented a frame tagged at queue
+        // time as rendered-while-locked — resolve its output after the backend
+        // borrow ends and drain it from the pending ack.
+        let locked_frame_output = if surface.lock_frame_queued {
+            surface.lock_frame_queued = false;
+            Some(surface.output_id)
+        } else {
+            None
+        };
         // Re-render only if a schedule arrived while this flip was in flight
         // (else go Idle — no unconditional render-on-vblank poll). Note: if the
         // vblank never arrives (driver stall without a VT switch) the surface
         // stays WaitingForVblank; the VT-resume path (`SessionEvent::Activate`
         // → `reset_state` → `Idle`) is the only recovery — a watchdog timeout
         // is a possible future hardening but is out of scope.
-        surface.render_state.on_vblank()
+        (surface.render_state.on_vblank(), locked_frame_output)
     };
+    if let Some(id) = locked_frame_output {
+        if let Some(name) = state.output_by_id(id).map(|o| o.output.name()) {
+            if crate::handlers::session_lock::note_locked_frame(&mut state.pending_lock_ack, &name)
+            {
+                state.trace.log("session locked (all outputs presented)");
+            }
+        }
+    }
     if should_render {
         render_surface(state, node, crtc);
     }
@@ -1773,6 +1796,27 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
         .render_state
         .on_present(presented, client_committed || animating);
 
+    // ext-session-lock ack: a frame rendered while locked shows ONLY locked
+    // content (blank or lock surface). Queued → tag it so its vblank confirms
+    // presentation (`frame_finished`). Rendered fine but EMPTY (no damage) →
+    // renders serialize with vblanks, so the frame already on glass is
+    // identical to this locked content — count it presented right here.
+    // `state.pending_lock_ack`/`state.trace` are field-disjoint from
+    // `state.backend` (which roots `surface`), same pattern as the screencopy
+    // call below.
+    if state.locked {
+        if presented {
+            surface.lock_frame_queued = true;
+        } else if render_ok
+            && crate::handlers::session_lock::note_locked_frame(
+                &mut state.pending_lock_ack,
+                &conn_name,
+            )
+        {
+            state.trace.log("session locked (all outputs presented)");
+        }
+    }
+
     // Scanout observability: log a per-crtc transition only (quiet at steady
     // state). `state.trace` is field-disjoint from `state.backend` (which roots
     // `surface`), the same disjoint-borrow pattern the screencopy call below
@@ -1973,6 +2017,12 @@ fn teardown_camera(
     state.space.unmap_output(&output);
     state.display_handle.remove_global::<crate::AtlasState>(global);
     state.outputs.remove(idx);
+    // A pending ext-session-lock ack can't keep waiting on a monitor that no
+    // longer exists — drain it (and ack if it was the last one owed).
+    if crate::handlers::session_lock::note_lock_output_removed(&mut state.pending_lock_ack, &name)
+    {
+        state.trace.log("session locked (last pending output unplugged)");
+    }
     // 5. Truth back into Wayland + redraw survivors.
     state.sync_layout();
     state.schedule_render();

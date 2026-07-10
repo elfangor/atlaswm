@@ -17,6 +17,42 @@ use smithay::wayland::session_lock::{
 
 use crate::AtlasState;
 
+/// A deferred lock acknowledgment: the `SessionLocker` confirmation held until
+/// every output in `ack` has presented a frame rendered while locked. Dropping
+/// it without acking sends `finished` (locking failed) — smithay's
+/// `SessionLocker::drop`.
+pub struct PendingLockAck {
+    pub locker: SessionLocker,
+    pub ack: crate::lockack::LockAck,
+}
+
+/// A locked frame reached the glass on output `name`: drain it from the
+/// pending ack and send `locked` once no output still owes one. Returns true
+/// when the ack was sent this call (callers trace-log). Free function over the
+/// FIELD (not `&mut AtlasState`) so the backend render paths can call it under
+/// disjoint field borrows.
+pub fn note_locked_frame(pending: &mut Option<PendingLockAck>, name: &str) -> bool {
+    if pending.as_mut().is_some_and(|p| p.ack.presented(name)) {
+        if let Some(p) = pending.take() {
+            p.locker.lock();
+        }
+        return true;
+    }
+    false
+}
+
+/// Output `name` was unplugged while a lock ack was pending: it can't owe a
+/// frame any more. Same drain + ack-on-complete as [`note_locked_frame`].
+pub fn note_lock_output_removed(pending: &mut Option<PendingLockAck>, name: &str) -> bool {
+    if pending.as_mut().is_some_and(|p| p.ack.output_removed(name)) {
+        if let Some(p) = pending.take() {
+            p.locker.lock();
+        }
+        return true;
+    }
+    false
+}
+
 impl SessionLockHandler for AtlasState {
     fn lock_state(&mut self) -> &mut SessionLockManagerState {
         &mut self.session_lock_state
@@ -46,14 +82,30 @@ impl SessionLockHandler for AtlasState {
             pointer.motion(self, None, &MotionEvent { location, serial, time: 0 });
             pointer.frame(self);
         }
-        // `locked` already blanks the very next frame, so confirming now is
-        // safe; the locker then draws its UI over the blank.
-        confirmation.lock();
-        self.trace.log("session locked");
+        // Protocol barrier: the `locked` event may only be sent once a locked
+        // frame (blank or lock surface) has been PRESENTED on every output —
+        // `locked = true` alone only affects the NEXT render, and rendering is
+        // on-demand, so on an idle desktop the old content would stay on glass
+        // while the session claimed to be locked. Hold the confirmation, kick
+        // renders everywhere, and ack from the presentation paths (DRM vblank /
+        // winit submit / output teardown). Headless (every monitor unplugged):
+        // nothing can be visible, ack immediately.
+        let ack = crate::lockack::LockAck::new(self.outputs.iter().map(|o| o.output.name()));
+        if ack.is_complete() {
+            confirmation.lock();
+            self.trace.log("session locked (no outputs)");
+        } else {
+            self.pending_lock_ack = Some(PendingLockAck { locker: confirmation, ack });
+            self.schedule_render();
+            self.trace.log("session locking (awaiting locked frames on every output)");
+        }
     }
 
     fn unlock(&mut self) {
         self.locked = false;
+        // A pending (never-acked) locker reaching unlock means the client bailed
+        // or errored before the ack completed — dropping it sends `finished`.
+        self.pending_lock_ack = None;
         self.lock_surfaces.clear();
         // Restart the auto-lock idle clock so the countdown begins fresh after
         // an unlock, rather than a stale elapsed() re-firing immediately.

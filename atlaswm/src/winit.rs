@@ -552,6 +552,19 @@ pub fn init_winit(
 
                 state.backend.as_mut().unwrap().winit_mut().submit(Some(&[damage])).unwrap();
 
+                // ext-session-lock ack: the buffer just submitted was rendered
+                // while locked, so only locked content (blank or lock surface)
+                // is visible. Winit has no true presentation feedback; a
+                // successful submit is the closest signal (dev backend only).
+                if state.locked
+                    && crate::handlers::session_lock::note_locked_frame(
+                        &mut state.pending_lock_ack,
+                        &output.name(),
+                    )
+                {
+                    state.trace.log("session locked (all outputs presented)");
+                }
+
                 if state.overview {
                     // Keep every plane's clients drawing so the mini-canvases
                     // stay live (the Space maps only the active plane).

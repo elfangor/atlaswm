@@ -218,6 +218,13 @@ pub struct AtlasState {
     /// Lock surfaces by output connector name (one per output the locker
     /// covers). Cleared on unlock.
     pub lock_surfaces: Vec<(String, LockSurface)>,
+    /// Deferred ext-session-lock acknowledgment: the protocol's `locked` event
+    /// may only be sent once a locked frame (blank or lock surface) has been
+    /// PRESENTED on every output, so the `SessionLocker` is held here with the
+    /// outputs that still owe one. Drained by the backend presentation paths
+    /// (DRM vblank / winit submit) and by output teardown; dropping it un-acked
+    /// sends `finished`. `None` = no lock waiting.
+    pub pending_lock_ack: Option<crate::handlers::session_lock::PendingLockAck>,
     /// wlr-layer-shell: the protocol global state. Layer surfaces (bars /
     /// panels / launchers) live in per-output `LayerMap`s (Smithay's
     /// `layer_map_for_output`), not on the infinite plane — they belong to
@@ -650,6 +657,7 @@ impl AtlasState {
             session_lock_state,
             locked: false,
             lock_surfaces: Vec::new(),
+            pending_lock_ack: None,
             layer_shell_state,
             popups,
             xwayland_shell_state,

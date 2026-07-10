@@ -12,6 +12,7 @@ mod handlers;
 mod input;
 mod ipc;
 mod labels;
+mod lockack;
 mod marks;
 mod overview;
 mod render;

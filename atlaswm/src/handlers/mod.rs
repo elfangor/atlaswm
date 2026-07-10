@@ -4,7 +4,7 @@ mod dmabuf;
 mod idle;
 mod layer_shell;
 pub mod pointer_constraints;
-mod session_lock;
+pub mod session_lock;
 mod syncobj;
 mod xdg_shell;
 pub mod xwayland;
