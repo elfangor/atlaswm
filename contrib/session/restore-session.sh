@@ -39,13 +39,17 @@ SINGLE_INSTANCE="${ATLAS_SINGLE_INSTANCE:-firefox chromium chrome google-chrome 
 
 is_single_instance() { case " $SINGLE_INSTANCE " in *" $1 "*) return 0 ;; *) return 1 ;; esac; }
 
-# app-id -> launch command. Default: the app-id IS the command. Add cases for
-# clients whose app-id differs from their binary.
+# app-id -> launch command, for clients whose app-id differs from their
+# binary. Commands returned HERE are user-authored, so they run with full
+# shell semantics (args, quoting). No match (the default) = fail: the caller
+# then uses the app-id itself as a bare executable name, WITHOUT a shell —
+# app-ids are chosen by the client, and a malicious one like
+# 'true ; rm -rf ~' must never reach `sh -c`.
 cmd_for() {
   case "$1" in
     # org.mozilla.firefox)    echo "firefox" ;;
     # com.discordapp.Discord) echo "discord" ;;
-    *) printf '%s' "$1" ;;
+    *) return 1 ;;
   esac
 }
 
@@ -62,14 +66,31 @@ jq -c '.[]' "$SESSION" | while read -r w; do
   app=$(printf '%s' "$w" | jq -r '.app_id // empty')
   plane=$(printf '%s' "$w" | jq -r '.plane // 0')   # query plane is 0-based
   [ -n "$app" ] || continue
+  # The plane feeds $(( )) below — keep it strictly numeric even if the
+  # session file was tampered with.
+  case "$plane" in *[!0-9]*|"") plane=0 ;; esac
 
   # Single-instance app already launched? skip — its own restore opens the rest.
   if is_single_instance "$app" && [ "${launched#*" $app "}" != "$launched" ]; then
     continue
   fi
 
-  cmd=$(cmd_for "$app")
-  bin=${cmd%% *}
+  if cmd=$(cmd_for "$app"); then
+    # User-authored mapping: shell semantics allowed.
+    use_shell=1
+    bin=${cmd%% *}
+  else
+    # Default: the app-id IS the command. App-ids are client-controlled, so
+    # accept only a plain executable name and exec it directly (no sh -c).
+    case "$app" in
+      *[!A-Za-z0-9._-]*)
+        echo "restore-session: refusing app-id '$app' (not a plain executable name) — add it to cmd_for()"
+        continue ;;
+    esac
+    use_shell=0
+    cmd=$app
+    bin=$app
+  fi
   if ! command -v "$bin" >/dev/null 2>&1; then
     echo "restore-session: no command for app-id '$app' (tried '$bin') — add it to cmd_for()"
     continue
@@ -80,7 +101,11 @@ jq -c '.[]' "$SESSION" | while read -r w; do
   atlasctl action "plane-switch:$((plane + 1))" >/dev/null 2>&1
 
   before=$(count_app "$app"); before=${before:-0}
-  setsid sh -c "$cmd" >/dev/null 2>&1 &
+  if [ "$use_shell" = 1 ]; then
+    setsid sh -c "$cmd" >/dev/null 2>&1 &
+  else
+    setsid -- "$cmd" >/dev/null 2>&1 &
+  fi
   launched="$launched$app "
 
   # Wait up to ~15s for a new window of this app-id to map before continuing,
@@ -94,5 +119,6 @@ done
 
 # Park the view on the first saved window's plane.
 first_plane=$(jq -r '.[0].plane // 0' "$SESSION" 2>/dev/null)
+case "${first_plane:-}" in *[!0-9]*|"") first_plane= ;; esac
 [ -n "${first_plane:-}" ] && atlasctl action "plane-switch:$((first_plane + 1))" >/dev/null 2>&1
 echo "restore-session: done"
