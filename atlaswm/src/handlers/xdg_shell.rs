@@ -2,8 +2,8 @@ use smithay::{
     delegate_xdg_shell,
     desktop::{find_popup_root_surface, get_popup_toplevel_coords, PopupKind, Window},
     reexports::{
-        wayland_server::protocol::{wl_seat, wl_surface::WlSurface},
         wayland_protocols::xdg::shell::server::xdg_toplevel,
+        wayland_server::protocol::{wl_seat, wl_surface::WlSurface},
     },
     utils::Serial,
     wayland::{
@@ -41,9 +41,7 @@ impl XdgShellHandler for AtlasState {
         // pen. No id, layout slot, plane, tags, or `mapped` event were
         // assigned, so there is nothing else to undo.
         if let Some(idx) = self.unmapped.iter().position(|(w, _, _)| {
-            w.toplevel()
-                .map(|t| t.wl_surface() == surface.wl_surface())
-                .unwrap_or(false)
+            w.toplevel().map(|t| t.wl_surface() == surface.wl_surface()).unwrap_or(false)
         }) {
             self.unmapped.remove(idx);
             return;
@@ -123,10 +121,7 @@ impl XdgShellHandler for AtlasState {
     }
 
     fn unfullscreen_request(&mut self, surface: ToplevelSurface) {
-        if self
-            .id_for_surface(surface.wl_surface())
-            .is_some_and(|id| self.fullscreen == Some(id))
-        {
+        if self.id_for_surface(surface.wl_surface()).is_some_and(|id| self.fullscreen == Some(id)) {
             self.set_fullscreen(None);
         }
     }
@@ -207,9 +202,11 @@ pub fn handle_commit(state: &mut AtlasState, surface: &WlSurface) {
     // commit, where app-id/title are set and window rules run. Keyed off
     // `unmapped` membership (not Space visibility), so a first commit that
     // arrives while the window would be hidden behind a tab still maps.
-    if let Some(idx) = state.unmapped.iter().position(|(w, _, _)| {
-        w.toplevel().map(|t| t.wl_surface() == surface).unwrap_or(false)
-    }) {
+    if let Some(idx) = state
+        .unmapped
+        .iter()
+        .position(|(w, _, _)| w.toplevel().map(|t| t.wl_surface() == surface).unwrap_or(false))
+    {
         let initial_sent = with_states(surface, |states| {
             states
                 .data_map
@@ -230,11 +227,11 @@ pub fn handle_commit(state: &mut AtlasState, surface: &WlSurface) {
     }
 
     // Handle toplevel commits.
-    if let Some((_, window)) = state.windows.iter().find(|(_, w)| {
-        w.toplevel()
-            .map(|t| t.wl_surface() == surface)
-            .unwrap_or(false)
-    }) {
+    if let Some((_, window)) = state
+        .windows
+        .iter()
+        .find(|(_, w)| w.toplevel().map(|t| t.wl_surface() == surface).unwrap_or(false))
+    {
         let initial_configure_sent = with_states(surface, |states| {
             states
                 .data_map
@@ -366,10 +363,7 @@ impl AtlasState {
         // xdg popups parent to an xdg toplevel; match by the window's
         // wl_surface so an X11 window in the Space (whose toplevel() is None)
         // doesn't panic the lookup — it simply won't match.
-        let Some(window) = self
-            .space
-            .elements()
-            .find(|w| w.wl_surface().as_deref() == Some(&root))
+        let Some(window) = self.space.elements().find(|w| w.wl_surface().as_deref() == Some(&root))
         else {
             return;
         };
@@ -385,12 +379,7 @@ impl AtlasState {
         let output = self
             .space
             .outputs()
-            .find(|o| {
-                self.space
-                    .output_geometry(o)
-                    .map(|g| g.contains((cx, cy)))
-                    .unwrap_or(false)
-            })
+            .find(|o| self.space.output_geometry(o).map(|g| g.contains((cx, cy))).unwrap_or(false))
             .or_else(|| self.space.outputs().next());
         let Some(output) = output else {
             return;

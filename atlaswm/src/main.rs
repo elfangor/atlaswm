@@ -70,20 +70,17 @@ fn redirect_session_log() {
 fn update_activation_environment() {
     let status = std::process::Command::new("dbus-update-activation-environment")
         .arg("--systemd")
-        .args([
-            "WAYLAND_DISPLAY",
-            "XDG_CURRENT_DESKTOP",
-            "XDG_SESSION_TYPE",
-            "XDG_SESSION_DESKTOP",
-        ])
+        .args(["WAYLAND_DISPLAY", "XDG_CURRENT_DESKTOP", "XDG_SESSION_TYPE", "XDG_SESSION_DESKTOP"])
         .status();
     match status {
         Ok(s) if s.success() => {
             tracing::info!("pushed session env to the D-Bus/systemd activation environment")
         }
         Ok(s) => tracing::warn!("dbus-update-activation-environment exited with {s}"),
-        Err(e) => tracing::warn!("could not run dbus-update-activation-environment ({e}); \
-            D-Bus-activated portals may be misconfigured (screen-sharing may fail)"),
+        Err(e) => tracing::warn!(
+            "could not run dbus-update-activation-environment ({e}); \
+            D-Bus-activated portals may be misconfigured (screen-sharing may fail)"
+        ),
     }
 }
 
@@ -120,8 +117,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // DRM (real session) when launched from a TTY (no nesting host) or
     // forced with `--session`; winit (nested dev) otherwise.
     let force_session = std::env::args().any(|a| a == "--session");
-    let nested = std::env::var_os("WAYLAND_DISPLAY").is_some()
-        || std::env::var_os("DISPLAY").is_some();
+    let nested =
+        std::env::var_os("WAYLAND_DISPLAY").is_some() || std::env::var_os("DISPLAY").is_some();
     let is_session = force_session || !nested;
     if is_session {
         crate::backend::drm::init_drm(&mut event_loop, &mut state)?;
@@ -144,12 +141,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // problem: a failure just disables X11.
     crate::handlers::xwayland::start_xwayland(&event_loop.handle(), &mut state);
 
-    state.config_mtime = std::fs::metadata(config::Config::path())
-        .and_then(|m| m.modified())
-        .ok();
-    let timer = smithay::reexports::calloop::timer::Timer::from_duration(
-        std::time::Duration::from_secs(1),
-    );
+    state.config_mtime = std::fs::metadata(config::Config::path()).and_then(|m| m.modified()).ok();
+    let timer =
+        smithay::reexports::calloop::timer::Timer::from_duration(std::time::Duration::from_secs(1));
     event_loop
         .handle()
         .insert_source(timer, |_, _, data| {

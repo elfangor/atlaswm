@@ -17,10 +17,7 @@ use smithay::{
     desktop::{layer_map_for_output, LayerSurface as DesktopLayer, Window},
     output::Output,
     utils::{Logical, Physical, Point, Rectangle, Scale},
-    wayland::{
-        session_lock::LockSurface,
-        shell::wlr_layer::Layer as WlrLayer,
-    },
+    wayland::{session_lock::LockSurface, shell::wlr_layer::Layer as WlrLayer},
 };
 use std::collections::HashMap;
 
@@ -75,12 +72,7 @@ pub(crate) fn logical_to_physical(p: (i32, i32), scale: i32) -> Point<i32, Physi
 
 /// Config colour (RGBA 0..1) → packed `[r, g, b, a]` bytes for the rasterizer.
 pub(crate) fn rgba_u8(c: [f32; 4]) -> [u8; 4] {
-    [
-        (c[0] * 255.0) as u8,
-        (c[1] * 255.0) as u8,
-        (c[2] * 255.0) as u8,
-        (c[3] * 255.0) as u8,
-    ]
+    [(c[0] * 255.0) as u8, (c[1] * 255.0) as u8, (c[2] * 255.0) as u8, (c[3] * 255.0) as u8]
 }
 
 /// Rasterize each label and centre it on its screen point: returns
@@ -155,11 +147,7 @@ pub(crate) fn label_zoomed_elements(
                 Kind::Unspecified,
             )
             .ok()?;
-            Some(RescaleRenderElement::from_element(
-                AtlasRenderElement::Mem(elem),
-                origin,
-                1.0,
-            ))
+            Some(RescaleRenderElement::from_element(AtlasRenderElement::Mem(elem), origin, 1.0))
         })
         .collect()
 }
@@ -251,11 +239,7 @@ pub fn output_elements(
         // the old output rect.
         let region: Rectangle<i32, Logical> = Rectangle::new(
             (pan.x, pan.y).into(),
-            (
-                (size.w as f64 / zoom).ceil() as i32,
-                (size.h as f64 / zoom).ceil() as i32,
-            )
-                .into(),
+            ((size.w as f64 / zoom).ceil() as i32, (size.h as f64 / zoom).ceil() as i32).into(),
         );
         let space_elems: Vec<WaylandSurfaceRenderElement<GlesRenderer>> =
             space.render_elements_for_region(renderer, &region, scale as f64, 1.0);
@@ -293,8 +277,8 @@ pub fn output_elements(
             let id = windows.iter().find(|(_, w)| w == window).map(|(wid, _)| *wid);
             let open_anim = id.and_then(|id| open.get(&id).copied()); // (scale, alpha)
             let alpha = open_anim.map(|(_, a)| a).unwrap_or(1.0);
-            let win_elems: Vec<WaylandSurfaceRenderElement<GlesRenderer>> = window
-                .render_elements::<WaylandSurfaceRenderElement<GlesRenderer>>(
+            let win_elems: Vec<WaylandSurfaceRenderElement<GlesRenderer>> =
+                window.render_elements::<WaylandSurfaceRenderElement<GlesRenderer>>(
                     renderer,
                     loc,
                     Scale::from(scale as f64),
@@ -310,10 +294,7 @@ pub fn output_elements(
             // geometry size, untouched by output scale.
             let geo_size = window.geometry().size;
             let open_origin = logical_to_physical(
-                (
-                    loc_logical.x - pan.x + geo_size.w / 2,
-                    loc_logical.y - pan.y + geo_size.h / 2,
-                ),
+                (loc_logical.x - pan.x + geo_size.w / 2, loc_logical.y - pan.y + geo_size.h / 2),
                 scale,
             );
             content.extend(win_elems.into_iter().map(|elem| {
@@ -355,10 +336,8 @@ pub fn output_elements(
     // Z-order front→back: overlay, top above content; bottom, background
     // below. (Cursor is prepended by the DRM path; winit lets the host
     // draw the cursor.)
-    let above: Vec<_> = collect_layer(WlrLayer::Overlay)
-        .into_iter()
-        .chain(collect_layer(WlrLayer::Top))
-        .collect();
+    let above: Vec<_> =
+        collect_layer(WlrLayer::Overlay).into_iter().chain(collect_layer(WlrLayer::Top)).collect();
     let below: Vec<_> = collect_layer(WlrLayer::Bottom)
         .into_iter()
         .chain(collect_layer(WlrLayer::Background))
@@ -460,9 +439,10 @@ pub fn output_elements_for_plane(
     let mut win_elems: Vec<AtlasRenderElement<GlesRenderer>> = Vec::new();
     for (id, window, rect) in placements {
         let geo_loc = window.geometry().loc;
-        let loc = logical_to_physical((rect.x - geo_loc.x - pan.x, rect.y - geo_loc.y - pan.y), scale);
-        let elems: Vec<WaylandSurfaceRenderElement<GlesRenderer>> = window
-            .render_elements::<WaylandSurfaceRenderElement<GlesRenderer>>(
+        let loc =
+            logical_to_physical((rect.x - geo_loc.x - pan.x, rect.y - geo_loc.y - pan.y), scale);
+        let elems: Vec<WaylandSurfaceRenderElement<GlesRenderer>> =
+            window.render_elements::<WaylandSurfaceRenderElement<GlesRenderer>>(
                 renderer,
                 loc,
                 Scale::from(scale as f64),
@@ -471,15 +451,18 @@ pub fn output_elements_for_plane(
         let size_scale = size_scales.get(id).copied();
         let size_origin = logical_to_physical((rect.x - pan.x, rect.y - pan.y), scale);
         win_elems.extend(elems.into_iter().map(|elem| match size_scale {
-            Some((sx, sy)) => AtlasRenderElement::ScaledWindow(
-                RescaleRenderElement::from_element(elem, size_origin, (sx, sy)),
-            ),
+            Some((sx, sy)) => AtlasRenderElement::ScaledWindow(RescaleRenderElement::from_element(
+                elem,
+                size_origin,
+                (sx, sy),
+            )),
             None => AtlasRenderElement::Window(elem),
         }));
     }
 
-    let content_relocate =
-        |ze: ZoomedElement| RelocateRenderElement::from_element(ze, content_offset, Relocate::Relative);
+    let content_relocate = |ze: ZoomedElement| {
+        RelocateRenderElement::from_element(ze, content_offset, Relocate::Relative)
+    };
     let mut content: Vec<LayerElement> = Vec::with_capacity(strips.len() + win_elems.len());
     content.extend(strips.into_iter().map(|strip| {
         content_relocate(RescaleRenderElement::from_element(
@@ -488,9 +471,11 @@ pub fn output_elements_for_plane(
             zoom,
         ))
     }));
-    content.extend(win_elems.into_iter().map(|elem| {
-        content_relocate(RescaleRenderElement::from_element(elem, origin, zoom))
-    }));
+    content.extend(
+        win_elems
+            .into_iter()
+            .map(|elem| content_relocate(RescaleRenderElement::from_element(elem, origin, zoom))),
+    );
 
     // Layer surfaces — identical to output_elements (per-output, screen-space).
     let collect_layer = |which: WlrLayer| -> Vec<(DesktopLayer, Point<i32, Physical>)> {
@@ -502,10 +487,8 @@ pub fn output_elements_for_plane(
             })
             .collect()
     };
-    let above: Vec<_> = collect_layer(WlrLayer::Overlay)
-        .into_iter()
-        .chain(collect_layer(WlrLayer::Top))
-        .collect();
+    let above: Vec<_> =
+        collect_layer(WlrLayer::Overlay).into_iter().chain(collect_layer(WlrLayer::Top)).collect();
     let below: Vec<_> = collect_layer(WlrLayer::Bottom)
         .into_iter()
         .chain(collect_layer(WlrLayer::Background))
@@ -635,7 +618,11 @@ pub fn fullscreen_elements(
 /// DRM path wraps each in an identity `Relocate` to get a `LayerElement`; winit
 /// uses them directly. Empty when no Background layer (no wallpaper) is set, so
 /// a wallpaper-less desktop is unchanged (still `CLEAR_COLOR`).
-pub fn overview_backdrop(renderer: &mut GlesRenderer, output: &Output, scale: i32) -> Vec<ZoomedElement> {
+pub fn overview_backdrop(
+    renderer: &mut GlesRenderer,
+    output: &Output,
+    scale: i32,
+) -> Vec<ZoomedElement> {
     let origin = logical_to_physical((0, 0), scale);
     let backgrounds: Vec<DesktopLayer> = {
         let map = layer_map_for_output(output);

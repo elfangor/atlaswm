@@ -34,9 +34,7 @@ fn main() {
         .unwrap_or_else(|e| fail(&format!("cannot connect {}: {e}", path.display())));
     let mut line = serde_json::to_string(&request).expect("request serializes");
     line.push('\n');
-    stream
-        .write_all(line.as_bytes())
-        .unwrap_or_else(|e| fail(&format!("write: {e}")));
+    stream.write_all(line.as_bytes()).unwrap_or_else(|e| fail(&format!("write: {e}")));
 
     let reader = BufReader::new(stream);
     let subscribe = args.first().map(String::as_str) == Some("subscribe");

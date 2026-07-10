@@ -123,9 +123,7 @@ impl Viewport {
         };
         let w = bbox.w + 2 * FIT_MARGIN;
         let h = bbox.h + 2 * FIT_MARGIN;
-        let f = (self.size.w as f32 / w as f32)
-            .min(self.size.h as f32 / h as f32)
-            .clamp(0.01, 1.0);
+        let f = (self.size.w as f32 / w as f32).min(self.size.h as f32 / h as f32).clamp(0.01, 1.0);
         self.zoom = f;
         self.at_fit = true;
         let visible = self.visible_size();
@@ -219,12 +217,8 @@ impl Viewport {
         duration: Duration,
         easing: Easing,
     ) {
-        self.view_anim = Some(ViewAnim {
-            from_pan,
-            from_zoom,
-            clock: AnimClock::new(now, duration),
-            easing,
-        });
+        self.view_anim =
+            Some(ViewAnim { from_pan, from_zoom, clock: AnimClock::new(now, duration), easing });
     }
 
     /// The pan to RENDER at `now`: the eased value while a glide is in flight,
@@ -450,14 +444,17 @@ mod tests {
         v.scroll_to(Rect::new(2000, 0, 640, 800)); // settled pan.x = 1360
         let settled = v.pan_point();
         let from = Point { x: 0, y: 0 };
-        v.start_view_anim(from, 1.0, Duration::from_millis(0), Duration::from_millis(200), Easing::Linear);
+        v.start_view_anim(
+            from,
+            1.0,
+            Duration::from_millis(0),
+            Duration::from_millis(200),
+            Easing::Linear,
+        );
         // At start: displayed == from
         assert_eq!(v.animated_pan(Duration::from_millis(0)), from);
         // Mid (linear, 100/200 = 0.5): halfway
-        assert_eq!(
-            v.animated_pan(Duration::from_millis(100)),
-            Point { x: settled.x / 2, y: 0 }
-        );
+        assert_eq!(v.animated_pan(Duration::from_millis(100)), Point { x: settled.x / 2, y: 0 });
         // End: displayed == settled
         assert_eq!(v.animated_pan(Duration::from_millis(200)), settled);
         // Past end: settled
@@ -469,7 +466,13 @@ mod tests {
         use std::time::Duration;
         let mut v = vp();
         assert!(!v.is_view_animating(Duration::from_millis(0)), "none -> not animating");
-        v.start_view_anim(Point { x: 0, y: 0 }, 1.0, Duration::from_millis(0), Duration::from_millis(200), Easing::Linear);
+        v.start_view_anim(
+            Point { x: 0, y: 0 },
+            1.0,
+            Duration::from_millis(0),
+            Duration::from_millis(200),
+            Easing::Linear,
+        );
         assert!(v.is_view_animating(Duration::from_millis(100)), "mid -> animating");
         assert!(!v.is_view_animating(Duration::from_millis(200)), "at end -> done");
         assert!(!v.is_view_animating(Duration::from_millis(500)), "past end -> done");
@@ -479,7 +482,13 @@ mod tests {
     fn advance_view_clears_a_finished_glide_only() {
         use std::time::Duration;
         let mut v = vp();
-        v.start_view_anim(Point { x: 0, y: 0 }, 1.0, Duration::from_millis(0), Duration::from_millis(200), Easing::Linear);
+        v.start_view_anim(
+            Point { x: 0, y: 0 },
+            1.0,
+            Duration::from_millis(0),
+            Duration::from_millis(200),
+            Easing::Linear,
+        );
         v.advance_view(Duration::from_millis(100)); // not finished -> kept
         assert!(v.is_view_animating(Duration::from_millis(150)));
         v.advance_view(Duration::from_millis(300)); // finished -> cleared
@@ -501,20 +510,30 @@ mod tests {
         let mut v = vp(); // zoom 1.0
         v.zoom_set(0.5); // settled zoom = 0.5
         let p = v.pan_point();
-        v.start_view_anim(p, 1.0, Duration::from_millis(0), Duration::from_millis(200), Easing::Linear);
+        v.start_view_anim(
+            p,
+            1.0,
+            Duration::from_millis(0),
+            Duration::from_millis(200),
+            Easing::Linear,
+        );
         assert_eq!(v.animated_zoom(Duration::from_millis(0)), 1.0, "from");
         assert!((v.animated_zoom(Duration::from_millis(100)) - 0.75).abs() < 1e-6, "mid (linear)");
         assert_eq!(v.animated_zoom(Duration::from_millis(200)), 0.5, "settled");
         assert_eq!(v.animated_zoom(Duration::from_millis(500)), 0.5, "past end");
         v.advance_view(Duration::from_millis(500));
-        assert_eq!(v.animated_zoom(Duration::from_millis(600)), v.zoom(), "no anim -> settled zoom");
+        assert_eq!(
+            v.animated_zoom(Duration::from_millis(600)),
+            v.zoom(),
+            "no anim -> settled zoom"
+        );
     }
 
     #[test]
     fn plane_to_screen_at_zoom_1_is_offset_by_pan() {
         let mut vp = Viewport::new(Size { w: 1920, h: 1080 });
         vp.pan(100, 40); // pan takes screen px; at zoom 1 pan_point == (100, 40)
-        // A window at plane (1920, 0) appears 1920-100 = 1820 px right of the origin.
+                         // A window at plane (1920, 0) appears 1920-100 = 1820 px right of the origin.
         let s = vp.plane_to_screen(Point { x: 1920, y: 0 });
         assert_eq!(s, Point { x: 1820, y: -40 });
     }

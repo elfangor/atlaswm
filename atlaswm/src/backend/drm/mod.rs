@@ -25,12 +25,13 @@
 use std::collections::HashMap;
 use std::path::Path;
 
-mod render_state;
 mod gpu_health;
+mod render_state;
 mod scanout;
 pub(crate) use gpu_health::GpuHealth;
 pub(crate) use scanout::FullscreenDiag;
 
+use smithay::backend::input::InputEvent;
 use smithay::backend::{
     allocator::gbm::{GbmAllocator, GbmBufferFlags, GbmDevice},
     drm::{
@@ -55,14 +56,10 @@ use smithay::backend::{
     udev::{all_gpus, primary_gpu, UdevBackend, UdevEvent},
 };
 use smithay::input::pointer::{CursorImageStatus, CursorImageSurfaceData};
-use smithay::wayland::compositor::with_states;
-use smithay::wayland::dmabuf::{DmabufFeedbackBuilder, DmabufState};
-use smithay::wayland::drm_syncobj::{supports_syncobj_eventfd, DrmSyncobjState};
-use smithay::backend::input::InputEvent;
+use smithay::output::{Mode as WlMode, Output, PhysicalProperties, Subpixel};
 use smithay::reexports::input::{
     AccelProfile as LibinputAccelProfile, Device, DeviceCapability, Led, Libinput,
 };
-use smithay::output::{Mode as WlMode, Output, PhysicalProperties, Subpixel};
 use smithay::reexports::{
     calloop::{
         ping::{make_ping, Ping},
@@ -73,6 +70,9 @@ use smithay::reexports::{
     rustix::fs::OFlags,
 };
 use smithay::utils::DeviceFd;
+use smithay::wayland::compositor::with_states;
+use smithay::wayland::dmabuf::{DmabufFeedbackBuilder, DmabufState};
+use smithay::wayland::drm_syncobj::{supports_syncobj_eventfd, DrmSyncobjState};
 
 use crate::render::{
     fullscreen_elements, output_elements, AtlasRenderElement, LayerElement, ZoomedElement,
@@ -87,12 +87,8 @@ use scanout::ScanoutState;
 /// feedback is deferred; v1 just queues `()`), single GPU. Mirrors
 /// anvil's `GbmDrmCompositor` alias, minus the multi-GPU `DrmOutput`
 /// wrapper (we drive `DrmCompositor` directly per crtc).
-pub type AtlasDrmCompositor = DrmCompositor<
-    GbmAllocator<DrmDeviceFd>,
-    GbmFramebufferExporter<DrmDeviceFd>,
-    (),
-    DrmDeviceFd,
->;
+pub type AtlasDrmCompositor =
+    DrmCompositor<GbmAllocator<DrmDeviceFd>, GbmFramebufferExporter<DrmDeviceFd>, (), DrmDeviceFd>;
 
 /// A clear color obvious enough that a working modeset shows SOMETHING
 /// even with no windows mapped (a dark slate, distinct from a black/blank
@@ -297,11 +293,7 @@ pub fn init_drm(
     let seat = session.seat();
     let primary_path = primary_gpu(&seat)
         .map_err(|e| format!("failed to query the primary GPU: {e}"))?
-        .or_else(|| {
-            all_gpus(&seat)
-                .ok()
-                .and_then(|gpus| gpus.into_iter().next())
-        })
+        .or_else(|| all_gpus(&seat).ok().and_then(|gpus| gpus.into_iter().next()))
         .ok_or("no GPU found for this seat")?;
     let primary_gpu = DrmNode::from_path(&primary_path)
         .map_err(|e| format!("primary GPU path {primary_path:?} is not a DRM node: {e}"))?;
@@ -344,21 +336,25 @@ pub fn init_drm(
                         Err(err) => tracing::error!("skipping DRM device {device_id}: {err}"),
                     }
                 }
-                UdevEvent::Changed { device_id } => {
-                    match DrmNode::from_dev_id(device_id) {
-                        Ok(node) => hotplug_rescan(data, node),
-                        Err(err) => tracing::error!("ignoring udev change {device_id}: {err}"),
-                    }
-                }
+                UdevEvent::Changed { device_id } => match DrmNode::from_dev_id(device_id) {
+                    Ok(node) => hotplug_rescan(data, node),
+                    Err(err) => tracing::error!("ignoring udev change {device_id}: {err}"),
+                },
                 UdevEvent::Removed { device_id } => {
                     let Ok(node) = DrmNode::from_dev_id(device_id) else { return };
                     // Tear down every camera on this device, then drop it.
-                    let victims: Vec<(OutputId, crtc::Handle)> =
-                        if let Some(crate::backend::Backend::Drm(backend)) = data.backend.as_ref() {
-                            backend.devices.get(&node)
-                                .map(|d| d.surfaces.iter().map(|(c, s)| (s.output_id, *c)).collect())
-                                .unwrap_or_default()
-                        } else { Vec::new() };
+                    let victims: Vec<(OutputId, crtc::Handle)> = if let Some(
+                        crate::backend::Backend::Drm(backend),
+                    ) = data.backend.as_ref()
+                    {
+                        backend
+                            .devices
+                            .get(&node)
+                            .map(|d| d.surfaces.iter().map(|(c, s)| (s.output_id, *c)).collect())
+                            .unwrap_or_default()
+                    } else {
+                        Vec::new()
+                    };
                     for (id, crtc) in victims {
                         teardown_camera(data, node, crtc, id);
                     }
@@ -377,9 +373,7 @@ pub fn init_drm(
     //    calloop source; we keep the original in `DrmBackend` so Task 7 can
     //    call `suspend()`/`resume()` on VT switch.
     let mut libinput_context =
-        Libinput::new_with_udev::<LibinputSessionInterface<LibSeatSession>>(
-            session.clone().into(),
-        );
+        Libinput::new_with_udev::<LibinputSessionInterface<LibSeatSession>>(session.clone().into());
     libinput_context
         .udev_assign_seat(&session.seat())
         .map_err(|_| "failed to assign libinput udev seat")?;
@@ -395,8 +389,8 @@ pub fn init_drm(
     // 4b. The render wake-up: a `Ping` whose source renders every crtc that
     //     `schedule_render` armed. This replaces driving each render off a
     //     fresh `Timer::immediate()`, which does not fire on an idle loop.
-    let (render_ping, render_ping_source) = make_ping()
-        .map_err(|e| format!("failed to create the render ping: {e}"))?;
+    let (render_ping, render_ping_source) =
+        make_ping().map_err(|e| format!("failed to create the render ping: {e}"))?;
     handle
         .insert_source(render_ping_source, |_, _, state| {
             drain_pending_renders(state);
@@ -515,9 +509,7 @@ fn create_drm_syncobj_global(state: &mut AtlasState) {
     }
     let dh = state.display_handle.clone();
     state.syncobj_state = Some(DrmSyncobjState::new::<AtlasState>(&dh, import_device));
-    tracing::info!(
-        "DRM backend: explicit-sync (linux-drm-syncobj-v1) global created"
-    );
+    tracing::info!("DRM backend: explicit-sync (linux-drm-syncobj-v1) global created");
 }
 
 /// Create the `zwp_linux_dmabuf_v1` global from the primary GPU's renderer (#8),
@@ -562,7 +554,10 @@ fn create_drm_dmabuf_global(state: &mut AtlasState) {
                     dmabuf_state.create_global_with_default_feedback::<AtlasState>(&dh, &feedback)
                 }
                 Err(err) => {
-                    tracing::warn!(?err, "dmabuf feedback build failed; creating dmabuf v3 global without feedback");
+                    tracing::warn!(
+                        ?err,
+                        "dmabuf feedback build failed; creating dmabuf v3 global without feedback"
+                    );
                     dmabuf_state.create_global::<AtlasState>(&dh, formats)
                 }
             }
@@ -599,10 +594,7 @@ fn device_added(
     // libseat hands us a privileged, master-capable fd.
     let fd = backend
         .session
-        .open(
-            path,
-            OFlags::RDWR | OFlags::CLOEXEC | OFlags::NOCTTY | OFlags::NONBLOCK,
-        )
+        .open(path, OFlags::RDWR | OFlags::CLOEXEC | OFlags::NOCTTY | OFlags::NONBLOCK)
         .map_err(DeviceAddError::DeviceOpen)?;
     let fd = DrmDeviceFd::new(DeviceFd::from(fd));
 
@@ -614,45 +606,32 @@ fn device_added(
     // GBM → EGL display → context → single GlesRenderer (no GpuManager).
     // SAFETY: the GBM device outlives the EGLDisplay (both live in
     // DeviceData), as smithay's EGLDisplay::new requires.
-    let egl_display =
-        unsafe { EGLDisplay::new(gbm.clone()).map_err(DeviceAddError::Egl)? };
+    let egl_display = unsafe { EGLDisplay::new(gbm.clone()).map_err(DeviceAddError::Egl)? };
     let egl_context = EGLContext::new(&egl_display).map_err(DeviceAddError::Egl)?;
     // SAFETY: the context is current to this thread for the renderer's
     // lifetime (single-threaded calloop session).
-    let renderer =
-        unsafe { GlesRenderer::new(egl_context).map_err(DeviceAddError::Renderer)? };
+    let renderer = unsafe { GlesRenderer::new(egl_context).map_err(DeviceAddError::Renderer)? };
 
-    let gbm_allocator = GbmAllocator::new(
-        gbm.clone(),
-        GbmBufferFlags::RENDERING | GbmBufferFlags::SCANOUT,
-    );
+    let gbm_allocator =
+        GbmAllocator::new(gbm.clone(), GbmBufferFlags::RENDERING | GbmBufferFlags::SCANOUT);
 
     // Insert the DRM event source. On VBlank, mark the frame submitted
     // and render the next one (render-on-vblank pacing — a Timer would add
     // throttling but the simple loop suffices for v1). On Error, log.
     let drm_token = loop_handle
-        .insert_source(drm_notifier, move |event, _meta, data: &mut AtlasState| {
-            match event {
-                DrmEvent::VBlank(crtc) => {
-                    frame_finished(data, node, crtc);
-                }
-                DrmEvent::Error(error) => {
-                    tracing::error!(?node, "DRM error: {error}");
-                }
+        .insert_source(drm_notifier, move |event, _meta, data: &mut AtlasState| match event {
+            DrmEvent::VBlank(crtc) => {
+                frame_finished(data, node, crtc);
+            }
+            DrmEvent::Error(error) => {
+                tracing::error!(?node, "DRM error: {error}");
             }
         })
         .map_err(|e| DeviceAddError::InsertSource(e.to_string()))?;
 
     backend.devices.insert(
         node,
-        DeviceData {
-            drm,
-            gbm,
-            renderer,
-            gbm_allocator,
-            surfaces: HashMap::new(),
-            drm_token,
-        },
+        DeviceData { drm, gbm, renderer, gbm_allocator, surfaces: HashMap::new(), drm_token },
     );
 
     Ok(())
@@ -818,9 +797,8 @@ fn connector_connected(
     // `xdg-output.logical_position` advertise, so multi-output clients (grim,
     // slurp) see the monitors side-by-side instead of stacked — and it matches
     // the `global_pos` the pointer already roams (stored on OutputState below).
-    let global_pos = state
-        .configured_output_pos(&name)
-        .unwrap_or_else(|| (state.next_global_x(), 0).into());
+    let global_pos =
+        state.configured_output_pos(&name).unwrap_or_else(|| (state.next_global_x(), 0).into());
     // The transform comes from the per-output config
     // (`outputs { "<name>" transform="90" }`); Normal is the native pass-
     // through. DrmCompositor (built with &output below) rotates scan-out for
@@ -851,10 +829,8 @@ fn connector_connected(
         let Some(crate::backend::Backend::Drm(backend)) = state.backend.as_mut() else {
             return Err("DRM backend missing during connector bring-up".into());
         };
-        let device = backend
-            .devices
-            .get_mut(&node)
-            .ok_or("device gone during connector bring-up")?;
+        let device =
+            backend.devices.get_mut(&node).ok_or("device gone during connector bring-up")?;
 
         let drm_surface: DrmSurface =
             device.drm.create_surface(crtc, drm_mode, &[connector.handle()])?;
@@ -1007,10 +983,7 @@ pub(crate) fn apply_pointer_config(device: &mut Device, cfg: &crate::config::Poi
             tracing::debug!("pointer {}: accel-profile rejected: {e:?}", device.name());
         }
     } else {
-        tracing::debug!(
-            "pointer {}: profile {profile:?} unsupported, skipping",
-            device.name()
-        );
+        tracing::debug!("pointer {}: profile {profile:?} unsupported, skipping", device.name());
     }
 }
 
@@ -1285,11 +1258,8 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
     // its lock surface (or black). Captured (Arc-cheap clone) before the &mut
     // backend borrow. `Some(None)` = locked but the locker hasn't covered this
     // output yet → black.
-    let lock = if state.locked {
-        Some(state.lock_surface_for(&output.name()).cloned())
-    } else {
-        None
-    };
+    let lock =
+        if state.locked { Some(state.lock_surface_for(&output.name()).cloned()) } else { None };
 
     // A locked game draws its own cursor; hide the compositor sprite. Computed
     // before the &mut renderer borrow below to avoid a borrow conflict.
@@ -1306,34 +1276,32 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
         Vec<(atlas_layout::WindowId, smithay::desktop::Window, atlas_layout::Rect)>,
         Vec<(atlas_layout::Point, SolidColorBuffer)>,
     );
-    let divergent: Option<DivergentPlane> = if lock.is_some()
-        || fs_window.is_some()
-        || attached == state.active
-    {
-        None
-    } else {
-        state.planes.iter().find(|p| p.id == attached).map(|plane| {
-            // Same gaps + borders as the active plane (`sync_layout`), so this
-            // monitor looks identical whether or not it is the active one — no
-            // window shift / border toggle when the pointer crosses to it.
-            let (placed, strips) = crate::state::decorate(
-                &plane.layout,
-                state.config.gaps,
-                state.config.border_width,
-                state.config.border_focus,
-                state.config.border_unfocused,
-                state.config.border_float,
-                state.fullscreen,
-                state.config.tab_active,
-                state.config.tab_inactive,
-            );
-            let placements = placed
-                .into_iter()
-                .filter_map(|(id, rect)| state.window_for(id).cloned().map(|w| (id, w, rect)))
-                .collect();
-            (placements, strips)
-        })
-    };
+    let divergent: Option<DivergentPlane> =
+        if lock.is_some() || fs_window.is_some() || attached == state.active {
+            None
+        } else {
+            state.planes.iter().find(|p| p.id == attached).map(|plane| {
+                // Same gaps + borders as the active plane (`sync_layout`), so this
+                // monitor looks identical whether or not it is the active one — no
+                // window shift / border toggle when the pointer crosses to it.
+                let (placed, strips) = crate::state::decorate(
+                    &plane.layout,
+                    state.config.gaps,
+                    state.config.border_width,
+                    state.config.border_focus,
+                    state.config.border_unfocused,
+                    state.config.border_float,
+                    state.fullscreen,
+                    state.config.tab_active,
+                    state.config.tab_inactive,
+                );
+                let placements = placed
+                    .into_iter()
+                    .filter_map(|(id, rect)| state.window_for(id).cloned().map(|w| (id, w, rect)))
+                    .collect();
+                (placements, strips)
+            })
+        };
 
     // Jump-to-window label badges for the active-plane output (normal view).
     // Rasterized here (state.font), BEFORE the &mut backend borrow, so the
@@ -1348,48 +1316,48 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
         let sz = state.config.label_size as u32;
         let fg = crate::render::rgba_u8(state.config.label_fg);
         let bg = crate::render::rgba_u8(state.config.label_bg);
-        let placed: Vec<(char, smithay::utils::Point<i32, smithay::utils::Physical>)> =
-            if state.overview {
-                // Overview: each badge at its window's centre in the grid cell.
-                // `overview_grid` is pure LOGICAL math (see its doc comment) —
-                // feed it the LOGICAL output size (`logical_size`, computed
-                // above), not the PHYSICAL `size` (= logical * scale); mixing
-                // physical cell extents against the logical window `Rect`s
-                // `plane_bbox` reads would corrupt the content-fit ratio at
-                // scale != 1.
-                let out_size = atlas_layout::Size { w: logical_size.w, h: logical_size.h };
-                let planes: Vec<(
-                    crate::state::PlaneId,
-                    Vec<(atlas_layout::WindowId, atlas_layout::Rect)>,
-                )> = state
-                    .planes
-                    .iter()
-                    .map(|p| (p.id, p.layout.placements()))
-                    .collect();
-                let grid = crate::overview::overview_grid(&planes, out_size);
-                mode.entries
-                    .iter()
-                    .filter_map(|e| {
-                        let plane = *state.window_plane.get(&e.window)?;
-                        let r = state.planes.iter().find(|p| p.id == plane)?.layout.rect_of(e.window)?;
-                        let p = crate::overview::overview_label_pos(&grid, plane, r)?;
-                        Some((e.label, crate::render::logical_to_physical((p.x, p.y), scale)))
-                    })
-                    .collect()
-            } else {
-                let layout = state.active_layout();
-                mode.entries
-                    .iter()
-                    .filter_map(|e| {
-                        let r = layout.rect_of(e.window)?;
-                        let cx = r.x + r.w / 2;
-                        let cy = r.y + r.h / 2;
-                        let sx = ((cx - pan.x) as f64 * zoom * scale as f64) as i32 + usable_loc.x * scale;
-                        let sy = ((cy - pan.y) as f64 * zoom * scale as f64) as i32 + usable_loc.y * scale;
-                        Some((e.label, smithay::utils::Point::from((sx, sy))))
-                    })
-                    .collect()
-            };
+        let placed: Vec<(char, smithay::utils::Point<i32, smithay::utils::Physical>)> = if state
+            .overview
+        {
+            // Overview: each badge at its window's centre in the grid cell.
+            // `overview_grid` is pure LOGICAL math (see its doc comment) —
+            // feed it the LOGICAL output size (`logical_size`, computed
+            // above), not the PHYSICAL `size` (= logical * scale); mixing
+            // physical cell extents against the logical window `Rect`s
+            // `plane_bbox` reads would corrupt the content-fit ratio at
+            // scale != 1.
+            let out_size = atlas_layout::Size { w: logical_size.w, h: logical_size.h };
+            let planes: Vec<(
+                crate::state::PlaneId,
+                Vec<(atlas_layout::WindowId, atlas_layout::Rect)>,
+            )> = state.planes.iter().map(|p| (p.id, p.layout.placements())).collect();
+            let grid = crate::overview::overview_grid(&planes, out_size);
+            mode.entries
+                .iter()
+                .filter_map(|e| {
+                    let plane = *state.window_plane.get(&e.window)?;
+                    let r =
+                        state.planes.iter().find(|p| p.id == plane)?.layout.rect_of(e.window)?;
+                    let p = crate::overview::overview_label_pos(&grid, plane, r)?;
+                    Some((e.label, crate::render::logical_to_physical((p.x, p.y), scale)))
+                })
+                .collect()
+        } else {
+            let layout = state.active_layout();
+            mode.entries
+                .iter()
+                .filter_map(|e| {
+                    let r = layout.rect_of(e.window)?;
+                    let cx = r.x + r.w / 2;
+                    let cy = r.y + r.h / 2;
+                    let sx =
+                        ((cx - pan.x) as f64 * zoom * scale as f64) as i32 + usable_loc.x * scale;
+                    let sy =
+                        ((cy - pan.y) as f64 * zoom * scale as f64) as i32 + usable_loc.y * scale;
+                    Some((e.label, smithay::utils::Point::from((sx, sy))))
+                })
+                .collect()
+        };
         crate::render::label_badges(&mut state.font, &placed, sz, fg, bg)
     } else {
         Vec::new()
@@ -1444,11 +1412,7 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
         let planes: Vec<(
             crate::state::PlaneId,
             Vec<(atlas_layout::WindowId, atlas_layout::Rect)>,
-        )> = state
-            .planes
-            .iter()
-            .map(|p| (p.id, p.layout.placements()))
-            .collect();
+        )> = state.planes.iter().map(|p| (p.id, p.layout.placements())).collect();
         let grid = crate::overview::overview_grid(&planes, out_size);
         // `loc` (window offset within the plane's content bbox) is LOGICAL —
         // `atlas_layout::Point`, not a `smithay` `Physical` point; converted
@@ -1513,8 +1477,7 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
         return;
     };
 
-    let content_offset =
-        crate::render::logical_to_physical((usable_loc.x, usable_loc.y), scale);
+    let content_offset = crate::render::logical_to_physical((usable_loc.x, usable_loc.y), scale);
     let elements: Vec<LayerElement> = if let Some(lock) = lock {
         // Session locked: only the lock surface (or black).
         crate::render::lock_elements(&mut device.renderer, lock.as_ref(), scale)
@@ -1690,88 +1653,88 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
     // Only the output the pointer is over draws a cursor (others: none); a
     // locked pointer hides the compositor cursor (the game draws its own).
     if on_this_output && !cursor_hidden {
-    match &state.cursor_status {
-        CursorImageStatus::Hidden => {}
-        CursorImageStatus::Surface(cursor_surface) => {
-            let hotspot = with_states(cursor_surface, |states| {
-                states
-                    .data_map
-                    .get::<CursorImageSurfaceData>()
-                    .map(|d| d.lock().unwrap().hotspot)
-                    .unwrap_or_default()
-            });
-            // `hotspot` is LOGICAL (client-set via wl_pointer.set_cursor in
-            // surface-local coords — smithay's `CursorImageAttributes::hotspot:
-            // Point<i32, Logical>`), same space as `cur`. So:
-            //   physical_pos = (logical_pointer_pos - logical_hotspot) * output_scale
-            // — the same `logical_to_physical` conversion every window-location
-            // site in this file uses (see `usable_loc`/window `loc` above).
-            // `render_elements_from_surface_tree`'s `location` parameter is a
-            // root PHYSICAL point — only the surface tree's per-child view
-            // offsets get scaled internally (via the `scale` arg passed below),
-            // the root itself is taken as-is — so `loc` must already be
-            // physical here, not left logical-typed-as-physical.
-            let loc = crate::render::logical_to_physical(
-                (cur.x as i32 - hotspot.x, cur.y as i32 - hotspot.y),
-                scale,
-            );
-            let surf: Vec<WaylandSurfaceRenderElement<GlesRenderer>> =
-                render_elements_from_surface_tree(
-                    &mut device.renderer,
-                    cursor_surface,
-                    loc,
-                    scale as f64,
-                    1.0,
-                    Kind::Cursor,
+        match &state.cursor_status {
+            CursorImageStatus::Hidden => {}
+            CursorImageStatus::Surface(cursor_surface) => {
+                let hotspot = with_states(cursor_surface, |states| {
+                    states
+                        .data_map
+                        .get::<CursorImageSurfaceData>()
+                        .map(|d| d.lock().unwrap().hotspot)
+                        .unwrap_or_default()
+                });
+                // `hotspot` is LOGICAL (client-set via wl_pointer.set_cursor in
+                // surface-local coords — smithay's `CursorImageAttributes::hotspot:
+                // Point<i32, Logical>`), same space as `cur`. So:
+                //   physical_pos = (logical_pointer_pos - logical_hotspot) * output_scale
+                // — the same `logical_to_physical` conversion every window-location
+                // site in this file uses (see `usable_loc`/window `loc` above).
+                // `render_elements_from_surface_tree`'s `location` parameter is a
+                // root PHYSICAL point — only the surface tree's per-child view
+                // offsets get scaled internally (via the `scale` arg passed below),
+                // the root itself is taken as-is — so `loc` must already be
+                // physical here, not left logical-typed-as-physical.
+                let loc = crate::render::logical_to_physical(
+                    (cur.x as i32 - hotspot.x, cur.y as i32 - hotspot.y),
+                    scale,
                 );
-            cursor_elements.extend(surf.into_iter().map(|e| {
-                cursor_layer(RescaleRenderElement::from_element(
-                    AtlasRenderElement::Window(e),
-                    origin,
-                    1.0,
-                ))
-            }));
-        }
-        CursorImageStatus::Named(_) => {
-            // v1 scope: cache exactly one CursorState, sized for whichever
-            // output currently draws it (this render path runs per-output,
-            // and the cursor is only drawn `on_this_output`, so `scale` here
-            // already IS that output's scale — see `state.output_scale`
-            // above). Mixed-scale outputs will thrash-reload on pointer
-            // crossing; deferred per-output cache is a follow-up, not needed
-            // for today's single/matched-scale setups.
-            if state.cursor.as_ref().map(|c| c.scale) != Some(scale) {
-                state.cursor = Some(crate::cursor::load_cursor(scale));
-            }
-            if let Some(cursor) = state.cursor.as_ref() {
-                // physical_pos = logical_pointer_pos * output_scale - hotspot.
-                // `cursor.hotspot` is already in the buffer's NATIVE pixel
-                // coords (part A / `cursor.rs`'s doc comment), and since the
-                // buffer's `buffer_scale` is kept equal to this output's
-                // `scale` by the reload above, those native pixels ARE
-                // physical pixels here — only `cur` (logical) needs scaling.
-                let loc = smithay::utils::Point::<f64, smithay::utils::Physical>::from((
-                    cur.x * scale as f64 - cursor.hotspot.x as f64,
-                    cur.y * scale as f64 - cursor.hotspot.y as f64,
-                ));
-                if let Ok(elem) = MemoryRenderBufferRenderElement::from_buffer(
-                    &mut device.renderer,
-                    loc,
-                    &cursor.buffer,
-                    None,
-                    None,
-                    None,
-                    Kind::Cursor,
-                ) {
-                    cursor_elements.push(cursor_layer(RescaleRenderElement::from_element(
-                        AtlasRenderElement::Mem(elem),
+                let surf: Vec<WaylandSurfaceRenderElement<GlesRenderer>> =
+                    render_elements_from_surface_tree(
+                        &mut device.renderer,
+                        cursor_surface,
+                        loc,
+                        scale as f64,
+                        1.0,
+                        Kind::Cursor,
+                    );
+                cursor_elements.extend(surf.into_iter().map(|e| {
+                    cursor_layer(RescaleRenderElement::from_element(
+                        AtlasRenderElement::Window(e),
                         origin,
                         1.0,
-                    )));
+                    ))
+                }));
+            }
+            CursorImageStatus::Named(_) => {
+                // v1 scope: cache exactly one CursorState, sized for whichever
+                // output currently draws it (this render path runs per-output,
+                // and the cursor is only drawn `on_this_output`, so `scale` here
+                // already IS that output's scale — see `state.output_scale`
+                // above). Mixed-scale outputs will thrash-reload on pointer
+                // crossing; deferred per-output cache is a follow-up, not needed
+                // for today's single/matched-scale setups.
+                if state.cursor.as_ref().map(|c| c.scale) != Some(scale) {
+                    state.cursor = Some(crate::cursor::load_cursor(scale));
+                }
+                if let Some(cursor) = state.cursor.as_ref() {
+                    // physical_pos = logical_pointer_pos * output_scale - hotspot.
+                    // `cursor.hotspot` is already in the buffer's NATIVE pixel
+                    // coords (part A / `cursor.rs`'s doc comment), and since the
+                    // buffer's `buffer_scale` is kept equal to this output's
+                    // `scale` by the reload above, those native pixels ARE
+                    // physical pixels here — only `cur` (logical) needs scaling.
+                    let loc = smithay::utils::Point::<f64, smithay::utils::Physical>::from((
+                        cur.x * scale as f64 - cursor.hotspot.x as f64,
+                        cur.y * scale as f64 - cursor.hotspot.y as f64,
+                    ));
+                    if let Ok(elem) = MemoryRenderBufferRenderElement::from_buffer(
+                        &mut device.renderer,
+                        loc,
+                        &cursor.buffer,
+                        None,
+                        None,
+                        None,
+                        Kind::Cursor,
+                    ) {
+                        cursor_elements.push(cursor_layer(RescaleRenderElement::from_element(
+                            AtlasRenderElement::Mem(elem),
+                            origin,
+                            1.0,
+                        )));
+                    }
                 }
             }
         }
-    }
     }
     // Cursor is topmost: prepend. Record how many cursor elements lead the
     // combined list so screencopy can slice them off for an overlay_cursor=false
@@ -1821,9 +1784,7 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
             (false, false)
         }
     };
-    let post_present = surface
-        .render_state
-        .on_present(presented, client_committed || animating);
+    let post_present = surface.render_state.on_present(presented, client_committed || animating);
 
     // ext-session-lock ack: a frame rendered while locked shows ONLY locked
     // content (blank or lock surface). Queued → tag it so its vblank confirms
@@ -1852,9 +1813,7 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
     // uses with `state.screencopy_pending`. No render decision reads this.
     if let Some(new) = scanout_this_frame {
         if trace_on && surface.last_scanout != Some(new) {
-            let prev = surface
-                .last_scanout
-                .map_or_else(|| "none".to_string(), |s| s.to_string());
+            let prev = surface.last_scanout.map_or_else(|| "none".to_string(), |s| s.to_string());
             state.trace.log(&format!("scanout {conn_name}: {new}   (was {prev})"));
         }
         surface.last_scanout = Some(new);
@@ -1896,33 +1855,24 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
         // Reuse the `now` captured at the top of render_surface (microseconds
         // difference from re-querying, and avoids a shadowing warning).
         state.windows.iter().for_each(|(_, window)| {
-            window.send_frame(
-                &output,
-                now,
-                Some(std::time::Duration::ZERO),
-                |_, _| Some(output.clone()),
-            )
+            window.send_frame(&output, now, Some(std::time::Duration::ZERO), |_, _| {
+                Some(output.clone())
+            })
         });
         // XWayland override-redirect menus/tooltips live in `x11_unmanaged`, not
         // `state.windows`, so they need frame callbacks here too (issue #20) or a
         // menu that throttles on them would stall after its first frame.
         state.x11_unmanaged.iter().for_each(|window| {
-            window.send_frame(
-                &output,
-                now,
-                Some(std::time::Duration::ZERO),
-                |_, _| Some(output.clone()),
-            )
+            window.send_frame(&output, now, Some(std::time::Duration::ZERO), |_, _| {
+                Some(output.clone())
+            })
         });
         // Layer-shell clients (bars / panels) need frame callbacks too, or a
         // GTK bar like waybar paints once on map and never redraws.
         for layer in smithay::desktop::layer_map_for_output(&output).layers() {
-            layer.send_frame(
-                &output,
-                now,
-                Some(std::time::Duration::ZERO),
-                |_, _| Some(output.clone()),
-            );
+            layer.send_frame(&output, now, Some(std::time::Duration::ZERO), |_, _| {
+                Some(output.clone())
+            });
         }
         // The lock surface (ext-session-lock) needs frame callbacks too, or an
         // animated/feedback locker stalls after its first frame.
@@ -1978,10 +1928,7 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
     // GPU; a reboot is still needed.
     if render_ok {
         state.gpu_health.record_success();
-    } else if state
-        .gpu_health
-        .record_failure(state.start_time.elapsed(), GPU_GIVE_UP)
-    {
+    } else if state.gpu_health.record_failure(state.start_time.elapsed(), GPU_GIVE_UP) {
         tracing::error!(
             "GPU appears unrecoverable: rendering has failed continuously for over {}s \
              — exiting to the login manager. Most likely an nvidia Xid GPU fault (check \
@@ -2022,7 +1969,9 @@ fn teardown_camera(
         if let Some(surv) = state.survivor_after_removing(id) {
             state.active_output = surv;
             // Keep the invariant active.attached == survivor.attached.
-            if let Some(s) = state.output_by_id(surv) { state.active = s.attached; }
+            if let Some(s) = state.output_by_id(surv) {
+                state.active = s.attached;
+            }
             // active_output changed — re-point the tiling reference at the
             // survivor's size, or maximize / width-set / column defaults keep
             // sizing to the (now-gone) unplugged monitor until an unrelated
@@ -2052,8 +2001,7 @@ fn teardown_camera(
     crate::screencopy::fail_pending_for_output(&mut state.screencopy_pending, &name);
     // A pending ext-session-lock ack can't keep waiting on a monitor that no
     // longer exists — drain it (and ack if it was the last one owed).
-    if crate::handlers::session_lock::note_lock_output_removed(&mut state.pending_lock_ack, &name)
-    {
+    if crate::handlers::session_lock::note_lock_output_removed(&mut state.pending_lock_ack, &name) {
         state.trace.log("session locked (last pending output unplugged)");
     }
     // 5. Truth back into Wayland + redraw survivors.
@@ -2098,10 +2046,13 @@ fn hotplug_rescan(state: &mut crate::AtlasState, node: DrmNode) {
     let live: Vec<(OutputId, crtc::Handle, String)> = {
         let Some(crate::backend::Backend::Drm(backend)) = state.backend.as_ref() else { return };
         let Some(device) = backend.devices.get(&node) else { return };
-        device.surfaces.iter().filter_map(|(crtc, s)| {
-            state.output_by_id(s.output_id)
-                .map(|o| (s.output_id, *crtc, o.output.name()))
-        }).collect()
+        device
+            .surfaces
+            .iter()
+            .filter_map(|(crtc, s)| {
+                state.output_by_id(s.output_id).map(|o| (s.output_id, *crtc, o.output.name()))
+            })
+            .collect()
     };
     let live_names: Vec<String> = live.iter().map(|(_, _, n)| n.clone()).collect();
 
@@ -2134,10 +2085,8 @@ fn hotplug_rescan(state: &mut crate::AtlasState, node: DrmNode) {
         let Some(crate::backend::Backend::Drm(backend)) = state.backend.as_ref() else { return };
         let Some(device) = backend.devices.get(&node) else { return };
         let occupied: Vec<crtc::Handle> = device.surfaces.keys().copied().collect();
-        let new_connectors: Vec<connector::Info> = connected
-            .into_iter()
-            .filter(|c| new.contains(&connector_name(c)))
-            .collect();
+        let new_connectors: Vec<connector::Info> =
+            connected.into_iter().filter(|c| new.contains(&connector_name(c))).collect();
         assign_crtcs(&device.drm, &new_connectors, &occupied)
     };
     let mut brought_up: Vec<String> = Vec::new();

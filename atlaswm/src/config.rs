@@ -550,9 +550,7 @@ impl ScalarOverrides {
             mouse_accel_speed: other.mouse_accel_speed.or(self.mouse_accel_speed),
             mouse_accel_profile: other.mouse_accel_profile.or(self.mouse_accel_profile),
             touchpad_accel_speed: other.touchpad_accel_speed.or(self.touchpad_accel_speed),
-            touchpad_accel_profile: other
-                .touchpad_accel_profile
-                .or(self.touchpad_accel_profile),
+            touchpad_accel_profile: other.touchpad_accel_profile.or(self.touchpad_accel_profile),
             pan_step: other.pan_step.or(self.pan_step),
             gaps: other.gaps.or(self.gaps),
             zoom_steps: other.zoom_steps.or(self.zoom_steps),
@@ -566,9 +564,7 @@ impl ScalarOverrides {
             border_unfocused: other.border_unfocused.or(self.border_unfocused),
             border_float: other.border_float.or(self.border_float),
             resize_highlight: other.resize_highlight.or(self.resize_highlight),
-            resize_highlight_width: other
-                .resize_highlight_width
-                .or(self.resize_highlight_width),
+            resize_highlight_width: other.resize_highlight_width.or(self.resize_highlight_width),
             font: other.font.or(self.font),
             label_size: other.label_size.or(self.label_size),
             label_fg: other.label_fg.or(self.label_fg),
@@ -622,9 +618,7 @@ impl ScalarOverrides {
             // dark glyph (#1a1b26) on an accent chip (#7aa1f7).
             label_fg: self.label_fg.unwrap_or([0.10, 0.11, 0.15, 1.0]),
             label_bg: self.label_bg.unwrap_or([0.48, 0.63, 0.97, 1.0]),
-            label_keys: self
-                .label_keys
-                .unwrap_or_else(|| "qsdfghjklmazertyuiopwxcvbn".to_string()),
+            label_keys: self.label_keys.unwrap_or_else(|| "qsdfghjklmazertyuiopwxcvbn".to_string()),
             binds: Vec::new(),
             submaps: Vec::new(),
             rules: Vec::new(),
@@ -644,11 +638,9 @@ impl ScalarOverrides {
 
 /// Parse a single integer entry value into i32 with a clear error message.
 fn parse_i32_entry(node_name: &str, val: &kdl::KdlValue) -> Result<i32, String> {
-    let i = val
-        .as_integer()
-        .ok_or_else(|| format!("{node_name}: expected an integer, got {val:?}"))?;
-    i32::try_from(i)
-        .map_err(|_| format!("{node_name}: value {i} is out of i32 range"))
+    let i =
+        val.as_integer().ok_or_else(|| format!("{node_name}: expected an integer, got {val:?}"))?;
+    i32::try_from(i).map_err(|_| format!("{node_name}: value {i} is out of i32 range"))
 }
 
 /// Parse an `outputs { … transform="90" }` value into a Smithay `Transform`.
@@ -709,11 +701,8 @@ fn two_args<'a>(
     label: &str,
 ) -> Result<(&'a kdl::KdlValue, &'a kdl::KdlValue), String> {
     let entries = node.entries();
-    let positional: Vec<&kdl::KdlValue> = entries
-        .iter()
-        .filter(|e| e.name().is_none())
-        .map(|e| e.value())
-        .collect();
+    let positional: Vec<&kdl::KdlValue> =
+        entries.iter().filter(|e| e.name().is_none()).map(|e| e.value()).collect();
     if entries.len() != 2 || positional.len() != 2 {
         return Err(format!(
             "{label}: expected exactly two values but found {} token(s); remove the extras",
@@ -745,9 +734,7 @@ fn parse_pointer_section(
     label: &str,
 ) -> Result<(Option<f64>, Option<AccelProfile>), String> {
     no_entries(node, label)?;
-    let children = node
-        .children()
-        .ok_or_else(|| format!("{label}: expected a children block"))?;
+    let children = node.children().ok_or_else(|| format!("{label}: expected a children block"))?;
     let mut speed = None;
     let mut profile = None;
     for child in children.nodes() {
@@ -762,9 +749,7 @@ fn parse_pointer_section(
                     .or_else(|| val.as_integer().map(|i| i as f64))
                     .ok_or_else(|| format!("{key}: expected a number, got {val:?}"))?;
                 if !(-1.0..=1.0).contains(&s) {
-                    return Err(format!(
-                        "{key}: must be between -1.0 and 1.0 inclusive, got {s}"
-                    ));
+                    return Err(format!("{key}: must be between -1.0 and 1.0 inclusive, got {s}"));
                 }
                 speed = Some(s);
             }
@@ -803,9 +788,8 @@ type CollectResult = (
 /// Phase 1: walk the KDL document and collect scalars + raw bind string pairs.
 /// Unknown top-level node names are errors (typo safety).
 fn collect(text: &str) -> Result<CollectResult, String> {
-    let doc: kdl::KdlDocument = text
-        .parse()
-        .map_err(|e: kdl::KdlError| format!("config is not valid KDL: {e}"))?;
+    let doc: kdl::KdlDocument =
+        text.parse().map_err(|e: kdl::KdlError| format!("config is not valid KDL: {e}"))?;
 
     let mut scalars = ScalarOverrides::empty();
     let mut bind_pairs: RawPairs = Vec::new();
@@ -817,9 +801,8 @@ fn collect(text: &str) -> Result<CollectResult, String> {
         let name = node.name().value();
         match name {
             "mod" => {
-                let val = single_arg(node, "mod")?
-                    .as_string()
-                    .ok_or("mod: expected a string value")?;
+                let val =
+                    single_arg(node, "mod")?.as_string().ok_or("mod: expected a string value")?;
                 scalars.mod_key = Some(match val {
                     "auto" => ModKey::Auto,
                     "alt" => ModKey::Alt,
@@ -833,9 +816,7 @@ fn collect(text: &str) -> Result<CollectResult, String> {
             }
             "input" => {
                 no_entries(node, "input")?;
-                let children = node
-                    .children()
-                    .ok_or("input: expected a children block")?;
+                let children = node.children().ok_or("input: expected a children block")?;
                 for child in children.nodes() {
                     let cname = child.name().value();
                     match cname {
@@ -865,16 +846,14 @@ fn collect(text: &str) -> Result<CollectResult, String> {
                         }
                         "repeat-delay" => {
                             let val = single_arg(child, "repeat-delay")?;
-                            scalars.repeat_delay =
-                                Some(parse_non_negative("repeat-delay", val)?);
+                            scalars.repeat_delay = Some(parse_non_negative("repeat-delay", val)?);
                         }
                         "repeat-rate" => {
                             let val = single_arg(child, "repeat-rate")?;
                             scalars.repeat_rate = Some(parse_non_negative("repeat-rate", val)?);
                         }
                         "mouse" => {
-                            let (speed, profile) =
-                                parse_pointer_section(child, "input mouse")?;
+                            let (speed, profile) = parse_pointer_section(child, "input mouse")?;
                             if let Some(s) = speed {
                                 scalars.mouse_accel_speed = Some(s);
                             }
@@ -883,8 +862,7 @@ fn collect(text: &str) -> Result<CollectResult, String> {
                             }
                         }
                         "touchpad" => {
-                            let (speed, profile) =
-                                parse_pointer_section(child, "input touchpad")?;
+                            let (speed, profile) = parse_pointer_section(child, "input touchpad")?;
                             if let Some(s) = speed {
                                 scalars.touchpad_accel_speed = Some(s);
                             }
@@ -900,9 +878,7 @@ fn collect(text: &str) -> Result<CollectResult, String> {
             }
             "idle" => {
                 no_entries(node, "idle")?;
-                let children = node
-                    .children()
-                    .ok_or("idle: expected a children block")?;
+                let children = node.children().ok_or("idle: expected a children block")?;
                 for child in children.nodes() {
                     let cname = child.name().value();
                     match cname {
@@ -926,9 +902,7 @@ fn collect(text: &str) -> Result<CollectResult, String> {
             }
             "animations" => {
                 no_entries(node, "animations")?;
-                let children = node
-                    .children()
-                    .ok_or("animations: expected a children block")?;
+                let children = node.children().ok_or("animations: expected a children block")?;
                 for child in children.nodes() {
                     let cname = child.name().value();
                     match cname {
@@ -1008,13 +982,9 @@ fn collect(text: &str) -> Result<CollectResult, String> {
                         // Integers fall back so "zoom-steps 1" is the valid
                         // factor 1.0, not a type error.
                         .or_else(|| val.as_integer().map(|i| i as f64))
-                        .ok_or_else(|| {
-                            format!("zoom-steps: expected a number, got {val:?}")
-                        })?;
+                        .ok_or_else(|| format!("zoom-steps: expected a number, got {val:?}"))?;
                     if !(0.0 < f && f <= 1.0) {
-                        return Err(format!(
-                            "zoom-steps: factors must be in (0, 1], got {f}"
-                        ));
+                        return Err(format!("zoom-steps: factors must be in (0, 1], got {f}"));
                     }
                     let f = f as f32;
                     if let Some(&prev) = steps.last() {
@@ -1033,9 +1003,7 @@ fn collect(text: &str) -> Result<CollectResult, String> {
             }
             "resize" => {
                 no_entries(node, "resize")?;
-                let children = node
-                    .children()
-                    .ok_or("resize: expected a children block")?;
+                let children = node.children().ok_or("resize: expected a children block")?;
                 for child in children.nodes() {
                     let cname = child.name().value();
                     match cname {
@@ -1043,9 +1011,7 @@ fn collect(text: &str) -> Result<CollectResult, String> {
                             let val = single_arg(child, "resize step-px")?;
                             let v = parse_i32_entry("resize step-px", val)?;
                             if v <= 0 {
-                                return Err(format!(
-                                    "resize step-px: must be positive, got {v}"
-                                ));
+                                return Err(format!("resize step-px: must be positive, got {v}"));
                             }
                             scalars.resize_step_px = Some(v);
                         }
@@ -1075,9 +1041,7 @@ fn collect(text: &str) -> Result<CollectResult, String> {
             }
             "debug" => {
                 no_entries(node, "debug")?;
-                let children = node
-                    .children()
-                    .ok_or("debug: expected a children block")?;
+                let children = node.children().ok_or("debug: expected a children block")?;
                 for child in children.nodes() {
                     let cname = child.name().value();
                     match cname {
@@ -1096,9 +1060,7 @@ fn collect(text: &str) -> Result<CollectResult, String> {
             }
             "appearance" => {
                 no_entries(node, "appearance")?;
-                let children = node
-                    .children()
-                    .ok_or("appearance: expected a children block")?;
+                let children = node.children().ok_or("appearance: expected a children block")?;
                 for child in children.nodes() {
                     let cname = child.name().value();
                     match cname {
@@ -1192,9 +1154,7 @@ fn collect(text: &str) -> Result<CollectResult, String> {
             }
             "binds" => {
                 no_entries(node, "binds")?;
-                let children = node
-                    .children()
-                    .ok_or("binds: expected a children block")?;
+                let children = node.children().ok_or("binds: expected a children block")?;
                 for child in children.nodes() {
                     let pattern = child.name().value().to_owned();
                     let action = single_arg(child, &format!("bind {pattern:?}"))?
@@ -1210,14 +1170,12 @@ fn collect(text: &str) -> Result<CollectResult, String> {
             }
             "submaps" => {
                 no_entries(node, "submaps")?;
-                let children = node
-                    .children()
-                    .ok_or("submaps: expected a children block")?;
+                let children = node.children().ok_or("submaps: expected a children block")?;
                 for submap_node in children.nodes() {
                     let submap_name = submap_node.name().value().to_owned();
-                    let submap_children = submap_node
-                        .children()
-                        .ok_or_else(|| format!("submap {submap_name:?}: expected a children block"))?;
+                    let submap_children = submap_node.children().ok_or_else(|| {
+                        format!("submap {submap_name:?}: expected a children block")
+                    })?;
                     let mut pairs: RawPairs = Vec::new();
                     for child in submap_children.nodes() {
                         let pattern = child.name().value().to_owned();
@@ -1232,10 +1190,8 @@ fn collect(text: &str) -> Result<CollectResult, String> {
                                 .to_owned();
                         pairs.push((pattern, action));
                     }
-                    let oneshot = submap_node
-                        .get("oneshot")
-                        .and_then(|v| v.as_bool())
-                        .unwrap_or(false);
+                    let oneshot =
+                        submap_node.get("oneshot").and_then(|v| v.as_bool()).unwrap_or(false);
                     submap_pairs.push((submap_name, pairs, oneshot));
                 }
             }
@@ -1317,10 +1273,16 @@ fn collect(text: &str) -> Result<CollectResult, String> {
                         };
                         match key.value() {
                             "x" => {
-                                x = Some(parse_i32_entry(&format!("output {name} x"), entry.value())?)
+                                x = Some(parse_i32_entry(
+                                    &format!("output {name} x"),
+                                    entry.value(),
+                                )?)
                             }
                             "y" => {
-                                y = Some(parse_i32_entry(&format!("output {name} y"), entry.value())?)
+                                y = Some(parse_i32_entry(
+                                    &format!("output {name} y"),
+                                    entry.value(),
+                                )?)
                             }
                             "plane" => {
                                 let v = parse_i32_entry(
@@ -1345,9 +1307,14 @@ fn collect(text: &str) -> Result<CollectResult, String> {
                                 transform = transform_from_str(&name, s)?;
                             }
                             "scale" => {
-                                let v = parse_i32_entry(&format!("output {name} scale"), entry.value())?;
+                                let v = parse_i32_entry(
+                                    &format!("output {name} scale"),
+                                    entry.value(),
+                                )?;
                                 if v < 1 {
-                                    return Err(format!("output {name:?}: scale must be >= 1, got {v}"));
+                                    return Err(format!(
+                                        "output {name:?}: scale must be >= 1, got {v}"
+                                    ));
                                 }
                                 scale = v;
                             }
@@ -1535,9 +1502,7 @@ impl Config {
         for bind in all_binds_iter {
             if let KeyAction::Submap(ref name) = bind.action {
                 if !known_names.contains(&name.as_str()) {
-                    return Err(format!(
-                        "action \"submap:{name}\" references an undefined submap"
-                    ));
+                    return Err(format!("action \"submap:{name}\" references an undefined submap"));
                 }
             }
         }
@@ -1572,12 +1537,11 @@ fn parse_rule(node: &kdl::KdlNode) -> Result<crate::rules::Rule, String> {
                                 .into(),
                         );
                     };
-                    let pat = entry
-                        .value()
-                        .as_string()
-                        .ok_or("rule match: pattern must be a string")?;
-                    let re = regex::Regex::new(pat)
-                        .map_err(|e| format!("rule match {:?}: invalid regex: {e}", name.value()))?;
+                    let pat =
+                        entry.value().as_string().ok_or("rule match: pattern must be a string")?;
+                    let re = regex::Regex::new(pat).map_err(|e| {
+                        format!("rule match {:?}: invalid regex: {e}", name.value())
+                    })?;
                     match name.value() {
                         "app-id" => app_id = Some(re),
                         "title" => title = Some(re),
@@ -1656,15 +1620,13 @@ fn parse_easing(s: &str) -> Result<atlas_layout::Easing, String> {
 }
 
 pub(crate) fn parse_color(s: &str) -> Result<[f32; 4], String> {
-    let hex = s
-        .strip_prefix('#')
-        .ok_or_else(|| format!("color must look like #rrggbb, got {s:?}"))?;
+    let hex =
+        s.strip_prefix('#').ok_or_else(|| format!("color must look like #rrggbb, got {s:?}"))?;
     if hex.len() != 6 || !hex.chars().all(|c| c.is_ascii_hexdigit()) {
         return Err(format!("color must look like #rrggbb, got {s:?}"));
     }
-    let chan = |i: usize| {
-        u8::from_str_radix(&hex[i..i + 2], 16).expect("validated hex") as f32 / 255.0
-    };
+    let chan =
+        |i: usize| u8::from_str_radix(&hex[i..i + 2], 16).expect("validated hex") as f32 / 255.0;
     Ok([chan(0), chan(2), chan(4), 1.0])
 }
 
@@ -1686,9 +1648,7 @@ pub(crate) fn parse_key_pattern(s: &str) -> Result<KeyPattern, String> {
         sym: Keysym::NoSymbol,
     };
     let tokens: Vec<&str> = s.split('+').collect();
-    let (key, mods) = tokens
-        .split_last()
-        .ok_or_else(|| format!("empty key pattern {s:?}"))?;
+    let (key, mods) = tokens.split_last().ok_or_else(|| format!("empty key pattern {s:?}"))?;
     for m in mods {
         match m.to_ascii_lowercase().as_str() {
             "mod" => p.use_mod = true,
@@ -1726,9 +1686,7 @@ pub(crate) fn parse_action(s: &str, pan_step: i32) -> Result<KeyAction, String> 
         // `spawn:<command>` launches an arbitrary command line (via `sh -c`):
         // app launchers, screenshots, lock screen, etc. Everything after the
         // colon is the command (args and quoting allowed).
-        other if other.starts_with("spawn:") => {
-            KeyAction::SpawnCmd(verb_arg(other, "spawn:")?)
-        }
+        other if other.starts_with("spawn:") => KeyAction::SpawnCmd(verb_arg(other, "spawn:")?),
         "focus-left" => KeyAction::Focus(Dir::Left),
         "focus-down" => KeyAction::Focus(Dir::Down),
         "focus-up" => KeyAction::Focus(Dir::Up),
@@ -1850,9 +1808,7 @@ pub(crate) fn parse_action(s: &str, pan_step: i32) -> Result<KeyAction, String> 
         other if other.starts_with("tag-toggle:") => {
             KeyAction::TagToggle(verb_arg(other, "tag-toggle:")?)
         }
-        other if other.starts_with("tag-add:") => {
-            KeyAction::TagAdd(verb_arg(other, "tag-add:")?)
-        }
+        other if other.starts_with("tag-add:") => KeyAction::TagAdd(verb_arg(other, "tag-add:")?),
         other if other.starts_with("tag-remove:") => {
             KeyAction::TagRemove(verb_arg(other, "tag-remove:")?)
         }
@@ -1922,21 +1878,14 @@ fn verb_arg(action: &str, prefix: &str) -> Result<String, String> {
 fn parse_ratio(s: &str) -> Result<f32, String> {
     let s = s.trim();
     let v = if let Some((num, den)) = s.split_once('/') {
-        let num: f32 = num
-            .trim()
-            .parse()
-            .map_err(|_| format!("ratio {s:?}: bad numerator"))?;
-        let den: f32 = den
-            .trim()
-            .parse()
-            .map_err(|_| format!("ratio {s:?}: bad denominator"))?;
+        let num: f32 = num.trim().parse().map_err(|_| format!("ratio {s:?}: bad numerator"))?;
+        let den: f32 = den.trim().parse().map_err(|_| format!("ratio {s:?}: bad denominator"))?;
         if den == 0.0 {
             return Err(format!("ratio {s:?}: division by zero"));
         }
         num / den
     } else {
-        s.parse()
-            .map_err(|_| format!("ratio {s:?}: expected a number or an a/b fraction"))?
+        s.parse().map_err(|_| format!("ratio {s:?}: expected a number or an a/b fraction"))?
     };
     // Reject non-finite too: `"NaN"`/`"inf"` parse as valid f32, and `NaN <= 0.0`
     // is false, so a config/IPC `width-set:NaN` would otherwise reach layout
@@ -2069,7 +2018,10 @@ mod tests {
         assert_eq!(d.animation_duration, std::time::Duration::from_millis(150));
         assert_eq!(d.animation_easing, atlas_layout::Easing::EaseOutCubic);
         // parse_easing maps every curve name; an unknown one is a config error.
-        assert_eq!(parse_easing("ease-in-out-cubic").unwrap(), atlas_layout::Easing::EaseInOutCubic);
+        assert_eq!(
+            parse_easing("ease-in-out-cubic").unwrap(),
+            atlas_layout::Easing::EaseInOutCubic
+        );
         assert!(parse_easing("bogus").is_err());
         assert!(Config::parse("animations { curve \"bogus\" }").is_err());
     }
@@ -2095,7 +2047,10 @@ mod tests {
     fn parse_action_mark_verbs() {
         assert_eq!(parse_action("mark-set:a", 300).unwrap(), KeyAction::MarkSet("a".into()));
         assert_eq!(parse_action("mark-jump:A", 300).unwrap(), KeyAction::MarkJump("A".into()));
-        assert_eq!(parse_action("mark-clear:work", 300).unwrap(), KeyAction::MarkClear("work".into()));
+        assert_eq!(
+            parse_action("mark-clear:work", 300).unwrap(),
+            KeyAction::MarkClear("work".into())
+        );
         assert_eq!(parse_action("focus-window:42", 300).unwrap(), KeyAction::FocusWindow(42));
         assert!(parse_action("mark-set:", 300).is_err());
         assert!(parse_action("mark-jump:", 300).is_err());
@@ -2215,10 +2170,7 @@ mod tests {
         let c = Config::parse(r##"submaps { pan { "h" "none" } }"##).unwrap();
         let pan = c.submap("pan").expect("pan submap exists");
         assert_eq!(pan.binds.len(), 5, "one submap bind removed");
-        assert!(
-            !pan.binds.iter().any(|b| b.pattern.sym == Keysym::h),
-            "pan `h` must be unbound"
-        );
+        assert!(!pan.binds.iter().any(|b| b.pattern.sym == Keysym::h), "pan `h` must be unbound");
     }
 
     #[test]
@@ -2273,10 +2225,9 @@ mod tests {
 
     #[test]
     fn outputs_section_parses_positions() {
-        let c = Config::parse(
-            "outputs {\n  \"DP-1\" x=0 y=0\n  \"HDMI-A-1\" x=1920 y=0 plane=2\n}",
-        )
-        .unwrap();
+        let c =
+            Config::parse("outputs {\n  \"DP-1\" x=0 y=0\n  \"HDMI-A-1\" x=1920 y=0 plane=2\n}")
+                .unwrap();
         assert_eq!(
             c.outputs,
             vec![
@@ -2370,10 +2321,7 @@ mod tests {
         // rather than against rounded literals.
         let want = [0.878, 0.686, 0.408, 1.0];
         for (got, want) in c.resize_highlight.iter().zip(want.iter()) {
-            assert!(
-                (got - want).abs() < 0.01,
-                "channel {got} not close to {want}"
-            );
+            assert!((got - want).abs() < 0.01, "channel {got} not close to {want}");
         }
         assert_eq!(c.resize_highlight_width, 6);
         assert_eq!(Config::default().resize_highlight_width, 4);
@@ -2416,9 +2364,8 @@ mod tests {
         // kept), not silently dropped.
         // `;` separates the match node from the action node (KDL needs a
         // newline or semicolon between nodes in a one-line block).
-        let extra = |action: &str| {
-            format!("rules {{ rule {{ match app-id=\"kitty\"; {action} }} }}")
-        };
+        let extra =
+            |action: &str| format!("rules {{ rule {{ match app-id=\"kitty\"; {action} }} }}");
         assert!(Config::parse(&extra("plane 2 3")).is_err());
         assert!(Config::parse(&extra("tag \"a\" \"b\"")).is_err());
         assert!(Config::parse(&extra("float #true #false")).is_err());
@@ -2565,10 +2512,7 @@ mod tests {
         let c = Config::default();
         let pan = c.submap("pan").expect("default pan submap");
         assert_eq!(pan.binds.len(), 6);
-        assert!(c
-            .binds
-            .iter()
-            .any(|b| b.action == KeyAction::Submap("pan".into())));
+        assert!(c.binds.iter().any(|b| b.action == KeyAction::Submap("pan".into())));
     }
 
     #[test]
@@ -2692,8 +2636,12 @@ mod tests {
     #[test]
     fn default_binds_zoom() {
         let c = Config::default();
-        assert!(c.binds.iter().any(|b| b.action == KeyAction::ZoomLadder(true) && b.pattern.use_mod && !b.pattern.shift));
-        assert!(c.binds.iter().any(|b| b.action == KeyAction::ZoomLadder(false) && b.pattern.use_mod && b.pattern.shift));
+        assert!(c.binds.iter().any(|b| b.action == KeyAction::ZoomLadder(true)
+            && b.pattern.use_mod
+            && !b.pattern.shift));
+        assert!(c.binds.iter().any(|b| b.action == KeyAction::ZoomLadder(false)
+            && b.pattern.use_mod
+            && b.pattern.shift));
     }
 
     #[test]
@@ -2702,8 +2650,14 @@ mod tests {
         assert_eq!(parse_action("plane-prev", 200).unwrap(), KeyAction::PlanePrev);
         assert_eq!(parse_action("plane-create", 200).unwrap(), KeyAction::PlaneCreate);
         assert_eq!(parse_action("plane-close", 200).unwrap(), KeyAction::PlaneClose);
-        assert_eq!(parse_action("window-to-plane-next", 200).unwrap(), KeyAction::WindowToPlaneNext);
-        assert_eq!(parse_action("window-to-plane-prev", 200).unwrap(), KeyAction::WindowToPlanePrev);
+        assert_eq!(
+            parse_action("window-to-plane-next", 200).unwrap(),
+            KeyAction::WindowToPlaneNext
+        );
+        assert_eq!(
+            parse_action("window-to-plane-prev", 200).unwrap(),
+            KeyAction::WindowToPlanePrev
+        );
         assert_eq!(parse_action("plane-switch:2", 200).unwrap(), KeyAction::PlaneSwitch(2));
     }
 
@@ -2754,30 +2708,48 @@ mod tests {
 
     #[test]
     fn tag_actions_parse() {
-        assert_eq!(parse_action("tag-toggle:work", 200).unwrap(), KeyAction::TagToggle("work".into()));
+        assert_eq!(
+            parse_action("tag-toggle:work", 200).unwrap(),
+            KeyAction::TagToggle("work".into())
+        );
         assert_eq!(parse_action("tag-add:chat", 200).unwrap(), KeyAction::TagAdd("chat".into()));
-        assert_eq!(parse_action("tag-remove:chat", 200).unwrap(), KeyAction::TagRemove("chat".into()));
+        assert_eq!(
+            parse_action("tag-remove:chat", 200).unwrap(),
+            KeyAction::TagRemove("chat".into())
+        );
         assert_eq!(parse_action("tag-clear", 200).unwrap(), KeyAction::TagClear);
     }
 
     #[test]
     fn tag_name_is_trimmed_and_nonempty() {
-        assert_eq!(parse_action("tag-toggle:  work  ", 200).unwrap(), KeyAction::TagToggle("work".into()));
+        assert_eq!(
+            parse_action("tag-toggle:  work  ", 200).unwrap(),
+            KeyAction::TagToggle("work".into())
+        );
         assert!(parse_action("tag-toggle:", 200).is_err());
         assert!(parse_action("tag-toggle:   ", 200).is_err());
     }
 
     #[test]
     fn gather_actions_parse() {
-        assert_eq!(parse_action("gather-toggle:work", 200).unwrap(), KeyAction::GatherToggle("work".into()));
+        assert_eq!(
+            parse_action("gather-toggle:work", 200).unwrap(),
+            KeyAction::GatherToggle("work".into())
+        );
         assert_eq!(parse_action("gather-dismiss", 200).unwrap(), KeyAction::GatherDismiss);
-        assert_eq!(parse_action("gather-toggle:  x ", 200).unwrap(), KeyAction::GatherToggle("x".into()));
+        assert_eq!(
+            parse_action("gather-toggle:  x ", 200).unwrap(),
+            KeyAction::GatherToggle("x".into())
+        );
         assert!(parse_action("gather-toggle:", 200).is_err());
     }
 
     #[test]
     fn summon_actions_parse() {
-        assert_eq!(parse_action("summon-toggle:comms", 200).unwrap(), KeyAction::SummonToggle("comms".into()));
+        assert_eq!(
+            parse_action("summon-toggle:comms", 200).unwrap(),
+            KeyAction::SummonToggle("comms".into())
+        );
         assert_eq!(parse_action("summon-dismiss", 200).unwrap(), KeyAction::SummonDismiss);
         assert!(parse_action("summon-toggle:", 200).is_err());
     }
@@ -2789,9 +2761,18 @@ mod tests {
 
     #[test]
     fn parse_action_anchor_verbs() {
-        assert_eq!(parse_action("anchor-set:mail", 200).unwrap(), KeyAction::AnchorSet("mail".into()));
-        assert_eq!(parse_action("anchor-jump:  mail ", 200).unwrap(), KeyAction::AnchorJump("mail".into()));
-        assert_eq!(parse_action("anchor-clear:mail", 200).unwrap(), KeyAction::AnchorClear("mail".into()));
+        assert_eq!(
+            parse_action("anchor-set:mail", 200).unwrap(),
+            KeyAction::AnchorSet("mail".into())
+        );
+        assert_eq!(
+            parse_action("anchor-jump:  mail ", 200).unwrap(),
+            KeyAction::AnchorJump("mail".into())
+        );
+        assert_eq!(
+            parse_action("anchor-clear:mail", 200).unwrap(),
+            KeyAction::AnchorClear("mail".into())
+        );
         assert!(parse_action("anchor-set:", 200).is_err());
         assert!(parse_action("anchor-jump:   ", 200).is_err());
     }
@@ -2861,10 +2842,7 @@ mod tests {
 
     #[test]
     fn submap_actions_parse_and_bad_ones_error() {
-        assert_eq!(
-            parse_action("submap:resize", 200).unwrap(),
-            KeyAction::Submap("resize".into())
-        );
+        assert_eq!(parse_action("submap:resize", 200).unwrap(), KeyAction::Submap("resize".into()));
         assert_eq!(parse_action("submap-exit", 200).unwrap(), KeyAction::SubmapExit);
         assert!(parse_action("submap:", 200).is_err());
         // entering an undefined submap is a config error at parse time

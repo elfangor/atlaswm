@@ -73,10 +73,7 @@ impl WlrLayerShellHandler for AtlasState {
         for out_state in &self.outputs {
             let output = &out_state.output;
             let mut map = layer_map_for_output(output);
-            let found = map
-                .layers()
-                .find(|l| l.layer_surface() == &surface)
-                .cloned();
+            let found = map.layers().find(|l| l.layer_surface() == &surface).cloned();
             if let Some(layer) = found {
                 map.unmap_layer(&layer);
                 map.arrange();

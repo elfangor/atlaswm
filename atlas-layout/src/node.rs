@@ -85,14 +85,12 @@ impl Node {
         match self {
             Node::Window(w) => (*w == id).then(Vec::new),
             Node::Tabs { windows, .. } => windows.contains(&id).then(Vec::new),
-            Node::Split { children, .. } => {
-                children.iter().enumerate().find_map(|(idx, ch)| {
-                    ch.node.path_to(id).map(|mut p| {
-                        p.insert(0, idx);
-                        p
-                    })
+            Node::Split { children, .. } => children.iter().enumerate().find_map(|(idx, ch)| {
+                ch.node.path_to(id).map(|mut p| {
+                    p.insert(0, idx);
+                    p
                 })
-            }
+            }),
         }
     }
 
@@ -132,11 +130,7 @@ impl Node {
                 let seg = rect.w / count;
                 let mut sx = rect.x;
                 for (t, _) in windows.iter().enumerate() {
-                    let w = if t as i32 == count - 1 {
-                        rect.w - seg * (count - 1)
-                    } else {
-                        seg
-                    };
+                    let w = if t as i32 == count - 1 { rect.w - seg * (count - 1) } else { seg };
                     strips.push((Rect::new(sx, rect.y, w, strip_h), t == *active));
                     sx += w;
                 }
@@ -243,10 +237,7 @@ impl Node {
         let inner_total: f32 = inner.iter().map(|c| c.w).sum();
         children.splice(
             idx..idx,
-            inner.into_iter().map(|c| Weighted {
-                w: removed.w * c.w / inner_total,
-                node: c.node,
-            }),
+            inner.into_iter().map(|c| Weighted { w: removed.w * c.w / inner_total, node: c.node }),
         );
     }
 }
@@ -346,10 +337,7 @@ mod tests {
     fn place_reserves_strips_for_nested_tabs() {
         let tree = Node::Split {
             horizontal: true,
-            children: ws(vec![
-                w(1),
-                Node::Tabs { windows: vec![id(2), id(3)], active: 1 },
-            ]),
+            children: ws(vec![w(1), Node::Tabs { windows: vec![id(2), id(3)], active: 1 }]),
         };
         let mut out = Vec::new();
         let mut strips = Vec::new();
@@ -358,10 +346,7 @@ mod tests {
         assert_eq!(out[1], (id(3), Rect::new(100, 10, 100, 90))); // active tab
         assert_eq!(
             strips,
-            vec![
-                (Rect::new(100, 0, 50, 10), false),
-                (Rect::new(150, 0, 50, 10), true),
-            ]
+            vec![(Rect::new(100, 0, 50, 10), false), (Rect::new(150, 0, 50, 10), true),]
         );
     }
 
@@ -458,10 +443,7 @@ mod tests {
     fn remove_collapses_a_two_tab_group_inside_a_split() {
         let mut tree = Node::Split {
             horizontal: true,
-            children: ws(vec![
-                w(1),
-                Node::Tabs { windows: vec![id(2), id(3)], active: 0 },
-            ]),
+            children: ws(vec![w(1), Node::Tabs { windows: vec![id(2), id(3)], active: 0 }]),
         };
         tree.remove(id(2));
         assert!(matches!(tree.at(&[1]), Node::Window(_)));

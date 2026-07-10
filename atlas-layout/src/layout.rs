@@ -233,10 +233,7 @@ impl Layout {
     }
 
     pub fn float_rect(&self, id: WindowId) -> Option<Rect> {
-        self.floating
-            .iter()
-            .find(|(w, _)| *w == id)
-            .map(|(_, r)| *r)
+        self.floating.iter().find(|(w, _)| *w == id).map(|(_, r)| *r)
     }
 
     /// Locate the cell holding a window: (row index, column index, cell index).
@@ -371,11 +368,9 @@ impl Layout {
                 .and_then(|f| self.find(f))
                 .map(|(r, c, i)| cell_windows(r, c, i))
                 .unwrap_or_default(),
-            ResizeTarget::Float { .. } => self
-                .focus
-                .filter(|f| self.is_floating(*f))
-                .map(|f| vec![f])
-                .unwrap_or_default(),
+            ResizeTarget::Float { .. } => {
+                self.focus.filter(|f| self.is_floating(*f)).map(|f| vec![f]).unwrap_or_default()
+            }
         }
     }
 
@@ -463,9 +458,7 @@ impl Layout {
             *active += 1;
         } else {
             let w = mean_w(&self.rows[r].columns[c].cells);
-            self.rows[r].columns[c]
-                .cells
-                .insert(i + 1, Weighted { w, node: Node::Window(id) });
+            self.rows[r].columns[c].cells.insert(i + 1, Weighted { w, node: Node::Window(id) });
         }
         self.focus = Some(id);
         id
@@ -490,10 +483,7 @@ impl Layout {
         match leaf_idx {
             None => {
                 // the leaf IS the cell root: wrap it
-                let old = std::mem::replace(
-                    root,
-                    Node::Split { horizontal, children: Vec::new() },
-                );
+                let old = std::mem::replace(root, Node::Split { horizontal, children: Vec::new() });
                 let Node::Split { children, .. } = root else { unreachable!() };
                 children.push(Weighted::new(old));
                 children.push(Weighted::new(Node::Window(id)));
@@ -624,10 +614,7 @@ impl Layout {
     }
 
     pub fn rect_of(&self, id: WindowId) -> Option<Rect> {
-        self.placements()
-            .into_iter()
-            .find(|(w, _)| *w == id)
-            .map(|(_, r)| r)
+        self.placements().into_iter().find(|(w, _)| *w == id).map(|(_, r)| r)
     }
 
     /// Id of the window at clamped structural position (r, c, i), if any.
@@ -753,7 +740,8 @@ impl Layout {
         let forward = matches!(dir, Dir::Right | Dir::Down);
         let root = &self.rows[r].columns[c].cells[i].node;
         if let Some(path) = root.path_to(self.focus.unwrap()) {
-            if let Some(target) = crate::node::tree_neighbor(root, &path, horizontal_axis, forward) {
+            if let Some(target) = crate::node::tree_neighbor(root, &path, horizontal_axis, forward)
+            {
                 self.set_focus(target); // activates tab chains
                 return;
             }
@@ -762,10 +750,7 @@ impl Layout {
         // to it geometrically instead of always landing on the first leaf.
         let cursor = self
             .rect_of(self.focus.unwrap())
-            .map(|r| Point {
-                x: r.x + r.w / 2,
-                y: r.y + r.h / 2,
-            })
+            .map(|r| Point { x: r.x + r.w / 2, y: r.y + r.h / 2 })
             .unwrap_or(Point { x: 0, y: 0 });
         let target = match dir {
             Dir::Left => {
@@ -869,10 +854,10 @@ impl Layout {
                 // distance from the cursor. Leaves sharing the entry edge tie
                 // on the primary key, so the cursor breaks the tie.
                 let edge = match dir {
-                    Dir::Right => r.x,             // entering from the left
-                    Dir::Left => -(r.x + r.w),     // entering from the right
-                    Dir::Down => r.y,              // entering from the top
-                    Dir::Up => -(r.y + r.h),       // entering from the bottom
+                    Dir::Right => r.x,         // entering from the left
+                    Dir::Left => -(r.x + r.w), // entering from the right
+                    Dir::Down => r.y,          // entering from the top
+                    Dir::Up => -(r.y + r.h),   // entering from the bottom
                 };
                 let cross = if horizontal {
                     (r.y + r.h / 2 - cursor.y).abs()
@@ -966,10 +951,8 @@ impl Layout {
         let Some((r, _, _)) = self.focus.and_then(|f| self.find(f)) else {
             return;
         };
-        let presets: Vec<i32> = ratios
-            .iter()
-            .map(|f| ((self.reference_size.h as f32 * f) as i32).max(1))
-            .collect();
+        let presets: Vec<i32> =
+            ratios.iter().map(|f| ((self.reference_size.h as f32 * f) as i32).max(1)).collect();
         let h = self.rows[r].height;
         let mut nearest = 0;
         for (idx, p) in presets.iter().enumerate() {
@@ -998,17 +981,12 @@ impl Layout {
         };
         let horizontal_axis = matches!(dir, Dir::Left | Dir::Right);
         let forward = matches!(dir, Dir::Right | Dir::Down);
-        let path = self.rows[r].columns[c].cells[i]
-            .node
-            .path_to(id)
-            .expect("focus is in this cell");
+        let path =
+            self.rows[r].columns[c].cells[i].node.path_to(id).expect("focus is in this cell");
 
         // 1) The node directly holding the focus is a tab group (any
         // depth): the M2c strip grammar applies.
-        if matches!(
-            self.rows[r].columns[c].cells[i].node.at(&path),
-            Node::Tabs { .. }
-        ) {
+        if matches!(self.rows[r].columns[c].cells[i].node.at(&path), Node::Tabs { .. }) {
             self.move_within_tabs(r, c, i, &path, dir);
             return;
         }
@@ -1149,10 +1127,8 @@ impl Layout {
 
         if grandparent_on_axis {
             // Same-axis: pop one level into the grandparent, directional side.
-            let (gp_path, pidx) = (
-                &parent_path[..parent_path.len() - 1],
-                parent_path[parent_path.len() - 1],
-            );
+            let (gp_path, pidx) =
+                (&parent_path[..parent_path.len() - 1], parent_path[parent_path.len() - 1]);
             let Node::Split { children, .. } =
                 self.rows[r].columns[c].cells[i].node.at_mut(gp_path)
             else {
@@ -1165,10 +1141,7 @@ impl Layout {
                 // grandparent's own orientation — merge it back in. The
                 // insert shifted the collapsed node when it landed before it.
                 let collapsed_idx = if at <= pidx { pidx + 1 } else { pidx };
-                self.rows[r].columns[c].cells[i]
-                    .node
-                    .at_mut(gp_path)
-                    .flatten_child(collapsed_idx);
+                self.rows[r].columns[c].cells[i].node.at_mut(gp_path).flatten_child(collapsed_idx);
             }
             return;
         }
@@ -1177,26 +1150,17 @@ impl Layout {
         // leaves the cell tree to land in the pressed direction. First keep
         // the vacated tree well-formed if the parent collapsed.
         if parent_collapsed && !parent_path.is_empty() {
-            let (gp_path, survivor_idx) = (
-                &parent_path[..parent_path.len() - 1],
-                parent_path[parent_path.len() - 1],
-            );
-            self.rows[r].columns[c].cells[i]
-                .node
-                .at_mut(gp_path)
-                .flatten_child(survivor_idx);
+            let (gp_path, survivor_idx) =
+                (&parent_path[..parent_path.len() - 1], parent_path[parent_path.len() - 1]);
+            self.rows[r].columns[c].cells[i].node.at_mut(gp_path).flatten_child(survivor_idx);
         }
         if press_horizontal {
             // New column beside, on the pressed side (sole cell -> weight 1.0).
             let width = self.default_column_width();
             let at_col = if forward { c + 1 } else { c };
-            self.rows[r].columns.insert(
-                at_col,
-                Column {
-                    width,
-                    cells: vec![Weighted::new(leaf.node)],
-                },
-            );
+            self.rows[r]
+                .columns
+                .insert(at_col, Column { width, cells: vec![Weighted::new(leaf.node)] });
         } else {
             // New cell above/below, on the pressed side (keeps the leaf weight).
             let at = if forward { i + 1 } else { i };
@@ -1269,13 +1233,9 @@ impl Layout {
             let width = self.default_column_width();
             let cell = self.rows[r].columns[c].cells.remove(i);
             let new_c = if dir == Dir::Left { c } else { c + 1 };
-            self.rows[r].columns.insert(
-                new_c,
-                Column {
-                    width,
-                    cells: vec![Weighted::new(cell.node)],
-                },
-            );
+            self.rows[r]
+                .columns
+                .insert(new_c, Column { width, cells: vec![Weighted::new(cell.node)] });
         }
     }
 
@@ -1292,15 +1252,12 @@ impl Layout {
             .node
             .path_to(self.focus.unwrap())
             .expect("focus is in this cell");
-        let holder_is_tabs = matches!(
-            self.rows[r].columns[c].cells[i].node.at(&path),
-            Node::Tabs { .. }
-        );
+        let holder_is_tabs =
+            matches!(self.rows[r].columns[c].cells[i].node.at(&path), Node::Tabs { .. });
         if holder_is_tabs && path.is_empty() {
             // cell-root tab group: existing full-pop logic
             let width = self.default_column_width();
-            let Node::Tabs { windows, active } = &mut self.rows[r].columns[c].cells[i].node
-            else {
+            let Node::Tabs { windows, active } = &mut self.rows[r].columns[c].cells[i].node else {
                 unreachable!("checked above");
             };
             let w = windows.remove(*active);
@@ -1314,10 +1271,7 @@ impl Layout {
                     let new_c = if dir == Dir::Left { c } else { c + 1 };
                     self.rows[r].columns.insert(
                         new_c,
-                        Column {
-                            width,
-                            cells: vec![Weighted::new(Node::Window(w))],
-                        },
+                        Column { width, cells: vec![Weighted::new(Node::Window(w))] },
                     );
                 }
                 Dir::Up | Dir::Down => {
@@ -1418,7 +1372,13 @@ impl Layout {
     /// If the cell adjacent to (r, c, i) in `dir` is a tab group, return
     /// its (column, cell) position and whether a window entering it lands
     /// as the first tab (entering from the top or left edge) or the last.
-    fn adjacent_group(&self, r: usize, c: usize, i: usize, dir: Dir) -> Option<(usize, usize, bool)> {
+    fn adjacent_group(
+        &self,
+        r: usize,
+        c: usize,
+        i: usize,
+        dir: Dir,
+    ) -> Option<(usize, usize, bool)> {
         let row = &self.rows[r];
         let (tc, ti, as_first) = match dir {
             Dir::Up if i > 0 => (c, i - 1, false),
@@ -1551,13 +1511,9 @@ impl Layout {
         // Join the target row at the column position matching the source
         // x — moving straight down/up keeps the window in "its" column.
         let pos = Self::column_at_x(&self.rows[target], src_x);
-        self.rows[target].columns.insert(
-            pos,
-            Column {
-                width,
-                cells: vec![Weighted::new(cell.node)],
-            },
-        );
+        self.rows[target]
+            .columns
+            .insert(pos, Column { width, cells: vec![Weighted::new(cell.node)] });
     }
 
     /// X-center of column `c` in row `r`, in plane coordinates.
@@ -1622,11 +1578,7 @@ impl Layout {
             );
             return;
         }
-        let windows: Vec<WindowId> = col
-            .cells
-            .iter()
-            .flat_map(|c| c.node.windows())
-            .collect();
+        let windows: Vec<WindowId> = col.cells.iter().flat_map(|c| c.node.windows()).collect();
         if windows.len() < 2 {
             return;
         }
@@ -1658,15 +1610,10 @@ impl Layout {
         };
         if let Node::Tabs { windows, active } = &mut self.rows[r].columns[c].cells[i].node {
             let len = windows.len();
-            *active = if forward {
-                (*active + 1) % len
-            } else {
-                (*active + len - 1) % len
-            };
+            *active = if forward { (*active + 1) % len } else { (*active + len - 1) % len };
             self.focus = Some(windows[*active]);
         }
     }
-
 }
 
 #[cfg(test)]
@@ -1938,7 +1885,7 @@ mod tests {
         let mut l = Layout::new(Size { w: 1200, h: 800 });
         let _a = l.insert_window(); // default column width = 600 (1/2)
         let ratios = [1.0 / 3.0, 2.0 / 3.0, 1.0]; // 400, 800, 1200
-        // nearest to 600 ties 400/800 (|200| each); tie keeps the first (400) -> next 800
+                                                  // nearest to 600 ties 400/800 (|200| each); tie keeps the first (400) -> next 800
         l.cycle_column_width_ratios(&ratios);
         assert_eq!(l.rect_of(l.focused().unwrap()).unwrap().w, 800);
         l.cycle_column_width_ratios(&ratios); // 800 -> next 1200
@@ -1977,7 +1924,7 @@ mod tests {
         let mut l = Layout::new(Size { w: 1200, h: 900 });
         let _a = l.insert_window(); // default row height = reference h = 900
         let ratios = [0.5, 1.0]; // 450, 900
-        // nearest to 900 is 900 (idx 1) -> next wraps to 450
+                                 // nearest to 900 is 900 (idx 1) -> next wraps to 450
         l.cycle_row_height_ratios(&ratios);
         assert_eq!(l.rect_of(l.focused().unwrap()).unwrap().h, 450);
         l.cycle_row_height_ratios(&ratios); // 450 (idx0) -> next 900
@@ -2270,7 +2217,7 @@ mod tests {
         l.move_window_dir(Dir::Down); // row 1: [w4]
         l.set_focus(w5);
         l.move_window_dir(Dir::Down); // row 1: [w4, w5]
-        // widen row 1's columns, narrow row 0's left side
+                                      // widen row 1's columns, narrow row 0's left side
         l.set_focus(w4);
         l.cycle_column_width(true); // 640 -> 853
         l.set_focus(w5);
@@ -2279,8 +2226,8 @@ mod tests {
         l.cycle_column_width(false); // 640 -> 426
         l.set_focus(_w2);
         l.cycle_column_width(false); // 640 -> 426
-        // row 0: w1 0..426, w2 426..852, w3 852..1492 (center 1172)
-        // row 1: w4 0..853, w5 853..1706
+                                     // row 0: w1 0..426, w2 426..852, w3 852..1492 (center 1172)
+                                     // row 1: w4 0..853, w5 853..1706
         l.set_focus(w3);
         l.move_window_dir(Dir::Down);
         // Offset rows: row 1 carries w4's original left edge (3 * 640 = 1920)
@@ -2290,7 +2237,11 @@ mod tests {
         // offset row is a documented non-goal — windows pack from the offset;
         // this asserts the cross-row landing + shared row, which is what matters.)
         let r3 = l.rect_of(w3).unwrap();
-        assert_eq!(r3, Rect::new(1920, 720, 640, 720), "w3 joins row 1 at its offset (w4's old left)");
+        assert_eq!(
+            r3,
+            Rect::new(1920, 720, 640, 720),
+            "w3 joins row 1 at its offset (w4's old left)"
+        );
         assert_eq!(l.rect_of(w4).unwrap().y, r3.y, "w4 shares row 1");
         assert_eq!(l.rect_of(w5).unwrap().y, r3.y, "w5 shares row 1");
     }
@@ -2314,8 +2265,8 @@ mod tests {
         l.cycle_column_width(false); // 426
         l.set_focus(e);
         l.cycle_column_width(false); // 426
-        // row 1 carries c's original left edge (1706) as its x-offset, so its
-        // three 426-px columns pack from x=1706 (right of b), not from 0.
+                                     // row 1 carries c's original left edge (1706) as its x-offset, so its
+                                     // three 426-px columns pack from x=1706 (right of b), not from 0.
         l.set_focus(b);
         l.focus_dir(Dir::Down);
         // Offset rows: row 1 starts to the RIGHT of b. b is left of the whole
@@ -2359,7 +2310,7 @@ mod tests {
         assert_eq!(
             strips,
             vec![
-                (Rect::new(0, 0, 320, 10), false), // a: inactive
+                (Rect::new(0, 0, 320, 10), false),  // a: inactive
                 (Rect::new(320, 0, 320, 10), true), // b: active
             ]
         );
@@ -2458,7 +2409,7 @@ mod tests {
         l.toggle_tabbed();
         l.remove_window(a);
         assert!(l.tab_strips().is_empty()); // no group left
-        // the survivor fills the whole cell again (no strip inset)
+                                            // the survivor fills the whole cell again (no strip inset)
         let b_rect = l.placements()[0].1;
         assert_eq!(b_rect, Rect::new(0, 0, 640, 720));
     }
@@ -2541,8 +2492,8 @@ mod tests {
         assert_eq!(l.tab_strips().len(), 3);
         assert_eq!(l.focused(), Some(c));
         assert!(l.rect_of(c).is_some()); // c is the active tab
-        // entered from the right edge -> last segment, active; and the
-        // source column collapsed, so the group sits alone at x = 0
+                                         // entered from the right edge -> last segment, active; and the
+                                         // source column collapsed, so the group sits alone at x = 0
         assert_eq!(l.tab_strips()[2], (Rect::new(426, 0, 214, 10), true));
     }
 
@@ -2582,7 +2533,7 @@ mod tests {
         assert_eq!(l.focused(), Some(c));
         assert!(l.rect_of(c).is_some());
         assert_eq!(l.tab_strips().len(), 2); // group shrank to [a, b]
-        // group cell on top (b active again), c below it
+                                             // group cell on top (b active again), c below it
         assert!(l.rect_of(c).unwrap().y > 0);
     }
 
@@ -2647,9 +2598,9 @@ mod tests {
         let b = l.split_spawn(true);
         let c = l.split_spawn(false); // [a | [b / c]], focus c
         l.move_window_dir(Dir::Right); // v-split edge? no - Right axis: the
-        // inner v-split has no h-sibling beyond, outer h-split: c's subtree
-        // is at index 1, no right sibling -> eject one level: c pops out of
-        // the v-split, joining the OUTER h-split: [a | b | c]
+                                       // inner v-split has no h-sibling beyond, outer h-split: c's subtree
+                                       // is at index 1, no right sibling -> eject one level: c pops out of
+                                       // the v-split, joining the OUTER h-split: [a | b | c]
         let xs: Vec<i32> = l.placements().iter().map(|(_, r)| r.x).collect();
         assert_eq!(xs, vec![0, 213, 426]);
         assert_eq!(l.focused(), Some(c));
@@ -2753,10 +2704,9 @@ mod tests {
         let _b = l.split_spawn(true);
         let c = l.split_spawn(false); // [a | [b / c]], focus c
         l.eject_dir(Dir::Left); // one level out: [a | b | c]? No: eject
-        // inserts as sibling of the inner split in the OUTER split,
-        // before it (backward): [a | c | b]
-        let xs: Vec<(WindowId, i32)> =
-            l.placements().iter().map(|(w, r)| (*w, r.x)).collect();
+                                // inserts as sibling of the inner split in the OUTER split,
+                                // before it (backward): [a | c | b]
+        let xs: Vec<(WindowId, i32)> = l.placements().iter().map(|(w, r)| (*w, r.x)).collect();
         assert_eq!(l.focused(), Some(c));
         assert_eq!(xs[1].0, c);
         assert_eq!(xs[1].1, 213);
@@ -3022,9 +2972,9 @@ mod tests {
     #[test]
     fn move_down_new_row_keeps_horizontal_offset() {
         let mut l = layout();
-        let _a = l.insert_window();        // col 0
-        let _b = l.insert_window();        // col 1
-        let c = l.insert_window();         // col 2, focused
+        let _a = l.insert_window(); // col 0
+        let _b = l.insert_window(); // col 1
+        let c = l.insert_window(); // col 2, focused
         let c_left = l.rect_of(c).unwrap().x; // 1280 (two 640 columns to the left)
         assert!(c_left > 0, "C is not the leftmost column");
         l.move_window_dir(Dir::Down);
@@ -3038,9 +2988,9 @@ mod tests {
     #[test]
     fn move_up_new_top_row_keeps_horizontal_offset() {
         let mut l = layout();
-        let _a = l.insert_window();        // col 0
-        let _b = l.insert_window();        // col 1
-        let c = l.insert_window();         // col 2, focused
+        let _a = l.insert_window(); // col 0
+        let _b = l.insert_window(); // col 1
+        let c = l.insert_window(); // col 2, focused
         let c_left = l.rect_of(c).unwrap().x;
         l.move_window_dir(Dir::Up);
         let rc = l.rect_of(c).unwrap();
@@ -3053,10 +3003,10 @@ mod tests {
         let mut l = layout();
         let _a = l.insert_window();
         let _b = l.insert_window();
-        let c = l.insert_window();    // A B C, focus C
+        let c = l.insert_window(); // A B C, focus C
         l.move_window_dir(Dir::Down); // C -> offset row 1
         assert_eq!(l.rows.len(), 2);
-        l.move_window_dir(Dir::Up);   // C re-merges into the row above
+        l.move_window_dir(Dir::Up); // C re-merges into the row above
         assert_eq!(l.rows.len(), 1, "the emptied offset row collapsed");
         assert_eq!(l.rect_of(c).unwrap().y, 0, "C is back in the single row");
     }
@@ -3081,20 +3031,20 @@ mod tests {
         let mut l = layout();
         let a = l.insert_window();
         let b = l.insert_window();
-        let c = l.insert_window();          // row0: A B C, focus C
-        l.move_window_dir(Dir::Down);       // C -> offset row1 at C's old left (right of B)
-        let ax = l.rect_of(a).unwrap().x;   // 0
-        let bx = l.rect_of(b).unwrap().x;   // 640
-        // reference row0 now = [A, B]; stops = [ax, bx]
-        l.move_window_dir(Dir::Left);       // snap under B
+        let c = l.insert_window(); // row0: A B C, focus C
+        l.move_window_dir(Dir::Down); // C -> offset row1 at C's old left (right of B)
+        let ax = l.rect_of(a).unwrap().x; // 0
+        let bx = l.rect_of(b).unwrap().x; // 640
+                                          // reference row0 now = [A, B]; stops = [ax, bx]
+        l.move_window_dir(Dir::Left); // snap under B
         assert_eq!(l.rect_of(c).unwrap().x, bx, "C snaps under B");
-        l.move_window_dir(Dir::Left);       // snap under A
+        l.move_window_dir(Dir::Left); // snap under A
         assert_eq!(l.rect_of(c).unwrap().x, ax, "C snaps under A");
-        l.move_window_dir(Dir::Left);       // clamped at the first column
+        l.move_window_dir(Dir::Left); // clamped at the first column
         assert_eq!(l.rect_of(c).unwrap().x, ax, "C clamped under A");
-        l.move_window_dir(Dir::Right);      // back under B
+        l.move_window_dir(Dir::Right); // back under B
         assert_eq!(l.rect_of(c).unwrap().x, bx, "C snaps back under B");
-        l.move_window_dir(Dir::Right);      // clamped at the last column
+        l.move_window_dir(Dir::Right); // clamped at the last column
         assert_eq!(l.rect_of(c).unwrap().x, bx, "C clamped under B");
     }
 
@@ -3103,9 +3053,9 @@ mod tests {
         // Guard: with no adjacent row to snap against, an edge move stays a no-op.
         let mut l = layout();
         let _a = l.insert_window();
-        let b = l.insert_window();           // [a][b], focus b
-        l.move_window_dir(Dir::Left);        // [b][a]
-        l.move_window_dir(Dir::Left);        // edge, no reference row -> no-op
+        let b = l.insert_window(); // [a][b], focus b
+        l.move_window_dir(Dir::Left); // [b][a]
+        l.move_window_dir(Dir::Left); // edge, no reference row -> no-op
         assert_eq!(l.rect_of(b).unwrap().x, 0);
     }
 
@@ -3209,7 +3159,7 @@ mod tests {
         let mut l = layout();
         let a = l.insert_window();
         let b = l.insert_window(); // [a][b], focus b
-        l.eject_dir(Dir::Left);    // single row -> swap, not break-out
+        l.eject_dir(Dir::Left); // single row -> swap, not break-out
         assert_eq!(l.rows.len(), 1, "no new row on a single-row eject");
         assert_eq!(l.rect_of(b).unwrap().x, 0);
         assert_eq!(l.rect_of(a).unwrap().x, 640);
@@ -3226,5 +3176,4 @@ mod tests {
         l.focus_row_last();
         assert_eq!(l.focused(), Some(c));
     }
-
 }

@@ -37,10 +37,7 @@ delegate_pointer_constraints!(AtlasState);
 /// Clamp `p` (logical coords) into `rect`. Used to confine the pointer to a
 /// surface's rect. A point inside passes through; outside is clamped to the
 /// nearest edge. An empty rect returns its origin.
-pub fn clamp_point(
-    p: Point<f64, Logical>,
-    rect: Rectangle<f64, Logical>,
-) -> Point<f64, Logical> {
+pub fn clamp_point(p: Point<f64, Logical>, rect: Rectangle<f64, Logical>) -> Point<f64, Logical> {
     let max_x = (rect.loc.x + (rect.size.w - 1.0).max(0.0)).max(rect.loc.x);
     let max_y = (rect.loc.y + (rect.size.h - 1.0).max(0.0)).max(rect.loc.y);
     Point::from((p.x.clamp(rect.loc.x, max_x), p.y.clamp(rect.loc.y, max_y)))

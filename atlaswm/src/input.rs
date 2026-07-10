@@ -1,7 +1,7 @@
 use smithay::{
     backend::input::{
         AbsolutePositionEvent, Axis, AxisSource, ButtonState, Event, InputBackend, InputEvent,
-        KeyboardKeyEvent, KeyState, PointerAxisEvent, PointerButtonEvent, PointerMotionEvent,
+        KeyState, KeyboardKeyEvent, PointerAxisEvent, PointerButtonEvent, PointerMotionEvent,
         TouchEvent,
     },
     input::{
@@ -102,7 +102,9 @@ type RelDelta = (
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum KeyAction {
-    Spawn { mode: crate::state::InsertMode },
+    Spawn {
+        mode: crate::state::InsertMode,
+    },
     /// Spawn a terminal into a NEW disconnected group at the current viewport.
     SpawnNewGroup,
     /// Launch an arbitrary command line (run via `sh -c`, so args, quoting and
@@ -310,14 +312,9 @@ impl AtlasState {
         let time = self.start_time.elapsed().as_millis() as u32;
         for keycode in keyboard.pressed_keys() {
             let serial = SERIAL_COUNTER.next_serial();
-            keyboard.input::<(), _>(
-                self,
-                keycode,
-                KeyState::Released,
-                serial,
-                time,
-                |_, _, _| FilterResult::Forward,
-            );
+            keyboard.input::<(), _>(self, keycode, KeyState::Released, serial, time, |_, _, _| {
+                FilterResult::Forward
+            });
         }
     }
 
@@ -390,7 +387,9 @@ impl AtlasState {
         let ratio = (now.spread / prev.spread) as f32;
         if (ratio - 1.0).abs() > 0.001 {
             let z = {
-                let Some(vp) = self.viewport() else { return; };
+                let Some(vp) = self.viewport() else {
+                    return;
+                };
                 vp.zoom() * ratio
             };
             let off = self.outputs[idx].usable.loc;
@@ -453,7 +452,8 @@ impl AtlasState {
         // The output containing the pointer becomes active (fall back to the
         // current one if the point lands in a gap between outputs).
         let prev = self.active_output;
-        let idx = self.output_at_global(global)
+        let idx = self
+            .output_at_global(global)
             .unwrap_or_else(|| self.index_of_output(self.active_output).unwrap_or(0));
         self.active_output = self.outputs[idx].id;
         // Phase 3d: crossing to a monitor that shows a DIFFERENT plane makes
@@ -474,10 +474,8 @@ impl AtlasState {
                 self.sync_layout();
                 // Tell subscribers (e.g. a waybar plane indicator) the active
                 // plane changed — a pointer cross switches it without a verb.
-                self.ipc.emit(&atlas_ipc::Event::Plane {
-                    change: "switch".into(),
-                    id: self.active.0,
-                });
+                self.ipc
+                    .emit(&atlas_ipc::Event::Plane { change: "switch".into(), id: self.active.0 });
             }
         }
         // Stash the GLOBAL screen position: the relative-motion accumulator and
@@ -486,12 +484,7 @@ impl AtlasState {
         self.last_pointer_screen = global;
         let (zoom, pan, content_offset, opos) = {
             let out = &self.outputs[idx];
-            (
-                out.viewport.zoom() as f64,
-                out.viewport.pan_point(),
-                out.usable.loc,
-                out.global_pos,
-            )
+            (out.viewport.zoom() as f64, out.viewport.pan_point(), out.usable.loc, out.global_pos)
         };
         // Pointer LOCAL to its output (origin = the output's top-left).
         let local = smithay::utils::Point::<f64, smithay::utils::Logical>::from((
@@ -553,9 +546,7 @@ impl AtlasState {
                         &pointer,
                         |c| {
                             if let Some(c) = c {
-                                if !c.is_active()
-                                    && c.region().is_none_or(|r| r.contains(local))
-                                {
+                                if !c.is_active() && c.region().is_none_or(|r| r.contains(local)) {
                                     c.activate();
                                     activated = true;
                                 }
@@ -593,15 +584,7 @@ impl AtlasState {
                 }
             }
         }
-        pointer.motion(
-            self,
-            under.clone(),
-            &MotionEvent {
-                location: motion_loc,
-                serial,
-                time,
-            },
-        );
+        pointer.motion(self, under.clone(), &MotionEvent { location: motion_loc, serial, time });
         // relative-pointer: deliver the raw device delta to the focused
         // surface (after the absolute motion, same focus), so games/3D apps
         // can read mouse-look motion. Skipped for absolute (winit) input.
@@ -690,7 +673,9 @@ impl AtlasState {
                                         raw,
                                         state.is_session(),
                                     ) {
-                                        return FilterResult::Intercept(SubmapInput::Action(action));
+                                        return FilterResult::Intercept(SubmapInput::Action(
+                                            action,
+                                        ));
                                     }
                                 }
                                 // Toggle-exit: the same shortcut that entered
@@ -803,7 +788,12 @@ impl AtlasState {
                 if self.locked {
                     pointer.button(
                         self,
-                        &ButtonEvent { button, state: button_state, serial, time: event.time_msec() },
+                        &ButtonEvent {
+                            button,
+                            state: button_state,
+                            serial,
+                            time: event.time_msec(),
+                        },
                     );
                     pointer.frame(self);
                     return;
@@ -837,20 +827,29 @@ impl AtlasState {
                     };
                     let screen = self.last_pointer_screen - opos.to_f64();
                     let spt = atlas_layout::Point { x: screen.x as i32, y: screen.y as i32 };
-                    self.overview_drag = crate::overview::overview_hit(&grid, spt).map(|(plane, coord)| {
-                        // the window under the press point on that plane, if any
-                        let window = self
-                            .planes
-                            .iter()
-                            .find(|p| p.id == plane)
-                            .and_then(|p| {
-                                p.layout.placements().into_iter().find(|(_, r)| {
-                                    coord.x >= r.x && coord.x < r.x + r.w && coord.y >= r.y && coord.y < r.y + r.h
+                    self.overview_drag =
+                        crate::overview::overview_hit(&grid, spt).map(|(plane, coord)| {
+                            // the window under the press point on that plane, if any
+                            let window = self
+                                .planes
+                                .iter()
+                                .find(|p| p.id == plane)
+                                .and_then(|p| {
+                                    p.layout.placements().into_iter().find(|(_, r)| {
+                                        coord.x >= r.x
+                                            && coord.x < r.x + r.w
+                                            && coord.y >= r.y
+                                            && coord.y < r.y + r.h
+                                    })
                                 })
-                            })
-                            .map(|(id, _)| id);
-                        crate::state::OverviewDrag { window, from_plane: plane, coord, start_screen: spt }
-                    });
+                                .map(|(id, _)| id);
+                            crate::state::OverviewDrag {
+                                window,
+                                from_plane: plane,
+                                coord,
+                                start_screen: spt,
+                            }
+                        });
                     pointer.frame(self);
                     return;
                 }
@@ -866,7 +865,9 @@ impl AtlasState {
                             self.planes.iter().map(|p| (p.id, p.layout.placements())).collect();
                         let grid = crate::overview::overview_grid(&planes, out);
                         let opos = {
-                            let Some(os) = self.active_output_state() else { return; };
+                            let Some(os) = self.active_output_state() else {
+                                return;
+                            };
                             os.global_pos
                         };
                         let screen = self.last_pointer_screen - opos.to_f64();
@@ -882,7 +883,9 @@ impl AtlasState {
                         ) {
                             crate::overview::DragOutcome::Move(to) => {
                                 // guard a stale id (window closed mid-drag)
-                                if let Some(id) = d.window.filter(|id| self.windows.iter().any(|(w, _)| w == id)) {
+                                if let Some(id) =
+                                    d.window.filter(|id| self.windows.iter().any(|(w, _)| w == id))
+                                {
                                     self.move_window_to_plane(id, d.from_plane, to);
                                 }
                             }
@@ -897,19 +900,15 @@ impl AtlasState {
                 }
 
                 if ButtonState::Pressed == button_state && !pointer.is_grabbed() {
-                    if let Some(window) = self
-                        .space
-                        .element_under(pointer.current_location())
-                        .map(|(w, _)| w.clone())
+                    if let Some(window) =
+                        self.space.element_under(pointer.current_location()).map(|(w, _)| w.clone())
                     {
                         // Match by the window's wl_surface (works for both
                         // Wayland and X11 kinds). `None` for an X11
                         // override-redirect window (a menu) under the pointer —
                         // it isn't a managed toplevel, so it can't take the
                         // tiling focus; the press still forwards to it below.
-                        if let Some(id) = window
-                            .wl_surface()
-                            .and_then(|s| self.id_for_surface(&s))
+                        if let Some(id) = window.wl_surface().and_then(|s| self.id_for_surface(&s))
                         {
                             self.active_layout_mut().set_focus(id);
                             self.sync_layout();
@@ -981,10 +980,10 @@ impl AtlasState {
                             // innermost-first by the layout).
                             if drag_ok && button == BTN_RIGHT {
                                 let loc = pointer.current_location();
-                                let at =
-                                    atlas_layout::Point { x: loc.x as i32, y: loc.y as i32 };
+                                let at = atlas_layout::Point { x: loc.x as i32, y: loc.y as i32 };
                                 if let Some(seams) = self.active_layout().seam_grab(id, at) {
-                                    self.drag_resize = Some(crate::grabs::DragResizeViz::Seam(seams));
+                                    self.drag_resize =
+                                        Some(crate::grabs::DragResizeViz::Seam(seams));
                                     if self.trace.is_enabled() {
                                         self.trace.log(&format!(
                                             "grab seam x={:?} y={:?}",
@@ -1045,12 +1044,7 @@ impl AtlasState {
 
                 pointer.button(
                     self,
-                    &ButtonEvent {
-                        button,
-                        state: button_state,
-                        serial,
-                        time: event.time_msec(),
-                    },
+                    &ButtonEvent { button, state: button_state, serial, time: event.time_msec() },
                 );
                 pointer.frame(self);
             }
@@ -1127,9 +1121,9 @@ impl AtlasState {
                 if self.locked {
                     // Only the lock surface sees touch (screen-space at origin).
                     let name = self.outputs[idx].output.name();
-                    let focus = self.lock_surface_for(&name).map(|ls| {
-                        (ls.wl_surface().clone(), (0.0, 0.0).into())
-                    });
+                    let focus = self
+                        .lock_surface_for(&name)
+                        .map(|ls| (ls.wl_surface().clone(), (0.0, 0.0).into()));
                     touch.down(self, focus, &TouchDownEvt { slot, location: local, serial, time });
                     touch.frame(self);
                     return;
@@ -1291,9 +1285,7 @@ impl AtlasState {
         // cleanly; no-op all others.  pointer_moved / TouchDown / TouchMotion
         // are already guarded at their own call sites.  sync_layout also guards
         // with the same pattern.
-        if self.outputs.is_empty()
-            && !matches!(action, KeyAction::Quit | KeyAction::VtSwitch(_))
-        {
+        if self.outputs.is_empty() && !matches!(action, KeyAction::Quit | KeyAction::VtSwitch(_)) {
             return;
         }
         // While locked, no action runs — not even from an IPC client (keybinds
@@ -1338,7 +1330,9 @@ impl AtlasState {
             KeyAction::SpawnNewGroup => {
                 // New group anchored at the active output's viewport top-left.
                 let origin = {
-                    let Some(vp) = self.viewport() else { return; };
+                    let Some(vp) = self.viewport() else {
+                        return;
+                    };
                     vp.pan_point()
                 };
                 self.next_insert = crate::state::InsertMode::NewGroup { origin };
@@ -1349,7 +1343,8 @@ impl AtlasState {
                 // Run through the shell so a launcher's args/quoting work like
                 // Hyprland's `exec`. The child inherits WAYLAND_DISPLAY /
                 // ATLASWM_SOCKET, so it connects to this session.
-                let child = spawn_command(&["sh".into(), "-c".into(), cmd], self.xdisplay.as_deref());
+                let child =
+                    spawn_command(&["sh".into(), "-c".into(), cmd], self.xdisplay.as_deref());
                 self.adopt_child(child);
             }
             KeyAction::Focus(dir) => {
@@ -1362,7 +1357,8 @@ impl AtlasState {
                     let planes: Vec<_> =
                         self.planes.iter().map(|p| (p.id, p.layout.placements())).collect();
                     let grid = crate::overview::overview_grid(&planes, out);
-                    if let Some(target) = crate::overview::overview_neighbor(&grid, self.active, dir)
+                    if let Some(target) =
+                        crate::overview::overview_neighbor(&grid, self.active, dir)
                     {
                         self.switch_plane(target);
                     }
@@ -1431,9 +1427,7 @@ impl AtlasState {
                 {
                     // Surface-kind-aware: xdg send_close vs X11 close.
                     match window.underlying_surface() {
-                        smithay::desktop::WindowSurface::Wayland(toplevel) => {
-                            toplevel.send_close()
-                        }
+                        smithay::desktop::WindowSurface::Wayland(toplevel) => toplevel.send_close(),
                         smithay::desktop::WindowSurface::X11(x11) => {
                             let _ = x11.close();
                         }
@@ -1487,10 +1481,8 @@ impl AtlasState {
                 if let Some(id) = self.active_layout().focused() {
                     let change =
                         if self.active_layout().is_floating(id) { "float-on" } else { "float-off" };
-                    self.ipc.emit(&atlas_ipc::Event::Window {
-                        id: id.raw(),
-                        change: change.into(),
-                    });
+                    self.ipc
+                        .emit(&atlas_ipc::Event::Window { id: id.raw(), change: change.into() });
                 }
                 self.scroll_to_focus();
                 self.sync_layout();
@@ -1529,8 +1521,7 @@ impl AtlasState {
                 // scalars (also off self) must be copied out first.
                 let (px, share) = (self.config.resize_step_px, self.config.resize_step_share);
                 let target =
-                    self.active_layout_mut()
-                        .resize_focused(atlas_layout::Axis::X, grow, px, share);
+                    self.active_layout_mut().resize_focused(atlas_layout::Axis::X, grow, px, share);
                 if self.trace.is_enabled() {
                     self.trace.log(&format!("  -> {target:?}"));
                 }
@@ -1541,8 +1532,7 @@ impl AtlasState {
             KeyAction::ResizeY(grow) => {
                 let (px, share) = (self.config.resize_step_px, self.config.resize_step_share);
                 let target =
-                    self.active_layout_mut()
-                        .resize_focused(atlas_layout::Axis::Y, grow, px, share);
+                    self.active_layout_mut().resize_focused(atlas_layout::Axis::Y, grow, px, share);
                 if self.trace.is_enabled() {
                     self.trace.log(&format!("  -> {target:?}"));
                 }
@@ -1582,11 +1572,15 @@ impl AtlasState {
                 // pan that moves with it) glide together from where it is now.
                 let now = self.start_time.elapsed();
                 let (old_pan, old_zoom) = {
-                    let Some(vp) = self.viewport() else { return; };
+                    let Some(vp) = self.viewport() else {
+                        return;
+                    };
                     (vp.animated_pan(now), vp.animated_zoom(now))
                 };
                 let f = {
-                    let Some(vp) = self.viewport_mut() else { return; };
+                    let Some(vp) = self.viewport_mut() else {
+                        return;
+                    };
                     vp.zoom_ladder(forward, &steps, bbox)
                 };
                 // Step rungs scroll to focus; the fit rung centers on the bbox.
@@ -1595,7 +1589,8 @@ impl AtlasState {
                 }
                 self.animate_view_from(old_pan, old_zoom, now);
                 if self.trace.is_enabled() {
-                    let fit = if self.viewport().is_some_and(|vp| vp.at_fit()) { " (fit)" } else { "" };
+                    let fit =
+                        if self.viewport().is_some_and(|vp| vp.at_fit()) { " (fit)" } else { "" };
                     self.trace.log(&format!("  -> zoom {f:.2}{fit}"));
                 }
                 self.sync_layout();
@@ -1605,11 +1600,15 @@ impl AtlasState {
                 let bbox = self.active_layout().content_bbox();
                 let now = self.start_time.elapsed();
                 let (old_pan, old_zoom) = {
-                    let Some(vp) = self.viewport() else { return; };
+                    let Some(vp) = self.viewport() else {
+                        return;
+                    };
                     (vp.animated_pan(now), vp.animated_zoom(now))
                 };
                 let f = {
-                    let Some(vp) = self.viewport_mut() else { return; };
+                    let Some(vp) = self.viewport_mut() else {
+                        return;
+                    };
                     vp.zoom_fit(bbox)
                 };
                 self.animate_view_from(old_pan, old_zoom, now);
@@ -1621,7 +1620,9 @@ impl AtlasState {
             KeyAction::ZoomReset => {
                 let now = self.start_time.elapsed();
                 let (old_pan, old_zoom) = {
-                    let Some(vp) = self.viewport() else { return; };
+                    let Some(vp) = self.viewport() else {
+                        return;
+                    };
                     (vp.animated_pan(now), vp.animated_zoom(now))
                 };
                 if let Some(vp) = self.viewport_mut() {
@@ -1640,7 +1641,9 @@ impl AtlasState {
                 // ZoomFit / ZoomReset arms with the eased glide.
                 let now = self.start_time.elapsed();
                 let (old_pan, old_zoom) = {
-                    let Some(vp) = self.viewport() else { return; };
+                    let Some(vp) = self.viewport() else {
+                        return;
+                    };
                     (vp.animated_pan(now), vp.animated_zoom(now))
                 };
                 if self.viewport().is_some_and(|vp| vp.at_fit()) {
@@ -1654,7 +1657,9 @@ impl AtlasState {
                 } else {
                     let bbox = self.active_layout().content_bbox();
                     let f = {
-                        let Some(vp) = self.viewport_mut() else { return; };
+                        let Some(vp) = self.viewport_mut() else {
+                            return;
+                        };
                         vp.zoom_fit(bbox)
                     };
                     if self.trace.is_enabled() {

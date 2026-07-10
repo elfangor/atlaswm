@@ -29,17 +29,10 @@ pub fn seed_config_anchors(map: &mut AnchorMap, config_anchors: &[(String, Point
 
 /// Flatten every plane's anchors into rows for `query anchors`, sorted by
 /// (plane, name). `planes` yields `(plane_ordinal, &AnchorMap)`.
-pub fn anchors_vec<'a>(
-    planes: impl Iterator<Item = (u64, &'a AnchorMap)>,
-) -> Vec<AnchorRow> {
+pub fn anchors_vec<'a>(planes: impl Iterator<Item = (u64, &'a AnchorMap)>) -> Vec<AnchorRow> {
     let mut rows: Vec<AnchorRow> = planes
         .flat_map(|(plane, map)| {
-            map.iter().map(move |(name, p)| AnchorRow {
-                plane,
-                name: name.clone(),
-                x: p.x,
-                y: p.y,
-            })
+            map.iter().map(move |(name, p)| AnchorRow { plane, name: name.clone(), x: p.x, y: p.y })
         })
         .collect();
     rows.sort_by(|a, b| (a.plane, &a.name).cmp(&(b.plane, &b.name)));

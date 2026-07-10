@@ -6,9 +6,9 @@
 //! `evaluate` folds EVERY matching rule in document order (cascade):
 //! scalar actions are last-writer-wins, tags union (de-duplicated).
 
-use regex::Regex;
 use crate::state::InsertMode;
 use atlas_layout::{Point, Rect, Size};
+use regex::Regex;
 
 /// A compiled matcher. A `None` field is a wildcard; a `Some` field must
 /// match. Both present ⇒ AND.
@@ -186,7 +186,13 @@ mod tests {
     fn evaluate_single_match_maps_actions() {
         let rules = vec![rule(
             RuleMatcher { app_id: Some(re("^firefox$")), title: None },
-            RuleActions { plane: Some(2), tags: vec!["web".into()], float: Some(true), size: Some((480, 270)), open_as_tab: None },
+            RuleActions {
+                plane: Some(2),
+                tags: vec!["web".into()],
+                float: Some(true),
+                size: Some((480, 270)),
+                open_as_tab: None,
+            },
         )];
         let r = evaluate(&rules, Some("firefox"), None);
         assert_eq!(r.plane, Some(2));
@@ -199,10 +205,18 @@ mod tests {
     #[test]
     fn evaluate_cascades_last_wins_and_unions_tags() {
         let rules = vec![
-            rule(RuleMatcher { app_id: Some(re("^firefox$")), title: None },
-                 RuleActions { plane: Some(2), tags: vec!["web".into()], ..Default::default() }),
-            rule(RuleMatcher { app_id: None, title: Some(re("JIRA")) },
-                 RuleActions { plane: Some(5), tags: vec!["work".into(), "web".into()], ..Default::default() }),
+            rule(
+                RuleMatcher { app_id: Some(re("^firefox$")), title: None },
+                RuleActions { plane: Some(2), tags: vec!["web".into()], ..Default::default() },
+            ),
+            rule(
+                RuleMatcher { app_id: None, title: Some(re("JIRA")) },
+                RuleActions {
+                    plane: Some(5),
+                    tags: vec!["work".into(), "web".into()],
+                    ..Default::default()
+                },
+            ),
         ];
         let r = evaluate(&rules, Some("firefox"), Some("JIRA board"));
         assert_eq!(r.plane, Some(5)); // later rule wins the scalar
@@ -224,7 +238,12 @@ mod tests {
 
     #[test]
     fn placement_float_wins_over_everything() {
-        let r = ResolvedRule { float: Some(true), open_as_tab: Some(true), size: Some((640, 480)), ..Default::default() };
+        let r = ResolvedRule {
+            float: Some(true),
+            open_as_tab: Some(true),
+            size: Some((640, 480)),
+            ..Default::default()
+        };
         // even an explicit split chord cannot beat float
         assert_eq!(placement_for(&r, InsertMode::SplitH), Placement::Float(Some((640, 480))));
     }
@@ -246,12 +265,19 @@ mod tests {
     fn placement_defaults_to_column() {
         assert_eq!(placement_for(&ResolvedRule::default(), InsertMode::Column), Placement::Column);
         // float #false is not float
-        assert_eq!(placement_for(&resolved(Some(false), None), InsertMode::Column), Placement::Column);
+        assert_eq!(
+            placement_for(&resolved(Some(false), None), InsertMode::Column),
+            Placement::Column
+        );
     }
 
     #[test]
     fn centered_float_rect_centers_given_size() {
-        let r = centered_float_rect(Some((400, 200)), Point { x: 1000, y: 500 }, Size { w: 1280, h: 720 });
+        let r = centered_float_rect(
+            Some((400, 200)),
+            Point { x: 1000, y: 500 },
+            Size { w: 1280, h: 720 },
+        );
         assert_eq!(r, Rect::new(1000 + (1280 - 400) / 2, 500 + (720 - 200) / 2, 400, 200));
     }
 
@@ -264,7 +290,11 @@ mod tests {
     #[test]
     fn centered_float_rect_clamps_oversized_to_origin() {
         // a float bigger than the view must not produce a negative offset
-        let r = centered_float_rect(Some((2000, 1000)), Point { x: 300, y: 100 }, Size { w: 1280, h: 720 });
+        let r = centered_float_rect(
+            Some((2000, 1000)),
+            Point { x: 300, y: 100 },
+            Size { w: 1280, h: 720 },
+        );
         assert_eq!(r, Rect::new(300, 100, 2000, 1000));
     }
 }

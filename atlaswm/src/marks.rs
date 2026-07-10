@@ -83,7 +83,11 @@ mod tests {
         let mut p1 = MarkMap::new();
         p1.insert("a".into(), WindowId::from_raw(3));
         let rows = marks_vec(&global, [(0u64, &p0), (1u64, &p1)].into_iter(), |id| {
-            if id == WindowId::from_raw(7) { 2 } else { 0 }
+            if id == WindowId::from_raw(7) {
+                2
+            } else {
+                0
+            }
         });
         assert_eq!(
             rows,

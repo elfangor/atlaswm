@@ -62,7 +62,13 @@ impl FontRenderer {
     /// Rasterize `text` at `px` with `fg` glyphs over a `bg` chip into raw RGBA
     /// bytes; returns `(width, height, rgba)`. Pure on the loaded font — the
     /// testable core of `render_label`. Colours are `[r, g, b, a]`.
-    fn rasterize_label(&self, text: &str, px: u32, fg: [u8; 4], bg: [u8; 4]) -> (i32, i32, Vec<u8>) {
+    fn rasterize_label(
+        &self,
+        text: &str,
+        px: u32,
+        fg: [u8; 4],
+        bg: [u8; 4],
+    ) -> (i32, i32, Vec<u8>) {
         let size = px as f32;
         let glyphs: Vec<(fontdue::Metrics, Vec<u8>)> =
             text.chars().map(|c| self.font.rasterize(c, size)).collect();

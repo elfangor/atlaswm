@@ -138,10 +138,7 @@ mod tests {
         let mut h = GpuHealth::new();
         h.pause();
         assert!(!h.record_failure(s(100), GIVE_UP), "first paused failure");
-        assert!(
-            !h.record_failure(s(200), GIVE_UP),
-            "100s of paused failures must not give up"
-        );
+        assert!(!h.record_failure(s(200), GIVE_UP), "100s of paused failures must not give up");
     }
 
     #[test]
@@ -151,10 +148,7 @@ mod tests {
         let mut h = GpuHealth::new();
         assert!(!h.record_failure(s(100), GIVE_UP)); // clock starts at 100
         h.pause();
-        assert!(
-            !h.record_failure(s(110), GIVE_UP),
-            "10s later but paused -> must not give up"
-        );
+        assert!(!h.record_failure(s(110), GIVE_UP), "10s later but paused -> must not give up");
     }
 
     #[test]
@@ -165,10 +159,7 @@ mod tests {
         h.pause();
         h.reset();
         assert!(!h.record_failure(s(100), GIVE_UP)); // fresh clock at 100
-        assert!(
-            h.record_failure(s(106), GIVE_UP),
-            "after resume a real 6s streak gives up again"
-        );
+        assert!(h.record_failure(s(106), GIVE_UP), "after resume a real 6s streak gives up again");
     }
 
     #[test]

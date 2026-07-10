@@ -59,37 +59,72 @@ pub enum Event {
         #[serde(skip_serializing_if = "Option::is_none")]
         name: Option<String>,
     },
-    Focus { id: Option<u64> },
+    Focus {
+        id: Option<u64>,
+    },
     /// change: "mapped" | "closed" | "float-on" | "float-off"
     ///       | "fullscreen-on" | "fullscreen-off"
-    Window { id: u64, change: String },
+    Window {
+        id: u64,
+        change: String,
+    },
     /// change: "switch" | "created" | "closed" — active-plane changes.
-    Plane { change: String, id: u64 },
+    Plane {
+        change: String,
+        id: u64,
+    },
     /// An output's attached plane changed (M5 Phase 3d): `output` is the
     /// connector name, `plane` the raw PlaneId it now shows. Lets a
     /// per-monitor bar track its own output's plane.
-    OutputPlane { output: String, plane: u64 },
+    OutputPlane {
+        output: String,
+        plane: u64,
+    },
     /// change: "reloaded"
-    Config { change: String },
+    Config {
+        change: String,
+    },
     /// A tag was added to or removed from a window. change: "added" |
     /// "removed" — one event per tag changed (`tag-clear` emits one
     /// `removed` per tag it dropped).
-    Tag { id: u64, tag: String, change: String },
+    Tag {
+        id: u64,
+        tag: String,
+        change: String,
+    },
     /// The gather view changed. change: "enter" | "dismiss" — on dismiss
     /// the `tag` is the one being left.
-    Gather { tag: String, change: String },
+    Gather {
+        tag: String,
+        change: String,
+    },
     /// The summon overlay changed. change: "enter" | "dismiss" — on
     /// dismiss the `tag` is the one being left.
-    Summon { tag: String, change: String },
+    Summon {
+        tag: String,
+        change: String,
+    },
     /// The global overview changed. change: "enter" | "exit".
-    Overview { change: String },
+    Overview {
+        change: String,
+    },
     /// A plane anchor changed. change: "set" | "cleared" — `cleared`
     /// carries the point the anchor had. `plane` is the raw PlaneId
     /// ordinal.
-    Anchor { plane: u64, name: String, x: i32, y: i32, change: String },
+    Anchor {
+        plane: u64,
+        name: String,
+        x: i32,
+        y: i32,
+        change: String,
+    },
     /// A window mark changed. change: "set" | "cleared". `scope` is
     /// "global" | "local"; `name` is the mark name.
-    Mark { scope: String, name: String, change: String },
+    Mark {
+        scope: String,
+        name: String,
+        change: String,
+    },
 }
 
 /// `query windows` row. Hidden tabs have no on-screen rect → None.
@@ -175,8 +210,7 @@ pub fn socket_path_in(runtime_dir: &Path, wayland_socket: &str) -> PathBuf {
 /// Compositor-side: resolve from $XDG_RUNTIME_DIR. None (with no
 /// runtime dir) means IPC stays disabled.
 pub fn socket_path(wayland_socket: &str) -> Option<PathBuf> {
-    std::env::var_os("XDG_RUNTIME_DIR")
-        .map(|d| socket_path_in(Path::new(&d), wayland_socket))
+    std::env::var_os("XDG_RUNTIME_DIR").map(|d| socket_path_in(Path::new(&d), wayland_socket))
 }
 
 /// Client-side discovery: $ATLASWM_SOCKET wins; otherwise the runtime
@@ -189,10 +223,8 @@ pub fn discover_socket_from(
     if let Some(p) = socket_env {
         return Ok(PathBuf::from(p));
     }
-    let dir = PathBuf::from(
-        runtime_dir.ok_or("XDG_RUNTIME_DIR is not set; set ATLASWM_SOCKET")?,
-    )
-    .join("atlaswm");
+    let dir = PathBuf::from(runtime_dir.ok_or("XDG_RUNTIME_DIR is not set; set ATLASWM_SOCKET")?)
+        .join("atlaswm");
     let socks: Vec<PathBuf> = std::fs::read_dir(&dir)
         .map_err(|e| format!("cannot read {}: {e}; set ATLASWM_SOCKET", dir.display()))?
         .filter_map(|e| e.ok().map(|e| e.path()))
@@ -201,18 +233,12 @@ pub fn discover_socket_from(
     match socks.as_slice() {
         [one] => Ok(one.clone()),
         [] => Err(format!("no atlaswm socket in {}; is atlaswm running?", dir.display())),
-        _ => Err(format!(
-            "multiple atlaswm sockets in {}; set ATLASWM_SOCKET",
-            dir.display()
-        )),
+        _ => Err(format!("multiple atlaswm sockets in {}; set ATLASWM_SOCKET", dir.display())),
     }
 }
 
 pub fn discover_socket() -> Result<PathBuf, String> {
-    discover_socket_from(
-        std::env::var_os("ATLASWM_SOCKET"),
-        std::env::var_os("XDG_RUNTIME_DIR"),
-    )
+    discover_socket_from(std::env::var_os("ATLASWM_SOCKET"), std::env::var_os("XDG_RUNTIME_DIR"))
 }
 
 #[cfg(test)]
@@ -236,20 +262,24 @@ mod tests {
 
     #[test]
     fn response_wire_format() {
-        rt(
-            &Response::Ok { ok: serde_json::json!(null) },
-            r#"{"ok":null}"#,
-        );
-        rt(
-            &Response::Err { error: "unknown action".into() },
-            r#"{"error":"unknown action"}"#,
-        );
+        rt(&Response::Ok { ok: serde_json::json!(null) }, r#"{"ok":null}"#);
+        rt(&Response::Err { error: "unknown action".into() }, r#"{"error":"unknown action"}"#);
     }
 
     #[test]
     fn event_wire_format() {
         rt(
-            &Event::Snapshot { submap: None, r#mod: "alt".into(), focused: Some(3), active_plane: 0, gather: None, summon: None, overview: false, planes: vec![0, 1], outputs: vec![OutputPlaneInfo { name: "DP-1".into(), plane: 0, active: true }] },
+            &Event::Snapshot {
+                submap: None,
+                r#mod: "alt".into(),
+                focused: Some(3),
+                active_plane: 0,
+                gather: None,
+                summon: None,
+                overview: false,
+                planes: vec![0, 1],
+                outputs: vec![OutputPlaneInfo { name: "DP-1".into(), plane: 0, active: true }],
+            },
             r#"{"event":"snapshot","submap":null,"mod":"alt","focused":3,"active_plane":0,"gather":null,"summon":null,"overview":false,"planes":[0,1],"outputs":[{"name":"DP-1","plane":0,"active":true}]}"#,
         );
         rt(
@@ -279,30 +309,54 @@ mod tests {
     fn window_info_wire_format() {
         rt(
             &WindowInfo {
-                id: 1, x: Some(0), y: Some(0), w: Some(640), h: Some(800),
-                floating: false, fullscreen: false, focused: true,
-                title: Some("vim".into()), app_id: Some("kitty".into()),
-                plane: 0, tags: vec![],
+                id: 1,
+                x: Some(0),
+                y: Some(0),
+                w: Some(640),
+                h: Some(800),
+                floating: false,
+                fullscreen: false,
+                focused: true,
+                title: Some("vim".into()),
+                app_id: Some("kitty".into()),
+                plane: 0,
+                tags: vec![],
             },
             r#"{"id":1,"x":0,"y":0,"w":640,"h":800,"floating":false,"fullscreen":false,"focused":true,"title":"vim","app_id":"kitty","plane":0,"tags":[]}"#,
         );
         // Never-set title/app_id serialize as nulls, not skipped.
         rt(
             &WindowInfo {
-                id: 2, x: None, y: None, w: None, h: None,
-                floating: false, fullscreen: false, focused: false,
-                title: None, app_id: None,
-                plane: 0, tags: vec![],
+                id: 2,
+                x: None,
+                y: None,
+                w: None,
+                h: None,
+                floating: false,
+                fullscreen: false,
+                focused: false,
+                title: None,
+                app_id: None,
+                plane: 0,
+                tags: vec![],
             },
             r#"{"id":2,"x":null,"y":null,"w":null,"h":null,"floating":false,"fullscreen":false,"focused":false,"title":null,"app_id":null,"plane":0,"tags":[]}"#,
         );
         // Populated tags serialize as a JSON array, sorted by the producer.
         rt(
             &WindowInfo {
-                id: 3, x: Some(0), y: Some(0), w: Some(640), h: Some(800),
-                floating: false, fullscreen: false, focused: false,
-                title: None, app_id: None,
-                plane: 0, tags: vec!["a".into(), "b".into()],
+                id: 3,
+                x: Some(0),
+                y: Some(0),
+                w: Some(640),
+                h: Some(800),
+                floating: false,
+                fullscreen: false,
+                focused: false,
+                title: None,
+                app_id: None,
+                plane: 0,
+                tags: vec!["a".into(), "b".into()],
             },
             r#"{"id":3,"x":0,"y":0,"w":640,"h":800,"floating":false,"fullscreen":false,"focused":false,"title":null,"app_id":null,"plane":0,"tags":["a","b"]}"#,
         );
@@ -315,7 +369,17 @@ mod tests {
             r#"{"event":"gather","tag":"work","change":"enter"}"#,
         );
         rt(
-            &Event::Snapshot { submap: None, r#mod: "alt".into(), focused: Some(3), active_plane: 1, gather: Some("work".into()), summon: None, overview: false, planes: vec![], outputs: vec![] },
+            &Event::Snapshot {
+                submap: None,
+                r#mod: "alt".into(),
+                focused: Some(3),
+                active_plane: 1,
+                gather: Some("work".into()),
+                summon: None,
+                overview: false,
+                planes: vec![],
+                outputs: vec![],
+            },
             r#"{"event":"snapshot","submap":null,"mod":"alt","focused":3,"active_plane":1,"gather":"work","summon":null,"overview":false,"planes":[],"outputs":[]}"#,
         );
     }
@@ -327,7 +391,17 @@ mod tests {
             r#"{"event":"summon","tag":"comms","change":"enter"}"#,
         );
         rt(
-            &Event::Snapshot { submap: None, r#mod: "alt".into(), focused: Some(3), active_plane: 1, gather: None, summon: Some("comms".into()), overview: false, planes: vec![], outputs: vec![] },
+            &Event::Snapshot {
+                submap: None,
+                r#mod: "alt".into(),
+                focused: Some(3),
+                active_plane: 1,
+                gather: None,
+                summon: Some("comms".into()),
+                overview: false,
+                planes: vec![],
+                outputs: vec![],
+            },
             r#"{"event":"snapshot","submap":null,"mod":"alt","focused":3,"active_plane":1,"gather":null,"summon":"comms","overview":false,"planes":[],"outputs":[]}"#,
         );
     }
@@ -336,17 +410,24 @@ mod tests {
     fn overview_event_and_snapshot_field() {
         rt(&Event::Overview { change: "enter".into() }, r#"{"event":"overview","change":"enter"}"#);
         rt(
-            &Event::Snapshot { submap: None, r#mod: "alt".into(), focused: Some(3), active_plane: 1, gather: None, summon: None, overview: true, planes: vec![], outputs: vec![] },
+            &Event::Snapshot {
+                submap: None,
+                r#mod: "alt".into(),
+                focused: Some(3),
+                active_plane: 1,
+                gather: None,
+                summon: None,
+                overview: true,
+                planes: vec![],
+                outputs: vec![],
+            },
             r#"{"event":"snapshot","submap":null,"mod":"alt","focused":3,"active_plane":1,"gather":null,"summon":null,"overview":true,"planes":[],"outputs":[]}"#,
         );
     }
 
     #[test]
     fn tag_info_and_event_wire_format() {
-        rt(
-            &TagInfo { name: "work".into(), windows: 2 },
-            r#"{"name":"work","windows":2}"#,
-        );
+        rt(&TagInfo { name: "work".into(), windows: 2 }, r#"{"name":"work","windows":2}"#);
         rt(
             &Event::Tag { id: 3, tag: "work".into(), change: "added".into() },
             r#"{"event":"tag","id":3,"tag":"work","change":"added"}"#,

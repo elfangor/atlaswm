@@ -42,10 +42,7 @@ pub struct CursorState {
 /// exactly the pre-scale behaviour (requested == base_size, buffer_scale 1).
 pub fn load_cursor(scale: i32) -> CursorState {
     let scale = scale.max(1);
-    let size: u32 = std::env::var("XCURSOR_SIZE")
-        .ok()
-        .and_then(|s| s.parse().ok())
-        .unwrap_or(24);
+    let size: u32 = std::env::var("XCURSOR_SIZE").ok().and_then(|s| s.parse().ok()).unwrap_or(24);
     let theme = std::env::var("XCURSOR_THEME").unwrap_or_else(|_| "default".to_string());
     let requested = size.saturating_mul(scale as u32);
     if let Some(cs) = load_themed(&theme, requested, scale) {
@@ -59,15 +56,11 @@ pub fn load_cursor(scale: i32) -> CursorState {
 /// computed by `load_cursor`); `scale` becomes the buffer's `buffer_scale`.
 fn load_themed(theme: &str, size: u32, scale: i32) -> Option<CursorState> {
     let theme = CursorTheme::load(theme);
-    let path = theme
-        .load_icon("default")
-        .or_else(|| theme.load_icon("left_ptr"))?;
+    let path = theme.load_icon("default").or_else(|| theme.load_icon("left_ptr"))?;
     let bytes = std::fs::read(path).ok()?;
     let images = parse_xcursor(&bytes)?;
     // Pick the frame whose width is closest to the requested (scaled) size.
-    let image = images
-        .into_iter()
-        .min_by_key(|img| (img.width as i32 - size as i32).abs())?;
+    let image = images.into_iter().min_by_key(|img| (img.width as i32 - size as i32).abs())?;
     // buffer_scale = scale: the buffer holds `image.width x image.height`
     // NATIVE pixels but reports a LOGICAL size of pixel_size / scale, i.e.
     // ~base_size — see the `load_cursor` doc comment for the full chain.
@@ -122,9 +115,5 @@ fn fallback(size: u32, scale: i32) -> CursorState {
         Transform::Normal,
         None,
     );
-    CursorState {
-        buffer,
-        hotspot: Point::from((0, 0)),
-        scale,
-    }
+    CursorState { buffer, hotspot: Point::from((0, 0)), scale }
 }

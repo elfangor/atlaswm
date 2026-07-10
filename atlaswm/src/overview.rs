@@ -57,7 +57,10 @@ pub fn plane_bbox(placements: &[(WindowId, Rect)]) -> Rect {
 /// this way deliberately — the "logical-canonical, scale applied only at the
 /// render boundary" split documented in
 /// `docs/superpowers/specs/2026-07-02-output-scale-design.md`.
-pub fn overview_grid(planes: &[(PlaneId, Vec<(WindowId, Rect)>)], output: Size) -> Vec<OverviewCell> {
+pub fn overview_grid(
+    planes: &[(PlaneId, Vec<(WindowId, Rect)>)],
+    output: Size,
+) -> Vec<OverviewCell> {
     let n = planes.len();
     if n == 0 {
         return Vec::new();
@@ -76,9 +79,8 @@ pub fn overview_grid(planes: &[(PlaneId, Vec<(WindowId, Rect)>)], output: Size) 
             let inner_w = (cell_w - 2 * CELL_GAP).max(1);
             let inner_h = (cell_h - 2 * CELL_GAP).max(1);
             let bbox = plane_bbox(placements);
-            let scale = (inner_w as f32 / bbox.w as f32)
-                .min(inner_h as f32 / bbox.h as f32)
-                .min(1.0);
+            let scale =
+                (inner_w as f32 / bbox.w as f32).min(inner_h as f32 / bbox.h as f32).min(1.0);
             let content_w = (bbox.w as f32 * scale) as i32;
             let content_h = (bbox.h as f32 * scale) as i32;
             let content_origin = Point {
@@ -232,10 +234,7 @@ mod tests {
     #[test]
     fn bbox_unions_placements_and_defaults_when_empty() {
         let ids = wids(2);
-        let p = vec![
-            (ids[0], Rect::new(0, 0, 640, 800)),
-            (ids[1], Rect::new(640, 0, 640, 800)),
-        ];
+        let p = vec![(ids[0], Rect::new(0, 0, 640, 800)), (ids[1], Rect::new(640, 0, 640, 800))];
         assert_eq!(plane_bbox(&p), Rect::new(0, 0, 1280, 800));
         assert_eq!(plane_bbox(&[]), Rect::new(0, 0, 1280, 800));
     }
@@ -294,9 +293,8 @@ mod tests {
     fn neighbor_moves_in_the_pressed_direction() {
         let output = Size { w: 1920, h: 1080 };
         let ids = wids(4);
-        let planes: Vec<(PlaneId, Vec<(WindowId, Rect)>)> = (0..4)
-            .map(|i| (pid(i as u64), vec![(ids[i], Rect::new(0, 0, 1280, 800))]))
-            .collect();
+        let planes: Vec<(PlaneId, Vec<(WindowId, Rect)>)> =
+            (0..4).map(|i| (pid(i as u64), vec![(ids[i], Rect::new(0, 0, 1280, 800))])).collect();
         let g = overview_grid(&planes, output); // 4 planes -> 2x2
         let cell = |p: PlaneId| g.iter().find(|c| c.plane == p).unwrap().cell;
         // Top-left plane (min y, then x) — don't assume which id lands there.
@@ -316,9 +314,8 @@ mod tests {
     fn grid_tiles_the_output_with_scales_at_most_one() {
         let output = Size { w: 1920, h: 1080 };
         let ids = wids(3);
-        let planes: Vec<(PlaneId, Vec<(WindowId, Rect)>)> = (0..3)
-            .map(|i| (pid(i as u64), vec![(ids[i], Rect::new(0, 0, 1280, 800))]))
-            .collect();
+        let planes: Vec<(PlaneId, Vec<(WindowId, Rect)>)> =
+            (0..3).map(|i| (pid(i as u64), vec![(ids[i], Rect::new(0, 0, 1280, 800))])).collect();
         let g = overview_grid(&planes, output);
         assert_eq!(g.len(), 3);
         // 3 planes → cols=2, rows=2
@@ -335,15 +332,30 @@ mod tests {
         let to = PlaneId(1);
         let p = |x, y| Point { x, y };
         // no movement → jump (click)
-        assert_eq!(drag_outcome(true, from, p(100, 100), p(103, 102), Some((to, p(0, 0))), 10), DragOutcome::Jump);
+        assert_eq!(
+            drag_outcome(true, from, p(100, 100), p(103, 102), Some((to, p(0, 0))), 10),
+            DragOutcome::Jump
+        );
         // moved to a different plane's cell with a window → move
-        assert_eq!(drag_outcome(true, from, p(100, 100), p(800, 100), Some((to, p(0, 0))), 10), DragOutcome::Move(to));
+        assert_eq!(
+            drag_outcome(true, from, p(100, 100), p(800, 100), Some((to, p(0, 0))), 10),
+            DragOutcome::Move(to)
+        );
         // moved within the same plane → cancel
-        assert_eq!(drag_outcome(true, from, p(100, 100), p(800, 100), Some((from, p(0, 0))), 10), DragOutcome::Cancel);
+        assert_eq!(
+            drag_outcome(true, from, p(100, 100), p(800, 100), Some((from, p(0, 0))), 10),
+            DragOutcome::Cancel
+        );
         // moved with no window under the press → cancel
-        assert_eq!(drag_outcome(false, from, p(100, 100), p(800, 100), Some((to, p(0, 0))), 10), DragOutcome::Cancel);
+        assert_eq!(
+            drag_outcome(false, from, p(100, 100), p(800, 100), Some((to, p(0, 0))), 10),
+            DragOutcome::Cancel
+        );
         // moved off all cells → cancel
-        assert_eq!(drag_outcome(true, from, p(100, 100), p(800, 100), None, 10), DragOutcome::Cancel);
+        assert_eq!(
+            drag_outcome(true, from, p(100, 100), p(800, 100), None, 10),
+            DragOutcome::Cancel
+        );
     }
 
     #[test]

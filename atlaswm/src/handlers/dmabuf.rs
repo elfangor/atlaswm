@@ -8,14 +8,15 @@ use crate::AtlasState;
 
 impl DmabufHandler for AtlasState {
     fn dmabuf_state(&mut self) -> &mut DmabufState {
-        &mut self
-            .dmabuf_state
-            .as_mut()
-            .expect("dmabuf global exists before any client binds it")
-            .0
+        &mut self.dmabuf_state.as_mut().expect("dmabuf global exists before any client binds it").0
     }
 
-    fn dmabuf_imported(&mut self, _global: &DmabufGlobal, dmabuf: Dmabuf, notifier: ImportNotifier) {
+    fn dmabuf_imported(
+        &mut self,
+        _global: &DmabufGlobal,
+        dmabuf: Dmabuf,
+        notifier: ImportNotifier,
+    ) {
         // Validate the client buffer against the active backend's renderer. A
         // failure (e.g. an unsupported modifier) makes the client fall back to
         // shm, so this is safe to attempt on either backend.

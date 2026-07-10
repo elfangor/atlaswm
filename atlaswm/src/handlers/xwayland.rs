@@ -75,15 +75,9 @@ impl AtlasState {
     /// have already dropped its wl_surface). Shared by the XWayland request
     /// handlers.
     fn x11_window_id(&self, surface: &X11Surface) -> Option<WindowId> {
-        surface
-            .wl_surface()
-            .and_then(|wl| self.id_for_surface(&wl))
-            .or_else(|| {
-                self.windows
-                    .iter()
-                    .find(|(_, w)| w.x11_surface() == Some(surface))
-                    .map(|(id, _)| *id)
-            })
+        surface.wl_surface().and_then(|wl| self.id_for_surface(&wl)).or_else(|| {
+            self.windows.iter().find(|(_, w)| w.x11_surface() == Some(surface)).map(|(id, _)| *id)
+        })
     }
 }
 
@@ -197,13 +191,7 @@ impl XwmHandlerImpl for AtlasState {
         let window = Window::new_x11_window(surface);
         // map_window ends with sync_layout, which configures the window to its
         // slot geometry via state::configure_window (the X11 arm).
-        self.map_window(
-            window,
-            InsertMode::Column,
-            self.active,
-            Some(&class),
-            Some(&title),
-        );
+        self.map_window(window, InsertMode::Column, self.active, Some(&class), Some(&title));
     }
 
     fn mapped_override_redirect_window(&mut self, surface: X11Surface) {
@@ -232,10 +220,7 @@ impl XwmHandlerImpl for AtlasState {
     fn unmapped_window(&mut self, surface: X11Surface) {
         // An OR window (or a managed one being hidden): unmap from wherever it
         // lives. Managed windows route through the shared remove path.
-        if let Some(pos) = self
-            .x11_unmanaged
-            .iter()
-            .position(|w| w.x11_surface() == Some(&surface))
+        if let Some(pos) = self.x11_unmanaged.iter().position(|w| w.x11_surface() == Some(&surface))
         {
             let window = self.x11_unmanaged.remove(pos);
             self.space.unmap_elem(&window);
@@ -249,11 +234,8 @@ impl XwmHandlerImpl for AtlasState {
         }
         // Fall back to matching by the X11Surface itself (an unmapped window
         // may have already dropped its wl_surface).
-        if let Some(id) = self
-            .windows
-            .iter()
-            .find(|(_, w)| w.x11_surface() == Some(&surface))
-            .map(|(id, _)| *id)
+        if let Some(id) =
+            self.windows.iter().find(|(_, w)| w.x11_surface() == Some(&surface)).map(|(id, _)| *id)
         {
             self.remove_managed_window(id);
         }
@@ -261,20 +243,14 @@ impl XwmHandlerImpl for AtlasState {
 
     fn destroyed_window(&mut self, surface: X11Surface) {
         // Same teardown as unmap: drop from OR list or the managed shell.
-        if let Some(pos) = self
-            .x11_unmanaged
-            .iter()
-            .position(|w| w.x11_surface() == Some(&surface))
+        if let Some(pos) = self.x11_unmanaged.iter().position(|w| w.x11_surface() == Some(&surface))
         {
             let window = self.x11_unmanaged.remove(pos);
             self.space.unmap_elem(&window);
             return;
         }
-        if let Some(id) = self
-            .windows
-            .iter()
-            .find(|(_, w)| w.x11_surface() == Some(&surface))
-            .map(|(id, _)| *id)
+        if let Some(id) =
+            self.windows.iter().find(|(_, w)| w.x11_surface() == Some(&surface)).map(|(id, _)| *id)
         {
             self.remove_managed_window(id);
         }
@@ -312,7 +288,11 @@ impl XwmHandlerImpl for AtlasState {
                         .get(&id)
                         .and_then(|pl| self.planes.iter().find(|p| p.id == *pl))
                         .and_then(|p| {
-                            p.layout.placements().into_iter().find(|(pp, _)| *pp == id).map(|(_, r)| r)
+                            p.layout
+                                .placements()
+                                .into_iter()
+                                .find(|(pp, _)| *pp == id)
+                                .map(|(_, r)| r)
                         })
                 });
             if let Some(rect) = slot {
@@ -381,7 +361,8 @@ impl XwmHandlerImpl for AtlasState {
         // Mirror the xdg CSD resize: only a FLOATING window resizes by client
         // request (tiled geometry is the layout's). No client serial here, so
         // build the grab from the current pointer (like the Mod+drag path).
-        let Some(id) = self.x11_window_id(&surface).filter(|id| self.active_layout().is_floating(*id))
+        let Some(id) =
+            self.x11_window_id(&surface).filter(|id| self.active_layout().is_floating(*id))
         else {
             return;
         };
@@ -404,11 +385,16 @@ impl XwmHandlerImpl for AtlasState {
         let serial = smithay::utils::SERIAL_COUNTER.next_serial();
         let loc = pointer.current_location();
         if self.trace.is_enabled() {
-            self.trace
-                .log(&format!("grab resize-float (x11 request) id={id:?} edges=({edge_x},{edge_y})"));
+            self.trace.log(&format!(
+                "grab resize-float (x11 request) id={id:?} edges=({edge_x},{edge_y})"
+            ));
         }
         let grab = crate::grabs::PlaneDragGrab {
-            start_data: smithay::input::pointer::GrabStartData { focus: None, button, location: loc },
+            start_data: smithay::input::pointer::GrabStartData {
+                focus: None,
+                button,
+                location: loc,
+            },
             mode: crate::grabs::DragMode::ResizeFloat { id, initial: rect, edge_x, edge_y },
         };
         pointer.set_grab(self, grab, serial, smithay::input::pointer::Focus::Clear);
@@ -417,7 +403,8 @@ impl XwmHandlerImpl for AtlasState {
     fn move_request(&mut self, surface: X11Surface, button: u32) {
         // Mirror the xdg CSD move: only a FLOATING window moves by client
         // request. Build the grab from the current pointer (no client serial).
-        let Some(id) = self.x11_window_id(&surface).filter(|id| self.active_layout().is_floating(*id))
+        let Some(id) =
+            self.x11_window_id(&surface).filter(|id| self.active_layout().is_floating(*id))
         else {
             return;
         };
@@ -433,7 +420,11 @@ impl XwmHandlerImpl for AtlasState {
             self.trace.log(&format!("grab move-float (x11 request) id={id:?}"));
         }
         let grab = crate::grabs::PlaneDragGrab {
-            start_data: smithay::input::pointer::GrabStartData { focus: None, button, location: loc },
+            start_data: smithay::input::pointer::GrabStartData {
+                focus: None,
+                button,
+                location: loc,
+            },
             mode: crate::grabs::DragMode::MoveFloat {
                 id,
                 initial: atlas_layout::Point { x: rect.x, y: rect.y },
@@ -455,7 +446,8 @@ impl XwmHandlerImpl for AtlasState {
         let Some(keyboard) = self.seat.get_keyboard() else {
             return false;
         };
-        let Some(surface) = keyboard.current_focus().and_then(|f| f.wl_surface().map(|c| c.into_owned()))
+        let Some(surface) =
+            keyboard.current_focus().and_then(|f| f.wl_surface().map(|c| c.into_owned()))
         else {
             return false;
         };
@@ -667,8 +659,6 @@ impl AtlasState {
     /// The XWayland `Client` (captured at spawn), needed by
     /// `X11Wm::start_wm` on the `Ready` event.
     fn client_for_xwayland(&self) -> smithay::reexports::wayland_server::Client {
-        self.xwayland_client
-            .clone()
-            .expect("XWayland client present once spawned")
+        self.xwayland_client.clone().expect("XWayland client present once spawned")
     }
 }

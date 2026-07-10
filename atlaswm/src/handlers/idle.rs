@@ -21,14 +21,12 @@ delegate_idle_notify!(AtlasState);
 impl IdleInhibitHandler for AtlasState {
     fn inhibit(&mut self, surface: WlSurface) {
         self.idle_inhibitors.insert(surface);
-        self.idle_notifier
-            .set_is_inhibited(!self.idle_inhibitors.is_empty());
+        self.idle_notifier.set_is_inhibited(!self.idle_inhibitors.is_empty());
     }
 
     fn uninhibit(&mut self, surface: WlSurface) {
         self.idle_inhibitors.remove(&surface);
-        self.idle_notifier
-            .set_is_inhibited(!self.idle_inhibitors.is_empty());
+        self.idle_notifier.set_is_inhibited(!self.idle_inhibitors.is_empty());
     }
 }
 

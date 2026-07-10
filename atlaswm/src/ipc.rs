@@ -302,54 +302,44 @@ fn register_client(handle: &LoopHandle<'static, AtlasState>, stream: UnixStream,
     let mut buf: Vec<u8> = Vec::new(); // the closure owns this client's read buffer
     let mut subscribed = false;
     if handle
-        .insert_source(
-            Generic::new(stream, Interest::READ, Mode::Level),
-            move |_, stream, data| {
-                // calloop 0.14 hands the IO object as &mut NoIoDrop<T>;
-                // &UnixStream implements Read/Write, so deref safely.
-                let mut reader: &UnixStream = stream;
-                let mut chunk = [0u8; 4096];
-                loop {
-                    match reader.read(&mut chunk) {
-                        Ok(0) => {
-                            // EOF: a fire-and-forget client (`echo .. | nc -U`)
-                            // may have shut down before we read — still
-                            // process its buffered lines; its reply write
-                            // may fail, which is fine on this path.
-                            let _ = process_lines(
-                                &mut buf,
-                                &mut subscribed,
-                                data,
-                                stream,
-                                id,
-                            );
-                            data.ipc.drop_subscriber(id);
-                            return Ok(PostAction::Remove);
-                        }
-                        Ok(n) => {
-                            buf.extend_from_slice(&chunk[..n]);
-                            if buf.len() > MAX_REQUEST_BYTES {
-                                let mut writer: &UnixStream = stream;
-                                let _ =
-                                    writer.write_all(b"{\"error\":\"request line too long\"}\n");
-                                data.ipc.drop_subscriber(id);
-                                return Ok(PostAction::Remove);
-                            }
-                        }
-                        Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => break,
-                        Err(_) => {
+        .insert_source(Generic::new(stream, Interest::READ, Mode::Level), move |_, stream, data| {
+            // calloop 0.14 hands the IO object as &mut NoIoDrop<T>;
+            // &UnixStream implements Read/Write, so deref safely.
+            let mut reader: &UnixStream = stream;
+            let mut chunk = [0u8; 4096];
+            loop {
+                match reader.read(&mut chunk) {
+                    Ok(0) => {
+                        // EOF: a fire-and-forget client (`echo .. | nc -U`)
+                        // may have shut down before we read — still
+                        // process its buffered lines; its reply write
+                        // may fail, which is fine on this path.
+                        let _ = process_lines(&mut buf, &mut subscribed, data, stream, id);
+                        data.ipc.drop_subscriber(id);
+                        return Ok(PostAction::Remove);
+                    }
+                    Ok(n) => {
+                        buf.extend_from_slice(&chunk[..n]);
+                        if buf.len() > MAX_REQUEST_BYTES {
+                            let mut writer: &UnixStream = stream;
+                            let _ = writer.write_all(b"{\"error\":\"request line too long\"}\n");
                             data.ipc.drop_subscriber(id);
                             return Ok(PostAction::Remove);
                         }
                     }
+                    Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => break,
+                    Err(_) => {
+                        data.ipc.drop_subscriber(id);
+                        return Ok(PostAction::Remove);
+                    }
                 }
-                if !process_lines(&mut buf, &mut subscribed, data, stream, id) {
-                    data.ipc.drop_subscriber(id);
-                    return Ok(PostAction::Remove);
-                }
-                Ok(PostAction::Continue)
-            },
-        )
+            }
+            if !process_lines(&mut buf, &mut subscribed, data, stream, id) {
+                data.ipc.drop_subscriber(id);
+                return Ok(PostAction::Remove);
+            }
+            Ok(PostAction::Continue)
+        })
         .is_err()
     {
         tracing::warn!("IPC client {id}: source registration failed");
@@ -552,7 +542,8 @@ fn run_query(state: &mut AtlasState, query: &str) -> Response {
             serde_json::to_value(rows).expect("TagInfo serializes")
         }
         "anchors" => {
-            let rows = crate::anchors::anchors_vec(state.planes.iter().map(|p| (p.id.0, &p.anchors)));
+            let rows =
+                crate::anchors::anchors_vec(state.planes.iter().map(|p| (p.id.0, &p.anchors)));
             let infos: Vec<AnchorInfo> = rows
                 .into_iter()
                 .map(|r| AnchorInfo { plane: r.plane, name: r.name, x: r.x, y: r.y })
@@ -567,7 +558,12 @@ fn run_query(state: &mut AtlasState, query: &str) -> Response {
             );
             let infos: Vec<MarkInfo> = rows
                 .into_iter()
-                .map(|r| MarkInfo { scope: r.scope, name: r.name, window: r.window, plane: r.plane })
+                .map(|r| MarkInfo {
+                    scope: r.scope,
+                    name: r.name,
+                    window: r.window,
+                    plane: r.plane,
+                })
                 .collect();
             serde_json::to_value(infos).expect("MarkInfo serializes")
         }
@@ -602,15 +598,17 @@ fn run_query(state: &mut AtlasState, query: &str) -> Response {
             // Fullscreen scanout diagnostic: why is the fullscreen window not
             // directly scanned out? Null when no window is fullscreen.
             // Read-only; behaviour-neutral (no render decision uses this).
-            let fullscreen = state.fullscreen_diag().map(|d| serde_json::json!({
-                "id": d.id,
-                "buffer": [d.buffer.0, d.buffer.1],
-                "output": [d.output.0, d.output.1],
-                "spans": d.spans,
-                "opaque": d.opaque,
-                "format": d.format,
-                "modifier": d.modifier,
-            }));
+            let fullscreen = state.fullscreen_diag().map(|d| {
+                serde_json::json!({
+                    "id": d.id,
+                    "buffer": [d.buffer.0, d.buffer.1],
+                    "output": [d.output.0, d.output.1],
+                    "spans": d.spans,
+                    "opaque": d.opaque,
+                    "format": d.format,
+                    "modifier": d.modifier,
+                })
+            });
             serde_json::json!({ "outputs": rows, "fullscreen": fullscreen })
         }
         other => return Response::Err { error: format!("unknown query {other:?}") },
@@ -691,10 +689,7 @@ mod tests {
         let a = p0.insert_window();
         let mut p1 = Layout::new(Size { w: 1280, h: 800 });
         let b = p1.insert_window();
-        let entries = vec![
-            (a, None, None, 0u64, vec![]),
-            (b, None, None, 1u64, vec![]),
-        ];
+        let entries = vec![(a, None, None, 0u64, vec![]), (b, None, None, 1u64, vec![])];
         // p0 is "active" (focus + the layout that would have been passed
         // before). The fix resolves each row against its own plane.
         let v = windows_json(&entries, &[(0, &p0), (1, &p1)], p0.focused(), None);
@@ -866,10 +861,7 @@ mod tests {
         let known = crate::input::KeyAction::Submap("resize".into());
         assert_eq!(action_rejection(&known, &config), None);
         let unknown = crate::input::KeyAction::Submap("typo".into());
-        assert_eq!(
-            action_rejection(&unknown, &config),
-            Some("unknown submap \"typo\"".into())
-        );
+        assert_eq!(action_rejection(&unknown, &config), Some("unknown submap \"typo\"".into()));
         // Non-submap actions pass through untouched.
         assert_eq!(action_rejection(&crate::input::KeyAction::SubmapExit, &config), None);
     }

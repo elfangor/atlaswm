@@ -148,10 +148,7 @@ mod tests {
         add(&mut m, wid(1), "work");
         add(&mut m, wid(2), "work");
         add(&mut m, wid(2), "chat");
-        assert_eq!(
-            aggregate(&m),
-            vec![("chat".to_string(), 1usize), ("work".to_string(), 2usize)]
-        );
+        assert_eq!(aggregate(&m), vec![("chat".to_string(), 1usize), ("work".to_string(), 2usize)]);
         assert!(aggregate(&HashMap::new()).is_empty());
     }
 }

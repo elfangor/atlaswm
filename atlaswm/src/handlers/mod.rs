@@ -28,11 +28,11 @@ use smithay::wayland::selection::primary_selection::{
 };
 use smithay::wayland::selection::wlr_data_control::{DataControlHandler, DataControlState};
 use smithay::wayland::selection::{SelectionHandler, SelectionSource, SelectionTarget};
-use std::os::unix::io::OwnedFd;
 use smithay::{
     delegate_data_control, delegate_data_device, delegate_output, delegate_primary_selection,
     delegate_relative_pointer, delegate_seat, delegate_viewporter,
 };
+use std::os::unix::io::OwnedFd;
 
 impl SeatHandler for AtlasState {
     type KeyboardFocus = crate::focus::KeyboardFocusTarget;
@@ -59,9 +59,7 @@ impl SeatHandler for AtlasState {
         // The selection follows the focused surface's client; an X11 focus
         // target resolves to its backing wl_surface (None until XWayland binds
         // one, which is fine — no client, no selection focus).
-        let client = focused
-            .and_then(|f| f.wl_surface())
-            .and_then(|s| dh.get_client(s.id()).ok());
+        let client = focused.and_then(|f| f.wl_surface()).and_then(|s| dh.get_client(s.id()).ok());
         set_data_device_focus(dh, seat, client.clone());
         // The primary selection (middle-click paste) follows keyboard focus
         // the same way the clipboard does.
@@ -94,7 +92,12 @@ delegate_seat!(AtlasState);
 impl SelectionHandler for AtlasState {
     type SelectionUserData = ();
 
-    fn new_selection(&mut self, ty: SelectionTarget, source: Option<SelectionSource>, _seat: Seat<Self>) {
+    fn new_selection(
+        &mut self,
+        ty: SelectionTarget,
+        source: Option<SelectionSource>,
+        _seat: Seat<Self>,
+    ) {
         // A Wayland (or data-control) client took the selection → tell Xwayland
         // so X clients can paste it. An X paste then routes back through
         // `XwmHandler::send_selection`. `None` mime types clears the X side.

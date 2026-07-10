@@ -8,11 +8,8 @@ use crate::tags::TagMap;
 
 /// Every window carrying `tag`, sorted by id (deterministic view order).
 pub fn gather_ids(tags: &TagMap, tag: &str) -> Vec<WindowId> {
-    let mut ids: Vec<WindowId> = tags
-        .iter()
-        .filter(|(_, set)| set.contains(tag))
-        .map(|(id, _)| *id)
-        .collect();
+    let mut ids: Vec<WindowId> =
+        tags.iter().filter(|(_, set)| set.contains(tag)).map(|(id, _)| *id).collect();
     ids.sort();
     ids
 }

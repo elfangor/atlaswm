@@ -7,7 +7,9 @@
 
 use smithay::backend::renderer::sync::Fence;
 use smithay::delegate_drm_syncobj;
-use smithay::reexports::wayland_server::{protocol::wl_surface::WlSurface, DisplayHandle, Resource};
+use smithay::reexports::wayland_server::{
+    protocol::wl_surface::WlSurface, DisplayHandle, Resource,
+};
 use smithay::wayland::compositor::{
     add_blocker, add_pre_commit_hook, with_states, CompositorHandler,
 };
@@ -60,9 +62,7 @@ fn acquire_pre_commit(state: &mut AtlasState, _dh: &DisplayHandle, surface: &WlS
     // blocked commits (the source removes itself after firing).
     let inserted = state.loop_handle.insert_source(source, move |_, _, state| {
         let dh = state.display_handle.clone();
-        state
-            .client_compositor_state(&client)
-            .blocker_cleared(state, &dh);
+        state.client_compositor_state(&client).blocker_cleared(state, &dh);
         Ok(())
     });
     if inserted.is_ok() {

@@ -11,7 +11,6 @@
 //! `render_surface` / `frame_finished` / `schedule_render` call sites in
 //! `mod.rs` only translate the returned booleans into calloop/DRM calls.
 
-
 /// What `render_surface` must do after a completed render (the caller turns
 /// this into calloop/DRM calls; the state mutation already happened).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

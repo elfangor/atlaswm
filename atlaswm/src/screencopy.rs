@@ -10,13 +10,13 @@ use smithay::backend::renderer::damage::OutputDamageTracker;
 use smithay::backend::renderer::gles::{GlesRenderer, GlesTexture};
 use smithay::backend::renderer::{buffer_type, Bind, BufferType, ExportMem, Offscreen, Renderer};
 use smithay::output::Output;
-use smithay::reexports::wayland_server::protocol::{wl_buffer::WlBuffer, wl_shm};
-use smithay::reexports::wayland_server::{
-    Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource,
-};
 use smithay::reexports::wayland_protocols_wlr::screencopy::v1::server::{
     zwlr_screencopy_frame_v1::{self, ZwlrScreencopyFrameV1},
     zwlr_screencopy_manager_v1::{self, ZwlrScreencopyManagerV1},
+};
+use smithay::reexports::wayland_server::protocol::{wl_buffer::WlBuffer, wl_shm};
+use smithay::reexports::wayland_server::{
+    Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource,
 };
 use smithay::utils::{Buffer as BufferCoord, Logical, Point, Rectangle, Size};
 
@@ -91,14 +91,8 @@ pub fn scale_region(
     scale: i32,
 ) -> Option<Rectangle<i32, BufferCoord>> {
     Some(Rectangle::new(
-        Point::from((
-            region.loc.x.checked_mul(scale)?,
-            region.loc.y.checked_mul(scale)?,
-        )),
-        Size::from((
-            region.size.w.checked_mul(scale)?,
-            region.size.h.checked_mul(scale)?,
-        )),
+        Point::from((region.loc.x.checked_mul(scale)?, region.loc.y.checked_mul(scale)?)),
+        Size::from((region.size.w.checked_mul(scale)?, region.size.h.checked_mul(scale)?)),
     ))
 }
 
@@ -172,7 +166,10 @@ impl Dispatch<ZwlrScreencopyManagerV1, ()> for AtlasState {
                 // NOT buffer/physical coordinates. Tagged `Logical` here;
                 // `begin_screencopy` converts to the physical capture buffer's
                 // `BufferCoord` space once the output (and its scale) resolves.
-                let region = Rectangle::<i32, Logical>::new(Point::from((x, y)), Size::from((width, height)));
+                let region = Rectangle::<i32, Logical>::new(
+                    Point::from((x, y)),
+                    Size::from((width, height)),
+                );
                 state.begin_screencopy(frame, overlay_cursor != 0, output, Some(region), data_init);
             }
             zwlr_screencopy_manager_v1::Request::Destroy => {}
@@ -219,10 +216,8 @@ impl AtlasState {
                 .unwrap_or_else(|| Rectangle::new(Point::from((0, 0)), Size::from((0, 0)))),
             None => full,
         };
-        let frame = data_init.init(
-            frame,
-            ScreencopyFrameData { output: resolved.clone(), overlay_cursor, region },
-        );
+        let frame = data_init
+            .init(frame, ScreencopyFrameData { output: resolved.clone(), overlay_cursor, region });
         // Reject: unresolved output, nested winit (no service path → would hang
         // xdpw), or a locked session (best-effort; see spec edge cases).
         let Some(out) = resolved else {
@@ -397,11 +392,8 @@ pub fn service_screencopy(
         // `cursor_count` elements (topmost). Drop them when not wanted. On a
         // non-pointed output `cursor_count == 0`, so both cases are the full
         // slice (no cursor there anyway).
-        let frame_elements: &[crate::render::LayerElement] = if p.overlay_cursor {
-            elements
-        } else {
-            &elements[cursor_count..]
-        };
+        let frame_elements: &[crate::render::LayerElement] =
+            if p.overlay_cursor { elements } else { &elements[cursor_count..] };
         match copy_one(renderer, output, frame_elements, &p) {
             Ok(()) => {}
             Err(e) => {
@@ -456,9 +448,7 @@ fn copy_one_dmabuf(
     // Render into it; extract the owned SyncPoint before the framebuffer/tracker
     // borrows end.
     let sync = {
-        let mut fb = renderer
-            .bind(&mut dmabuf)
-            .map_err(|e| format!("bind dmabuf: {e}"))?;
+        let mut fb = renderer.bind(&mut dmabuf).map_err(|e| format!("bind dmabuf: {e}"))?;
         let mut dt = OutputDamageTracker::from_output(output);
         dt.render_output(renderer, &mut fb, 0, elements, [0.0, 0.0, 0.0, 1.0])
             .map_err(|e| format!("render_output: {e:?}"))?
@@ -479,17 +469,15 @@ fn copy_one_shm(
     elements: &[crate::render::LayerElement],
     p: &PendingScreencopy,
 ) -> Result<(), String> {
-    let full_size: Size<i32, BufferCoord> =
-        capture_size(output).ok_or("output has no mode")?;
+    let full_size: Size<i32, BufferCoord> = capture_size(output).ok_or("output has no mode")?;
     let fourcc = Fourcc::Xrgb8888;
     let region = p.region;
     let (rw, rh) = (region.size.w, region.size.h);
 
     // Offscreen sized to the FULL output; render the full frame, then read back
     // only the requested region.
-    let mut texture: GlesTexture = renderer
-        .create_buffer(fourcc, full_size)
-        .map_err(|e| format!("create_buffer: {e}"))?;
+    let mut texture: GlesTexture =
+        renderer.create_buffer(fourcc, full_size).map_err(|e| format!("create_buffer: {e}"))?;
     let mapping;
     {
         let mut fb = renderer.bind(&mut texture).map_err(|e| format!("bind: {e}"))?;
@@ -500,9 +488,7 @@ fn copy_one_shm(
             .copy_framebuffer(&fb, region, fourcc)
             .map_err(|e| format!("copy_framebuffer: {e}"))?;
     }
-    let pixels = renderer
-        .map_texture(&mapping)
-        .map_err(|e| format!("map_texture: {e}"))?;
+    let pixels = renderer.map_texture(&mapping).map_err(|e| format!("map_texture: {e}"))?;
 
     // Copy the region into the client's (region-sized) shm buffer, honoring stride.
     let src_stride = (rw * 4) as usize;
@@ -598,21 +584,49 @@ mod tests {
 
     #[test]
     fn region_out_of_bounds_rejected() {
-        assert!(!region_in_output(Rectangle::new(Point::from((0, 0)), Size::from((2000, 1080))), 1920, 1080));
-        assert!(!region_in_output(Rectangle::new(Point::from((-1, 0)), Size::from((100, 100))), 1920, 1080));
-        assert!(!region_in_output(Rectangle::new(Point::from((1900, 0)), Size::from((100, 100))), 1920, 1080));
+        assert!(!region_in_output(
+            Rectangle::new(Point::from((0, 0)), Size::from((2000, 1080))),
+            1920,
+            1080
+        ));
+        assert!(!region_in_output(
+            Rectangle::new(Point::from((-1, 0)), Size::from((100, 100))),
+            1920,
+            1080
+        ));
+        assert!(!region_in_output(
+            Rectangle::new(Point::from((1900, 0)), Size::from((100, 100))),
+            1920,
+            1080
+        ));
     }
 
     #[test]
     fn empty_region_rejected() {
-        assert!(!region_in_output(Rectangle::new(Point::from((0, 0)), Size::from((0, 1080))), 1920, 1080));
-        assert!(!region_in_output(Rectangle::new(Point::from((0, 0)), Size::from((1920, 0))), 1920, 1080));
+        assert!(!region_in_output(
+            Rectangle::new(Point::from((0, 0)), Size::from((0, 1080))),
+            1920,
+            1080
+        ));
+        assert!(!region_in_output(
+            Rectangle::new(Point::from((0, 0)), Size::from((1920, 0))),
+            1920,
+            1080
+        ));
     }
 
     #[test]
     fn sub_region_is_not_full_output() {
-        assert!(!is_full_output(Rectangle::new(Point::from((10, 0)), Size::from((1910, 1080))), 1920, 1080));
-        assert!(!is_full_output(Rectangle::new(Point::from((0, 0)), Size::from((1280, 720))), 1920, 1080));
+        assert!(!is_full_output(
+            Rectangle::new(Point::from((10, 0)), Size::from((1910, 1080))),
+            1920,
+            1080
+        ));
+        assert!(!is_full_output(
+            Rectangle::new(Point::from((0, 0)), Size::from((1280, 720))),
+            1920,
+            1080
+        ));
     }
 
     #[test]

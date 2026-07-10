@@ -39,10 +39,7 @@ pub fn init_winit(
     let (mut backend, winit): (smithay::backend::winit::WinitGraphicsBackend<GlesRenderer>, _) =
         winit::init()?;
 
-    let mode = Mode {
-        size: backend.window_size(),
-        refresh: 60_000,
-    };
+    let mode = Mode { size: backend.window_size(), refresh: 60_000 };
 
     let output = Output::new(
         "winit".to_string(),
@@ -100,19 +97,26 @@ pub fn init_winit(
                 Ok(feedback) => dmabuf_state
                     .create_global_with_default_feedback::<AtlasState>(display_handle, &feedback),
                 Err(err) => {
-                    tracing::warn!(?err, "dmabuf feedback build failed; creating dmabuf v3 global without feedback");
-                    dmabuf_state
-                        .create_global::<AtlasState>(display_handle, backend.renderer().dmabuf_formats())
+                    tracing::warn!(
+                        ?err,
+                        "dmabuf feedback build failed; creating dmabuf v3 global without feedback"
+                    );
+                    dmabuf_state.create_global::<AtlasState>(
+                        display_handle,
+                        backend.renderer().dmabuf_formats(),
+                    )
                 }
             }
         }
         Ok(None) => {
             tracing::warn!("no render node; creating dmabuf v3 global without feedback");
-            dmabuf_state.create_global::<AtlasState>(display_handle, backend.renderer().dmabuf_formats())
+            dmabuf_state
+                .create_global::<AtlasState>(display_handle, backend.renderer().dmabuf_formats())
         }
         Err(err) => {
             tracing::warn!(?err, "no EGL device; creating dmabuf v3 global without feedback");
-            dmabuf_state.create_global::<AtlasState>(display_handle, backend.renderer().dmabuf_formats())
+            dmabuf_state
+                .create_global::<AtlasState>(display_handle, backend.renderer().dmabuf_formats())
         }
     };
     state.dmabuf_state = Some((dmabuf_state, dmabuf_global));
@@ -133,10 +137,7 @@ pub fn init_winit(
                 // host resize.
                 let scale = state.output_scale(0);
                 output.change_current_state(
-                    Some(Mode {
-                        size,
-                        refresh: 60_000,
-                    }),
+                    Some(Mode { size, refresh: 60_000 }),
                     None,
                     Some(smithay::output::Scale::Integer(scale)),
                     None,
@@ -170,7 +171,9 @@ pub fn init_winit(
                     // capture into locals before the later `backend` mutable
                     // borrow off state.
                     let (vp, zoom) = {
-                        let Some(viewport) = state.viewport() else { return; };
+                        let Some(viewport) = state.viewport() else {
+                            return;
+                        };
                         (viewport.animated_pan(now), viewport.animated_zoom(now) as f64)
                     };
                     // A fullscreen window covering this output (single output
@@ -181,7 +184,9 @@ pub fn init_winit(
                     // (e.g. a top bar shifts content down). (0,0) with no
                     // exclusive zone — the Relocate is then the identity.
                     let usable_loc = {
-                        let Some(os) = state.active_output_state() else { return; };
+                        let Some(os) = state.active_output_state() else {
+                            return;
+                        };
                         os.usable.loc
                     };
                     let content_offset =
@@ -206,8 +211,10 @@ pub fn init_winit(
                                     let r = layout.rect_of(e.window)?;
                                     let cx = r.x + r.w / 2;
                                     let cy = r.y + r.h / 2;
-                                    let sx = ((cx - vp.x) as f64 * zoom * scale as f64) as i32 + content_offset.x;
-                                    let sy = ((cy - vp.y) as f64 * zoom * scale as f64) as i32 + content_offset.y;
+                                    let sx = ((cx - vp.x) as f64 * zoom * scale as f64) as i32
+                                        + content_offset.x;
+                                    let sy = ((cy - vp.y) as f64 * zoom * scale as f64) as i32
+                                        + content_offset.y;
                                     Some((e.label, Point::<i32, Physical>::from((sx, sy))))
                                 })
                                 .collect()
@@ -316,11 +323,7 @@ pub fn init_winit(
                     let planes: Vec<(
                         crate::state::PlaneId,
                         Vec<(atlas_layout::WindowId, atlas_layout::Rect)>,
-                    )> = state
-                        .planes
-                        .iter()
-                        .map(|p| (p.id, p.layout.placements()))
-                        .collect();
+                    )> = state.planes.iter().map(|p| (p.id, p.layout.placements())).collect();
                     let grid = crate::overview::overview_grid(&planes, out_size);
                     let active = state.active;
                     let accent = state.config.tab_active;
@@ -370,19 +373,15 @@ pub fn init_winit(
                             placements
                                 .iter()
                                 .filter_map(|(id, prect)| {
-                                    state
-                                        .windows
-                                        .iter()
-                                        .find(|(w, _)| w == id)
-                                        .map(|(_, w)| {
-                                            (
-                                                atlas_layout::Point {
-                                                    x: prect.x - cell.bbox.x,
-                                                    y: prect.y - cell.bbox.y,
-                                                },
-                                                w.clone(),
-                                            )
-                                        })
+                                    state.windows.iter().find(|(w, _)| w == id).map(|(_, w)| {
+                                        (
+                                            atlas_layout::Point {
+                                                x: prect.x - cell.bbox.x,
+                                                y: prect.y - cell.bbox.y,
+                                            },
+                                            w.clone(),
+                                        )
+                                    })
                                 })
                                 .collect()
                         })
@@ -432,32 +431,35 @@ pub fn init_winit(
                     // Jump-to-window badges (overview): one per window across ALL
                     // planes, placed at its centre in the grid cell. Rasterized
                     // BEFORE the renderer borrow (so &mut state.font never overlaps).
-                    let label_bufs = if let Some(mode) =
-                        state.labels.as_ref().filter(|_| !state.locked)
-                    {
-                        let sz = state.config.label_size as u32;
-                        let fg = rgba_u8(state.config.label_fg);
-                        let bg = rgba_u8(state.config.label_bg);
-                        let placed: Vec<(char, Point<i32, Physical>)> = mode
-                            .entries
-                            .iter()
-                            .filter_map(|e| {
-                                let plane = *state.window_plane.get(&e.window)?;
-                                let r = state
-                                    .planes
-                                    .iter()
-                                    .find(|p| p.id == plane)?
-                                    .layout
-                                    .rect_of(e.window)?;
-                                let p = crate::overview::overview_label_pos(&grid, plane, r)?;
-                                Some((e.label, crate::render::logical_to_physical((p.x, p.y), scale)))
-                            })
-                            .collect();
-                        label_badges(&mut state.font, &placed, sz, fg, bg)
-                    } else {
-                        Vec::new()
-                    };
-                    let (renderer, mut framebuffer) = state.backend.as_mut().unwrap().winit_mut().bind().unwrap();
+                    let label_bufs =
+                        if let Some(mode) = state.labels.as_ref().filter(|_| !state.locked) {
+                            let sz = state.config.label_size as u32;
+                            let fg = rgba_u8(state.config.label_fg);
+                            let bg = rgba_u8(state.config.label_bg);
+                            let placed: Vec<(char, Point<i32, Physical>)> = mode
+                                .entries
+                                .iter()
+                                .filter_map(|e| {
+                                    let plane = *state.window_plane.get(&e.window)?;
+                                    let r = state
+                                        .planes
+                                        .iter()
+                                        .find(|p| p.id == plane)?
+                                        .layout
+                                        .rect_of(e.window)?;
+                                    let p = crate::overview::overview_label_pos(&grid, plane, r)?;
+                                    Some((
+                                        e.label,
+                                        crate::render::logical_to_physical((p.x, p.y), scale),
+                                    ))
+                                })
+                                .collect();
+                            label_badges(&mut state.font, &placed, sz, fg, bg)
+                        } else {
+                            Vec::new()
+                        };
+                    let (renderer, mut framebuffer) =
+                        state.backend.as_mut().unwrap().winit_mut().bind().unwrap();
                     let mut elements: Vec<ZoomedElement> = Vec::new();
 
                     // Labels topmost (above the frame + windows), so they're readable.
@@ -504,7 +506,10 @@ pub fn init_winit(
                             let (render_loc, origin, rescale) = if s >= NEAR_ONE {
                                 (
                                     crate::render::logical_to_physical(
-                                        (cell.content_origin.x + loc.x, cell.content_origin.y + loc.y),
+                                        (
+                                            cell.content_origin.x + loc.x,
+                                            cell.content_origin.y + loc.y,
+                                        ),
                                         scale,
                                     ),
                                     Point::<i32, Physical>::from((0, 0)),
@@ -520,10 +525,19 @@ pub fn init_winit(
                                     (content_origin_phys.x as f64 / denom) as i32,
                                     (content_origin_phys.y as f64 / denom) as i32,
                                 ));
-                                (crate::render::logical_to_physical((loc.x, loc.y), scale), origin, s)
+                                (
+                                    crate::render::logical_to_physical((loc.x, loc.y), scale),
+                                    origin,
+                                    s,
+                                )
                             };
                             let win_elems: Vec<WaylandSurfaceRenderElement<GlesRenderer>> = window
-                                .render_elements(renderer, render_loc, Scale::from(scale as f64), 1.0);
+                                .render_elements(
+                                    renderer,
+                                    render_loc,
+                                    Scale::from(scale as f64),
+                                    1.0,
+                                );
                             for e in win_elems {
                                 elements.push(RescaleRenderElement::from_element(
                                     AtlasRenderElement::Window(e),

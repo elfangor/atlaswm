@@ -210,7 +210,8 @@ pub struct AtlasState {
     pub constrained_pointer_surface: Option<WlSurface>,
     /// The pointer focus (surface + loc) from the last absolute motion, reused
     /// to deliver relative-only motion while the pointer is locked.
-    pub last_pointer_focus: Option<(WlSurface, smithay::utils::Point<f64, smithay::utils::Logical>)>,
+    pub last_pointer_focus:
+        Option<(WlSurface, smithay::utils::Point<f64, smithay::utils::Logical>)>,
     pub session_lock_state: SessionLockManagerState,
     /// True while an ext-session-lock client holds the session locked: render
     /// shows only the lock surfaces (or black), input goes only to them.
@@ -441,10 +442,8 @@ pub struct AtlasState {
 
 /// A plane's placed windows (gap-inset) plus the decoration strip buffers
 /// (gapped tab strips + border rects), as returned by [`decorate`].
-pub(crate) type Decoration = (
-    Vec<(WindowId, atlas_layout::Rect)>,
-    Vec<(atlas_layout::Point, SolidColorBuffer)>,
-);
+pub(crate) type Decoration =
+    (Vec<(WindowId, atlas_layout::Rect)>, Vec<(atlas_layout::Point, SolidColorBuffer)>);
 
 /// Decorate a plane's geometry: apply `gaps` (inset each TILED tile by gaps/2
 /// so packed tiles end up `gaps` apart) and build the strip buffers (gapped
@@ -512,10 +511,10 @@ pub(crate) fn decorate(
                 border_unfocused
             };
             let edges = [
-                (rect.x - b, rect.y - b, rect.w + 2 * b, b), // top
+                (rect.x - b, rect.y - b, rect.w + 2 * b, b),      // top
                 (rect.x - b, rect.y + rect.h, rect.w + 2 * b, b), // bottom
-                (rect.x - b, rect.y, b, rect.h),             // left
-                (rect.x + rect.w, rect.y, b, rect.h),        // right
+                (rect.x - b, rect.y, b, rect.h),                  // left
+                (rect.x + rect.w, rect.y, b, rect.h),             // right
             ];
             for (x, y, w, h) in edges {
                 strips.push((atlas_layout::Point { x, y }, SolidColorBuffer::new((w, h), color)));
@@ -886,10 +885,7 @@ impl AtlasState {
     /// at output creation and re-applied on live config reload), not the
     /// config lookup itself.
     pub fn output_scale(&self, idx: usize) -> i32 {
-        self.outputs
-            .get(idx)
-            .map(|o| o.output.current_scale().integer_scale())
-            .unwrap_or(1)
+        self.outputs.get(idx).map(|o| o.output.current_scale().integer_scale()).unwrap_or(1)
     }
 
     /// An output's rect in the combined screen space.
@@ -936,22 +932,14 @@ impl AtlasState {
     /// space (`outputs { "<name>" x=.. y=.. }`), if the config names it.
     /// Unconfigured outputs fall back to left-to-right append.
     pub fn configured_output_pos(&self, name: &str) -> Option<Point<i32, Logical>> {
-        self.config
-            .outputs
-            .iter()
-            .find(|o| o.name == name)
-            .map(|o| Point::from((o.pos.x, o.pos.y)))
+        self.config.outputs.iter().find(|o| o.name == name).map(|o| Point::from((o.pos.x, o.pos.y)))
     }
 
     /// An output's explicitly-configured startup plane (`outputs { "<name>"
     /// plane=N }`, 1-based), if the config names it (Phase 3d). `None` =
     /// default (the active plane).
     pub fn configured_output_plane(&self, name: &str) -> Option<usize> {
-        self.config
-            .outputs
-            .iter()
-            .find(|o| o.name == name)
-            .and_then(|o| o.plane)
+        self.config.outputs.iter().find(|o| o.name == name).and_then(|o| o.plane)
     }
 
     /// An output's explicitly-configured display transform (`outputs {
@@ -970,12 +958,7 @@ impl AtlasState {
     /// value (which this is threaded into at creation/reload) is read back
     /// via `output_scale`.
     pub fn configured_output_scale(&self, name: &str) -> i32 {
-        self.config
-            .outputs
-            .iter()
-            .find(|o| o.name == name)
-            .map(|o| o.scale)
-            .unwrap_or(1)
+        self.config.outputs.iter().find(|o| o.name == name).map(|o| o.scale).unwrap_or(1)
     }
 
     // ── Plane pool ────────────────────────────────────────────────────
@@ -1081,17 +1064,17 @@ impl AtlasState {
         let layout = self.active_layout();
         let rect = match &self.resize_highlight {
             None => layout.focused().and_then(|f| layout.rect_of(f)),
-            Some(t) => layout
-                .resize_target_windows(t)
-                .iter()
-                .filter_map(|id| layout.rect_of(*id))
-                .reduce(|acc, r| {
-                    let x = acc.x.min(r.x);
-                    let y = acc.y.min(r.y);
-                    let right = (acc.x + acc.w).max(r.x + r.w);
-                    let bottom = (acc.y + acc.h).max(r.y + r.h);
-                    atlas_layout::Rect { x, y, w: right - x, h: bottom - y }
-                }),
+            Some(t) => {
+                layout.resize_target_windows(t).iter().filter_map(|id| layout.rect_of(*id)).reduce(
+                    |acc, r| {
+                        let x = acc.x.min(r.x);
+                        let y = acc.y.min(r.y);
+                        let right = (acc.x + acc.w).max(r.x + r.w);
+                        let bottom = (acc.y + acc.h).max(r.y + r.h);
+                        atlas_layout::Rect { x, y, w: right - x, h: bottom - y }
+                    },
+                )
+            }
         };
         let Some(rect) = rect else {
             return Vec::new();
@@ -1170,10 +1153,7 @@ impl AtlasState {
                 } else {
                     (p0.x.min(p1.x), p0.y - w / 2, (p0.x - p1.x).abs(), w)
                 };
-                (
-                    atlas_layout::Point { x, y },
-                    SolidColorBuffer::new((bw.max(1), bh.max(1)), color),
-                )
+                (atlas_layout::Point { x, y }, SolidColorBuffer::new((bw.max(1), bh.max(1)), color))
             })
             .collect()
     }
@@ -1229,7 +1209,9 @@ impl AtlasState {
             return;
         }
         let (sp, sz) = {
-            let Some(vp) = self.viewport() else { return; };
+            let Some(vp) = self.viewport() else {
+                return;
+            };
             (vp.pan_point(), vp.zoom())
         };
         if old_pan == sp && old_zoom == sz {
@@ -1247,7 +1229,9 @@ impl AtlasState {
     pub fn scroll_to_focus(&mut self) {
         let now = self.start_time.elapsed();
         let (old_pan, old_zoom) = {
-            let Some(vp) = self.viewport() else { return; };
+            let Some(vp) = self.viewport() else {
+                return;
+            };
             (vp.animated_pan(now), vp.animated_zoom(now))
         };
         self.settle_pan_to_focus();
@@ -1361,10 +1345,7 @@ impl AtlasState {
     }
 
     fn plane_index(&self, id: PlaneId) -> usize {
-        self.planes
-            .iter()
-            .position(|p| p.id == id)
-            .expect("plane id is in the pool")
+        self.planes.iter().position(|p| p.id == id).expect("plane id is in the pool")
     }
 
     /// Append a fresh empty plane (disjoint id-base) and return its id.
@@ -1470,10 +1451,8 @@ impl AtlasState {
                 self.dismiss_scratchpads();
                 self.active = attached;
                 self.sync_layout();
-                self.ipc.emit(&atlas_ipc::Event::Plane {
-                    change: "switch".into(),
-                    id: self.active.0,
-                });
+                self.ipc
+                    .emit(&atlas_ipc::Event::Plane { change: "switch".into(), id: self.active.0 });
             }
         }
     }
@@ -1645,7 +1624,9 @@ impl AtlasState {
         // A rule-floated window centers in the output's visible region;
         // read the (output-owned) viewport before the &mut layout borrow.
         let placement = placement_for(&resolved, mode);
-        let (float_vp, float_visible) = self.viewport().map(|vp| (vp.pan_point(), vp.visible_size()))
+        let (float_vp, float_visible) = self
+            .viewport()
+            .map(|vp| (vp.pan_point(), vp.visible_size()))
             .unwrap_or((atlas_layout::Point { x: 0, y: 0 }, atlas_layout::Size { w: 0, h: 0 }));
         let layout = &mut self
             .planes
@@ -1729,11 +1710,9 @@ impl AtlasState {
                 ),
             );
         }
-        self.ipc
-            .emit(&atlas_ipc::Event::Window { id: id.raw(), change: "mapped".into() });
+        self.ipc.emit(&atlas_ipc::Event::Window { id: id.raw(), change: "mapped".into() });
         for tag in applied {
-            self.ipc
-                .emit(&atlas_ipc::Event::Tag { id: id.raw(), tag, change: "added".into() });
+            self.ipc.emit(&atlas_ipc::Event::Tag { id: id.raw(), tag, change: "added".into() });
         }
         // Scroll the new window into view BEFORE sync_layout, so the Space
         // output mapping (which pointer hit-testing reads via
@@ -1763,8 +1742,7 @@ impl AtlasState {
         // Is the closing window in the view we're actually looking at? Only then
         // should the viewport re-settle — a close on a non-active plane (or in a
         // scratchpad we're not viewing) must not yank the active view around.
-        let in_active_view =
-            self.active_layout().placements().iter().any(|(w, _)| *w == id);
+        let in_active_view = self.active_layout().placements().iter().any(|(w, _)| *w == id);
         if self.trace.is_enabled() {
             self.trace.log(&format!("window {id:?} closed"));
         }
@@ -1848,13 +1826,13 @@ impl AtlasState {
         }
         let dead = self.active;
         self.step_plane(true); // move active to a neighbor (syncs + emits switch)
-        // `step_plane` re-pointed the ACTIVE output to `self.active`, but any
-        // OTHER output mirroring the closed plane, and any RememberedView for a
-        // disconnected monitor, still reference `dead`. Re-point them to the
-        // plane the active output moved to; otherwise a later
-        // `self.active = output.attached` (pointer output-cross, focus-output,
-        // hotplug restore) selects a plane no longer in the pool and panics in
-        // `active_plane_layout`. (BUG-02: stale PlaneId session crash.)
+                               // `step_plane` re-pointed the ACTIVE output to `self.active`, but any
+                               // OTHER output mirroring the closed plane, and any RememberedView for a
+                               // disconnected monitor, still reference `dead`. Re-point them to the
+                               // plane the active output moved to; otherwise a later
+                               // `self.active = output.attached` (pointer output-cross, focus-output,
+                               // hotplug restore) selects a plane no longer in the pool and panics in
+                               // `active_plane_layout`. (BUG-02: stale PlaneId session crash.)
         let replacement = self.active;
         for o in &mut self.outputs {
             o.attached = repoint_plane(o.attached, dead, replacement);
@@ -1917,11 +1895,7 @@ impl AtlasState {
             if self.trace.is_enabled() {
                 self.trace.log(&format!("tag {change} {tag:?} on {}", id.raw()));
             }
-            let ev = atlas_ipc::Event::Tag {
-                id: id.raw(),
-                tag,
-                change: change.to_string(),
-            };
+            let ev = atlas_ipc::Event::Tag { id: id.raw(), tag, change: change.to_string() };
             self.ipc.emit(&ev);
         }
     }
@@ -1979,11 +1953,7 @@ impl AtlasState {
             if self.trace.is_enabled() {
                 self.trace.log(&format!("group-tag {change} {tag:?} on {}", id.raw()));
             }
-            self.ipc.emit(&atlas_ipc::Event::Tag {
-                id: id.raw(),
-                tag,
-                change: change.to_string(),
-            });
+            self.ipc.emit(&atlas_ipc::Event::Tag { id: id.raw(), tag, change: change.to_string() });
         }
     }
 
@@ -2071,7 +2041,9 @@ impl AtlasState {
             return;
         }
         let (viewport, visible) = {
-            let Some(vp) = self.viewport() else { return; };
+            let Some(vp) = self.viewport() else {
+                return;
+            };
             (vp.pan_point(), vp.visible_size())
         };
         let rects = crate::summon::summon_rects(viewport, visible, ids.len());
@@ -2134,9 +2106,8 @@ impl AtlasState {
             };
             self.trace.log(&line);
         }
-        let ev = atlas_ipc::Event::Overview {
-            change: if on { "enter".into() } else { "exit".into() },
-        };
+        let ev =
+            atlas_ipc::Event::Overview { change: if on { "enter".into() } else { "exit".into() } };
         self.ipc.emit(&ev);
         self.sync_layout();
     }
@@ -2170,7 +2141,9 @@ impl AtlasState {
         } else {
             // Normal view: only windows intersecting the viewport.
             let (pan, vis) = {
-                let Some(vp) = self.viewport() else { return; };
+                let Some(vp) = self.viewport() else {
+                    return;
+                };
                 (vp.pan_point(), vp.visible_size())
             };
             let view = atlas_layout::Rect { x: pan.x, y: pan.y, w: vis.w, h: vis.h };
@@ -2186,8 +2159,11 @@ impl AtlasState {
         };
         let entries = crate::labels::assign_labels(&ids, &keys);
         if entries.len() < ids.len() && self.trace.is_enabled() {
-            self.trace
-                .log(&format!("labels: {} windows > {} keys (surplus unlabelled)", ids.len(), keys.len()));
+            self.trace.log(&format!(
+                "labels: {} windows > {} keys (surplus unlabelled)",
+                ids.len(),
+                keys.len()
+            ));
         }
         if entries.is_empty() {
             return;
@@ -2267,12 +2243,8 @@ impl AtlasState {
     pub fn apply_output_config(&mut self) {
         // Collect (idx, name) first so the &self.config borrow in the accessors
         // doesn't fight the &mut self.outputs writes below.
-        let names: Vec<(usize, String)> = self
-            .outputs
-            .iter()
-            .enumerate()
-            .map(|(i, o)| (i, o.output.name()))
-            .collect();
+        let names: Vec<(usize, String)> =
+            self.outputs.iter().enumerate().map(|(i, o)| (i, o.output.name())).collect();
         let mut geometry_changed = false;
         for (idx, name) in names {
             let want_transform = self.configured_output_transform(&name);
@@ -2326,10 +2298,7 @@ impl AtlasState {
             }
             let active_idx = self.index_of_output(self.active_output).unwrap_or(0);
             let active_sz = self.output_size(active_idx);
-            self.set_reference_size_all(atlas_layout::Size {
-                w: active_sz.w,
-                h: active_sz.h,
-            });
+            self.set_reference_size_all(atlas_layout::Size { w: active_sz.w, h: active_sz.h });
         }
     }
 
@@ -2473,11 +2442,7 @@ impl AtlasState {
                         XdgState::TiledTop,
                         XdgState::TiledBottom,
                     ] {
-                        changed |= if tiled {
-                            s.states.set(edge)
-                        } else {
-                            s.states.unset(edge)
-                        };
+                        changed |= if tiled { s.states.set(edge) } else { s.states.unset(edge) };
                     }
                     changed
                 });
@@ -2516,10 +2481,8 @@ impl AtlasState {
                     let _ = x11.set_fullscreen(false);
                 }
             }
-            self.ipc.emit(&atlas_ipc::Event::Window {
-                id: old.raw(),
-                change: "fullscreen-off".into(),
-            });
+            self.ipc
+                .emit(&atlas_ipc::Event::Window { id: old.raw(), change: "fullscreen-off".into() });
         }
         if let Some(id) = target {
             if let Some(window) = self.window_for(id).cloned() {
@@ -2583,10 +2546,10 @@ impl AtlasState {
     /// size is half the raw mode size. `buffer_size()` from smithay gives the
     /// logical view of the buffer (applies scale + transform).
     pub(crate) fn fullscreen_diag(&self) -> Option<crate::backend::drm::FullscreenDiag> {
-        use smithay::backend::renderer::{buffer_type, BufferType};
         use smithay::backend::renderer::utils::{
-            RendererSurfaceStateUserData, with_renderer_surface_state,
+            with_renderer_surface_state, RendererSurfaceStateUserData,
         };
+        use smithay::backend::renderer::{buffer_type, BufferType};
 
         let fs_id = self.fullscreen?;
         let window = self.window_for(fs_id)?;
@@ -2642,21 +2605,18 @@ impl AtlasState {
                 return ("none".into(), "n/a".into());
             };
             // buf: &smithay::backend::renderer::utils::Buffer which Derefs to WlBuffer.
-            let wl_buf: &smithay::reexports::wayland_server::protocol::wl_buffer::WlBuffer =
-                buf;
+            let wl_buf: &smithay::reexports::wayland_server::protocol::wl_buffer::WlBuffer = buf;
             match buffer_type(wl_buf) {
-                Some(BufferType::Dma) => {
-                    match smithay::wayland::dmabuf::get_dmabuf(wl_buf) {
-                        Ok(dmabuf) => {
-                            let fmt_code = dmabuf.format().code;
-                            let modi_val = dmabuf.format().modifier;
-                            let fmt = format!("{}", fmt_code);
-                            let modi = format!("{:#018x}", u64::from(modi_val));
-                            (fmt, modi)
-                        }
-                        Err(_) => ("dma-err".into(), "n/a".into()),
+                Some(BufferType::Dma) => match smithay::wayland::dmabuf::get_dmabuf(wl_buf) {
+                    Ok(dmabuf) => {
+                        let fmt_code = dmabuf.format().code;
+                        let modi_val = dmabuf.format().modifier;
+                        let fmt = format!("{}", fmt_code);
+                        let modi = format!("{:#018x}", u64::from(modi_val));
+                        (fmt, modi)
                     }
-                }
+                    Err(_) => ("dma-err".into(), "n/a".into()),
+                },
                 Some(BufferType::Shm) => ("shm".into(), "n/a".into()),
                 _ => ("unknown".into(), "n/a".into()),
             }
@@ -2701,9 +2661,7 @@ impl AtlasState {
                 if let Some(surface) = map.layer_under(layer, screen) {
                     let geo = map.layer_geometry(surface)?;
                     let local = screen - geo.loc.to_f64();
-                    if let Some((s, sp)) =
-                        surface.surface_under(local, WindowSurfaceType::ALL)
-                    {
+                    if let Some((s, sp)) = surface.surface_under(local, WindowSurfaceType::ALL) {
                         // surface-local of the pointer = local - sp.
                         let surface_local = local - sp.to_f64();
                         return Some((s, pos - surface_local));
@@ -2721,11 +2679,8 @@ impl AtlasState {
         let fullscreen = self.fullscreen_for_plane(self.active).is_some();
 
         // Overlay (+ top, unless fullscreen): above windows.
-        let above: &[WlrLayer] = if fullscreen {
-            &[WlrLayer::Overlay]
-        } else {
-            &[WlrLayer::Overlay, WlrLayer::Top]
-        };
+        let above: &[WlrLayer] =
+            if fullscreen { &[WlrLayer::Overlay] } else { &[WlrLayer::Overlay, WlrLayer::Top] };
         if let Some(hit) = layer_hit(above) {
             return Some(hit);
         }
@@ -2816,12 +2771,7 @@ impl AtlasState {
     /// idle poll (#22).
     pub fn schedule_render(&mut self) {
         if matches!(self.backend, Some(crate::backend::Backend::Winit(_))) {
-            self.backend
-                .as_mut()
-                .unwrap()
-                .winit_mut()
-                .window()
-                .request_redraw();
+            self.backend.as_mut().unwrap().winit_mut().window().request_redraw();
         } else if matches!(self.backend, Some(crate::backend::Backend::Drm(_))) {
             crate::backend::drm::schedule_render(self);
         }
@@ -2855,18 +2805,18 @@ impl AtlasState {
     pub fn schedule_commit_render(&mut self, surface: &WlSurface) {
         // In a complex view mode any plane may be on screen on any output; don't
         // try to localise — schedule everything (the prior behaviour).
-        let plane = if self.overview || self.gather.is_some() || self.summon.is_some() || self.locked
-        {
-            None
-        } else {
-            // Resolve the committing (sub)surface to its toplevel, then to the
-            // managed window's home plane.
-            let mut root = surface.clone();
-            while let Some(parent) = get_parent(&root) {
-                root = parent;
-            }
-            self.id_for_surface(&root).and_then(|id| self.window_plane.get(&id).copied())
-        };
+        let plane =
+            if self.overview || self.gather.is_some() || self.summon.is_some() || self.locked {
+                None
+            } else {
+                // Resolve the committing (sub)surface to its toplevel, then to the
+                // managed window's home plane.
+                let mut root = surface.clone();
+                while let Some(parent) = get_parent(&root) {
+                    root = parent;
+                }
+                self.id_for_surface(&root).and_then(|id| self.window_plane.get(&id).copied())
+            };
 
         match plane {
             Some(plane) => {
@@ -2875,12 +2825,8 @@ impl AtlasState {
                 // own attached). If none do, the window is off-screen — arm
                 // nothing; withholding its frame callback is correct, and a later
                 // plane switch re-renders it via `sync_layout`.
-                let ids: Vec<OutputId> = self
-                    .outputs
-                    .iter()
-                    .filter(|o| o.attached == plane)
-                    .map(|o| o.id)
-                    .collect();
+                let ids: Vec<OutputId> =
+                    self.outputs.iter().filter(|o| o.attached == plane).map(|o| o.id).collect();
                 for o in self.outputs.iter_mut().filter(|o| o.attached == plane) {
                     o.committed_since_render = true;
                 }
@@ -3093,9 +3039,7 @@ impl AtlasState {
                         .or_else(|| self.output_by_id(self.active_output))
                 };
                 let home_geo = home.and_then(|o| {
-                    o.output
-                        .current_mode()
-                        .map(|m| ((m.size.w, m.size.h), o.viewport.pan_point()))
+                    o.output.current_mode().map(|m| ((m.size.w, m.size.h), o.viewport.pan_point()))
                 });
                 if let Some(((w, h), _vp)) = home_geo {
                     // Fullscreen renders screen-space at the output origin
@@ -3129,9 +3073,8 @@ impl AtlasState {
         // Keep the fullscreen window topmost in the Space for pointer
         // hit-testing even if keyboard focus moved to a window beneath it
         // (it's drawn on top by `fullscreen_elements`). Active plane only.
-        if let Some(fs) = self
-            .fullscreen
-            .filter(|fs| self.window_plane.get(fs) == Some(&self.active))
+        if let Some(fs) =
+            self.fullscreen.filter(|fs| self.window_plane.get(fs) == Some(&self.active))
         {
             if let Some(window) = self.window_for(fs).cloned() {
                 self.space.raise_element(&window, false);
@@ -3178,8 +3121,8 @@ impl AtlasState {
         self.config = new;
         // Reload the label font only when its configured path changed.
         if font_changed {
-            let path = (!self.config.font.is_empty())
-                .then(|| std::path::PathBuf::from(&self.config.font));
+            let path =
+                (!self.config.font.is_empty()).then(|| std::path::PathBuf::from(&self.config.font));
             self.font = crate::text::FontRenderer::load(path.as_deref());
         }
         // Re-seed plane 1's config anchors (additive; see anchors.rs).
@@ -3287,8 +3230,10 @@ impl AtlasState {
             self.autolock_fired,
             cmd.is_empty(),
         ) {
-            let child =
-                crate::input::spawn_command(&["sh".into(), "-c".into(), cmd], self.xdisplay.as_deref());
+            let child = crate::input::spawn_command(
+                &["sh".into(), "-c".into(), cmd],
+                self.xdisplay.as_deref(),
+            );
             self.adopt_child(child);
             self.autolock_fired = true;
             self.trace.log("auto-lock fired");
@@ -3322,7 +3267,9 @@ impl AtlasState {
     pub fn anchor_set(&mut self, name: String) {
         self.dismiss_scratchpads();
         let point = {
-            let Some(vp) = self.viewport() else { return; };
+            let Some(vp) = self.viewport() else {
+                return;
+            };
             vp.viewport_center()
         };
         let plane = self.active;
@@ -3347,11 +3294,8 @@ impl AtlasState {
     pub fn anchor_jump(&mut self, name: String) {
         self.dismiss_scratchpads();
         let plane = self.active;
-        let point = self
-            .planes
-            .iter()
-            .find(|p| p.id == plane)
-            .and_then(|p| p.anchors.get(&name).copied());
+        let point =
+            self.planes.iter().find(|p| p.id == plane).and_then(|p| p.anchors.get(&name).copied());
         match point {
             Some(pt) => {
                 if let Some(vp) = self.viewport_mut() {
@@ -3375,11 +3319,8 @@ impl AtlasState {
     pub fn anchor_clear(&mut self, name: String) {
         self.dismiss_scratchpads();
         let plane = self.active;
-        let removed = self
-            .planes
-            .iter_mut()
-            .find(|p| p.id == plane)
-            .and_then(|p| p.anchors.remove(&name));
+        let removed =
+            self.planes.iter_mut().find(|p| p.id == plane).and_then(|p| p.anchors.remove(&name));
         if let Some(pt) = removed {
             if self.trace.is_enabled() {
                 self.trace.log(&format!("anchor clear {name}"));
@@ -3431,15 +3372,14 @@ impl AtlasState {
         // currently-displayed view. Either way the glide ends at the
         // reset-zoom, centred-on-target view set below.
         let now = self.start_time.elapsed();
-        let (old_pan, old_zoom) = self
-            .overview
-            .then(|| self.overview_glide_start(plane))
-            .flatten()
-            .unwrap_or_else(|| {
-                self.viewport()
-                    .map(|v| (v.animated_pan(now), v.animated_zoom(now)))
-                    .unwrap_or((atlas_layout::Point { x: 0, y: 0 }, 1.0_f32))
-            });
+        let (old_pan, old_zoom) =
+            self.overview.then(|| self.overview_glide_start(plane)).flatten().unwrap_or_else(
+                || {
+                    self.viewport()
+                        .map(|v| (v.animated_pan(now), v.animated_zoom(now)))
+                        .unwrap_or((atlas_layout::Point { x: 0, y: 0 }, 1.0_f32))
+                },
+            );
         if self.overview {
             self.overview_set(false);
         }
@@ -3533,8 +3473,11 @@ impl AtlasState {
             if self.trace.is_enabled() {
                 self.trace.log(&format!("mark clear {scope} {name}"));
             }
-            self.ipc
-                .emit(&atlas_ipc::Event::Mark { scope: scope.into(), name, change: "cleared".into() });
+            self.ipc.emit(&atlas_ipc::Event::Mark {
+                scope: scope.into(),
+                name,
+                change: "cleared".into(),
+            });
         } else if self.trace.is_enabled() {
             self.trace.log(&format!("mark clear {scope} {name} -> not found"));
         }
@@ -3624,9 +3567,7 @@ impl AtlasState {
         // sets the X11 input focus / sends WM_TAKE_FOCUS per the ICCCM input
         // model (a globally-active game like PoE2 gets keys only this way); a
         // Wayland window focuses via its wl_surface exactly as before.
-        let target = focused
-            .as_ref()
-            .and_then(crate::focus::KeyboardFocusTarget::for_window);
+        let target = focused.as_ref().and_then(crate::focus::KeyboardFocusTarget::for_window);
         // Keep the focused wl_surface for the escape-hatch check below.
         let focused_surface = target.as_ref().and_then(|t| t.wl_surface().map(|c| c.into_owned()));
         keyboard.set_focus(self, target, serial);
@@ -3748,10 +3689,7 @@ mod tests {
         let mut finished = std::process::Command::new("true").spawn().expect("spawn true");
         finished.wait().expect("wait for true to exit");
 
-        let running = std::process::Command::new("sleep")
-            .arg("30")
-            .spawn()
-            .expect("spawn sleep");
+        let running = std::process::Command::new("sleep").arg("30").spawn().expect("spawn sleep");
 
         let mut children = vec![finished, running];
         reap_exited(&mut children);
