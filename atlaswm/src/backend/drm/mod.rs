@@ -674,7 +674,12 @@ fn scan_connectors(state: &mut crate::AtlasState, node: DrmNode) {
             return;
         };
         let occupied: Vec<crtc::Handle> = device.surfaces.keys().copied().collect();
-        let connected = connected_connectors(&device.drm);
+        // Bring-up only — an enumeration error just means no connectors light
+        // up this scan (nothing destructive), so log and carry on with none.
+        let connected = connected_connectors(&device.drm).unwrap_or_else(|err| {
+            tracing::warn!(?node, "connector scan failed: {err}");
+            Vec::new()
+        });
         assign_crtcs(&device.drm, &connected, &occupied)
     };
 
@@ -694,28 +699,26 @@ fn connector_name(info: &connector::Info) -> String {
 /// The device's currently-CONNECTED connectors with at least one mode — the
 /// connectivity truth set. Deliberately independent of crtc availability
 /// (see `hotplug_diff`).
-fn connected_connectors(drm: &DrmDevice) -> Vec<connector::Info> {
-    let resources = match drm.resource_handles() {
-        Ok(r) => r,
-        Err(err) => {
-            tracing::warn!("failed to read DRM resource handles: {err}");
-            return Vec::new();
-        }
-    };
+///
+/// `Err` on ANY read failure, including a single connector: an incomplete
+/// enumeration must never prove disconnection — `hotplug_rescan` tears down
+/// whatever is missing from this list, so treating a transient DRM ioctl
+/// error as "everything unplugged" would blank live monitors. Only a
+/// successfully-read non-Connected state counts as gone.
+fn connected_connectors(drm: &DrmDevice) -> Result<Vec<connector::Info>, String> {
+    let resources = drm
+        .resource_handles()
+        .map_err(|err| format!("failed to read DRM resource handles: {err}"))?;
     let mut out = Vec::new();
     for conn_handle in resources.connectors() {
-        let info = match drm.get_connector(*conn_handle, false) {
-            Ok(info) => info,
-            Err(err) => {
-                tracing::warn!(?conn_handle, "failed to read connector info: {err}");
-                continue;
-            }
-        };
+        let info = drm
+            .get_connector(*conn_handle, false)
+            .map_err(|err| format!("failed to read connector info ({conn_handle:?}): {err}"))?;
         if info.state() == connector::State::Connected && !info.modes().is_empty() {
             out.push(info);
         }
     }
-    out
+    Ok(out)
 }
 
 /// Pick a free crtc for each of the GIVEN connectors. Standard DRM dance:
@@ -2075,10 +2078,19 @@ fn hotplug_diff(connected: &[String], live: &[String]) -> (Vec<String>, Vec<Stri
 fn hotplug_rescan(state: &mut crate::AtlasState, node: DrmNode) {
     // (a) currently-connected connectors for this device — connectivity comes
     // from connector STATE only, never from crtc assignability (hotplug_diff).
+    // An enumeration error aborts the WHOLE rescan: this function tears down
+    // whatever the list is missing, and an incomplete read must never blank a
+    // live monitor. The next hotplug event retries.
     let connected: Vec<connector::Info> = {
         let Some(crate::backend::Backend::Drm(backend)) = state.backend.as_ref() else { return };
         let Some(device) = backend.devices.get(&node) else { return };
-        connected_connectors(&device.drm)
+        match connected_connectors(&device.drm) {
+            Ok(connected) => connected,
+            Err(err) => {
+                tracing::warn!(?node, "hotplug rescan skipped: {err}");
+                return;
+            }
+        }
     };
     let connected_names: Vec<String> = connected.iter().map(connector_name).collect();
 
@@ -2094,6 +2106,16 @@ fn hotplug_rescan(state: &mut crate::AtlasState, node: DrmNode) {
     let live_names: Vec<String> = live.iter().map(|(_, _, n)| n.clone()).collect();
 
     let (vanished, new) = hotplug_diff(&connected_names, &live_names);
+
+    // (b2) a pending session-lock ack must learn about the incoming outputs
+    // BEFORE any teardown below — in a monitor swap, the outgoing output's
+    // removal could otherwise complete the ack while the newcomer (which owes
+    // its own locked frame) is still being brought up.
+    if let Some(pending) = state.pending_lock_ack.as_mut() {
+        for name in &new {
+            pending.ack.output_added(name);
+        }
+    }
 
     // (c) tear down vanished cameras FIRST — that frees their crtcs, so a
     // simultaneous unplug+replug can hand the vacated crtc straight to the
@@ -2118,9 +2140,25 @@ fn hotplug_rescan(state: &mut crate::AtlasState, node: DrmNode) {
             .collect();
         assign_crtcs(&device.drm, &new_connectors, &occupied)
     };
+    let mut brought_up: Vec<String> = Vec::new();
     for (connector, crtc) in assignment {
-        if let Err(err) = connector_connected(state, node, connector, crtc) {
-            tracing::error!(?node, ?crtc, "hotplug bring-up failed: {err}");
+        let name = connector_name(&connector);
+        match connector_connected(state, node, connector, crtc) {
+            Ok(()) => brought_up.push(name),
+            Err(err) => tracing::error!(?node, ?crtc, "hotplug bring-up failed: {err}"),
+        }
+    }
+    // (e) a newcomer registered with the lock barrier in (b2) that then failed
+    // to come up (no free crtc, bring-up error) will never present a frame —
+    // drain it so the ack isn't stuck waiting on a camera that doesn't exist.
+    for name in &new {
+        if !brought_up.contains(name)
+            && crate::handlers::session_lock::note_lock_output_removed(
+                &mut state.pending_lock_ack,
+                name,
+            )
+        {
+            state.trace.log("session locked (failed hotplug bring-up drained)");
         }
     }
 }

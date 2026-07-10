@@ -42,6 +42,17 @@ impl LockAck {
     pub fn output_removed(&mut self, name: &str) -> bool {
         self.presented(name)
     }
+
+    /// An output appeared while the ack was pending (monitor hotplug): it now
+    /// owes a locked frame too, so the ack must wait for it. Registered
+    /// BEFORE any same-transaction removal, so a swap can't complete the ack
+    /// in the gap between the old output's teardown and the new one's
+    /// bring-up. Idempotent.
+    pub fn output_added(&mut self, name: &str) {
+        if !self.pending.iter().any(|n| n == name) {
+            self.pending.push(name.to_string());
+        }
+    }
 }
 
 #[cfg(test)]
@@ -99,5 +110,32 @@ mod tests {
         let mut ack = LockAck::new(["DP-1".to_string(), "DP-3".to_string()]);
         assert!(!ack.output_removed("DP-1"));
         assert!(ack.presented("DP-3"));
+    }
+
+    #[test]
+    fn added_output_owes_a_frame() {
+        // Monitor swap while pending: the incoming output is registered
+        // before the outgoing one's removal, so the removal must NOT
+        // complete the ack — the newcomer still owes its locked frame.
+        let mut ack = LockAck::new(["DP-1".to_string()]);
+        ack.output_added("HDMI-A-1");
+        assert!(!ack.output_removed("DP-1"));
+        assert!(ack.presented("HDMI-A-1"));
+    }
+
+    #[test]
+    fn output_added_is_idempotent() {
+        let mut ack = LockAck::new(["DP-1".to_string()]);
+        ack.output_added("HDMI-A-1");
+        ack.output_added("HDMI-A-1");
+        assert!(!ack.presented("DP-1"));
+        assert!(ack.presented("HDMI-A-1"));
+    }
+
+    #[test]
+    fn re_adding_a_pending_output_does_not_duplicate() {
+        let mut ack = LockAck::new(["DP-1".to_string()]);
+        ack.output_added("DP-1");
+        assert!(ack.presented("DP-1"));
     }
 }
