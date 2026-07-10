@@ -674,7 +674,8 @@ fn scan_connectors(state: &mut crate::AtlasState, node: DrmNode) {
             return;
         };
         let occupied: Vec<crtc::Handle> = device.surfaces.keys().copied().collect();
-        assign_crtcs(&device.drm, &occupied)
+        let connected = connected_connectors(&device.drm);
+        assign_crtcs(&device.drm, &connected, &occupied)
     };
 
     for (connector, crtc) in assignment {
@@ -684,19 +685,53 @@ fn scan_connectors(state: &mut crate::AtlasState, node: DrmNode) {
     }
 }
 
-/// Pick a free crtc for every CONNECTED connector with at least one mode.
-/// Standard DRM dance: for each connector, walk its encoders, intersect
-/// each encoder's `possible_crtcs` with the device's crtc list, and take
-/// the first crtc not already claimed by an earlier connector.
+/// A connector's stable name (`DP-1`, `HDMI-A-2`, …) — the key used for
+/// cameras, remembered views, and the hotplug diff.
+fn connector_name(info: &connector::Info) -> String {
+    format!("{}-{}", info.interface().as_str(), info.interface_id())
+}
+
+/// The device's currently-CONNECTED connectors with at least one mode — the
+/// connectivity truth set. Deliberately independent of crtc availability
+/// (see `hotplug_diff`).
+fn connected_connectors(drm: &DrmDevice) -> Vec<connector::Info> {
+    let resources = match drm.resource_handles() {
+        Ok(r) => r,
+        Err(err) => {
+            tracing::warn!("failed to read DRM resource handles: {err}");
+            return Vec::new();
+        }
+    };
+    let mut out = Vec::new();
+    for conn_handle in resources.connectors() {
+        let info = match drm.get_connector(*conn_handle, false) {
+            Ok(info) => info,
+            Err(err) => {
+                tracing::warn!(?conn_handle, "failed to read connector info: {err}");
+                continue;
+            }
+        };
+        if info.state() == connector::State::Connected && !info.modes().is_empty() {
+            out.push(info);
+        }
+    }
+    out
+}
+
+/// Pick a free crtc for each of the GIVEN connectors. Standard DRM dance:
+/// for each connector, walk its encoders, intersect each encoder's
+/// `possible_crtcs` with the device's crtc list, and take the first crtc not
+/// already claimed by an earlier connector.
 ///
 /// `occupied` seeds the claimed set with crtcs already driven by LIVE surfaces
 /// so a newly-plugged, earlier-enumerated connector isn't handed a crtc that
 /// `create_surface` would then reject — which left the new monitor black.
-/// A vanished connector arrives as its own rescan and is torn down (freeing its
-/// crtc) before that crtc is reused, so reserving survivors here is safe.
-/// (BUG-05.)
+/// (BUG-05.) Callers pass only connectors that NEED a crtc (all of them at
+/// device bring-up, just the new arrivals on hotplug — survivors keep the
+/// crtc they are scanning out on and are never re-assigned here).
 fn assign_crtcs(
     drm: &DrmDevice,
+    connectors: &[connector::Info],
     occupied: &[crtc::Handle],
 ) -> Vec<(connector::Info, crtc::Handle)> {
     let resources = match drm.resource_handles() {
@@ -710,18 +745,7 @@ fn assign_crtcs(
     let mut used: Vec<crtc::Handle> = occupied.to_vec();
     let mut out: Vec<(connector::Info, crtc::Handle)> = Vec::new();
 
-    for conn_handle in resources.connectors() {
-        let info = match drm.get_connector(*conn_handle, false) {
-            Ok(info) => info,
-            Err(err) => {
-                tracing::warn!(?conn_handle, "failed to read connector info: {err}");
-                continue;
-            }
-        };
-        if info.state() != connector::State::Connected || info.modes().is_empty() {
-            continue;
-        }
-
+    for info in connectors {
         // Find a free crtc reachable from one of this connector's encoders.
         let crtc = info
             .encoders()
@@ -733,11 +757,13 @@ fn assign_crtcs(
         match crtc {
             Some(crtc) => {
                 used.push(crtc);
-                out.push((info, crtc));
+                out.push((info.clone(), crtc));
             }
             None => {
-                let name = format!("{}-{}", info.interface().as_str(), info.interface_id());
-                tracing::warn!(connector = %name, "no free crtc for connected connector");
+                tracing::warn!(
+                    connector = %connector_name(info),
+                    "no free crtc for connected connector"
+                );
             }
         }
     }
@@ -2028,21 +2054,29 @@ fn teardown_camera(
     state.schedule_render();
 }
 
+/// Pure hotplug diff by connector NAME: which live cameras vanished, which
+/// connected connectors are new. Connectivity is the ONLY input — crtc
+/// assignability must play no part (a connected monitor that can't get a free
+/// crtc is still connected; treating "no assignment" as "unplugged" tore down
+/// live monitors whenever connected connectors outnumbered free crtcs).
+fn hotplug_diff(connected: &[String], live: &[String]) -> (Vec<String>, Vec<String>) {
+    let vanished = live.iter().filter(|n| !connected.contains(n)).cloned().collect();
+    let new = connected.iter().filter(|n| !live.contains(n)).cloned().collect();
+    (vanished, new)
+}
+
 /// A connector on an already-open device changed (monitor plugged/unplugged).
 /// Diff the currently-connected set against the live cameras for this device:
 /// bring up newly-connected connectors, tear down vanished ones.
 fn hotplug_rescan(state: &mut crate::AtlasState, node: DrmNode) {
-    // (a) currently-connected (connector, crtc) for this device.
-    let connected: Vec<(connector::Info, crtc::Handle)> = {
+    // (a) currently-connected connectors for this device — connectivity comes
+    // from connector STATE only, never from crtc assignability (hotplug_diff).
+    let connected: Vec<connector::Info> = {
         let Some(crate::backend::Backend::Drm(backend)) = state.backend.as_ref() else { return };
         let Some(device) = backend.devices.get(&node) else { return };
-        let occupied: Vec<crtc::Handle> = device.surfaces.keys().copied().collect();
-        assign_crtcs(&device.drm, &occupied)
+        connected_connectors(&device.drm)
     };
-    let connected_names: std::collections::HashSet<String> = connected
-        .iter()
-        .map(|(c, _)| format!("{}-{}", c.interface().as_str(), c.interface_id()))
-        .collect();
+    let connected_names: Vec<String> = connected.iter().map(connector_name).collect();
 
     // (b) live cameras whose surface is on THIS device, by (OutputId, crtc, name).
     let live: Vec<(OutputId, crtc::Handle, String)> = {
@@ -2053,35 +2087,89 @@ fn hotplug_rescan(state: &mut crate::AtlasState, node: DrmNode) {
                 .map(|o| (s.output_id, *crtc, o.output.name()))
         }).collect()
     };
+    let live_names: Vec<String> = live.iter().map(|(_, _, n)| n.clone()).collect();
 
-    // (c) vanished: live but no longer connected -> teardown.
+    let (vanished, new) = hotplug_diff(&connected_names, &live_names);
+
+    // (c) tear down vanished cameras FIRST — that frees their crtcs, so a
+    // simultaneous unplug+replug can hand the vacated crtc straight to the
+    // newcomer in (d).
     for (id, crtc, name) in &live {
-        if !connected_names.contains(name) {
+        if vanished.contains(name) {
             teardown_camera(state, node, *crtc, *id);
         }
     }
 
-    // (d) new: connected but no live camera with that name -> bring up.
-    let live_names: std::collections::HashSet<String> =
-        state.outputs.iter().map(|o| o.output.name()).collect();
-    for (connector, crtc) in connected {
-        let name = format!("{}-{}", connector.interface().as_str(), connector.interface_id());
-        if !live_names.contains(&name) {
-            if let Err(err) = connector_connected(state, node, connector, crtc) {
-                tracing::error!(?node, ?crtc, "hotplug bring-up failed: {err}");
-            }
+    // (d) assign crtcs to the NEW connectors only, seeded with the
+    // (post-teardown) live surfaces (BUG-05: never hand a newcomer a crtc a
+    // survivor is scanning out on). Survivors are not re-assigned — they keep
+    // driving the crtc they already own.
+    let assignment: Vec<(connector::Info, crtc::Handle)> = {
+        let Some(crate::backend::Backend::Drm(backend)) = state.backend.as_ref() else { return };
+        let Some(device) = backend.devices.get(&node) else { return };
+        let occupied: Vec<crtc::Handle> = device.surfaces.keys().copied().collect();
+        let new_connectors: Vec<connector::Info> = connected
+            .into_iter()
+            .filter(|c| new.contains(&connector_name(c)))
+            .collect();
+        assign_crtcs(&device.drm, &new_connectors, &occupied)
+    };
+    for (connector, crtc) in assignment {
+        if let Err(err) = connector_connected(state, node, connector, crtc) {
+            tracing::error!(?node, ?crtc, "hotplug bring-up failed: {err}");
         }
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{pointer_kind, PointerKind};
+    use super::{hotplug_diff, pointer_kind, PointerKind};
 
     #[test]
     fn tap_capable_pointers_are_touchpads() {
         assert_eq!(pointer_kind(0), PointerKind::Mouse);
         assert_eq!(pointer_kind(2), PointerKind::Touchpad);
         assert_eq!(pointer_kind(5), PointerKind::Touchpad);
+    }
+
+    fn names(v: &[&str]) -> Vec<String> {
+        v.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn hotplug_steady_state_changes_nothing() {
+        let (vanished, new) = hotplug_diff(&names(&["DP-1", "DP-3"]), &names(&["DP-1", "DP-3"]));
+        assert!(vanished.is_empty());
+        assert!(new.is_empty());
+    }
+
+    #[test]
+    fn hotplug_unplug_is_vanished() {
+        let (vanished, new) = hotplug_diff(&names(&["DP-1"]), &names(&["DP-1", "DP-3"]));
+        assert_eq!(vanished, names(&["DP-3"]));
+        assert!(new.is_empty());
+    }
+
+    #[test]
+    fn hotplug_plug_is_new() {
+        let (vanished, new) = hotplug_diff(&names(&["DP-1", "HDMI-A-1"]), &names(&["DP-1"]));
+        assert!(vanished.is_empty());
+        assert_eq!(new, names(&["HDMI-A-1"]));
+    }
+
+    #[test]
+    fn hotplug_simultaneous_swap_reports_both() {
+        let (vanished, new) = hotplug_diff(&names(&["HDMI-A-1"]), &names(&["DP-3"]));
+        assert_eq!(vanished, names(&["DP-3"]));
+        assert_eq!(new, names(&["HDMI-A-1"]));
+    }
+
+    #[test]
+    fn hotplug_still_connected_is_never_vanished() {
+        // The regression this diff exists to prevent: connectivity is by
+        // NAME — a connected monitor must never be reported vanished just
+        // because something else (e.g. crtc assignability) failed for it.
+        let (vanished, _) = hotplug_diff(&names(&["DP-1"]), &names(&["DP-1"]));
+        assert!(vanished.is_empty());
     }
 }
