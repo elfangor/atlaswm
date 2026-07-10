@@ -183,8 +183,81 @@ impl XdgShellHandler for AtlasState {
         pointer.set_grab(self, grab, serial, smithay::input::pointer::Focus::Clear);
     }
 
-    fn grab(&mut self, _surface: PopupSurface, _seat: wl_seat::WlSeat, _serial: Serial) {
-        // TODO popup grabs (M2)
+    fn grab(&mut self, surface: PopupSurface, seat: wl_seat::WlSeat, serial: Serial) {
+        use smithay::desktop::{
+            layer_map_for_output, PopupKeyboardGrab, PopupPointerGrab, PopupUngrabStrategy,
+            WindowSurfaceType,
+        };
+        use smithay::input::pointer::Focus;
+        use smithay::input::Seat;
+
+        // Never grant a grab while the session is locked: the locked key
+        // filter forwards keys unfiltered, so a background client's popup
+        // grab would siphon keyboard input away from the locker.
+        if self.locked {
+            surface.send_popup_done();
+            return;
+        }
+        let Some(seat) = Seat::<AtlasState>::from_resource(&seat) else { return };
+        let kind = PopupKind::Xdg(surface.clone());
+        // The grab's return-focus target: the popup's root, accepted only when
+        // it is something we manage (a tracked window or a layer surface) —
+        // both focus as plain Wayland surfaces here (an X11 client never
+        // creates xdg popups, so the X11 variant can't be a popup root).
+        let root = find_popup_root_surface(&kind)
+            .ok()
+            .filter(|root| {
+                self.id_for_surface(root).is_some()
+                    || self.outputs.iter().any(|os| {
+                        layer_map_for_output(&os.output)
+                            .layer_for_surface(root, WindowSurfaceType::TOPLEVEL)
+                            .is_some()
+                    })
+            })
+            .map(crate::focus::KeyboardFocusTarget::Wayland);
+        let Some(root) = root else {
+            // Per xdg-shell, a grab the compositor does not grant dismisses
+            // the popup rather than leaving it up ungrabbed.
+            surface.send_popup_done();
+            return;
+        };
+        match self.popups.grab_popup(root, kind, &seat, serial) {
+            Ok(mut grab) => {
+                // A foreign active grab (e.g. an interactive move/resize)
+                // wins: dismiss the whole popup chain instead of stacking a
+                // second grab on the seat. Same-client re-grabs (nested
+                // menus) pass the previous_serial check and proceed.
+                if let Some(keyboard) = seat.get_keyboard() {
+                    if keyboard.is_grabbed()
+                        && !(keyboard.has_grab(serial)
+                            || keyboard.has_grab(grab.previous_serial().unwrap_or(serial)))
+                    {
+                        grab.ungrab(PopupUngrabStrategy::All);
+                        return;
+                    }
+                    keyboard.set_focus(self, grab.current_grab(), serial);
+                    keyboard.set_grab(self, PopupKeyboardGrab::new(&grab), serial);
+                }
+                if let Some(pointer) = seat.get_pointer() {
+                    if pointer.is_grabbed()
+                        && !(pointer.has_grab(serial)
+                            || pointer
+                                .has_grab(grab.previous_serial().unwrap_or_else(|| grab.serial())))
+                    {
+                        grab.ungrab(PopupUngrabStrategy::All);
+                        return;
+                    }
+                    // Focus::Keep — PopupPointerGrab handles enter/leave and
+                    // dismisses the chain on a click outside it.
+                    pointer.set_grab(self, PopupPointerGrab::new(&grab), serial, Focus::Keep);
+                }
+                self.trace.log("popup grab granted");
+            }
+            Err(err) => {
+                tracing::debug!("popup grab denied: {err}");
+                surface.send_popup_done();
+            }
+        }
     }
 }
 

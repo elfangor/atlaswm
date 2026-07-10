@@ -66,6 +66,31 @@ impl From<WlSurface> for KeyboardFocusTarget {
     }
 }
 
+/// Required by smithay's popup-grab machinery (`PopupGrab<D>` needs
+/// `KeyboardFocus: From<PopupKind>` to move keyboard focus onto the grabbed
+/// popup). Popups are always native Wayland surfaces.
+impl From<smithay::desktop::PopupKind> for KeyboardFocusTarget {
+    fn from(kind: smithay::desktop::PopupKind) -> Self {
+        Self::Wayland(kind.wl_surface().clone())
+    }
+}
+
+/// Required by smithay's popup-grab machinery (`PopupGrab<D>` needs
+/// `PointerFocus: From<KeyboardFocus>` for the grab's pointer start-data).
+/// Only reachable through that plumbing, whose roots and popups are always
+/// the `Wayland` variant (X11 clients don't create xdg popups — see the
+/// `grab` handler); a mapped X11 window always has a backing `wl_surface`.
+impl From<KeyboardFocusTarget> for WlSurface {
+    fn from(target: KeyboardFocusTarget) -> Self {
+        match target {
+            KeyboardFocusTarget::Wayland(s) => s,
+            KeyboardFocusTarget::X11(x) => {
+                x.wl_surface().expect("X11 focus target used as a popup-grab root")
+            }
+        }
+    }
+}
+
 impl IsAlive for KeyboardFocusTarget {
     fn alive(&self) -> bool {
         match self {
