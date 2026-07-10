@@ -71,13 +71,35 @@ pub fn dmabuf_dims_ok(buf_w: i32, buf_h: i32, buf_fourcc: Fourcc, out_w: i32, ou
 }
 
 /// Whether a requested capture region is non-empty and fully within the output.
+/// Coordinates are ADVERSARIAL client i32s: the loc + size sums are checked —
+/// unchecked they panicked debug builds, and a wrapped-negative sum PASSED the
+/// `<=` bound in release.
 pub fn region_in_output(region: Rectangle<i32, BufferCoord>, out_w: i32, out_h: i32) -> bool {
     region.size.w > 0
         && region.size.h > 0
         && region.loc.x >= 0
         && region.loc.y >= 0
-        && region.loc.x + region.size.w <= out_w
-        && region.loc.y + region.size.h <= out_h
+        && region.loc.x.checked_add(region.size.w).is_some_and(|right| right <= out_w)
+        && region.loc.y.checked_add(region.size.h).is_some_and(|bottom| bottom <= out_h)
+}
+
+/// Scale a client-supplied logical capture region up to physical (buffer)
+/// coordinates. Client values are ADVERSARIAL i32s — `None` on any overflow
+/// (the caller rejects the frame) rather than wrapping.
+pub fn scale_region(
+    region: Rectangle<i32, smithay::utils::Logical>,
+    scale: i32,
+) -> Option<Rectangle<i32, BufferCoord>> {
+    Some(Rectangle::new(
+        Point::from((
+            region.loc.x.checked_mul(scale)?,
+            region.loc.y.checked_mul(scale)?,
+        )),
+        Size::from((
+            region.size.w.checked_mul(scale)?,
+            region.size.h.checked_mul(scale)?,
+        )),
+    ))
 }
 
 /// Whether the region covers the entire output (the only region a dmabuf capture
@@ -191,10 +213,10 @@ impl AtlasState {
         // identity — logical == physical.
         let scale = resolved.as_ref().map(|o| o.current_scale().integer_scale()).unwrap_or(1);
         let region = match region_req {
-            Some(r) => Rectangle::new(
-                Point::from((r.loc.x * scale, r.loc.y * scale)),
-                Size::from((r.size.w * scale, r.size.h * scale)),
-            ),
+            // A scale overflow (adversarial coordinates) degrades to the empty
+            // region, which `region_in_output` below rejects → frame.failed().
+            Some(r) => scale_region(r, scale)
+                .unwrap_or_else(|| Rectangle::new(Point::from((0, 0)), Size::from((0, 0)))),
             None => full,
         };
         let frame = data_init.init(
@@ -591,5 +613,47 @@ mod tests {
     fn sub_region_is_not_full_output() {
         assert!(!is_full_output(Rectangle::new(Point::from((10, 0)), Size::from((1910, 1080))), 1920, 1080));
         assert!(!is_full_output(Rectangle::new(Point::from((0, 0)), Size::from((1280, 720))), 1920, 1080));
+    }
+
+    #[test]
+    fn region_i32_extremes_rejected_not_overflowed() {
+        // Adversarial client coordinates: loc + size must not wrap. Unchecked,
+        // x = i32::MAX, w = 1 panicked debug builds and wrapped NEGATIVE in
+        // release — which PASSED the `<= out_w` bound.
+        assert!(!region_in_output(
+            Rectangle::new(Point::from((i32::MAX, 0)), Size::from((1, 1))),
+            1920,
+            1080
+        ));
+        assert!(!region_in_output(
+            Rectangle::new(Point::from((0, i32::MAX)), Size::from((1, 1))),
+            1920,
+            1080
+        ));
+        assert!(!region_in_output(
+            Rectangle::new(Point::from((1, 1)), Size::from((i32::MAX, i32::MAX))),
+            1920,
+            1080
+        ));
+    }
+
+    #[test]
+    fn scale_region_multiplies_each_component() {
+        let r = Rectangle::<i32, smithay::utils::Logical>::new(
+            Point::from((10, 20)),
+            Size::from((30, 40)),
+        );
+        let scaled = scale_region(r, 2).expect("in-range scale");
+        assert_eq!(scaled.loc, Point::from((20, 40)));
+        assert_eq!(scaled.size, Size::from((60, 80)));
+    }
+
+    #[test]
+    fn scale_region_overflow_is_none() {
+        let r = Rectangle::<i32, smithay::utils::Logical>::new(
+            Point::from((i32::MAX / 2, 0)),
+            Size::from((100, 100)),
+        );
+        assert!(scale_region(r, 3).is_none());
     }
 }
