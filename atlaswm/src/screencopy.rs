@@ -390,6 +390,22 @@ pub fn service_screencopy(
     }
 }
 
+/// Fail + drop every parked capture targeting `output_name` — called when that
+/// output is torn down (unplug mid-capture). Its render loop is gone, so the
+/// frames would otherwise wait forever, keeping the client hung and the
+/// `Output` + client buffer alive.
+pub fn fail_pending_for_output(pending: &mut Vec<PendingScreencopy>, output_name: &str) {
+    pending.retain(|p| {
+        if p.output.name() != output_name {
+            return true;
+        }
+        if p.frame.is_alive() {
+            p.frame.failed();
+        }
+        false
+    });
+}
+
 fn copy_one(
     renderer: &mut GlesRenderer,
     output: &Output,

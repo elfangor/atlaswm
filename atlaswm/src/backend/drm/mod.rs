@@ -2043,6 +2043,10 @@ fn teardown_camera(
     state.space.unmap_output(&output);
     state.display_handle.remove_global::<crate::AtlasState>(global);
     state.outputs.remove(idx);
+    // Parked screencopy captures for this output can never be serviced now —
+    // fail them so the client (grim, xdg-desktop-portal-wlr) errors instead of
+    // hanging forever on a frame whose render loop is gone.
+    crate::screencopy::fail_pending_for_output(&mut state.screencopy_pending, &name);
     // A pending ext-session-lock ack can't keep waiting on a monitor that no
     // longer exists — drain it (and ack if it was the last one owed).
     if crate::handlers::session_lock::note_lock_output_removed(&mut state.pending_lock_ack, &name)
