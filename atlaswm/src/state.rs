@@ -3295,6 +3295,27 @@ impl AtlasState {
         }
     }
 
+    /// 1 Hz tick: cancel a pending (never-acknowledged) session lock whose
+    /// client died before the `locked` event went out. smithay invokes no
+    /// handler for a pre-locked destroy or disconnect, so without this the
+    /// session would stay `locked = true` forever with no client able to send
+    /// unlock_and_destroy (black screen; only a VT switch escapes). The lock
+    /// never took effect from the protocol's point of view, so the full unlock
+    /// restoration applies. A locker dying AFTER the ack is the opposite case:
+    /// the session must stay locked (`pending_lock_ack` is `None` by then, so
+    /// this never fires there).
+    pub fn maybe_cancel_dead_lock(&mut self) {
+        if crate::handlers::session_lock::locker_is_dead(&self.pending_lock_ack) {
+            tracing::warn!(
+                "session-lock client died before the lock was acknowledged — cancelling"
+            );
+            self.trace.log("lock cancelled (locker died before ack)");
+            // Dropping the pending entry inside unlock() sends `finished` to
+            // the dead resource — a harmless no-op.
+            smithay::wayland::session_lock::SessionLockHandler::unlock(self);
+        }
+    }
+
     /// Record the active plane's current viewport center as anchor `name`
     /// (overwriting any existing). Dismisses scratchpads first so it
     /// captures the real plane.

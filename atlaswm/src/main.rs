@@ -156,6 +156,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             data.reap_children();
             data.maybe_reload_config();
             data.maybe_autolock();
+            data.maybe_cancel_dead_lock();
             smithay::reexports::calloop::timer::TimeoutAction::ToDuration(
                 std::time::Duration::from_secs(1),
             )

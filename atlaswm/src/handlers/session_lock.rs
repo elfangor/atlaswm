@@ -11,6 +11,7 @@ use smithay::delegate_session_lock;
 use smithay::input::pointer::MotionEvent;
 use smithay::output::Output;
 use smithay::reexports::wayland_server::protocol::wl_output::WlOutput;
+use smithay::reexports::wayland_server::Resource as _;
 use smithay::utils::SERIAL_COUNTER;
 use smithay::wayland::session_lock::{
     LockSurface, SessionLockHandler, SessionLockManagerState, SessionLocker,
@@ -33,6 +34,9 @@ pub struct PendingLockAck {
 /// FIELD (not `&mut AtlasState`) so the backend render paths can call it under
 /// disjoint field borrows.
 pub fn note_locked_frame(pending: &mut Option<PendingLockAck>, name: &str) -> bool {
+    if locker_is_dead(pending) {
+        return false;
+    }
     if pending.as_mut().is_some_and(|p| p.ack.presented(name)) {
         if let Some(p) = pending.take() {
             p.locker.lock();
@@ -45,6 +49,9 @@ pub fn note_locked_frame(pending: &mut Option<PendingLockAck>, name: &str) -> bo
 /// Output `name` was unplugged while a lock ack was pending: it can't owe a
 /// frame any more. Same drain + ack-on-complete as [`note_locked_frame`].
 pub fn note_lock_output_removed(pending: &mut Option<PendingLockAck>, name: &str) -> bool {
+    if locker_is_dead(pending) {
+        return false;
+    }
     if pending.as_mut().is_some_and(|p| p.ack.output_removed(name)) {
         if let Some(p) = pending.take() {
             p.locker.lock();
@@ -52,6 +59,16 @@ pub fn note_lock_output_removed(pending: &mut Option<PendingLockAck>, name: &str
         return true;
     }
     false
+}
+
+/// The pending locker's `ext_session_lock_v1` resource is gone (the client
+/// crashed or destroyed it before `locked` was sent — smithay calls no handler
+/// for either). Never ack a dead resource; crucially, LEAVE the pending entry
+/// in place so `AtlasState::maybe_cancel_dead_lock` (1 Hz tick) can cancel the
+/// lock and restore the session — if the ack paths consumed it, `locked` would
+/// stay true forever with no client able to send unlock_and_destroy.
+pub fn locker_is_dead(pending: &Option<PendingLockAck>) -> bool {
+    pending.as_ref().is_some_and(|p| !p.locker.ext_session_lock().is_alive())
 }
 
 impl SessionLockHandler for AtlasState {
@@ -83,6 +100,13 @@ impl SessionLockHandler for AtlasState {
             pointer.motion(self, None, &MotionEvent { location, serial, time: 0 });
             pointer.frame(self);
         }
+        // Drop any CLIENT-provided cursor surface — the DRM path composites
+        // `cursor_status` topmost without consulting `locked`, so a stale
+        // (arbitrarily large) client cursor would draw over the lock screen
+        // and be acknowledged as part of the "locked" frame. Reset to the
+        // trusted named cursor; only the locker can set a new one afterwards
+        // (set_cursor needs pointer focus, which only lock surfaces get).
+        self.cursor_status = smithay::input::pointer::CursorImageStatus::default_named();
         // Protocol barrier: the `locked` event may only be sent once a locked
         // frame (blank or lock surface) has been PRESENTED on every output —
         // `locked = true` alone only affects the NEXT render, and rendering is
