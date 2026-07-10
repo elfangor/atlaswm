@@ -16,9 +16,19 @@ nix develop -c cargo run -p atlaswm    # nested compositor window
 ```sh
 nix develop -c cargo test --workspace
 nix develop -c cargo clippy --workspace --all-targets   # must be warning-clean
+nix develop -c cargo fmt --all -- --check               # rustfmt.toml is checked in
 ```
 
-Both must pass. Clippy is treated as a hard gate, not advice.
+All three must pass. Clippy is treated as a hard gate, not advice.
+
+The same gate runs automatically on push via the committed hook — enable it
+once per clone:
+
+```sh
+git config core.hooksPath .githooks
+```
+
+(`git push --no-verify` bypasses it in an emergency.)
 
 ## Where to put logic, and how to test it
 
