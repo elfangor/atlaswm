@@ -9,6 +9,18 @@ through daily use**, not per-item checklists — so "shipped" here does not impl
 a formal acceptance pass.
 
 ## 2026-07-10
+- **Popup grabs** (`3196a18`) — the M2-era TODO closed: xdg popup grabs now go
+  through smithay's PopupKeyboardGrab/PopupPointerGrab, so context menus
+  dismiss on an outside click and keyboard input routes into menus (nested
+  menus re-grab; foreign grabs dismiss the chain). Never granted while the
+  session is locked. Needs nested + daily-use validation.
+- **Tooling decisions** (user-picked): rustfmt adopted with
+  `use_small_heuristics = "Max"` + one-time reformat (`b67faa2`); committed
+  `.githooks/pre-push` runs test/clippy/fmt via the flake (`d855f2b` —
+  `git config core.hooksPath .githooks` once per clone); memmap2 bumped +
+  cargo-audit in the dev shell with the two build-time-only quick-xml
+  advisories as justified ignores in `.cargo/audit.toml` (`6ccc504`).
+  Idle-inhibit visibility deliberately left as-is (user decision).
 - **External-review hardening pass** — six fixes from a verified third-party
   review (analysis in session; each with a TDD'd pure core where one exists):
   - **ext-session-lock ack barrier** — `locked` is now sent only after a frame
