@@ -8,6 +8,33 @@ Status note: items are recorded here once shipped. atlaswm is **validated
 through daily use**, not per-item checklists — so "shipped" here does not imply
 a formal acceptance pass.
 
+## 2026-07-10
+- **External-review hardening pass** — six fixes from a verified third-party
+  review (analysis in session; each with a TDD'd pure core where one exists):
+  - **ext-session-lock ack barrier** — `locked` is now sent only after a frame
+    rendered while locked has been *presented* on every output (`lockack`
+    module; DRM tags the queued frame and confirms on its vblank, winit on
+    submit, teardown drains). Previously it was acked instantly with no render
+    scheduled, so a stalled locker could leave the desktop visible while
+    "locked". `7f900ee`
+  - **VT-switch works while locked** — `KeyAction::allowed_while_locked`
+    (VtSwitch only) carved through both locked guards; the promised stuck-locker
+    recovery now actually exists. `c5caef4`
+  - **Hotplug connectivity ≠ crtc assignability** — `hotplug_rescan` no longer
+    treats "got no crtc assignment" as "unplugged" (it tore down live monitors
+    when connected ≥ free crtcs, and could flake bringing up an extra monitor);
+    pure `hotplug_diff` by connector name, vanished torn down before newcomers
+    are assigned, survivors never re-assigned. `bf6af2b`
+  - **restore-session.sh injection** — client-controlled app-ids no longer
+    reach `sh -c`; default path demands a plain executable name and execs
+    directly (verified with a crafted malicious session file). `2b167dd`
+  - **Screencopy: unplug fails parked captures** (`ee3660d`) and **checked
+    region arithmetic** (adversarial i32 coords panicked debug builds; a
+    wrapped sum could *pass* release bounds) (`5e59af3`).
+  - Deliberately deferred: idle-inhibit visibility semantics (design question —
+    what does "visible" mean on an infinite canvas?), winit render unwraps
+    (dev-only fail-fast), CI + rustfmt decision, lockfile refresh.
+
 ## 2026-06-26
 - **Monitor hotplug** — connector add/remove now handled at runtime. The model
   is: planes are the persistent scene; outputs are cameras. Unplugging a monitor
