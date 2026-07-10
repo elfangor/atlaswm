@@ -34,6 +34,21 @@ a formal acceptance pass.
   - Deliberately deferred: idle-inhibit visibility semantics (design question —
     what does "visible" mean on an infinite canvas?), winit render unwraps
     (dev-only fail-fast), CI + rustfmt decision, lockfile refresh.
+- **Re-review round (same day)** — the reviewer verified the six fixes complete
+  and found four follow-ups on the new code, all confirmed and fixed:
+  - **Client cursor over the lock screen** — `lock()` now resets
+    `cursor_status` to the trusted named cursor (a pre-lock client cursor
+    surface composited over the lock frame and was acked as secure). `ba792e6`
+  - **Locker death pre-ack soft-brick** — smithay fires no handler for a
+    pre-locked destroy/disconnect; the ack paths refuse dead lockers and a
+    1 Hz `maybe_cancel_dead_lock` cancels + restores. Post-ack death still
+    keeps the session locked (protocol requirement). `ba792e6`
+  - **Lock barrier × hotplug** — `LockAck::output_added` registers incoming
+    connectors before teardown so a monitor swap can't complete the ack early;
+    failed bring-ups are drained. `0da0e0b`
+  - **DRM read errors ≠ disconnection** — `connected_connectors` returns
+    `Result`; an incomplete enumeration aborts the rescan instead of blanking
+    live monitors. `0da0e0b`
 
 ## 2026-06-26
 - **Monitor hotplug** — connector add/remove now handled at runtime. The model
