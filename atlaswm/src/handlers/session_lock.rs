@@ -78,6 +78,38 @@ impl SessionLockHandler for AtlasState {
 
     fn lock(&mut self, confirmation: SessionLocker) {
         self.locked = true;
+        let serial = SERIAL_COUNTER.next_serial();
+        // FIRST: forcibly end every client grab, BEFORE any focus change.
+        // smithay's PopupKeyboardGrab silently IGNORES set_focus while its
+        // grab is active — so with a context menu open at lock time, the
+        // focus clearing below (and the later focus to the lock surface)
+        // would be swallowed and keys typed at the "lock screen" would keep
+        // flowing to the pre-lock popup client. Dismiss the popup chain
+        // server-side (popup_done, same path as click-outside), then unset
+        // the seat-level keyboard/pointer/touch grabs explicitly — nothing
+        // else flushes an ended grab until the next input event, which must
+        // not be the user's password. Also cancels a mid-drag move/resize.
+        //
+        // Live regression test (not unit-testable — needs a real seat):
+        // open a GTK/Firefox context menu, trigger the lock with it open,
+        // confirm the menu is dismissed and typing reaches only the locker.
+        if let Some(mut grab) = self.active_popup_grab.take() {
+            grab.ungrab(smithay::desktop::PopupUngrabStrategy::All);
+        }
+        let keyboard = self.seat.get_keyboard().unwrap();
+        if keyboard.is_grabbed() {
+            keyboard.unset_grab(self);
+        }
+        if let Some(pointer) = self.seat.get_pointer() {
+            if pointer.is_grabbed() {
+                pointer.unset_grab(self, serial, 0);
+            }
+        }
+        if let Some(touch) = self.seat.get_touch() {
+            if touch.is_grabbed() {
+                touch.unset_grab(self);
+            }
+        }
         // While locked, touch goes only to the lock surface without the
         // normal-view TouchUp bookkeeping; drop any in-flight touch so fingers
         // held across the lock don't strand a phantom latch on unlock.
@@ -85,8 +117,6 @@ impl SessionLockHandler for AtlasState {
         // Drop keyboard focus from windows immediately; the lock surface takes
         // it when it arrives. While locked, keys are forwarded (no binds), so a
         // null focus means keystrokes go nowhere until the locker is up.
-        let keyboard = self.seat.get_keyboard().unwrap();
-        let serial = SERIAL_COUNTER.next_serial();
         keyboard.set_focus(self, None, serial);
         // Drop POINTER focus too — keyboard alone isn't enough. ext-session-lock
         // requires input to reach only lock surfaces; the locked button path

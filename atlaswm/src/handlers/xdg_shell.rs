@@ -251,6 +251,10 @@ impl XdgShellHandler for AtlasState {
                     // dismisses the chain on a click outside it.
                     pointer.set_grab(self, PopupPointerGrab::new(&grab), serial, Focus::Keep);
                 }
+                // Retain the grab so `lock()` can dismiss the chain: an
+                // active PopupKeyboardGrab ignores set_focus, so entering the
+                // locked state must forcibly end it first (session_lock.rs).
+                self.active_popup_grab = Some(grab);
                 self.trace.log("popup grab granted");
             }
             Err(err) => {

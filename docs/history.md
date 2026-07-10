@@ -9,6 +9,17 @@ through daily use**, not per-item checklists — so "shipped" here does not impl
 a formal acceptance pass.
 
 ## 2026-07-10
+- **Lock × popup-grab fix** — popup grabs introduced a lock regression:
+  smithay's `PopupKeyboardGrab` ignores `set_focus` while active, so locking
+  with a context menu open left keyboard input flowing to the pre-lock popup
+  client (the lock handler's focus clearing was silently swallowed). `lock()`
+  now FIRST dismisses the retained popup chain (`state.active_popup_grab`,
+  `ungrab(All)` — same popup_done path as click-outside) and forcibly unsets
+  the seat keyboard/pointer/touch grabs (also cancelling a mid-drag
+  move/resize) before any focus change. VT-switch recovery and the deferred
+  ack barrier are unchanged. Not unit-testable (needs a real seat) — live
+  test: open a GTK/Firefox menu, lock with it open, confirm the menu dismisses
+  and typing reaches only the locker.
 - **Popup grabs** (`3196a18`) — the M2-era TODO closed: xdg popup grabs now go
   through smithay's PopupKeyboardGrab/PopupPointerGrab, so context menus
   dismiss on an outside click and keyboard input routes into menus (nested

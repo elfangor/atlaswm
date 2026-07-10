@@ -219,6 +219,13 @@ pub struct AtlasState {
     /// Lock surfaces by output connector name (one per output the locker
     /// covers). Cleared on unlock.
     pub lock_surfaces: Vec<(String, LockSurface)>,
+    /// The active xdg popup grab, retained so `lock()` can dismiss the popup
+    /// chain server-side: smithay's `PopupKeyboardGrab` IGNORES `set_focus`
+    /// while active, so without ending the grab first the lock handler's
+    /// focus clearing would be silently swallowed and keys typed at the lock
+    /// screen would keep flowing to the pre-lock popup client. Stale entries
+    /// (grab already ended by dismissal) are harmless — `ungrab` no-ops.
+    pub active_popup_grab: Option<smithay::desktop::PopupGrab<AtlasState>>,
     /// Deferred ext-session-lock acknowledgment: the protocol's `locked` event
     /// may only be sent once a locked frame (blank or lock surface) has been
     /// PRESENTED on every output, so the `SessionLocker` is held here with the
@@ -656,6 +663,7 @@ impl AtlasState {
             session_lock_state,
             locked: false,
             lock_surfaces: Vec::new(),
+            active_popup_grab: None,
             pending_lock_ack: None,
             layer_shell_state,
             popups,
