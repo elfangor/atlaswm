@@ -2,8 +2,9 @@
 //!
 //! While `state.locked` is true the render paths draw ONLY the lock surfaces
 //! (or black for an output the locker hasn't covered yet) and input is routed
-//! only to them (no compositor binds) — see `winit::lock_elements`, the render
-//! call sites, and the `locked` guards in `input.rs`. Unlock restores normal
+//! only to them (no compositor binds except VT-switch) — see
+//! `winit::lock_elements`, the render call sites, and the `locked` guards in
+//! `input.rs` (`KeyAction::allowed_while_locked`). Unlock restores normal
 //! rendering and focus. VT-switch always works as a last-resort recovery.
 
 use smithay::delegate_session_lock;

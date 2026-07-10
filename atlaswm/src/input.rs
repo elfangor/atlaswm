@@ -227,6 +227,18 @@ pub enum KeyAction {
     UnlockPointer,
 }
 
+impl KeyAction {
+    /// Whether this action may run while the session is locked
+    /// (ext-session-lock). Locked means the compositor matches NO binds —
+    /// keys go to the locker — with ONE exception: VT switching stays live,
+    /// so a stuck or crashed locker can always be escaped from another TTY
+    /// (the last-resort recovery session_lock.rs promises). Everything else
+    /// (spawn, quit, layout, IPC verbs) stays rejected.
+    pub fn allowed_while_locked(&self) -> bool {
+        matches!(self, KeyAction::VtSwitch(_))
+    }
+}
+
 /// Who asked for an action — keybind or IPC client. Only the action
 /// trace cares (its line prefix), the dispatch is identical.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -628,9 +640,25 @@ impl AtlasState {
                     |state, modifiers, handle| {
                         // While the session is locked the compositor matches NO
                         // binds — every key (press and release) goes straight to
-                        // the focused lock surface so the user can type. Recover
-                        // a stuck locker with a VT switch.
+                        // the focused lock surface so the user can type. ONE
+                        // exception: a bind resolving to VtSwitch still fires
+                        // (allowed_while_locked), so a stuck or crashed locker
+                        // can always be escaped from another TTY.
                         if state.locked {
+                            if key_state == KeyState::Pressed {
+                                let raw = handle
+                                    .raw_latin_sym_or_raw_current_sym()
+                                    .unwrap_or_else(|| handle.modified_sym());
+                                if let Some(action) =
+                                    state.config.lookup_bind(modifiers, raw, state.is_session())
+                                {
+                                    if action.allowed_while_locked() {
+                                        return FilterResult::Intercept(SubmapInput::Action(
+                                            action,
+                                        ));
+                                    }
+                                }
+                            }
                             return FilterResult::Forward;
                         }
                         if key_state == KeyState::Pressed {
@@ -1269,8 +1297,10 @@ impl AtlasState {
             return;
         }
         // While locked, no action runs — not even from an IPC client (keybinds
-        // are already swallowed by the locked guard in the key filter).
-        if self.locked {
+        // are already swallowed by the locked guard in the key filter) — except
+        // the VT-switch escape hatch (allowed_while_locked): the TTY/greeter it
+        // lands on does its own auth, so nothing is bypassed.
+        if self.locked && !action.allowed_while_locked() {
             return;
         }
         // In overview, only navigation verbs act; everything else is inert
@@ -1723,5 +1753,23 @@ impl AtlasState {
         // schedule for key-dispatched ones) — incl. viewport pans/zooms that
         // change pixels without `sync_layout`.
         self.schedule_render();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::KeyAction;
+
+    #[test]
+    fn vt_switch_is_allowed_while_locked() {
+        assert!(KeyAction::VtSwitch(3).allowed_while_locked());
+    }
+
+    #[test]
+    fn other_actions_are_rejected_while_locked() {
+        assert!(!KeyAction::Quit.allowed_while_locked());
+        assert!(!KeyAction::Close.allowed_while_locked());
+        assert!(!KeyAction::SpawnCmd("sh".into()).allowed_while_locked());
+        assert!(!KeyAction::UnlockPointer.allowed_while_locked());
     }
 }
