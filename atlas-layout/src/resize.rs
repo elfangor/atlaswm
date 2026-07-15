@@ -439,14 +439,16 @@ impl Layout {
                 Some((Point { x: bbox.x, y }, Point { x: bbox.x + bbox.w, y }))
             }
             SeamTarget::CellBoundary { a, b, .. } => {
-                let ra = self.rect_of(*a)?;
-                self.rect_of(*b)?; // pair must still exist
+                let map = self.placement_map();
+                let ra = *map.get(a)?;
+                map.get(b)?; // pair must still exist
                 let y = ra.y + ra.h;
                 Some((Point { x: ra.x, y }, Point { x: ra.x + ra.w, y }))
             }
             SeamTarget::SplitBoundary { a, b, horizontal, .. } => {
-                let ra = self.rect_of(*a)?;
-                self.rect_of(*b)?;
+                let map = self.placement_map();
+                let ra = *map.get(a)?;
+                map.get(b)?;
                 if *horizontal {
                     let x = ra.x + ra.w;
                     Some((Point { x, y: ra.y }, Point { x, y: ra.y + ra.h }))

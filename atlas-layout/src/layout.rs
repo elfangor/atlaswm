@@ -865,10 +865,11 @@ impl Layout {
         let horizontal = matches!(dir, Dir::Left | Dir::Right);
         let mut leaves = Vec::new();
         visible_leaves(node, &mut leaves);
+        let map = self.placement_map();
         leaves
             .into_iter()
             .min_by_key(|&id| {
-                let r = self.rect_of(id).unwrap_or(Rect::new(0, 0, 0, 0));
+                let r = map.get(&id).copied().unwrap_or(Rect::new(0, 0, 0, 0));
                 // Primary: how flush the leaf is against the entry edge along
                 // the move axis (smaller = closer). Secondary: cross-axis
                 // distance from the cursor. Leaves sharing the entry edge tie
