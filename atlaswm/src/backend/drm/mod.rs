@@ -1311,26 +1311,21 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
         if lock.is_some() || fs_window.is_some() || attached == state.active {
             None
         } else {
-            state.planes.iter().find(|p| p.id == attached).map(|plane| {
-                // Same gaps + borders as the active plane (`sync_layout`), so this
-                // monitor looks identical whether or not it is the active one — no
-                // window shift / border toggle when the pointer crosses to it.
-                let (placed, strips) = crate::state::decorate(
-                    &plane.layout,
-                    state.config.gaps,
-                    state.config.border_width,
-                    state.config.border_focus,
-                    state.config.border_unfocused,
-                    state.config.border_float,
-                    state.fullscreen,
-                    state.config.tab_active,
-                    state.config.tab_inactive,
-                );
+            // Reuse the decoration `sync_layout` cached for this plane (PERF-03)
+            // instead of re-running `decorate` (two layout walks + fresh
+            // SolidColorBuffers) every frame. Same gaps + borders as the active
+            // plane, so the monitor looks identical whether or not it's active.
+            // Cloning the cached `strips` reuses their SolidColorBuffers (stable
+            // Ids → no per-frame over-damage); only the Window handles are cloned
+            // here (cheap Arc bumps).
+            state.plane_decorations.get(&attached).map(|(placed, strips)| {
                 let placements = placed
-                    .into_iter()
-                    .filter_map(|(id, rect)| state.window_for(id).cloned().map(|w| (id, w, rect)))
+                    .iter()
+                    .filter_map(|(id, rect)| {
+                        state.window_for(*id).cloned().map(|w| (*id, w, *rect))
+                    })
                     .collect();
-                (placements, strips)
+                (placements, strips.clone())
             })
         };
 

@@ -387,6 +387,12 @@ pub struct AtlasState {
     /// Compositor-drawn solids (tab strips, float borders) in plane
     /// coordinates, rebuilt by sync_layout.
     pub tab_strips: Vec<(atlas_layout::Point, SolidColorBuffer)>,
+    /// Decorations (placed windows + strip buffers) for planes shown on a
+    /// NON-active output, so the DRM render of a divergent monitor reuses a
+    /// prebuilt result instead of re-running `decorate` every frame (PERF-03).
+    /// Rebuilt each `sync_layout`, keyed by `PlaneId` — same invalidation as
+    /// `tab_strips`.
+    pub plane_decorations: std::collections::HashMap<PlaneId, Decoration>,
     /// At most one window covers the output; it keeps its layout slot.
     pub fullscreen: Option<WindowId>,
     /// Live left/top-edge float resize: the far edge to glue the float
@@ -712,6 +718,7 @@ impl AtlasState {
             next_insert: InsertMode::default(),
             children: Vec::new(),
             tab_strips: Vec::new(),
+            plane_decorations: std::collections::HashMap::new(),
             fullscreen: None,
             pending_float_anchor: None,
             drag_resize: None,
@@ -3023,6 +3030,37 @@ impl AtlasState {
         // `decorate` above, in plane coordinates; the renderer subtracts the
         // viewport.
         self.tab_strips = decoration;
+
+        // Cache decorations for planes shown on NON-active outputs (PERF-03): the
+        // DRM render of a divergent monitor then reuses a prebuilt (placed,
+        // strips) instead of re-running `decorate` (two layout walks + fresh
+        // SolidColorBuffers) every frame. Rebuilt here, so the cached buffers
+        // keep stable Ids between actions → no per-frame over-damage. Only the
+        // divergent planes are built; the active plane renders from the Space.
+        let mut plane_decos: std::collections::HashMap<PlaneId, Decoration> =
+            std::collections::HashMap::new();
+        for o in &self.outputs {
+            if o.attached == self.active || plane_decos.contains_key(&o.attached) {
+                continue;
+            }
+            if let Some(plane) = self.planes.iter().find(|p| p.id == o.attached) {
+                plane_decos.insert(
+                    o.attached,
+                    decorate(
+                        &plane.layout,
+                        self.config.gaps,
+                        self.config.border_width,
+                        self.config.border_focus,
+                        self.config.border_unfocused,
+                        self.config.border_float,
+                        self.fullscreen,
+                        self.config.tab_active,
+                        self.config.tab_inactive,
+                    ),
+                );
+            }
+        }
+        self.plane_decorations = plane_decos;
 
         if !self.outputs.is_empty() {
             if let (Some(os), Some(vp)) = (self.active_output_state(), self.viewport()) {
