@@ -1826,6 +1826,7 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
     // `state.backend` (which roots `device.renderer`), so both borrow at once
     // (same pattern as state.space/tab_strips above). `elements` and `output`
     // are locals still in scope.
+    let had_pending_screencopy = !state.screencopy_pending.is_empty();
     crate::screencopy::service_screencopy(
         &mut device.renderer,
         &output,
@@ -1833,7 +1834,13 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
         cursor_count,
         &mut state.screencopy_pending,
     );
-    let _ = state.display_handle.flush_clients();
+    // Only the screencopy `ready` events `service_screencopy` may have just
+    // queued need prompt delivery; the end-of-frame flush below covers
+    // everything else. On the common no-capture frame (no active screencast)
+    // skip this extra full client flush. (PERF-14.)
+    if had_pending_screencopy {
+        let _ = state.display_handle.flush_clients();
+    }
 
     // Frame callbacks after ANY successful composite (`render_ok`), empty
     // frames included — NOT only presented/damaged ones. A callback-driven
