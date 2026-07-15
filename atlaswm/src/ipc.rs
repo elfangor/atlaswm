@@ -3,13 +3,20 @@
 //! and every client are calloop sources — single-threaded, no locks.
 //! Wire types live in atlas-ipc; this module is dispatch + fan-out.
 
+use std::cell::Cell;
 use std::collections::VecDeque;
 use std::io::{Read, Write};
 use std::os::unix::net::{UnixListener, UnixStream};
+use std::rc::Rc;
+use std::time::Duration;
 
 use atlas_ipc::{AnchorInfo, Event, MarkInfo, PlaneInfo, Request, Response, TagInfo, WindowInfo};
 use atlas_layout::{Layout, WindowId};
-use smithay::reexports::calloop::{generic::Generic, Interest, LoopHandle, Mode, PostAction};
+use smithay::reexports::calloop::{
+    generic::Generic,
+    timer::{TimeoutAction, Timer},
+    Interest, LoopHandle, Mode, PostAction, RegistrationToken,
+};
 
 use crate::state::AtlasState;
 
@@ -229,7 +236,16 @@ pub fn init(state: &mut AtlasState, loop_handle: &LoopHandle<'static, AtlasState
     state.ipc.path = Some(path.clone());
 
     let handle = loop_handle.clone();
-    if let Err(e) = loop_handle.insert_source(
+    // On fd exhaustion (EMFILE/ENFILE) the pending connection can't be drained,
+    // so this Level-triggered source's fd stays readable and calloop would
+    // re-fire it every loop iteration — a 100% CPU spin plus a per-iteration log
+    // flood — until fds free up. Instead we DISABLE the source and re-enable it
+    // after a 1s backoff, so accept is retried at most once a second (BUG-17).
+    // The callback learns its own token via `accept_token`, set right after
+    // `insert_source` returns (before any event is dispatched).
+    let accept_token: Rc<Cell<Option<RegistrationToken>>> = Rc::new(Cell::new(None));
+    let token_for_cb = accept_token.clone();
+    let insert = loop_handle.insert_source(
         Generic::new(listener, Interest::READ, Mode::Level),
         move |_, listener, data| {
             // Accept every pending client; register each as its own source.
@@ -251,20 +267,36 @@ pub fn init(state: &mut AtlasState, loop_handle: &LoopHandle<'static, AtlasState
                     }
                     Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => break,
                     Err(e) => {
-                        // Level mode will re-fire; warn beats a silent
-                        // 100% CPU spin on EMFILE and friends.
-                        tracing::warn!("IPC accept error: {e}");
+                        // fd exhaustion and friends: disable the source and
+                        // re-enable it after a backoff so we stop hammering.
+                        tracing::warn!("IPC accept error, backing off 1s: {e}");
+                        if let Some(token) = token_for_cb.get() {
+                            let _ = data.loop_handle.insert_source(
+                                Timer::from_duration(Duration::from_secs(1)),
+                                move |_, _, data: &mut AtlasState| {
+                                    let _ = data.loop_handle.enable(&token);
+                                    TimeoutAction::Drop
+                                },
+                            );
+                            return Ok(PostAction::Disable);
+                        }
+                        // Token not recorded yet (can't happen post-startup) —
+                        // fall back to Continue rather than a permanent disable.
                         break;
                     }
                 }
             }
             Ok(PostAction::Continue)
         },
-    ) {
-        tracing::warn!("IPC disabled, accept source failed: {e}");
-        state.ipc.path = None;
-        let _ = std::fs::remove_file(&path);
-        return;
+    );
+    match insert {
+        Ok(token) => accept_token.set(Some(token)),
+        Err(e) => {
+            tracing::warn!("IPC disabled, accept source failed: {e}");
+            state.ipc.path = None;
+            let _ = std::fs::remove_file(&path);
+            return;
+        }
     }
     tracing::info!("IPC listening on {}", path.display());
 }
