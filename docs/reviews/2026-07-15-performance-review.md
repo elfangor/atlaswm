@@ -32,11 +32,11 @@ regimes**, not the idle baseline:
 | ID | Sev | Area | Item | Status |
 |----|-----|------|------|--------|
 | PERF-01 | 🟡 med | scheduling | Any animation re-renders **every** output every frame, not just the animating one | ✅ fixed 2026-07-15 (pending live check) |
-| PERF-02 | 🟡 low | render/frame | O(on-screen × total-windows) window→id lookup in the size/open-anim render path | ☐ todo |
+| PERF-02 | 🟡 low | render/frame | O(on-screen × total-windows) window→id lookup in the size/open-anim render path | ✅ fixed 2026-07-15 |
 | PERF-03 | 🟡 med | render/frame | Divergent-output decoration + window clones recomputed every frame (no cache) | ☐ todo |
 | PERF-04 | 🟡 low | render/frame | Linear `window_for()` scans in per-frame animation helpers | ☐ todo |
-| PERF-05 | 🟡 low | sync_layout | Float z-order pass re-walks the whole layout instead of reusing placements | ☐ todo |
-| PERF-06 | 🟡 low | sync_layout | `reconfigure_x11_positions` recomputes full placements once per X11 window (O(x·n)) | ☐ todo |
+| PERF-05 | 🟡 low | sync_layout | Float z-order pass re-walks the whole layout instead of reusing placements | ✅ fixed 2026-07-15 |
+| PERF-06 | 🟡 low | sync_layout | `reconfigure_x11_positions` recomputes full placements once per X11 window (O(x·n)) | ✅ fixed 2026-07-15 |
 | PERF-07 | 🟡 low | layout-core | `rect_of` does a full-layout rebuild for a single-window lookup | ☐ todo |
 | PERF-08 | 🟡 low | sync_layout | `update_focus` clones every window in the Space into a temp Vec each call | ☐ todo |
 | PERF-09 | 🟡 low | layout-core | `union_of` rebuilds the whole placement list once per window (seam highlight) | ☐ todo |
@@ -44,7 +44,7 @@ regimes**, not the idle baseline:
 | PERF-11 | 🟡 low | input/event | Output-union geometry (mutex-locking) recomputed on every motion event | ☐ todo |
 | PERF-12 | 🟡 low | input/event | `under` surface cloned 2–3× per motion event | ☐ todo |
 | PERF-13 | 🟡 low | input/event | Keyboard-focus lookup + surface clone every motion even though constraints are rare | ☐ todo |
-| PERF-14 | 🟡 low | render/frame | Two full `flush_clients()` passes per frame per output | ☐ todo |
+| PERF-14 | 🟡 low | render/frame | Two full `flush_clients()` passes per frame per output | ✅ fixed 2026-07-15 |
 | PERF-15 | 🟡 low | scheduling | `PaceRepaint` inserts a fresh calloop Timer source (boxed closure) every empty frame | ☐ todo |
 
 **Suggested tackle order:** PERF-01 (highest impact; extends the `fa8ba69` fix)
@@ -158,6 +158,10 @@ decoration cache) → PERF-11..15 (small per-event / per-frame wins).
   the SMELL-B index), turning each frame into O(total) build + O(on_screen)
   lookups.
 - **Confidence:** high.
+- **✅ Fixed 2026-07-15 (2f84ed8):** one-shot `HashMap<&Window, WindowId>` before
+  the loop; O(1) lookup. Scoped `#[allow(clippy::mutable_key_type)]` (Window
+  hashes on its immutable id). Superseded by SMELL-B if that index lands. 417
+  tests green.
 
 ## PERF-04 — Linear `window_for()` scans in per-frame animation helpers
 
@@ -187,6 +191,9 @@ decoration cache) → PERF-11..15 (small per-event / per-frame wins).
   `!state.screencopy_pending.is_empty()` so the common no-capture frame flushes
   once.
 - **Confidence:** high.
+- **✅ Fixed 2026-07-15 (aab6f2e):** gated the post-screencopy flush on a
+  pending-capture flag; screencopy latency unchanged, redundant flush skipped
+  on no-capture frames.
 
 ---
 
@@ -224,6 +231,8 @@ decoration cache) → PERF-11..15 (small per-event / per-frame wins).
   since. Plus `is_floating(id)` (O(floats)) per placement. **Instance of SMELL-A.**
 - **Fix:** iterate the already-captured `placements` slice instead of recomputing.
 - **Confidence:** high.
+- **✅ Fixed 2026-07-15 (e92b157):** loop over the in-scope `&placements` (only
+  ids needed; layout unmutated since `decorate`). Drops the second walk + allocs.
 
 ## PERF-06 — `reconfigure_x11_positions` recomputes full placements per X11 window (O(x·n))
 
@@ -237,6 +246,8 @@ decoration cache) → PERF-11..15 (small per-event / per-frame wins).
 - **Fix:** compute placements once before the loop (index into a
   `HashMap<WindowId, Rect>` for large planes) → O(n + x).
 - **Confidence:** high.
+- **✅ Fixed 2026-07-15 (e92b157):** hoisted the active plane's placements into a
+  `HashMap<WindowId, Rect>` before the loop; non-active-plane fallback kept.
 
 ## PERF-08 — `update_focus` clones every window in the Space each call
 
