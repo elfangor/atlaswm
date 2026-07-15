@@ -617,6 +617,26 @@ impl Layout {
         self.placements().into_iter().find(|(w, _)| *w == id).map(|(_, r)| r)
     }
 
+    /// One placement walk → a `WindowId`→`Rect` map for O(1) repeated lookups.
+    /// Prefer this over calling `rect_of` in a loop.
+    pub fn placement_map(&self) -> std::collections::HashMap<WindowId, Rect> {
+        self.placements().into_iter().collect()
+    }
+
+    /// Bounding box (plane coords) of the placed windows in `ids`, computed in a
+    /// single placement walk. `None` if none of the ids are currently placed
+    /// (e.g. all hidden tabs). O(N + k) vs. O(N·k) for `rect_of` per id.
+    pub fn union_rect(&self, ids: &[WindowId]) -> Option<Rect> {
+        let map = self.placement_map();
+        ids.iter().filter_map(|id| map.get(id).copied()).reduce(|acc, r| {
+            let x = acc.x.min(r.x);
+            let y = acc.y.min(r.y);
+            let right = (acc.x + acc.w).max(r.x + r.w);
+            let bottom = (acc.y + acc.h).max(r.y + r.h);
+            Rect { x, y, w: right - x, h: bottom - y }
+        })
+    }
+
     /// Id of the window at clamped structural position (r, c, i), if any.
     fn window_at_clamped(&self, r: usize, c: usize, i: usize) -> Option<WindowId> {
         let row = self.rows.get(r.min(self.rows.len().checked_sub(1)?))?;
@@ -1647,6 +1667,49 @@ mod tests {
         let _a = l.insert_window(); // col 0: 0..640 x 0..720
         let _b = l.insert_window(); // col 1: 640..1280 x 0..720
         assert_eq!(l.content_bbox(), Some(Rect::new(0, 0, 1280, 720)));
+    }
+
+    #[test]
+    fn placement_map_matches_rect_of() {
+        let mut l = layout();
+        let a = l.insert_window();
+        let b = l.insert_window();
+        let map = l.placement_map();
+        assert_eq!(map.len(), 2);
+        assert_eq!(map.get(&a).copied(), l.rect_of(a));
+        assert_eq!(map.get(&b).copied(), l.rect_of(b));
+    }
+
+    #[test]
+    fn union_rect_bounds_a_two_window_row() {
+        let mut l = layout();
+        let a = l.insert_window();
+        let b = l.insert_window();
+        assert_eq!(l.union_rect(&[a, b]), Some(Rect::new(0, 0, 1280, 720)));
+    }
+
+    #[test]
+    fn union_rect_single_id_is_that_rect() {
+        let mut l = layout();
+        let _a = l.insert_window();
+        let b = l.insert_window();
+        assert_eq!(l.union_rect(&[b]), l.rect_of(b));
+    }
+
+    #[test]
+    fn union_rect_empty_slice_is_none() {
+        let mut l = layout();
+        l.insert_window();
+        assert_eq!(l.union_rect(&[]), None);
+    }
+
+    #[test]
+    fn union_rect_skips_unplaced_ids() {
+        let mut l = layout();
+        let a = l.insert_window();
+        let ghost = WindowId::from_raw(999_999);
+        assert_eq!(l.union_rect(&[a, ghost]), l.rect_of(a));
+        assert_eq!(l.union_rect(&[ghost]), None);
     }
 
     #[test]
