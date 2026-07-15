@@ -249,7 +249,13 @@ pub fn init_winit(
                     let size_scales = state.window_size_scales(now);
                     let open_scales = state.window_open_scales(now);
                     let backend = state.backend.as_mut().unwrap().winit_mut();
-                    let (renderer, mut framebuffer) = backend.bind().unwrap();
+                    let (renderer, mut framebuffer) = match backend.bind() {
+                        Ok(bound) => bound,
+                        Err(err) => {
+                            tracing::warn!("winit bind failed, skipping frame: {err}");
+                            return;
+                        }
+                    };
                     let elements = if let Some(lock) = lock {
                         lock_elements(renderer, lock.as_ref(), scale)
                     } else if let Some(ref w) = fs_window {
@@ -289,15 +295,16 @@ pub fn init_winit(
                     };
                     // age 0 = full redraw every frame, exactly what the
                     // old render_output call passed.
-                    damage_tracker
-                        .render_output(
-                            renderer,
-                            &mut framebuffer,
-                            0,
-                            &elements,
-                            [0.1, 0.1, 0.1, 1.0],
-                        )
-                        .unwrap();
+                    if let Err(err) = damage_tracker.render_output(
+                        renderer,
+                        &mut framebuffer,
+                        0,
+                        &elements,
+                        [0.1, 0.1, 0.1, 1.0],
+                    ) {
+                        tracing::warn!("winit render_output failed, skipping frame: {err}");
+                        return;
+                    }
                 } else {
                     // OVERVIEW: render every plane scaled into a grid cell.
                     // Each plane's windows render via Window::render_elements
@@ -459,7 +466,13 @@ pub fn init_winit(
                             Vec::new()
                         };
                     let (renderer, mut framebuffer) =
-                        state.backend.as_mut().unwrap().winit_mut().bind().unwrap();
+                        match state.backend.as_mut().unwrap().winit_mut().bind() {
+                            Ok(bound) => bound,
+                            Err(err) => {
+                                tracing::warn!("winit bind failed, skipping frame: {err}");
+                                return;
+                            }
+                        };
                     let mut elements: Vec<ZoomedElement> = Vec::new();
 
                     // Labels topmost (above the frame + windows), so they're readable.
@@ -553,18 +566,24 @@ pub fn init_winit(
                     // the wallpaper instead of the clear colour.
                     elements.extend(crate::render::overview_backdrop(renderer, &output, scale));
 
-                    damage_tracker
-                        .render_output(
-                            renderer,
-                            &mut framebuffer,
-                            0,
-                            &elements,
-                            [0.05, 0.05, 0.07, 1.0],
-                        )
-                        .unwrap();
+                    if let Err(err) = damage_tracker.render_output(
+                        renderer,
+                        &mut framebuffer,
+                        0,
+                        &elements,
+                        [0.05, 0.05, 0.07, 1.0],
+                    ) {
+                        tracing::warn!("winit render_output failed, skipping frame: {err}");
+                        return;
+                    }
                 }
 
-                state.backend.as_mut().unwrap().winit_mut().submit(Some(&[damage])).unwrap();
+                if let Err(err) =
+                    state.backend.as_mut().unwrap().winit_mut().submit(Some(&[damage]))
+                {
+                    tracing::warn!("winit submit failed, skipping frame: {err}");
+                    return;
+                }
 
                 // ext-session-lock ack: the buffer just submitted was rendered
                 // while locked, so only locked content (blank or lock surface)
