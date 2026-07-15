@@ -12,6 +12,16 @@ including a fuzz pass (3000 seeds × 200 ops, debug asserts live, zero panics).
 Everything serious sits in the recently-shipped hotplug / session-lock /
 multi-output shell paths.
 
+> **Update 2026-07-15** — reconciled against the
+> [2026-07-15 review](2026-07-15-repo-review.md). Since 07-04: **FEAT-01**
+> (popup grabs) and **BUG-10** (screencopy overflow) shipped; **FEAT-04**
+> (pointer accel) and **FEAT-08** (VT-switch binds while locked) are now
+> partial. **BUG-09** and **BUG-11** were reconfirmed by the 07-15 review
+> (still open; BUG-09's mechanism was corrected — the fd is *not* closed, so
+> it's a benign accumulating leak, not a session-kill). **SEC-04** gained a
+> concrete related finding there (BUG-17: accept busy-loop under EMFILE). Rows
+> and sections are annotated inline.
+
 ## Status board
 
 | ID | Sev | Area | Item | Status |
@@ -24,21 +34,21 @@ multi-output shell paths.
 | BUG-06 | 🟠 high | plane/input | Pointer-cross skips `dismiss_scratchpads` → stranded floats | ✅ fixed 2026-07-05 |
 | BUG-07 | 🟠 high | hotplug | Missing `sync_reference_to_active_output` on unplug | ✅ fixed 2026-07-05 |
 | BUG-08 | 🟠 high | lock/scale | Lock surface sized in raw physical pixels | ✅ fixed 2026-07-05 |
-| BUG-09 | 🟡 low | drm | Whole-GPU removal leaks DRM event source | ☐ todo |
-| BUG-10 | 🟡 low | screencopy | Region math overflows `i32` in debug builds | ☐ todo |
-| BUG-11 | 🟡 low | winit (dev) | `bind()/submit().unwrap()` crashes nested dev session | ☐ todo |
+| BUG-09 | 🟡 low | drm | Whole-GPU removal leaks DRM event source | ☐ todo (reconfirmed 07-15) |
+| BUG-10 | 🟡 low | screencopy | Region math overflows `i32` in debug builds | ✅ fixed 2026-07-10 |
+| BUG-11 | 🟡 low | winit (dev) | `bind()/submit().unwrap()` crashes nested dev session | ☐ todo (reconfirmed 07-15) |
 | SEC-02 | 🟡 low | clipboard | `wlr-data-control` readable while locked | ☐ todo |
 | SEC-03 | ℹ️ info | xwayland | Abstract X11 socket not filesystem-gated | ☐ todo |
-| SEC-04 | ℹ️ info | ipc | No cap on concurrent IPC connections | ☐ todo |
+| SEC-04 | ℹ️ info | ipc | No cap on concurrent IPC connections | ☐ todo (see 07-15 BUG-17) |
 | SEC-05 | ℹ️ info | xwayland | `u32→i32` client sizes; no release overflow-checks | ☐ todo |
-| FEAT-01 | ✨ | xdg-shell | Popup grabs are a no-op (only TODO in tree) | ☐ todo |
+| FEAT-01 | ✨ | xdg-shell | Popup grabs are a no-op (only TODO in tree) | ✅ shipped 2026-07-14 |
 | FEAT-02 | ✨ | power | No DPMS / monitor power-off | ☐ todo |
 | FEAT-03 | ✨ | color | No gamma control (night light) | ☐ todo |
-| FEAT-04 | ✨ | input | Zero libinput device config | ☐ todo |
+| FEAT-04 | ✨ | input | Zero libinput device config | ◐ partial (accel shipped 07-06) |
 | FEAT-05 | ✨ | output | Can't set mode/refresh/VRR or disable an output | ☐ todo |
 | FEAT-06 | ✨ | dnd | No drag icon under cursor | ☐ todo |
 | FEAT-07 | ✨ | timing | `wp_presentation` missing | ☐ todo |
-| FEAT-08 | ✨ | lock | No binds allowed while locked | ☐ todo |
+| FEAT-08 | ✨ | lock | No binds allowed while locked | ◐ partial (VT-switch 07-10) |
 | FEAT-09 | ✨ | cursor | `wp_cursor_shape_v1` missing | ☐ todo |
 | FEAT-10 | ✨ | activation | xdg-activation inert; no urgency data source | ☐ todo |
 
@@ -277,6 +287,13 @@ BUG-03..05 (the coupled hotplug cluster, do together) → BUG-08 → feature wor
   ready-with-error the loop spins logging `DrmEvent::Error`.
 - **Fix direction:** `loop_handle.remove(drm_token)` on device removal.
 - **Verify:** GPU-remove path (rare) — reason through + check no error spin.
+- **Still open — reconfirmed 2026-07-15 (→ 07-15 BUG-09):** the token is still
+  leaked. The 07-15 verify pass **corrected the mechanism**: the smithay
+  `DrmDeviceNotifier` holds its *own* `Arc<DrmDeviceInternal>`, so dropping
+  `DeviceData` does **not** close the fd — there is no EBADF/error-spin and no
+  session-kill (the original "loop spins on `DrmEvent::Error`" mechanism is
+  wrong). It's a benign accumulating leak (one fd + source registration per GPU
+  add/remove cycle). Fix unchanged.
 
 ## BUG-10 — Screencopy region math overflows `i32` in debug builds
 
@@ -287,6 +304,12 @@ BUG-03..05 (the coupled hotplug cluster, do together) → BUG-08 → feature wor
 - **Fix direction:** use checked/saturating arithmetic before the validation, or
   validate ranges first.
 - **Verify:** unit test with adversarial region coords.
+- **✅ Resolved 2026-07-10 (5e59af3):** `region_in_output` and the scale
+  conversion now use `checked_add`/`checked_mul` on client-supplied region
+  coords (`screencopy.rs:82-95`) — adversarial coords fail validation instead of
+  panicking in a debug build. (Distinct from 07-15 **BUG-19**, a *different*
+  screencopy defect: the shm path not re-validating the region after a transform
+  change.)
 
 ## BUG-11 — winit `bind()/submit().unwrap()` crashes the nested dev session
 
@@ -296,6 +319,9 @@ BUG-03..05 (the coupled hotplug cluster, do together) → BUG-08 → feature wor
   real session), so low priority.
 - **Fix direction:** log-and-skip the frame instead of unwrapping.
 - **Verify:** dev-session soak; not session-critical.
+- **Still open — reconfirmed 2026-07-15 (→ 07-15 BUG-11):** unchanged; the winit
+  Redraw path still `.unwrap()`s `bind()`/`render_output()`/`submit()`
+  (`winit.rs:252/300/462/564/567`). Dev/nested backend only.
 
 ---
 
@@ -338,6 +364,11 @@ item is **BUG-01/SEC-01** above.
   limit; a same-user process could open many to exhaust fds. Benign under the
   same-user trust boundary; per-message DoS is already well-defended. Optional
   hardening: a max-connections cap.
+- **Related — 2026-07-15 BUG-17:** the accept source is Level-triggered, so once
+  fds *are* exhausted (EMFILE/ENFILE) `accept()` fails without draining the
+  queue and the source busy-loops at 100% CPU, flooding `session.log`. A
+  concrete availability angle on the missing cap — fix both together (backoff or
+  unregister-on-EMFILE + a max-connections cap).
 
 ## SEC-05 — `u32→i32` X11 client sizes; no release overflow-checks (info)
 
@@ -353,7 +384,8 @@ item is **BUG-01/SEC-01** above.
 
 # ✨ Feature gaps (not on the existing roadmap)
 
-Internals are unusually clean — **one** TODO in the whole workspace, no
+Internals are unusually clean — **one** TODO in the whole workspace *(the
+popup-grab TODO — since shipped, see FEAT-01)*, no
 `unimplemented!`/`todo!`, no parsed-but-unhonored config, symmetric IPC. These
 are missing protocols/subsystems, not half-built ones. (Roadmap items —
 close/reflow anims, direct scanout, keybind redesign, per-window screen-share,
@@ -369,6 +401,11 @@ genuinely absent and are **not** repeated here.)
   nested-menu chains. Spec-noncompliant; bites GTK/Firefox menus.
 - **Size:** S–M. smithay's `PopupManager`/`PopupGrab` machinery exists; anvil is
   a ~60-line reference.
+- **✅ Shipped 2026-07-14 (3196a18):** popup grabs implemented — menu dismissal
+  on outside-click, keyboard routing into menus, nested-menu chains. The M2 TODO
+  is gone (`xdg_shell.rs` `grab()` is now a real impl). Follow-up df0b7ed
+  forcibly ends popup grabs before locking (a lock-bypass regression the feature
+  introduced).
 
 ## FEAT-02 — No monitor power management (DPMS)
 
@@ -394,6 +431,12 @@ genuinely absent and are **not** repeated here.)
 - **Impact:** no flat accel profile (directly relevant to PoE2 mouse aim), no
   natural-scroll, no tap-to-click, no scroll speed, no per-device settings.
 - **Size:** M (config section + apply-on-DeviceAdded + reload hook).
+- **◐ Partial (2026-07-06, 1f4c183/ac3f03f/f1d6373):** `input { mouse {} touchpad {} }`
+  with `accel-speed`/`accel-profile` shipped — classified + tracked pointer
+  devices, applied on device-add and re-applied on live reload. Still open:
+  tap-to-click, natural-scroll, scroll speed/method, and the other per-device
+  libinput knobs. (Awaiting the live DRM accel check — see the pointer-accel
+  memory.)
 
 ## FEAT-05 — Output config can't set mode/refresh, VRR, or disable an output
 
@@ -430,6 +473,11 @@ genuinely absent and are **not** repeated here.)
   with `--locked` binds).
 - **Size:** S (a per-bind `allow-when-locked` flag). **Rides on BUG-01's guard** —
   do them together.
+- **◐ Partial (2026-07-10, c5caef4):** the `KeyAction::allowed_while_locked`
+  gate now exists and VT-switch binds fire while locked (the last-resort TTY
+  escape from a stuck locker). Still open: the *user-facing* per-bind
+  `allow-when-locked` flag so volume/brightness/media keys work at the lock
+  screen — today `allowed_while_locked()` hard-returns true only for `VtSwitch`.
 
 ## FEAT-09 — `wp_cursor_shape_v1` missing
 

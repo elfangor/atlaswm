@@ -33,20 +33,19 @@ BUG-10) are noted inline.
 
 | ID | Sev | Area | Item | Status |
 |----|-----|------|------|--------|
-| BUG-12 / SEC-06 | 🟠 high | idle/lock | Dead idle-inhibitor surface never pruned → **auto-lock permanently defeated** | ☐ todo |
+| BUG-12 / SEC-06 | 🟠 high | idle/lock | Dead idle-inhibitor surface never pruned → **auto-lock permanently defeated** | ✅ fixed 2026-07-15 (pending live check) |
 | BUG-13 | 🟡 med | drm | GPU watchdog exits whole session on one failing crtc | ☐ todo |
 | BUG-14 | 🟡 low | lock/ipc | Focus IPC event emitted while locked, contradicting real focus | ☐ todo |
 | BUG-15 | 🟡 low | config/input | Default `Mod+period` (plane-next) unreachable on azerty/fr | ☐ todo |
-| BUG-16 | 🟡 low | input/lock | `drag_resize` not cleared on lock-driven grab teardown → animations die | ☐ todo |
+| BUG-16 | 🟡 low | input/lock | `drag_resize` not cleared on lock-driven grab teardown → animations die | ✅ fixed 2026-07-15 (pending live check) |
 | BUG-17 | 🟡 low | ipc | Accept source busy-loops + floods log under fd exhaustion (EMFILE) | ☐ todo |
 | BUG-09 | 🟡 low | drm | Whole-GPU removal leaks DRM event source (reconfirmed; mechanism refined) | ☐ todo |
 | BUG-18 | 🟡 low | drm | dmabuf + syncobj globals never created if primary GPU arrives via late hotplug | ☐ todo |
 | BUG-19 | 🟡 low | screencopy | shm capture region not re-validated → OOB framebuffer read on transform change | ☐ todo |
 | BUG-11 | 🟡 low | winit (dev) | `bind()/render_output()/submit().unwrap()` aborts nested session (reconfirmed) | ☐ todo |
 
-**Suggested tackle order:** BUG-12 (only item undermining a stated security
-guarantee; small, isolated) → BUG-16 (one-line, restores animations) → BUG-14
-(one-line guard) → the DRM lifecycle cluster BUG-09/BUG-17/BUG-18 (all in
+**Suggested tackle order:** ~~BUG-12~~ ✅ → ~~BUG-16~~ ✅ (both done 2026-07-15) →
+BUG-14 (one-line guard) → the DRM lifecycle cluster BUG-09/BUG-17/BUG-18 (all in
 `backend/drm/`, do together) → BUG-13 (needs a small design decision) → BUG-15,
 BUG-19, BUG-11.
 
@@ -102,6 +101,11 @@ BUG-19, BUG-11.
   (or `mpv --idle`), `kill -9` it, confirm the idle command fires after the
   timeout instead of never. Confidence: **high** (verified against the smithay
   fork checkout `3f741a9`).
+- **✅ Fixed 2026-07-15 (040769c):** new `prune_dead_idle_inhibitors()` runs on
+  the 1 Hz tick (before `maybe_autolock`), `retain()`s only live surfaces, and
+  pushes the recomputed inhibited flag into `idle_notifier` when the set
+  changed. 417 workspace tests green, clippy clean. Live check above still
+  pending (needs a real seat + client death — not unit-testable).
 
 ---
 
@@ -204,6 +208,10 @@ BUG-19, BUG-11.
   teardown path clears it.
 - **Verification:** start a `Mod+RightClick` seam resize, trigger auto-lock/lock
   mid-drag, unlock, confirm move animations still play. Confidence: **high**.
+- **✅ Fixed 2026-07-15 (624e6d9):** moved `data.drag_resize = None;` from
+  `PlaneDragGrab::button()` into `unset()`, which every teardown path (button
+  release *and* forced `unset_grab`) invokes; the explicit clear in `button()`
+  was redundant and removed. 417 workspace tests green, clippy clean.
 
 ## BUG-17 — IPC accept source busy-loops + floods log under fd exhaustion (EMFILE)
 
