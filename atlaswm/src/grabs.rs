@@ -161,8 +161,8 @@ impl PointerGrab<AtlasState> for PlaneDragGrab {
         if event.state == smithay::backend::input::ButtonState::Released
             && event.button == self.start_data.button
         {
+            // unset_grab() invokes unset(), which clears drag_resize.
             handle.unset_grab(self, data, event.serial, event.time, true);
-            data.drag_resize = None;
         }
     }
 
@@ -260,5 +260,12 @@ impl PointerGrab<AtlasState> for PlaneDragGrab {
         // A stale anchor must not outlive its drag: the next unrelated
         // commit from that window would teleport it.
         data.pending_float_anchor = None;
+        // Clear the resize/seam flag on EVERY teardown, not just button
+        // release: session_lock forcibly ends the grab via unset_grab (which
+        // runs this, not the button() path), so a lock mid-drag would leave
+        // drag_resize stuck Some — disabling all move/size animations
+        // (sync_layout gates them on drag_resize.is_none()) and leaving a
+        // stale seam highlight rendered for the rest of the session. (BUG-16.)
+        data.drag_resize = None;
     }
 }
