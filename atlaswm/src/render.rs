@@ -264,6 +264,17 @@ pub fn output_elements(
         // the element list (and the flat `render_elements_for_region`) needs
         // FRONT-to-back (topmost first), so iterate `.rev()` to match the flat
         // path's stacking exactly.
+        //
+        // Resolve each window's id via a one-shot reverse map (O(1) per window)
+        // instead of a linear `windows.iter().find()` per on-screen window: this
+        // branch is per-frame during a size/open burst, so the old scan was
+        // O(on-screen × total-windows). (PERF-02.)
+        // `mutable_key_type`: smithay's Window hashes/compares solely on its
+        // immutable `id` (window.rs); the interior-mutable AtomicF64 it also
+        // carries never affects the key, so this is a false positive.
+        #[allow(clippy::mutable_key_type)]
+        let id_of: HashMap<&Window, WindowId> =
+            windows.iter().map(|(id, w)| (w, *id)).collect();
         for window in space.elements().rev() {
             let Some(loc_logical) = space.element_location(window) else {
                 continue;
@@ -274,7 +285,7 @@ pub fn output_elements(
                 scale,
             );
             // Resolve this window's id once (for both scale lookups).
-            let id = windows.iter().find(|(_, w)| w == window).map(|(wid, _)| *wid);
+            let id = id_of.get(window).copied();
             let open_anim = id.and_then(|id| open.get(&id).copied()); // (scale, alpha)
             let alpha = open_anim.map(|(_, a)| a).unwrap_or(1.0);
             let win_elems: Vec<WaylandSurfaceRenderElement<GlesRenderer>> =
