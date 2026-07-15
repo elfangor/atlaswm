@@ -1745,7 +1745,15 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
     let elements: Vec<LayerElement> = cursor_elements.into_iter().chain(elements).collect();
 
     let mut scanout_this_frame: Option<ScanoutState> = None;
-    let (presented, render_ok) = match surface.compositor.render_frame(
+    // The tuple's third field, `gpu_rendered`, is whether the RENDERER
+    // (`render_frame` / GL) succeeded, independent of whether the page-FLIP
+    // (`queue_frame`) did. The GPU-hang watchdog keys on THIS, not on `render_ok`:
+    // a `queue_frame` failure is CONNECTOR-local (a marginal cable or a rejected
+    // atomic commit), so it must not count toward a GPU-WIDE wedge — else one
+    // failing monitor could log the whole session out (BUG-13). Only a
+    // `render_frame` error (the nvidia-Xid signature, where every render fails)
+    // advances the give-up streak.
+    let (presented, render_ok, gpu_rendered) = match surface.compositor.render_frame(
         &mut device.renderer,
         &elements,
         CLEAR_COLOR,
@@ -1767,10 +1775,12 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
                 // A failed queue means no flip and no vblank, so treat it as
                 // not-presented → `Idle` and let a later `schedule_render` retry.
                 match surface.compositor.queue_frame(()) {
-                    Ok(()) => (true, true),
+                    Ok(()) => (true, true, true),
                     Err(err) => {
+                        // Flip rejected (connector-local): not presented, but the
+                        // GPU rendered fine — `gpu_rendered` stays true (BUG-13).
                         tracing::warn!(?node, ?crtc, "queue_frame failed: {err}");
-                        (false, false)
+                        (false, false, true)
                     }
                 }
             } else {
@@ -1778,12 +1788,13 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
                 // Idle; the next `schedule_render` re-arms a single render. This
                 // deletes the old ~60 Hz idle Timer re-arm (#22). The GPU
                 // rendered fine, so this is a SUCCESS for health purposes.
-                (false, true)
+                (false, true, true)
             }
         }
         Err(err) => {
+            // Renderer error — the GPU-wide wedge signal `gpu_rendered` = false.
             tracing::warn!(?node, ?crtc, "render_frame failed: {err}");
-            (false, false)
+            (false, false, false)
         }
     };
     let post_present = surface.render_state.on_present(presented, client_committed || animating);
@@ -1934,13 +1945,14 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
         }
     }
 
-    // GPU-hang resilience: an errored render (or a failed queue) is a failure;
-    // an empty or presented frame is a success. If rendering has failed
-    // continuously past the window the GPU is wedged (e.g. an nvidia Xid fault)
-    // — staying up just yields an opaque frozen session, so exit cleanly to
-    // greetd (releases DRM master + logs the cause). This does NOT recover the
-    // GPU; a reboot is still needed.
-    if render_ok {
+    // GPU-hang resilience: only a RENDERER error (`gpu_rendered == false`) counts
+    // — a rendered-but-unflipped frame (connector-local queue_frame failure) does
+    // NOT, so one bad monitor can't log the session out (BUG-13). If rendering
+    // has failed continuously past the window the GPU is wedged (e.g. an nvidia
+    // Xid fault) — staying up just yields an opaque frozen session, so exit
+    // cleanly to greetd (releases DRM master + logs the cause). This does NOT
+    // recover the GPU; a reboot is still needed.
+    if gpu_rendered {
         state.gpu_health.record_success();
     } else if state.gpu_health.record_failure(state.start_time.elapsed(), GPU_GIVE_UP) {
         tracing::error!(
