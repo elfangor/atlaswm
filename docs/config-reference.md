@@ -154,7 +154,7 @@ binds {
     "Ctrl+Alt+F6" "vt-switch:6"
     "Mod+w" "submap:pan"
     "Mod+r" "submap:resize"
-    "Mod+period" "plane-next"
+    "Mod+semicolon" "plane-next"
     "Mod+comma" "plane-prev"
     "Mod+o" "submap:planes"
     // Launch an arbitrary command with "spawn:<command>" (run via sh -c, so
