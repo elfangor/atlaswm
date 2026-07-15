@@ -151,9 +151,8 @@ pub struct DeviceData {
     pub gbm_allocator: GbmAllocator<DrmDeviceFd>,
     /// One `DrmCompositor` per active crtc (= per lit-up connector).
     pub surfaces: HashMap<crtc::Handle, SurfaceData>,
-    /// calloop token for the DRM device event source (kept so the source
-    /// can be removed on device-removed in a later task).
-    #[allow(dead_code)] // removed on device-removed in Task 5+ teardown.
+    /// calloop token for the DRM device event source, removed by the
+    /// `UdevEvent::Removed` handler so the source doesn't leak (BUG-09).
     pub drm_token: smithay::reexports::calloop::RegistrationToken,
 }
 
@@ -358,8 +357,20 @@ pub fn init_drm(
                     for (id, crtc) in victims {
                         teardown_camera(data, node, crtc, id);
                     }
-                    if let Some(crate::backend::Backend::Drm(backend)) = data.backend.as_mut() {
-                        backend.devices.remove(&node);
+                    // Drop the device and capture its DrmDevice-notifier token
+                    // (the `map` ends the `backend` borrow so `loop_handle` is
+                    // free below). The notifier keeps its own Arc on the device
+                    // fd, so dropping DeviceData does NOT close it — the calloop
+                    // source must be removed explicitly or it stays registered
+                    // and polling forever across GPU add/remove cycles (BUG-09).
+                    let removed_token =
+                        if let Some(crate::backend::Backend::Drm(backend)) = data.backend.as_mut() {
+                            backend.devices.remove(&node).map(|d| d.drm_token)
+                        } else {
+                            None
+                        };
+                    if let Some(token) = removed_token {
+                        data.loop_handle.remove(token);
                     }
                 }
             }
