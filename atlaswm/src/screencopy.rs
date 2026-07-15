@@ -305,6 +305,18 @@ impl Dispatch<ZwlrScreencopyFrameV1, ScreencopyFrameData> for AtlasState {
                         CaptureKind::Dmabuf
                     }
                     Some(BufferType::Shm) => {
+                        // Re-validate the region against the CURRENT capture size
+                        // (the dmabuf arm above does the equivalent via
+                        // is_full_output). A live output transform/mode change
+                        // between buffer negotiation and this copy can shrink
+                        // `cap`; copy_one_shm renders into a freshly-`cap`-sized
+                        // offscreen and reads `region` from it, so a now-oversized
+                        // stale region would read past the framebuffer and leak
+                        // undefined GPU memory to the client (BUG-19).
+                        if !region_in_output(region, cap.w, cap.h) {
+                            resource.failed();
+                            return;
+                        }
                         let valid = smithay::wayland::shm::with_buffer_contents(
                             &buffer,
                             |_ptr, _len, spec| {
