@@ -618,7 +618,10 @@ impl Layout {
     }
 
     /// One placement walk → a `WindowId`→`Rect` map for O(1) repeated lookups.
-    /// Prefer this over calling `rect_of` in a loop.
+    /// Prefer this over calling `rect_of` in a loop. Equivalent to `rect_of` per
+    /// id because `placements()` places each window at most once (a window lives
+    /// in exactly one tiled node or floats; hidden tabs aren't placed) — so the
+    /// map has no key collisions to disagree with `rect_of`'s first-match.
     pub fn placement_map(&self) -> std::collections::HashMap<WindowId, Rect> {
         self.placements().into_iter().collect()
     }
