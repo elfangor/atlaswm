@@ -37,10 +37,10 @@ regimes**, not the idle baseline:
 | PERF-04 | 🟡 low | render/frame | Linear `window_for()` scans in per-frame animation helpers | ☐ todo |
 | PERF-05 | 🟡 low | sync_layout | Float z-order pass re-walks the whole layout instead of reusing placements | ✅ fixed 2026-07-15 |
 | PERF-06 | 🟡 low | sync_layout | `reconfigure_x11_positions` recomputes full placements once per X11 window (O(x·n)) | ✅ fixed 2026-07-15 |
-| PERF-07 | 🟡 low | layout-core | `rect_of` does a full-layout rebuild for a single-window lookup | ☐ todo |
+| PERF-07 | 🟡 low | layout-core | `rect_of` does a full-layout rebuild for a single-window lookup | ✅ fixed 2026-07-15 (SMELL-A) |
 | PERF-08 | 🟡 low | sync_layout | `update_focus` clones every window in the Space into a temp Vec each call | ☐ todo |
-| PERF-09 | 🟡 low | layout-core | `union_of` rebuilds the whole placement list once per window (seam highlight) | ☐ todo |
-| PERF-10 | 🟡 low | layout-core | `subtree_extent` rebuilds placements + O(N·k) membership scan | ☐ todo |
+| PERF-09 | 🟡 low | layout-core | `union_of` rebuilds the whole placement list once per window (seam highlight) | ✅ fixed 2026-07-15 (SMELL-A) |
+| PERF-10 | 🟡 low | layout-core | `subtree_extent` rebuilds placements + O(N·k) membership scan | ✅ fixed 2026-07-15 (SMELL-A) |
 | PERF-11 | 🟡 low | input/event | Output-union geometry (mutex-locking) recomputed on every motion event | ☐ todo |
 | PERF-12 | 🟡 low | input/event | `under` surface cloned 2–3× per motion event | ☐ todo |
 | PERF-13 | 🟡 low | input/event | Keyboard-focus lookup + surface clone every motion even though constraints are rare | ☐ todo |
@@ -55,7 +55,10 @@ decoration cache) → PERF-11..15 (small per-event / per-frame wins).
 ## Root causes (two smells underlie most of the list)
 
 > **SMELL-A — "full-layout rebuild for a single lookup" (no per-sync placement
-> cache).** `rect_of`, `union_of`, `subtree_extent`, and
+> cache).** ✅ **Implemented 2026-07-15** — added `Layout::placement_map()` +
+> `union_rect()` (one walk) and converted the multi-lookup hot callers; closes
+> PERF-07/09/10. Spec/plan: `docs/superpowers/{specs,plans}/2026-07-15-smell-a-*`.
+> `rect_of`, `union_of`, `subtree_extent`, and
 > `reconfigure_x11_positions` each recompute the *entire* placement list
 > (`Layout::placements()` → `layout_geometry()`, a full tree walk + 2 Vec allocs)
 > to answer a one-window/one-seam question — several inside per-id loops or
@@ -280,6 +283,10 @@ decoration cache) → PERF-11..15 (small per-event / per-frame wins).
   id set from one walk); callers build placements once and index. Keep `rect_of`
   for genuine one-offs.
 - **Confidence:** high.
+- **✅ Fixed 2026-07-15 (SMELL-A):** added `Layout::placement_map()` +
+  `union_rect()`; converted `active_highlight_strips` (9adb309), `seam_segment`
+  Cell/Split branches + `entry_leaf_for` (19ab5ed). One-off `rect_of` callers
+  kept as-is.
 
 ## PERF-09 — `union_of` rebuilds the whole placement list once per window
 
@@ -294,6 +301,8 @@ decoration cache) → PERF-11..15 (small per-event / per-frame wins).
 - **Fix:** compute `placements()` once, fold the union out of that single Vec
   (match against a `HashSet<WindowId>`), or add a Layout union-rect helper.
 - **Confidence:** high.
+- **✅ Fixed 2026-07-15 (SMELL-A):** `union_of` replaced by `Layout::union_rect`
+  (one walk) and deleted (240c7cb).
 
 ## PERF-10 — `subtree_extent` rebuilds placements + O(N·k) membership scan
 
@@ -305,6 +314,8 @@ decoration cache) → PERF-11..15 (small per-event / per-frame wins).
 - **Fix:** fold the extent from a single shared `placements()` pass; use a
   `HashSet<WindowId>` for membership.
 - **Confidence:** high.
+- **✅ Fixed 2026-07-15 (SMELL-A):** `subtree_extent` now returns the
+  `union_rect` axis size — one walk, no `Vec::contains` scan (379daca).
 
 ---
 
