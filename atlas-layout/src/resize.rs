@@ -511,16 +511,10 @@ impl Layout {
     /// ~1% faster than the pointer. A lower bound, good enough for a
     /// drag.
     fn subtree_extent(&self, children: &[Weighted], horizontal: bool) -> i32 {
-        let placements = self.placements();
         let ids: Vec<WindowId> = children.iter().flat_map(|c| c.node.windows()).collect();
-        let placed: Vec<_> = placements.iter().filter(|(w, _)| ids.contains(w)).collect();
-        let lo = placed.iter().map(|(_, r)| if horizontal { r.x } else { r.y }).min().unwrap_or(0);
-        let hi = placed
-            .iter()
-            .map(|(_, r)| if horizontal { r.x + r.w } else { r.y + r.h })
-            .max()
-            .unwrap_or(1);
-        (hi - lo).max(1)
+        self.union_rect(&ids)
+            .map_or(1, |r| if horizontal { r.w } else { r.h })
+            .max(1)
     }
 
     /// Apply an absolute drag delta (px since button-down) to a seam.
