@@ -1391,7 +1391,9 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
     // refresh interval too (via PaceRepaint), instead of the `is_animating ->
     // schedule_render` path re-arming `Timer::immediate` and spinning sub-ms.
     // Read before the backend borrow (is_animating borrows all of `state`).
-    let animating = state.is_animating(now);
+    // Per-output (PERF-01): only pace THIS output if IT is animating — a pan on
+    // another monitor must not pace a static one into PaceRepaint.
+    let animating = state.output_is_animating(output_idx, now);
     let frame_duration = output
         .current_mode()
         .map(|m| std::time::Duration::from_secs_f64(1000.0 / (m.refresh.max(1) as f64)))
@@ -1896,9 +1898,14 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
     // schedule the next frame. On a presented frame the surface is
     // WaitingForVblank, so this sets `pending` and the vblank re-renders →
     // vblank-paced glide. Stops when the glide ends → back to idle.
+    // Per-output (PERF-01): arm ONLY the outputs actually animating, not every
+    // crtc on every GPU — a pan/window glide on monitor A no longer drives a
+    // static monitor B through a full empty render each frame for the glide's
+    // duration. Complex view modes fall back to all outputs (see the method).
     state.advance_animations(now);
-    if state.is_animating(now) {
-        state.schedule_render();
+    let animating_outputs = state.animating_output_ids(now);
+    if !animating_outputs.is_empty() {
+        schedule_render_for_outputs(state, &animating_outputs);
     }
 
     // Frame-callback pacing: an empty frame that a client drove this cycle

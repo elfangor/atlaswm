@@ -1255,6 +1255,53 @@ impl AtlasState {
             || self.window_open_anims.values().any(|a| !a.finished(now))
     }
 
+    /// Any window move/size/open animation live at `now` for a window whose home
+    /// plane is `plane`. Uses `window_plane` — the same authoritative
+    /// window→plane map `schedule_commit_render` trusts.
+    fn plane_has_window_anim(&self, plane: PlaneId, now: std::time::Duration) -> bool {
+        let on_plane = |id: &WindowId| self.window_plane.get(id).copied() == Some(plane);
+        self.window_anims.iter().any(|(id, a)| !a.finished(now) && on_plane(id))
+            || self.window_size_anims.iter().any(|(id, a)| !a.finished(now) && on_plane(id))
+            || self.window_open_anims.iter().any(|(id, a)| !a.finished(now) && on_plane(id))
+    }
+
+    /// Whether the output at `output_idx` has a live animation at `now`: its own
+    /// viewport is mid-glide, or a window on its attached plane is
+    /// move/size/open-animating. In a complex view mode (overview/gather/summon/
+    /// lock) any plane may be shown on any output, so fall back to the global
+    /// `is_animating` — mirrors `schedule_commit_render`'s all-outputs fallback.
+    /// Feeds the per-output frame-callback pacing decision (`on_present`).
+    pub fn output_is_animating(&self, output_idx: usize, now: std::time::Duration) -> bool {
+        if self.overview || self.gather.is_some() || self.summon.is_some() || self.locked {
+            return self.is_animating(now);
+        }
+        let out = &self.outputs[output_idx];
+        out.viewport.is_view_animating(now) || self.plane_has_window_anim(out.attached, now)
+    }
+
+    /// The output ids that should keep rendering because they have a live
+    /// animation at `now` — the per-output refinement of the animation render
+    /// continuation, so a pan/window glide on one monitor no longer drives every
+    /// monitor into an empty-frame loop for the animation's duration. Empty ⇒
+    /// nothing animating. Complex view modes return ALL outputs (can't localise),
+    /// matching `schedule_commit_render`. Pair with `schedule_render_for_outputs`.
+    pub fn animating_output_ids(&self, now: std::time::Duration) -> Vec<OutputId> {
+        if self.overview || self.gather.is_some() || self.summon.is_some() || self.locked {
+            return if self.is_animating(now) {
+                self.outputs.iter().map(|o| o.id).collect()
+            } else {
+                Vec::new()
+            };
+        }
+        self.outputs
+            .iter()
+            .filter(|o| {
+                o.viewport.is_view_animating(now) || self.plane_has_window_anim(o.attached, now)
+            })
+            .map(|o| o.id)
+            .collect()
+    }
+
     /// Drop finished glides (called once per frame by each backend's render).
     pub fn advance_animations(&mut self, now: std::time::Duration) {
         let was_animating = self.outputs.iter().any(|o| o.viewport.is_view_animating(now));
