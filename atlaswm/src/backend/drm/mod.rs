@@ -331,7 +331,27 @@ pub fn init_drm(
                         _ => return,
                     };
                     match opened {
-                        Ok(()) => scan_connectors(data, node),
+                        Ok(()) => {
+                            scan_connectors(data, node);
+                            // If the PRIMARY GPU only just arrived (it wasn't in
+                            // udev's initial device_list, so init_drm's one-shot
+                            // global creation was skipped), create the dmabuf +
+                            // explicit-sync globals now that its renderer is up —
+                            // otherwise they'd never appear and hardware-accel
+                            // clients + screen-sharing would stay broken all
+                            // session (BUG-18). Both are idempotent, so this is a
+                            // no-op on the normal cold-plug path; the is-primary
+                            // gate avoids a spurious "no primary yet" warn when a
+                            // secondary GPU arrives before the primary.
+                            let is_primary = matches!(
+                                data.backend.as_ref(),
+                                Some(crate::backend::Backend::Drm(b)) if b.primary_gpu == node
+                            );
+                            if is_primary {
+                                create_drm_dmabuf_global(data);
+                                create_drm_syncobj_global(data);
+                            }
+                        }
                         Err(err) => tracing::error!("skipping DRM device {device_id}: {err}"),
                     }
                 }
