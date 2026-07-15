@@ -12,7 +12,7 @@ use smithay::{
         wayland_server::{
             backend::{ClientData, ClientId, DisconnectReason},
             protocol::wl_surface::WlSurface,
-            Display, DisplayHandle,
+            Display, DisplayHandle, Resource as _,
         },
     },
     utils::{Logical, Point, Rectangle},
@@ -3213,6 +3213,23 @@ impl AtlasState {
                     self.trace.log(&format!("config error, kept last-good: {e}"));
                 }
             },
+        }
+    }
+
+    /// 1 Hz tick: drop idle-inhibitor surfaces whose owning client has died.
+    /// smithay only removes an inhibitor on its explicit `destroy` request — it
+    /// runs no handler when the client disconnects or crashes — so a dead
+    /// `WlSurface` would otherwise linger in `idle_inhibitors` forever. A single
+    /// stale entry keeps the set non-empty, which (a) makes `maybe_autolock`
+    /// refresh the idle clock every tick so the security auto-lock never fires,
+    /// and (b) pins `idle_notifier` inhibited so ext-idle-notify clients
+    /// (swayidle/hypridle) stop firing too. Pruning here lets both recover once
+    /// the owner dies. (2026-07-15 review, BUG-12.)
+    pub fn prune_dead_idle_inhibitors(&mut self) {
+        let before = self.idle_inhibitors.len();
+        self.idle_inhibitors.retain(|s| s.is_alive());
+        if self.idle_inhibitors.len() != before {
+            self.idle_notifier.set_is_inhibited(!self.idle_inhibitors.is_empty());
         }
     }
 
