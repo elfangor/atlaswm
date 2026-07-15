@@ -2433,30 +2433,30 @@ impl AtlasState {
             .filter(|(_, w)| w.x11_surface().is_some())
             .map(|(id, w)| (*id, w.clone()))
             .collect();
+        // Hoist the active plane's placements out of the loop: one tree walk +
+        // one map lookup per window instead of a full `placements()` rebuild per
+        // X11 window (O(x·n) → O(n + x)). Windows not on the active plane still
+        // fall back to their own plane's placements below (rare — off-screen
+        // X11). (PERF-06.)
+        let active_placements: std::collections::HashMap<_, _> =
+            self.active_layout().placements().into_iter().collect();
         for (id, window) in targets {
             // Skip the fullscreen window (pinned to the screen origin in sync_layout).
             if self.fullscreen == Some(id) {
                 continue;
             }
-            let Some(rect) = self
-                .active_layout()
-                .placements()
-                .into_iter()
-                .find(|(p, _)| *p == id)
-                .map(|(_, r)| r)
-                .or_else(|| {
-                    self.window_plane
-                        .get(&id)
-                        .and_then(|pl| self.planes.iter().find(|p| p.id == *pl))
-                        .and_then(|p| {
-                            p.layout
-                                .placements()
-                                .into_iter()
-                                .find(|(pp, _)| *pp == id)
-                                .map(|(_, r)| r)
-                        })
-                })
-            else {
+            let Some(rect) = active_placements.get(&id).copied().or_else(|| {
+                self.window_plane
+                    .get(&id)
+                    .and_then(|pl| self.planes.iter().find(|p| p.id == *pl))
+                    .and_then(|p| {
+                        p.layout
+                            .placements()
+                            .into_iter()
+                            .find(|(pp, _)| *pp == id)
+                            .map(|(_, r)| r)
+                    })
+            }) else {
                 continue;
             };
             let (cx, cy) = self.x11_screen_pos(id, atlas_layout::Point { x: rect.x, y: rect.y });
@@ -3046,9 +3046,13 @@ impl AtlasState {
         // by update_focus, which keeps a focused tiled window above
         // unfocused floats only if it was raised last — so raise floats
         // first, then let update_focus put the focused window on top).
-        for (id, _) in self.active_layout().placements() {
-            if self.active_layout().is_floating(id) {
-                if let Some(window) = self.window_for(id).cloned() {
+        // Reuse the `placements` already computed by `decorate` above rather
+        // than a second full `layout_geometry()` tree walk + Vec alloc — the
+        // active layout is unmutated in between, and only the ids matter here
+        // (the gap-inset rects carry the same id set + order). (PERF-05.)
+        for (id, _) in &placements {
+            if self.active_layout().is_floating(*id) {
+                if let Some(window) = self.window_for(*id).cloned() {
                     self.space.raise_element(&window, false);
                 }
             }
