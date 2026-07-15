@@ -406,16 +406,6 @@ impl Layout {
         out
     }
 
-    fn union_of(&self, ids: &[WindowId]) -> Option<crate::geometry::Rect> {
-        ids.iter().filter_map(|id| self.rect_of(*id)).reduce(|acc, r| {
-            let x = acc.x.min(r.x);
-            let y = acc.y.min(r.y);
-            let right = (acc.x + acc.w).max(r.x + r.w);
-            let bottom = (acc.y + acc.h).max(r.y + r.h);
-            crate::geometry::Rect { x, y, w: right - x, h: bottom - y }
-        })
-    }
-
     fn seam_segment(&self, target: &SeamTarget) -> Option<(Point, Point)> {
         match target {
             SeamTarget::ColumnWidth { r, c, sign, anchor, .. } => {
@@ -425,7 +415,7 @@ impl Layout {
                 }
                 let ids: Vec<WindowId> =
                     col.cells.iter().flat_map(|cell| cell.node.windows()).collect();
-                let bbox = self.union_of(&ids)?;
+                let bbox = self.union_rect(&ids)?;
                 let x = if *sign >= 0 { bbox.x + bbox.w } else { bbox.x };
                 Some((Point { x, y: bbox.y }, Point { x, y: bbox.y + bbox.h }))
             }
@@ -444,7 +434,7 @@ impl Layout {
                     .flat_map(|col| col.cells.iter())
                     .flat_map(|cell| cell.node.windows())
                     .collect();
-                let bbox = self.union_of(&ids)?;
+                let bbox = self.union_rect(&ids)?;
                 let y = if *sign >= 0 { bbox.y + bbox.h } else { bbox.y };
                 Some((Point { x: bbox.x, y }, Point { x: bbox.x + bbox.w, y }))
             }
