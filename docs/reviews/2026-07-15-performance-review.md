@@ -31,7 +31,7 @@ regimes**, not the idle baseline:
 
 | ID | Sev | Area | Item | Status |
 |----|-----|------|------|--------|
-| PERF-01 | 🟡 med | scheduling | Any animation re-renders **every** output every frame, not just the animating one | ☐ todo |
+| PERF-01 | 🟡 med | scheduling | Any animation re-renders **every** output every frame, not just the animating one | ✅ fixed 2026-07-15 (pending live check) |
 | PERF-02 | 🟡 low | render/frame | O(on-screen × total-windows) window→id lookup in the size/open-anim render path | ☐ todo |
 | PERF-03 | 🟡 med | render/frame | Divergent-output decoration + window clones recomputed every frame (no cache) | ☐ todo |
 | PERF-04 | 🟡 low | render/frame | Linear `window_for()` scans in per-frame animation helpers | ☐ todo |
@@ -110,6 +110,14 @@ decoration cache) → PERF-11..15 (small per-event / per-frame wins).
   same way `schedule_commit_render` does). Pass a *per-output* `animating` into
   `on_present` at `:1787` so a static output goes `Idle`, not `PaceRepaint`.
 - **Confidence:** high (verified against callers + the `render_state` machine).
+- **✅ Fixed 2026-07-15 (6295aae):** added `output_is_animating(idx, now)` and
+  `animating_output_ids(now)` (viewport glide OR a window anim on the output's
+  `attached` plane via `window_plane`), mirroring `schedule_commit_render`'s
+  attribution + all-outputs fallback in complex view modes. `render_surface`
+  feeds the per-output flag into `on_present` and schedules the continuation via
+  `schedule_render_for_outputs`. winit (single output) unchanged. 417 tests
+  green, clippy clean. **Pending live dual-monitor DRM check:** animations still
+  play fully on their own monitor; a pan on A no longer re-renders a static B.
 
 ## PERF-03 — Divergent-output decoration recomputed every frame (no cache)
 
