@@ -3132,10 +3132,17 @@ impl AtlasState {
 
         // Every focus change funnels through here — diff against the last
         // emitted value so subscribers see one event per actual change.
-        let focus_now = self.active_layout().focused();
-        if self.ipc.last_focus != Some(focus_now) {
-            self.ipc.last_focus = Some(focus_now);
-            self.ipc.emit(&atlas_ipc::Event::Focus { id: focus_now.map(|w| w.raw()) });
+        // Suppressed while locked: keyboard focus is pinned to the lock surface
+        // (update_focus early-returns), so emitting a Focus for a normal window
+        // that mapped during the lock would misreport focus to subscribers
+        // (waybar / atlasctl subscribe). unlock() clears `locked` before its own
+        // sync_layout, so the correct post-unlock focus is emitted then. (BUG-14.)
+        if !self.locked {
+            let focus_now = self.active_layout().focused();
+            if self.ipc.last_focus != Some(focus_now) {
+                self.ipc.last_focus = Some(focus_now);
+                self.ipc.emit(&atlas_ipc::Event::Focus { id: focus_now.map(|w| w.raw()) });
+            }
         }
 
         // Refresh X11 window positions; panning/zooming changes on-screen coords
