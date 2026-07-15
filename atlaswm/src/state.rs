@@ -1072,17 +1072,7 @@ impl AtlasState {
         let layout = self.active_layout();
         let rect = match &self.resize_highlight {
             None => layout.focused().and_then(|f| layout.rect_of(f)),
-            Some(t) => {
-                layout.resize_target_windows(t).iter().filter_map(|id| layout.rect_of(*id)).reduce(
-                    |acc, r| {
-                        let x = acc.x.min(r.x);
-                        let y = acc.y.min(r.y);
-                        let right = (acc.x + acc.w).max(r.x + r.w);
-                        let bottom = (acc.y + acc.h).max(r.y + r.h);
-                        atlas_layout::Rect { x, y, w: right - x, h: bottom - y }
-                    },
-                )
-            }
+            Some(t) => layout.union_rect(&layout.resize_target_windows(t)),
         };
         let Some(rect) = rect else {
             return Vec::new();
