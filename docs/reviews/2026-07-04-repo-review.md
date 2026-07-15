@@ -34,9 +34,9 @@ multi-output shell paths.
 | BUG-06 | 🟠 high | plane/input | Pointer-cross skips `dismiss_scratchpads` → stranded floats | ✅ fixed 2026-07-05 |
 | BUG-07 | 🟠 high | hotplug | Missing `sync_reference_to_active_output` on unplug | ✅ fixed 2026-07-05 |
 | BUG-08 | 🟠 high | lock/scale | Lock surface sized in raw physical pixels | ✅ fixed 2026-07-05 |
-| BUG-09 | 🟡 low | drm | Whole-GPU removal leaks DRM event source | ☐ todo (reconfirmed 07-15) |
+| BUG-09 | 🟡 low | drm | Whole-GPU removal leaks DRM event source | ✅ fixed 2026-07-16 |
 | BUG-10 | 🟡 low | screencopy | Region math overflows `i32` in debug builds | ✅ fixed 2026-07-10 |
-| BUG-11 | 🟡 low | winit (dev) | `bind()/submit().unwrap()` crashes nested dev session | ☐ todo (reconfirmed 07-15) |
+| BUG-11 | 🟡 low | winit (dev) | `bind()/submit().unwrap()` crashes nested dev session | ✅ fixed 2026-07-16 |
 | SEC-02 | 🟡 low | clipboard | `wlr-data-control` readable while locked | ☐ todo |
 | SEC-03 | ℹ️ info | xwayland | Abstract X11 socket not filesystem-gated | ☐ todo |
 | SEC-04 | ℹ️ info | ipc | No cap on concurrent IPC connections | ☐ todo (see 07-15 BUG-17) |

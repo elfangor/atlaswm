@@ -34,15 +34,15 @@ BUG-10) are noted inline.
 | ID | Sev | Area | Item | Status |
 |----|-----|------|------|--------|
 | BUG-12 / SEC-06 | 🟠 high | idle/lock | Dead idle-inhibitor surface never pruned → **auto-lock permanently defeated** | ✅ fixed 2026-07-15 (pending live check) |
-| BUG-13 | 🟡 med | drm | GPU watchdog exits whole session on one failing crtc | ☐ todo |
-| BUG-14 | 🟡 low | lock/ipc | Focus IPC event emitted while locked, contradicting real focus | ☐ todo |
-| BUG-15 | 🟡 low | config/input | Default `Mod+period` (plane-next) unreachable on azerty/fr | ☐ todo |
+| BUG-13 | 🟡 med | drm | GPU watchdog exits whole session on one failing crtc | ✅ fixed 2026-07-16 |
+| BUG-14 | 🟡 low | lock/ipc | Focus IPC event emitted while locked, contradicting real focus | ✅ fixed 2026-07-16 |
+| BUG-15 | 🟡 low | config/input | Default `Mod+period` (plane-next) unreachable on azerty/fr | ✅ fixed 2026-07-16 |
 | BUG-16 | 🟡 low | input/lock | `drag_resize` not cleared on lock-driven grab teardown → animations die | ✅ fixed 2026-07-15 (pending live check) |
-| BUG-17 | 🟡 low | ipc | Accept source busy-loops + floods log under fd exhaustion (EMFILE) | ☐ todo |
-| BUG-09 | 🟡 low | drm | Whole-GPU removal leaks DRM event source (reconfirmed; mechanism refined) | ☐ todo |
-| BUG-18 | 🟡 low | drm | dmabuf + syncobj globals never created if primary GPU arrives via late hotplug | ☐ todo |
-| BUG-19 | 🟡 low | screencopy | shm capture region not re-validated → OOB framebuffer read on transform change | ☐ todo |
-| BUG-11 | 🟡 low | winit (dev) | `bind()/render_output()/submit().unwrap()` aborts nested session (reconfirmed) | ☐ todo |
+| BUG-17 | 🟡 low | ipc | Accept source busy-loops + floods log under fd exhaustion (EMFILE) | ✅ fixed 2026-07-16 |
+| BUG-09 | 🟡 low | drm | Whole-GPU removal leaks DRM event source (reconfirmed; mechanism refined) | ✅ fixed 2026-07-16 |
+| BUG-18 | 🟡 low | drm | dmabuf + syncobj globals never created if primary GPU arrives via late hotplug | ✅ fixed 2026-07-16 |
+| BUG-19 | 🟡 low | screencopy | shm capture region not re-validated → OOB framebuffer read on transform change | ✅ fixed 2026-07-16 |
+| BUG-11 | 🟡 low | winit (dev) | `bind()/render_output()/submit().unwrap()` aborts nested session (reconfirmed) | ✅ fixed 2026-07-16 |
 
 **Suggested tackle order:** ~~BUG-12~~ ✅ → ~~BUG-16~~ ✅ (both done 2026-07-15) →
 BUG-14 (one-line guard) → the DRM lifecycle cluster BUG-09/BUG-17/BUG-18 (all in
