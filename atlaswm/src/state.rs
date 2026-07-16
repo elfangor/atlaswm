@@ -369,6 +369,11 @@ pub struct AtlasState {
     /// to decide click-vs-move at release. `None` = no drag in flight.
     pub overview_drag: Option<OverviewDrag>,
     pub windows: Vec<(WindowId, Window)>,
+    /// O(1) id→window index paralleling `windows` (which stays for ordered
+    /// iteration). Maintained at the two `windows` mutation sites; makes
+    /// `window_for` — hit per-window per-frame by the animation helpers — O(1)
+    /// instead of a linear scan (PERF-04 / SMELL-B).
+    pub windows_by_id: std::collections::HashMap<WindowId, Window>,
     /// Toplevels created but not yet mapped: placement waits for the first
     /// post-configure commit (where app-id/title exist and rules run). The
     /// snapshotted `InsertMode` keeps a per-spawn chord bound to THIS
@@ -717,6 +722,7 @@ impl AtlasState {
             font,
             overview_drag: None,
             windows: Vec::new(),
+            windows_by_id: std::collections::HashMap::new(),
             unmapped: Vec::new(),
             backend: None,
             dmabuf_state: None,
@@ -1772,6 +1778,7 @@ impl AtlasState {
             self.trace.log(&line);
         }
 
+        self.windows_by_id.insert(id, window.clone());
         self.windows.push((id, window));
         // Window open animation (pop in): a newly-mapped app window fades +
         // scales in. Disabled / duration 0 => no clock (byte-identical). Layer
@@ -1832,6 +1839,7 @@ impl AtlasState {
         self.ipc.emit(&atlas_ipc::Event::Window { id: id.raw(), change: "closed".into() });
         if let Some(pos) = self.windows.iter().position(|(w, _)| *w == id) {
             let (_, window) = self.windows.remove(pos);
+            self.windows_by_id.remove(&id);
             self.space.unmap_elem(&window);
         }
         // Route the layout removal to the window's HOME plane — a window can
@@ -2826,7 +2834,7 @@ impl AtlasState {
     }
 
     pub fn window_for(&self, id: WindowId) -> Option<&Window> {
-        self.windows.iter().find(|(w, _)| *w == id).map(|(_, win)| win)
+        self.windows_by_id.get(&id)
     }
 
     pub fn id_for_surface(&self, surface: &WlSurface) -> Option<WindowId> {
