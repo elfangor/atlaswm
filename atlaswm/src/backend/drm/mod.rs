@@ -1233,6 +1233,13 @@ type OverviewPrep = (
 /// as DISJOINT fields of `state` in one body — the same field-disjoint
 /// trick the winit Redraw uses.
 fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Handle) {
+    // Second drain trigger for explicit-sync releases (the first is vblank).
+    // A frame whose `queue_frame` failed gets NO vblank, so a release gated on
+    // its fence would otherwise sit deferred until some unrelated output
+    // flipped. Every deferred release originates in a client commit, which
+    // schedules a render — so draining here guarantees a trigger even when
+    // page flips are failing (VT-switch pause). Cheap: the Vec is ~always empty.
+    crate::handlers::syncobj::drain_deferred_releases(state);
     // Pull the per-output view (pan/zoom/size) up front — peek the stable
     // `output_id` from the surface, then resolve it to a Vec index each
     // frame so a hotplug-driven shift in `state.outputs` can't point this
@@ -1844,16 +1851,21 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
             (false, false, false)
         }
     };
-    // Record this output's render out-fence for explicit-sync release timing,
-    // but ONLY for a presented (queued) frame — a queued frame is guaranteed a
-    // vblank that reaches its fence, so `drain_deferred_releases` can never
-    // wait on a fence that never completes. `state.last_render_fence` is
-    // field-disjoint from `state.backend` (which roots `surface`), so this
-    // coexists with the `surface` borrow (same pattern as `state.trace` below).
-    if presented {
-        if let Some(fence) = render_fence {
-            state.last_render_fence.insert(surface.output_id, fence);
-        }
+    // Record this output's render out-fence for explicit-sync release timing.
+    // For ANY successful GL render, NOT only presented ones: a failed
+    // `queue_frame` (VT-switch pause, rejected flip) still means `render_frame`
+    // sampled the client buffers, so their release MUST be gated on this fence
+    // — skipping it would signal the release while the GPU is still reading,
+    // i.e. exactly the flicker this fixes. The fence reaches on GPU completion,
+    // independent of any page flip; `drain_deferred_releases` runs on vblank
+    // AND at the top of `render_surface`, so a flip-less frame can't strand a
+    // deferred release. Overwriting the previous fence is safe: an output's
+    // renders are vblank-serialized, and GL commands on one context complete in
+    // order, so this fence reaching implies the earlier reads finished.
+    // `state.last_render_fence` is field-disjoint from `state.backend` (which
+    // roots `surface`), so this coexists with the `surface` borrow.
+    if let Some(fence) = render_fence {
+        state.last_render_fence.insert(surface.output_id, fence);
     }
     let post_present = surface.render_state.on_present(presented, client_committed || animating);
 

@@ -402,9 +402,11 @@ pub struct AtlasState {
     /// Explicit-sync **release** timing (the fork drops smithay's early
     /// commit-time release signal; atlaswm signals it at render-completion).
     /// Most-recent GL render out-fence per output — a buffer sampled by an
-    /// output's render is safe to release once that render finishes. Only
-    /// updated for *presented* (queued) frames, so every stored fence gets a
-    /// vblank that reaches it. See `handlers::syncobj`.
+    /// output's render is safe to release once that render finishes. Updated on
+    /// every successful render, INCLUDING frames whose page flip failed (the
+    /// GPU still sampled the buffers, so their release must gate on it); the
+    /// fence reaches on GPU completion regardless of any flip.
+    /// See `handlers::syncobj`.
     pub last_render_fence: std::collections::HashMap<OutputId, SyncPoint>,
     /// Per-surface release bookkeeping, tracking the currently-applied buffer's
     /// release point and a FIFO of incoming ones, so the buffer *being

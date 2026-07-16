@@ -126,7 +126,7 @@ Run `nix develop -c cargo check` once; nix will fail with a hash mismatch and pr
 **Files:** `atlaswm/src/state.rs`, `atlaswm/src/backend/drm/mod.rs`.
 
 - [x] **State fields** — `last_render_fence: HashMap<OutputId, SyncPoint>`, `surface_release: HashMap<WlSurface, SurfaceReleaseState>`, `deferred_releases: Vec<(DrmSyncPoint, Vec<SyncPoint>)>` + the `SurfaceReleaseState { incoming, current }` struct.
-- [x] **Record the fence** — in `render_surface`, take `PrimaryPlaneElement::Swapchain(e).sync` after `render_frame` and, **only for presented (queued) frames**, `last_render_fence.insert(output_id, fence)` (a queued frame is guaranteed a vblank that reaches its fence).
+- [x] **Record the fence** — in `render_surface`, take `PrimaryPlaneElement::Swapchain(e).sync` after `render_frame` and `last_render_fence.insert(output_id, fence)` for **every successful render**. (First cut gated this on `presented`; corrected after the 2026-07-16 TTY run — a failed `queue_frame` (VT-switch pause) still means the GPU sampled the buffers, so skipping the fence would signal their release mid-read. The fence reaches on GPU completion, independent of the flip; the drain therefore runs on vblank **and** at the top of `render_surface` so a flip-less frame can't strand a release.)
 - [x] **Teardown** — `teardown_camera` clears the output's fence (a torn-down GPU's fence never signals; a lingering entry would gate releases forever).
 - [x] Builds.
 

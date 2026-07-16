@@ -174,9 +174,12 @@ fn signal_release_when_read(state: &mut AtlasState, release: DrmSyncPoint) {
 }
 
 /// Signal deferred releases whose gating render fences have all reached. Called
-/// on each vblank (`frame_finished`): a stored fence belongs to a *presented*
-/// frame, so its own vblank reaches it — every deferred release is therefore
-/// eventually signalled (anti-freeze) without a per-fence event source.
+/// on every vblank (`frame_finished`) AND at the top of every `render_surface`.
+/// A fence reaches on GPU completion, independent of any page flip, so the two
+/// triggers cover the flip-less case too (a failed `queue_frame` yields no
+/// vblank, but the commit that created the release scheduled a render). Every
+/// deferred release is therefore eventually signalled (anti-freeze) without a
+/// per-fence event source.
 pub(crate) fn drain_deferred_releases(state: &mut AtlasState) {
     state.deferred_releases.retain(|(release, fences)| {
         if fences.iter().all(SyncPoint::is_reached) {
