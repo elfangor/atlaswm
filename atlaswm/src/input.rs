@@ -527,58 +527,73 @@ impl AtlasState {
         // surface under the pointer; a confine clamps THIS motion to its rect.
         let mut motion_loc = motion_loc;
         if !self.locked && !self.overview {
-            if let Some((surface, surf_origin)) = under.clone() {
-                let focused_here = self
-                    .seat
-                    .get_keyboard()
-                    .unwrap()
-                    .current_focus()
-                    .and_then(|f| f.wl_surface().map(|c| c.into_owned()))
-                    .as_ref()
-                    == Some(&surface);
-                if focused_here {
-                    let pointer = self.seat.get_pointer().unwrap();
-                    let local = (motion_loc - surf_origin).to_i32_round();
-                    let mut activated = false;
-                    let mut confined = false;
+            if let Some((surface, surf_origin)) = under.as_ref() {
+                // Pointer constraints are rare (mouse-look games). Do the cheap
+                // authoritative "does THIS surface even have a constraint" check
+                // first (reusing the outer `pointer`), so the common no-constraint
+                // motion skips the keyboard-focus lookup + WlSurface clone below
+                // entirely (PERF-13). Borrow `under` rather than clone it (PERF-12).
+                let has_constraint =
                     smithay::wayland::pointer_constraints::with_pointer_constraint(
-                        &surface,
+                        surface,
                         &pointer,
-                        |c| {
-                            if let Some(c) = c {
-                                if !c.is_active() && c.region().is_none_or(|r| r.contains(local)) {
-                                    c.activate();
-                                    activated = true;
-                                }
-                                if c.is_active()
-                                    && matches!(
-                                        *c,
-                                        smithay::wayland::pointer_constraints::PointerConstraint::Confined(_)
-                                    )
-                                {
-                                    confined = true;
-                                }
-                            }
-                        },
+                        |c| c.is_some(),
                     );
-                    if activated {
-                        self.constrained_pointer_surface = Some(surface.clone());
-                        if self.trace.is_enabled() {
-                            self.trace.log("pointer lock activate");
+                if has_constraint {
+                    let focused_here = self
+                        .seat
+                        .get_keyboard()
+                        .unwrap()
+                        .current_focus()
+                        .and_then(|f| f.wl_surface().map(|c| c.into_owned()))
+                        .as_ref()
+                        == Some(surface);
+                    if focused_here {
+                        let local = (motion_loc - *surf_origin).to_i32_round();
+                        let mut activated = false;
+                        let mut confined = false;
+                        smithay::wayland::pointer_constraints::with_pointer_constraint(
+                            surface,
+                            &pointer,
+                            |c| {
+                                if let Some(c) = c {
+                                    if !c.is_active()
+                                        && c.region().is_none_or(|r| r.contains(local))
+                                    {
+                                        c.activate();
+                                        activated = true;
+                                    }
+                                    if c.is_active()
+                                        && matches!(
+                                            *c,
+                                            smithay::wayland::pointer_constraints::PointerConstraint::Confined(_)
+                                        )
+                                    {
+                                        confined = true;
+                                    }
+                                }
+                            },
+                        );
+                        if activated {
+                            self.constrained_pointer_surface = Some(surface.clone());
+                            if self.trace.is_enabled() {
+                                self.trace.log("pointer lock activate");
+                            }
                         }
-                    }
-                    // Confine: clamp the motion to the focused window's rect.
-                    if confined {
-                        if let Some(rect) = self
-                            .id_for_surface(&surface)
-                            .and_then(|id| self.active_layout().rect_of(id))
-                        {
-                            let r = smithay::utils::Rectangle::new(
-                                smithay::utils::Point::from((rect.x as f64, rect.y as f64)),
-                                (rect.w as f64, rect.h as f64).into(),
-                            );
-                            motion_loc =
-                                crate::handlers::pointer_constraints::clamp_point(motion_loc, r);
+                        // Confine: clamp the motion to the focused window's rect.
+                        if confined {
+                            if let Some(rect) = self
+                                .id_for_surface(surface)
+                                .and_then(|id| self.active_layout().rect_of(id))
+                            {
+                                let r = smithay::utils::Rectangle::new(
+                                    smithay::utils::Point::from((rect.x as f64, rect.y as f64)),
+                                    (rect.w as f64, rect.h as f64).into(),
+                                );
+                                motion_loc = crate::handlers::pointer_constraints::clamp_point(
+                                    motion_loc, r,
+                                );
+                            }
                         }
                     }
                 }
