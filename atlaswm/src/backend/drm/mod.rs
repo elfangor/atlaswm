@@ -1253,6 +1253,14 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
     let output = out_state.output.clone();
     let conn_name = output.name();
     let trace_on = state.trace.is_enabled();
+    // One line per render of this connector, so a per-output render count can be
+    // grepped from trace.log — e.g. `grep -c "render DP-1"` vs "render HDMI-A-1"
+    // during an animation confirms a static output isn't driven by another
+    // output's glide (PERF-01) or by a client on a divergent plane (PERF-03).
+    // trace_on-gated, so it's off unless `debug { trace #true }`.
+    if trace_on {
+        state.trace.log(&format!("render {conn_name}"));
+    }
     let now = state.start_time.elapsed();
     let pan = out_state.viewport.animated_pan(now);
     let zoom = out_state.viewport.animated_zoom(now) as f64;
