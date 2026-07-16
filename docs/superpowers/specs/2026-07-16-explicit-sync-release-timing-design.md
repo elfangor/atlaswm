@@ -55,16 +55,19 @@ Care: the current code only assigns `into.acquire_point/release_point` *inside* 
 
 After each frame's render, for every surface whose buffer was sampled this frame, signal that surface's `release_point` tied to the render finishing. smithay already exposes the render out-fence: `RenderOutputResult.sync: SyncPoint` (`renderer/damage/mod.rs:215`) / `Frame::finish() -> SyncPoint`.
 
-**(A) is the chosen path — feasibility confirmed 2026-07-16 by reading smithay 0.7 source:**
+**Chosen path: tier B (event-driven signal). Tier A (kernel fence-import) was ruled out during implementation (2026-07-16):**
 
-- Render fence → fd: `SyncPoint::export() -> Option<OwnedFd>` (`renderer/sync/mod.rs:104`) exists, backed by EGL native-fence (`sync/egl.rs`) which the NVIDIA driver supports. `RenderOutputResult.sync.export()` gives the GPU-done fence fd.
-- Signal the release point from that fd: smithay 0.7's `DrmSyncPoint` (`wayland/drm_syncobj/sync_point.rs`) has `signal()`, `wait()`, `eventfd()`, `is_signaled()`, and **`export_sync_file()`** (which does: create a temp binary syncobj → `syncobj_timeline_transfer(timeline_syncobj → temp, self.point → 0)` → `syncobj_to_fd(temp)`), but **no import**. So the fork adds the **mirror**: `DrmSyncPoint::import_sync_file(fd)` = create temp binary syncobj → `syncobj_import_sync_file(temp, fd)` → `syncobj_timeline_transfer(temp → timeline_syncobj, 0 → self.point)`. ~20–30 lines patterned on `export_sync_file`. The kernel then signals the timeline point when the imported fence fires.
+- Why not A: importing the render fence *into* the release syncobj point needs `DRM_SYNCOBJ_FD_TO_HANDLE` with `IMPORT_SYNC_FILE` and the target handle on input. But `drm-0.14.1` / `drm-ffi-0.9.1` `fd_to_handle` hardcodes `handle: 0`, which the kernel rejects for the sync-file case (EINVAL). So the safe API can't do A; only a hand-rolled raw ioctl could — fragile, in the lockout zone. Not worth it.
+- **Tier B** achieves the same result with existing APIs: wait on the render's out-fence, then `DrmSyncPoint::signal()` the release. `SyncPoint::export() -> Option<OwnedFd>` (`renderer/sync/mod.rs:104`, EGL native-fence, NVIDIA-supported) gives the render fence as a **pollable** fd; a calloop `Generic` source on it fires when the GPU render completes — the exact pattern the acquire blocker already uses (`DrmSyncPointSource`).
 
-**Fork surface for A:** (1) drop the early `release_point.signal()` in `merge_into`; (2) add `DrmSyncPoint::import_sync_file`.
+**Fork surface:** just (1) — drop the early `release_point.signal()` in `merge_into`. **No `import_sync_file` needed** → a one-line, easily-upstreamable fork patch.
 
-**atlaswm side for A:** after `render_output`, `let fence_fd = result.sync.export()`; for each surface sampled this frame, `dup` the fd and `release_point.import_sync_file(fd)`. If `sync.export()` returns `None` (render already finished CPU-side, no fence) → the render is done, so `release_point.signal()` immediately (correct).
+**atlaswm side (tier B):** track per-surface the render `SyncPoint` of the last frame that sampled its buffer (`last_read_fence`). On buffer **replacement** (commit), take the OLD buffer's `current().release_point` and:
+- last-read fence reached (`is_reached()`) / no fence recorded (never rendered — superseded/off-screen) → `release_point.signal()` immediately.
+- else → one-shot calloop `Generic` source on `fence.export()` fd; on ready, `release_point.signal()`; drop the source. (Bounded, short-lived — often the render is already done at replacement so we signal immediately.)
+- surface destroyed → smithay's `destruction_hook` already signals. **Every path signals** (anti-freeze).
 
-**(B) fallback (kept only as a safety net):** if NVIDIA's EGL native-fence export or the syncobj import misbehaves on this driver mid-validation, fall back to signalling the release at the replacing frame's **present** (`frame_finished`) or after a CPU-`wait()` on `result.sync` — correct but ~1 frame more conservative / a small stall. Do NOT ship B as the end state; it's the in-loop escape hatch.
+Trade-off vs A: a small event-loop round-trip for still-in-flight releases (negligible) instead of a pure kernel signal.
 
 **Buffer/surface tracking:** determine which surfaces' buffers were used in the frame from smithay's render output (`RenderElementStates` / the element list `output_elements` already builds). For each, read `current().release_point` from its `DrmSyncobjCachedState` and signal it. A surface with no release point (SHM / no syncobj) is skipped (its `wl_buffer.release` path is unchanged).
 
@@ -73,7 +76,7 @@ After each frame's render, for every surface whose buffer was sampled this frame
 - `RenderOutputResult.sync: SyncPoint` — the render's completion fence (damage tracker result).
 - `Frame::finish() -> SyncPoint`.
 - `SyncPoint::export() -> Option<OwnedFd>` — export the render fence to a native fence fd (EGL-backed; NVIDIA-supported). Confirmed.
-- `DrmSyncPoint` (release point): `signal()` / `wait()` / `eventfd()` / `is_signaled()` / `export_sync_file()`. **No import** — the fork adds `import_sync_file` (mirror of `export_sync_file`). Confirmed feasible.
+- `DrmSyncPoint` (release point): `signal()` / `wait()` / `eventfd()` / `is_signaled()` / `export_sync_file()`. No fence-import (drm-0.14.1 limitation) — tier B uses `signal()` gated on the render fence via a calloop source instead.
 
 ## Risks
 

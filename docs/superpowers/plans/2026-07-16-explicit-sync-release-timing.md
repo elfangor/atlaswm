@@ -4,7 +4,7 @@
 
 **Goal:** Fix the intermittent Discord native-Wayland text-flicker by signalling the `linux-drm-syncobj` **release** fence when atlaswm has finished reading a buffer (render completion), not on the next commit (smithay's early release).
 
-**Architecture:** (1) fork `elfangor/smithay@v0.7.0-atlas`: stop the early `merge_into` release signal + add `DrmSyncPoint::import_sync_file`. (2) atlaswm: track, per surface, the render out-fence of the last frame that sampled its buffer; on buffer replacement signal the old buffer's release point with that fence (or immediately if the buffer was never rendered — supersession). Tier A (import the render fence) per the spec.
+**Architecture:** (1) fork `elfangor/smithay@v0.7.0-atlas`: **just** stop the early `merge_into` release signal (one line). (2) atlaswm: track, per surface, the render out-fence (`SyncPoint`) of the last frame that sampled its buffer; on buffer replacement, signal the old buffer's release point — immediately if that fence is already reached / the buffer was never rendered (supersession), else via a one-shot calloop source on the fence's `export()` fd (tier B; tier A's kernel fence-import isn't available in drm-0.14.1 — see spec).
 
 **Tech Stack:** Rust, smithay 0.7 fork (git patch + flake outputHash), `linux-drm-syncobj-v1`, DRM/EGL. Build via `nix develop`.
 
@@ -16,7 +16,6 @@
 
 ## File structure
 - **Fork** `src/wayland/drm_syncobj/mod.rs` — remove early signal in `merge_into`.
-- **Fork** `src/wayland/drm_syncobj/sync_point.rs` — add `DrmSyncPoint::import_sync_file`.
 - **atlaswm** `Cargo.toml` / `flake.nix` — bump smithay rev + outputHash.
 - **atlaswm** `src/state.rs` — `last_read_fence: HashMap<WlSurface, SyncPoint>` (or keyed by surface id).
 - **atlaswm** `src/backend/drm/mod.rs` (`render_surface`) — after render, record the render fence for each composited surface.
@@ -95,51 +94,9 @@ git commit -m "drm_syncobj: don't signal release on commit (compositor signals o
 
 ---
 
-### Task 3: Fork — add `DrmSyncPoint::import_sync_file`
+### Task 3: ~~Fork — add `DrmSyncPoint::import_sync_file`~~ — DROPPED (tier B)
 
-**Files:** Modify `~/src/repo/smithay-fork/src/wayland/drm_syncobj/sync_point.rs`.
-
-- [ ] **Step 1: Add the import method (mirror of `export_sync_file`)**
-
-Inside `impl DrmSyncPoint`, next to `export_sync_file` (which does timeline→temp-binary transfer → `syncobj_to_fd`), add the reverse:
-
-```rust
-    /// Import a native fence fd into this sync point: the timeline point signals
-    /// when `fd`'s fence fires. Mirror of `export_sync_file` (fd → temp binary
-    /// syncobj → transfer into this timeline point). Used by the compositor to
-    /// tie a buffer's release to the render that read it.
-    pub fn import_sync_file(&self, fd: std::os::unix::io::BorrowedFd<'_>) -> io::Result<()> {
-        let ctx = self.timeline.0.dev_ctx.lock().unwrap();
-        let device = ctx
-            .device
-            .upgrade()
-            .ok_or::<io::Error>(io::ErrorKind::InvalidInput.into())?;
-        let syncobj = device.create_syncobj(false)?;
-        let res = (|| {
-            device.syncobj_import_sync_file(syncobj, fd)?;
-            device.syncobj_timeline_transfer(syncobj, ctx.syncobj, 0, self.point)
-        })();
-        let _ = device.destroy_syncobj(syncobj);
-        res
-    }
-```
-
-- [ ] **Step 2: Confirm the device method name**
-
-The exact `device.syncobj_import_sync_file` name/signature comes from the `drm` crate's `control::Device` (same trait providing `syncobj_to_fd` / `syncobj_timeline_transfer` used by `export_sync_file`). If the name differs (e.g. `syncobj_fd_to_handle` + import), adjust to whatever `export_sync_file`'s counterpart is. Grep: `grep -rn "fn syncobj_import\|fn syncobj_fd_to_handle\|syncobj_export_sync_file" ~/.cargo/registry/src/*/drm-*/src`.
-
-- [ ] **Step 3: Build the fork (isolate this change)**
-
-Run: `cd ~/src/repo/smithay-fork && cargo build -p smithay 2>&1 | tail -20`
-Expected: compiles. Fix any signature mismatch on `import_sync_file` here (this is the one genuinely-uncertain fork line).
-
-- [ ] **Step 4: Commit**
-
-```bash
-cd ~/src/repo/smithay-fork
-git add src/wayland/drm_syncobj/sync_point.rs
-git commit -m "drm_syncobj: add DrmSyncPoint::import_sync_file (mirror of export_sync_file)"
-```
+**Not needed.** During implementation, tier A (kernel fence-import) was ruled out: `drm-0.14.1` / `drm-ffi-0.9.1` `fd_to_handle` hardcodes `handle: 0`, which the kernel rejects for `IMPORT_SYNC_FILE` (needs the target handle on input) → the safe API can't import a fence into the release point, and a raw ioctl is too fragile for this zone. Tier B (event-driven `signal()` gated on the render fence fd, done entirely in atlaswm) achieves the same result. So the **fork's only change is Task 2** (the `merge_into` one-liner) — already committed as `9493e1bb9`. `DrmSyncPoint::signal()` (existing) + `SyncPoint::export()` (existing, pollable fd) are all the atlaswm side needs.
 
 ---
 
@@ -195,9 +152,9 @@ git commit -m "$(printf 'perf(drm): track per-surface render out-fence for expli
 
 Add a hook (pre-commit, alongside the existing acquire blocker, OR a post-commit) that fires when a surface commits a new buffer while it has a `DrmSyncobjCachedState` release point on the CURRENT (old) buffer. At that point:
 - Read the OLD buffer's `current().release_point` BEFORE it's overwritten by the merge.
-- If `last_read_fence` has a fence for this surface: export it to an fd (`fence.export()`) and `old_release_point.import_sync_file(fd)` — the old buffer's release fires when that render completes. Then drop the stale fence entry.
-- Else (never rendered — superseded, or off-screen): `old_release_point.signal()` immediately (the compositor never read it, so it's free now). **This branch is the anti-freeze guardrail — it must always run when there's no fence.**
-- If `fence.export()` returns `None` (fence already CPU-signalled / no native fence): `old_release_point.signal()` immediately (render already done).
+- `last_read_fence` has a fence for this surface AND it's **not** reached yet: register a one-shot calloop `Generic` source on `fence.export()`'s fd (pollable EGL native-fence); on ready → `old_release_point.signal()` → drop the source. (Reuse the acquire blocker's `DrmSyncPointSource`-style pattern.) Then drop the stale fence entry.
+- fence already reached (`is_reached()`), or `fence.export()` is `None`: `old_release_point.signal()` immediately (render done).
+- No fence recorded for this surface (never rendered — superseded, or off-screen): `old_release_point.signal()` immediately (the compositor never read it, so it's free now). **This branch is the anti-freeze guardrail — it must always run when there's no fence.**
 
 - [ ] **Step 2: Build + full workspace test + clippy**
 
@@ -239,6 +196,6 @@ File a smithay issue (+ PR if feasible): `DrmSyncobjCachedState::merge_into` sig
 ---
 
 ## Self-review
-- **Spec coverage:** fork stop-early-signal (Task 2) + import_sync_file (Task 3) + rev/hash bump (Task 4) + per-surface fence tracking (Task 5) + release-on-replacement with anti-freeze fallback (Task 6) + TTY validation (Task 7) + upstream (Task 8). ✓
-- **Known soft spots (flagged, not hidden):** (a) exact `syncobj_import_sync_file` device method name — resolved in Task 3 Step 2/3; (b) getting the `WlSurface` set from the rendered element list — resolved in Task 5 Step 2 (enumerate from `output_elements` or track alongside). Both are existing-codebase integration points, not design gaps.
+- **Spec coverage:** fork stop-early-signal (Task 2, done) + rev/hash bump (Task 4) + per-surface fence tracking (Task 5) + event-driven release-on-replacement with anti-freeze fallback (Task 6) + TTY validation (Task 7) + upstream (Task 8). Task 3 dropped (tier B needs no fork method). ✓
+- **Known soft spot (flagged, not hidden):** getting the `WlSurface` set from the rendered element list — resolved in Task 5 Step 2 (enumerate from `output_elements` or track alongside). An existing-codebase integration point, not a design gap.
 - **Anti-freeze invariant:** Task 6 Step 1 has explicit immediate-signal branches for the no-fence / superseded / already-done cases; smithay's `destruction_hook` covers surface destroy. Every path signals.
