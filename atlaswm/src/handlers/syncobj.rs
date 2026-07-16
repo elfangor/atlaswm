@@ -5,15 +5,18 @@
 //! blocker (the correctness piece deferred in Phase 1). Required on NVIDIA
 //! alongside the linux-dmabuf global (see `AtlasState::syncobj_state`).
 
-use smithay::backend::renderer::sync::Fence;
+use smithay::backend::renderer::sync::{Fence, SyncPoint};
 use smithay::delegate_drm_syncobj;
 use smithay::reexports::wayland_server::{
     protocol::wl_surface::WlSurface, DisplayHandle, Resource,
 };
 use smithay::wayland::compositor::{
-    add_blocker, add_pre_commit_hook, with_states, CompositorHandler,
+    add_blocker, add_destruction_hook, add_post_commit_hook, add_pre_commit_hook, with_states,
+    CompositorHandler,
 };
-use smithay::wayland::drm_syncobj::{DrmSyncobjCachedState, DrmSyncobjHandler, DrmSyncobjState};
+use smithay::wayland::drm_syncobj::{
+    DrmSyncPoint, DrmSyncobjCachedState, DrmSyncobjHandler, DrmSyncobjState,
+};
 
 use crate::AtlasState;
 
@@ -25,12 +28,19 @@ impl DrmSyncobjHandler for AtlasState {
 
 delegate_drm_syncobj!(AtlasState);
 
-/// Register the explicit-sync acquire-fence pre-commit hook on a new surface
-/// (called from `CompositorHandler::new_surface`). A cheap no-op for the vast
-/// majority of surfaces, which never carry a `linux-drm-syncobj-v1` acquire
-/// point.
-pub(crate) fn register_acquire_blocker(surface: &WlSurface) {
+/// Register the explicit-sync commit hooks on a new surface (called from
+/// `CompositorHandler::new_surface`). A cheap no-op for the vast majority of
+/// surfaces, which never carry `linux-drm-syncobj-v1` points:
+/// - `acquire_pre_commit` — defer the commit until the client's render is done.
+/// - `release_pre_commit` / `release_post_commit` — capture the buffer being
+///   replaced and signal its release when *our* render of it finishes (the fork
+///   drops smithay's early commit-time release signal; see `state.rs`).
+/// - `release_destroy` — anti-freeze cleanup of any un-applied releases.
+pub(crate) fn register_syncobj_hooks(surface: &WlSurface) {
     add_pre_commit_hook::<AtlasState, _>(surface, acquire_pre_commit);
+    add_pre_commit_hook::<AtlasState, _>(surface, release_pre_commit);
+    add_post_commit_hook::<AtlasState, _>(surface, release_post_commit);
+    add_destruction_hook::<AtlasState, _>(surface, release_destroy);
 }
 
 /// Pre-commit hook: if this commit carries an explicit-sync **acquire point**
@@ -68,4 +78,114 @@ fn acquire_pre_commit(state: &mut AtlasState, _dh: &DisplayHandle, surface: &WlS
     if inserted.is_ok() {
         add_blocker(surface, blocker);
     }
+}
+
+/// Pre-commit hook: enqueue the release point carried by THIS commit so
+/// `release_post_commit` can, at apply time, signal the release of the buffer
+/// this commit replaces. One FIFO entry per commit on a tracked surface:
+/// `Some(release)` when the commit brings a fresh syncobj buffer (mirroring the
+/// fork's `merge_into` fire condition — acquire AND release present), else
+/// `None` (a placeholder that keeps the FIFO aligned 1:1 with apply order).
+/// Reading `pending()` here — before the commit is cached — is independent of
+/// the acquire blocker, so the alignment holds even when applies are deferred.
+fn release_pre_commit(state: &mut AtlasState, _dh: &DisplayHandle, surface: &WlSurface) {
+    let new_release = with_states(surface, |states| {
+        let mut cached = states.cached_state.get::<DrmSyncobjCachedState>();
+        let pending = cached.pending();
+        if pending.acquire_point.is_some() && pending.release_point.is_some() {
+            pending.release_point.clone()
+        } else {
+            None
+        }
+    });
+    match new_release {
+        Some(release) => state
+            .surface_release
+            .entry(surface.clone())
+            .or_default()
+            .incoming
+            .push_back(Some(release)),
+        // No replacement this commit: enqueue an alignment placeholder only if
+        // we already track this surface (never create an entry for a
+        // non-syncobj surface).
+        None => {
+            if let Some(entry) = state.surface_release.get_mut(surface) {
+                entry.incoming.push_back(None);
+            }
+        }
+    }
+}
+
+/// Post-commit hook — runs at APPLY time, after the fork's `merge_into` has
+/// swapped this commit's release point into `current()`. Pop this commit's FIFO
+/// entry; if it carried a fresh buffer, the buffer it replaced (the
+/// previously-current release point) can be released once our render of it
+/// finishes.
+fn release_post_commit(state: &mut AtlasState, _dh: &DisplayHandle, surface: &WlSurface) {
+    let replaced = {
+        let Some(entry) = state.surface_release.get_mut(surface) else {
+            return;
+        };
+        match entry.incoming.pop_front() {
+            Some(Some(new_release)) => entry.current.replace(new_release),
+            // `Some(None)` — commit didn't replace the buffer; `None` — empty
+            // FIFO (shouldn't happen while tracked). Neither replaces a buffer.
+            _ => None,
+        }
+    };
+    if let Some(release) = replaced {
+        signal_release_when_read(state, release);
+    }
+}
+
+/// Destruction hook: drop the surface's tracking and signal any releases whose
+/// replacing commit never applied (anti-freeze). The currently-applied buffer's
+/// release is signalled by smithay's own `destruction_hook`.
+fn release_destroy(state: &mut AtlasState, surface: &WlSurface) {
+    if let Some(entry) = state.surface_release.remove(surface) {
+        for release in entry.incoming.into_iter().flatten() {
+            if let Err(err) = release.signal() {
+                tracing::error!("failed to signal syncobj release on destroy: {err}");
+            }
+        }
+    }
+}
+
+/// Signal `release` once every render that may have sampled the replaced buffer
+/// has finished. The buffer was current until this apply, so any output's
+/// in-flight render could have sampled it — gate on ALL outputs' most-recent
+/// render fences (each output's renders are vblank-serialized, so its newest
+/// fence completing implies its earlier reads are done). All reached / none
+/// recorded → signal now; otherwise defer to `drain_deferred_releases`.
+fn signal_release_when_read(state: &mut AtlasState, release: DrmSyncPoint) {
+    let pending: Vec<SyncPoint> = state
+        .last_render_fence
+        .values()
+        .filter(|fence| !fence.is_reached())
+        .cloned()
+        .collect();
+    if pending.is_empty() {
+        if let Err(err) = release.signal() {
+            tracing::error!("failed to signal syncobj release: {err}");
+        }
+    } else {
+        state.deferred_releases.push((release, pending));
+    }
+}
+
+/// Signal deferred releases whose gating render fences have all reached. Called
+/// on each vblank (`frame_finished`): a stored fence belongs to a *presented*
+/// frame, so its own vblank reaches it — every deferred release is therefore
+/// eventually signalled (anti-freeze) without a per-fence event source.
+pub(crate) fn drain_deferred_releases(state: &mut AtlasState) {
+    state.deferred_releases.retain(|(release, fences)| {
+        if fences.iter().all(SyncPoint::is_reached) {
+            if let Err(err) = release.signal() {
+                tracing::error!("failed to signal deferred syncobj release: {err}");
+            }
+            false
+        } else {
+            true
+        }
+    });
 }

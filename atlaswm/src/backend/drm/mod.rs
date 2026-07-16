@@ -50,6 +50,7 @@ use smithay::backend::{
             AsRenderElements, Kind,
         },
         gles::GlesRenderer,
+        sync::SyncPoint,
         ImportDma,
     },
     session::{libseat::LibSeatSession, Event as SessionEvent, Session},
@@ -1191,6 +1192,10 @@ fn frame_finished(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
         // is a possible future hardening but is out of scope.
         (surface.render_state.on_vblank(), locked_frame_output)
     };
+    // This vblank reached the fence of the frame it presented, so any
+    // explicit-sync release waiting on that render can now fire (release timing
+    // fix — see `handlers::syncobj`).
+    crate::handlers::syncobj::drain_deferred_releases(state);
     if let Some(id) = locked_frame_output {
         if let Some(name) = state.output_by_id(id).map(|o| o.output.name()) {
             if crate::handlers::session_lock::note_locked_frame(&mut state.pending_lock_ack, &name)
@@ -1779,6 +1784,11 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
     let elements: Vec<LayerElement> = cursor_elements.into_iter().chain(elements).collect();
 
     let mut scanout_this_frame: Option<ScanoutState> = None;
+    // The GL render out-fence for this frame (explicit-sync release timing): a
+    // client buffer sampled into this frame's swapchain is safe to release once
+    // this fence reaches. `None` on direct scan-out (no GL composite — inactive
+    // on this GPU, fullscreen composites) or a render error.
+    let mut render_fence: Option<SyncPoint> = None;
     // The tuple's third field, `gpu_rendered`, is whether the RENDERER
     // (`render_frame` / GL) succeeded, independent of whether the page-FLIP
     // (`queue_frame`) did. The GPU-hang watchdog keys on THIS, not on `render_ok`:
@@ -1794,6 +1804,9 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
         FrameFlags::DEFAULT,
     ) {
         Ok(render_result) => {
+            if let PrimaryPlaneElement::Swapchain(ref e) = render_result.primary_element {
+                render_fence = Some(e.sync.clone());
+            }
             scanout_this_frame = Some(ScanoutState {
                 primary_scanout: matches!(
                     render_result.primary_element,
@@ -1831,6 +1844,17 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
             (false, false, false)
         }
     };
+    // Record this output's render out-fence for explicit-sync release timing,
+    // but ONLY for a presented (queued) frame — a queued frame is guaranteed a
+    // vblank that reaches its fence, so `drain_deferred_releases` can never
+    // wait on a fence that never completes. `state.last_render_fence` is
+    // field-disjoint from `state.backend` (which roots `surface`), so this
+    // coexists with the `surface` borrow (same pattern as `state.trace` below).
+    if presented {
+        if let Some(fence) = render_fence {
+            state.last_render_fence.insert(surface.output_id, fence);
+        }
+    }
     let post_present = surface.render_state.on_present(presented, client_committed || animating);
 
     // ext-session-lock ack: a frame rendered while locked shows ONLY locked
@@ -2047,6 +2071,11 @@ fn teardown_camera(
             device.surfaces.remove(&crtc);
         }
     }
+    // Clear this output's recorded render fence: once the surface/device is
+    // gone its EGL fence can never signal, and a lingering unreached entry
+    // would gate every explicit-sync release forever (freeze after a GPU
+    // re-add). See `handlers::syncobj`.
+    state.last_render_fence.remove(&id);
     // 4. Unmap from the Space, retire the wl_output global, and remove the
     //    camera. remove_global is REQUIRED: dropping the OutputState does not
     //    retire the global (smithay's global user-data holds a strong Output

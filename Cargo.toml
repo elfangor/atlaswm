@@ -13,4 +13,4 @@ license = "MIT"
 # windows at login->main transitions, e.g. the RSI Launcher). Drop the patch
 # once the fix ships in a smithay release.
 [patch.crates-io]
-smithay = { git = "https://github.com/elfangor/smithay", rev = "3f741a933ba8b76b5de2a58bdb21c78b154d3dde" }
+smithay = { git = "https://github.com/elfangor/smithay", rev = "c60d6e8e7d7659e1ad3f722fe6a82dea29a9aaf7" }

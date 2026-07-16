@@ -25,10 +25,12 @@ impl CompositorHandler for AtlasState {
     }
 
     fn new_surface(&mut self, surface: &WlSurface) {
-        // Wire the explicit-sync (linux-drm-syncobj-v1) acquire-fence blocker so
-        // commits with an unsignalled fence are deferred, not sampled early
-        // (nvidia tearing/blinking). No-op for surfaces that never use syncobj.
-        super::syncobj::register_acquire_blocker(surface);
+        // Wire the explicit-sync (linux-drm-syncobj-v1) commit hooks: the
+        // acquire-fence blocker (defer commits with an unsignalled fence so we
+        // don't sample early — nvidia tearing/blinking) plus the release-timing
+        // hooks (signal a buffer's release when our render of it finishes, not
+        // on the next commit). No-op for surfaces that never use syncobj.
+        super::syncobj::register_syncobj_hooks(surface);
     }
 
     fn client_compositor_state<'a>(&self, client: &'a Client) -> &'a CompositorClientState {

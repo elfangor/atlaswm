@@ -3,7 +3,7 @@ use std::{ffi::OsString, sync::Arc};
 use atlas_layout::{Layout, Size as LayoutSize, WindowId};
 use smithay::wayland::seat::WaylandFocus;
 use smithay::{
-    backend::renderer::element::solid::SolidColorBuffer,
+    backend::renderer::{element::solid::SolidColorBuffer, sync::SyncPoint},
     desktop::{PopupManager, Space, Window, WindowSurfaceType},
     input::{Seat, SeatState},
     output::Output,
@@ -19,7 +19,7 @@ use smithay::{
     wayland::{
         compositor::{get_parent, CompositorClientState, CompositorState},
         dmabuf::{DmabufGlobal, DmabufState},
-        drm_syncobj::DrmSyncobjState,
+        drm_syncobj::{DrmSyncPoint, DrmSyncobjState},
         idle_inhibit::IdleInhibitManagerState,
         idle_notify::IdleNotifierState,
         output::OutputManagerState,
@@ -181,6 +181,18 @@ pub struct OverviewDrag {
     pub coord: atlas_layout::Point,
     /// Raw screen press position (for the move threshold).
     pub start_screen: atlas_layout::Point,
+}
+
+/// Per-surface explicit-sync release bookkeeping (see `surface_release`).
+/// `current` is the release point of the currently-applied buffer; `incoming`
+/// is a FIFO of the release points carried by committed-but-not-yet-superseded
+/// buffers (one entry per commit — `None` for commits that don't replace the
+/// syncobj buffer, so the queue stays aligned 1:1 with commit/apply order even
+/// when the acquire blocker defers applies).
+#[derive(Default)]
+pub struct SurfaceReleaseState {
+    pub incoming: std::collections::VecDeque<Option<DrmSyncPoint>>,
+    pub current: Option<DrmSyncPoint>,
 }
 
 pub struct AtlasState {
@@ -387,6 +399,24 @@ pub struct AtlasState {
     /// dmabuf WITHOUT this makes nvidia client EGL init fail (EGL_BAD_ALLOC).
     /// Created on the DRM backend only when the device supports syncobj eventfd.
     pub syncobj_state: Option<DrmSyncobjState>,
+    /// Explicit-sync **release** timing (the fork drops smithay's early
+    /// commit-time release signal; atlaswm signals it at render-completion).
+    /// Most-recent GL render out-fence per output — a buffer sampled by an
+    /// output's render is safe to release once that render finishes. Only
+    /// updated for *presented* (queued) frames, so every stored fence gets a
+    /// vblank that reaches it. See `handlers::syncobj`.
+    pub last_render_fence: std::collections::HashMap<OutputId, SyncPoint>,
+    /// Per-surface release bookkeeping, tracking the currently-applied buffer's
+    /// release point and a FIFO of incoming ones, so the buffer *being
+    /// replaced* by a commit can be signalled at render-done. FIFO (not a
+    /// single slot) because the acquire blocker can leave several commits
+    /// in-flight. Keyed by surface; entries live only for syncobj clients and
+    /// are dropped on surface destroy.
+    pub surface_release: std::collections::HashMap<WlSurface, SurfaceReleaseState>,
+    /// Release points awaiting the render(s) that sampled their buffer. Each is
+    /// gated on the specific render fences captured when the buffer was
+    /// replaced; drained on vblank (`frame_finished`) once those fences reach.
+    pub deferred_releases: Vec<(DrmSyncPoint, Vec<SyncPoint>)>,
     pub next_insert: InsertMode,
     pub children: Vec<std::process::Child>,
     /// Compositor-drawn solids (tab strips, float borders) in plane
@@ -727,6 +757,9 @@ impl AtlasState {
             backend: None,
             dmabuf_state: None,
             syncobj_state: None,
+            last_render_fence: std::collections::HashMap::new(),
+            surface_release: std::collections::HashMap::new(),
+            deferred_releases: Vec::new(),
             next_insert: InsertMode::default(),
             children: Vec::new(),
             tab_strips: Vec::new(),

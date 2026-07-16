@@ -34,7 +34,7 @@
           # smithay comes from the patched fork (see [patch.crates-io] in
           # Cargo.toml); git deps need a pinned hash to vendor.
           cargoLock.outputHashes."smithay-0.7.0" =
-            "sha256-Go6dtGI1zgLsNFRaOo8iPtKJ9oCXOGUYJV2x3C0s38k=";
+            "sha256-4pY16ZwntLevDZCrOUTPJgnROiiZsufI+YecwQvxzA4=";
 
           nativeBuildInputs = with pkgs; [ pkg-config makeWrapper ];
 

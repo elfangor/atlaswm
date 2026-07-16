@@ -1617,7 +1617,7 @@ checksum = "67b1b7a3b5fe4f1376887184045fcf45c69e92af734b7aaddc05fb777b6fbd03"
 [[package]]
 name = "smithay"
 version = "0.7.0"
-source = "git+https://github.com/elfangor/smithay?rev=3f741a933ba8b76b5de2a58bdb21c78b154d3dde#3f741a933ba8b76b5de2a58bdb21c78b154d3dde"
+source = "git+https://github.com/elfangor/smithay?rev=c60d6e8e7d7659e1ad3f722fe6a82dea29a9aaf7#c60d6e8e7d7659e1ad3f722fe6a82dea29a9aaf7"
 dependencies = [
  "appendlist",
  "atomic_float",
