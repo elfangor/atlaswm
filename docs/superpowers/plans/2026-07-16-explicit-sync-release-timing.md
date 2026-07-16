@@ -4,7 +4,7 @@
 
 **Goal:** Fix the intermittent Discord native-Wayland text-flicker by signalling the `linux-drm-syncobj` **release** fence when atlaswm has finished reading a buffer (render completion), not on the next commit (smithay's early release).
 
-**Architecture:** (1) fork `elfangor/smithay@v0.7.0-atlas`: **just** stop the early `merge_into` release signal (one line). (2) atlaswm: track, per surface, the render out-fence (`SyncPoint`) of the last frame that sampled its buffer; on buffer replacement, signal the old buffer's release point — immediately if that fence is already reached / the buffer was never rendered (supersession), else via a one-shot calloop source on the fence's `export()` fd (tier B; tier A's kernel fence-import isn't available in drm-0.14.1 — see spec).
+**Architecture:** (1) fork `elfangor/smithay@v0.7.0-atlas`: **just** stop the early `merge_into` release signal (one line). (2) atlaswm (**per-output**, revised from per-surface during implementation — smithay exposes no `WlSurface` from a rendered element, so per-surface enumeration is impossible): track the render out-fence (`SyncPoint`) **per output** (`last_render_fence`); capture the buffer a commit replaces via pre/post-commit hooks (a FIFO + `current` mirror, blocker-safe); signal that buffer's release gated on ALL outputs' current render fences — immediately if all reached / none recorded, else deferred and drained on vblank (tier B; tier A's kernel fence-import isn't available in drm-0.14.1 — see spec).
 
 **Tech Stack:** Rust, smithay 0.7 fork (git patch + flake outputHash), `linux-drm-syncobj-v1`, DRM/EGL. Build via `nix develop`.
 
@@ -17,9 +17,9 @@
 ## File structure
 - **Fork** `src/wayland/drm_syncobj/mod.rs` — remove early signal in `merge_into`.
 - **atlaswm** `Cargo.toml` / `flake.nix` — bump smithay rev + outputHash.
-- **atlaswm** `src/state.rs` — `last_read_fence: HashMap<WlSurface, SyncPoint>` (or keyed by surface id).
-- **atlaswm** `src/backend/drm/mod.rs` (`render_surface`) — after render, record the render fence for each composited surface.
-- **atlaswm** `src/handlers/syncobj.rs` or `compositor.rs` — on commit (buffer replacement), signal the old release point via the tracked fence.
+- **atlaswm** `src/state.rs` — `last_render_fence: HashMap<OutputId, SyncPoint>`, `surface_release: HashMap<WlSurface, SurfaceReleaseState>`, `deferred_releases: Vec<(DrmSyncPoint, Vec<SyncPoint>)>` (per-output revision — see spec).
+- **atlaswm** `src/backend/drm/mod.rs` — `render_surface` records the presented frame's out-fence per output; `frame_finished` drains deferred releases on vblank; `teardown_camera` clears the fence on output removal.
+- **atlaswm** `src/handlers/syncobj.rs` — pre/post-commit + destruction hooks (`register_syncobj_hooks`) capture the replaced buffer and signal its release at render-done; `compositor.rs` `new_surface` registers them.
 
 ---
 
@@ -104,69 +104,42 @@ git commit -m "drm_syncobj: don't signal release on commit (compositor signals o
 
 **Files:** Modify `atlaswm/Cargo.toml`, `atlaswm/flake.nix`.
 
-- [ ] **Step 1: User pushes the fork (needs GitHub auth)**
+- [x] **Step 1: User pushes the fork (needs GitHub auth)** — pushed, HEAD `c60d6e8e7`.
 
 Ask the user to run (in `~/src/repo/smithay-fork`): `! git push origin v0.7.0-atlas`
 Then capture the new HEAD sha: `git -C ~/src/repo/smithay-fork rev-parse HEAD`
 
-- [ ] **Step 2: Bump the rev in atlaswm Cargo.toml**
+- [x] **Step 2: Bump the rev in atlaswm Cargo.toml** — done (`c60d6e8e7`).
 
 In `Cargo.toml`, change the `[patch.crates-io]` smithay `rev = "3f741a93..."` to the new fork HEAD sha.
 
-- [ ] **Step 3: Fix the flake outputHash**
+- [x] **Step 3: Fix the flake outputHash** — `sha256-4pY16ZwntLevDZCrOUTPJgnROiiZsufI+YecwQvxzA4=`.
 
 Run `nix develop -c cargo check` once; nix will fail with a hash mismatch and print the correct `sha256`. Paste that into `flake.nix`'s `cargoLock.outputHashes."smithay-0.7.0"`. Re-run `nix develop -c cargo check` — expect it to fetch the new fork and compile (with the not-yet-wired atlaswm side still using the old release model → that's fine at this point).
 
 ---
 
-### Task 5: atlaswm — record the render out-fence per composited surface
+### Task 5: atlaswm — record the render out-fence per output ✅ DONE
 
-**Files:** Modify `atlaswm/src/state.rs` (new field), `atlaswm/src/backend/drm/mod.rs` (`render_surface`).
+> **Revised to per-output** (see Architecture / spec): `WaylandSurfaceRenderElement` exposes no `WlSurface`, so a frame's sampled surfaces can't be enumerated. Keyed by output instead — correct (an output's renders are vblank-serialized) and needs no element→surface mapping.
 
-- [ ] **Step 1: Add the tracker field**
+**Files:** `atlaswm/src/state.rs`, `atlaswm/src/backend/drm/mod.rs`.
 
-In `AtlasState`: `pub last_read_fence: std::collections::HashMap<WlSurface, smithay::backend::renderer::sync::SyncPoint>,` (init `HashMap::new()`). Keyed by the surface whose buffer was sampled; value = the render's out-fence.
-
-- [ ] **Step 2: After `render_frame`, record the fence for each composited surface**
-
-In `render_surface`, `render_frame` returns `RenderFrameResult` with `sync: Option<(SyncPoint, Option<Arc<OwnedFd>>)>`. After a successful render, for each surface composited in THIS frame's `elements`, store the render `SyncPoint` (the `.0`) into `last_read_fence`. Enumerate the surfaces from the element list atlaswm built (`output_elements` → the `WaylandSurfaceRenderElement`s wrap surfaces) — confirm the smithay API to get the `WlSurface` from the element (or track the surface set alongside the element list when building it). A surface with no syncobj release point is harmless to record (it just never gets imported into).
-
-- [ ] **Step 3: Build**
-
-Run: `nix develop -c cargo check` — expect compile. (No behaviour change yet; the map is populated but not consumed.)
-
-- [ ] **Step 4: Commit**
-
-```bash
-git add atlaswm/src/state.rs atlaswm/src/backend/drm/mod.rs
-git commit -m "$(printf 'perf(drm): track per-surface render out-fence for explicit-sync release\n\nCo-Authored-By: Claude Opus 4.8 (1M context) <noreply@anthropic.com>')"
-```
+- [x] **State fields** — `last_render_fence: HashMap<OutputId, SyncPoint>`, `surface_release: HashMap<WlSurface, SurfaceReleaseState>`, `deferred_releases: Vec<(DrmSyncPoint, Vec<SyncPoint>)>` + the `SurfaceReleaseState { incoming, current }` struct.
+- [x] **Record the fence** — in `render_surface`, take `PrimaryPlaneElement::Swapchain(e).sync` after `render_frame` and, **only for presented (queued) frames**, `last_render_fence.insert(output_id, fence)` (a queued frame is guaranteed a vblank that reaches its fence).
+- [x] **Teardown** — `teardown_camera` clears the output's fence (a torn-down GPU's fence never signals; a lingering entry would gate releases forever).
+- [x] Builds.
 
 ---
 
-### Task 6: atlaswm — signal the release on buffer replacement
+### Task 6: atlaswm — signal the release on buffer replacement ✅ DONE
 
-**Files:** Modify `atlaswm/src/handlers/syncobj.rs` (or a commit hook in `compositor.rs`).
+**Files:** `atlaswm/src/handlers/syncobj.rs`, `compositor.rs` (`new_surface` → `register_syncobj_hooks`), `handlers/mod.rs`.
 
-- [ ] **Step 1: On commit, signal the OLD buffer's release with the tracked fence**
-
-Add a hook (pre-commit, alongside the existing acquire blocker, OR a post-commit) that fires when a surface commits a new buffer while it has a `DrmSyncobjCachedState` release point on the CURRENT (old) buffer. At that point:
-- Read the OLD buffer's `current().release_point` BEFORE it's overwritten by the merge.
-- `last_read_fence` has a fence for this surface AND it's **not** reached yet: register a one-shot calloop `Generic` source on `fence.export()`'s fd (pollable EGL native-fence); on ready → `old_release_point.signal()` → drop the source. (Reuse the acquire blocker's `DrmSyncPointSource`-style pattern.) Then drop the stale fence entry.
-- fence already reached (`is_reached()`), or `fence.export()` is `None`: `old_release_point.signal()` immediately (render done).
-- No fence recorded for this surface (never rendered — superseded, or off-screen): `old_release_point.signal()` immediately (the compositor never read it, so it's free now). **This branch is the anti-freeze guardrail — it must always run when there's no fence.**
-
-- [ ] **Step 2: Build + full workspace test + clippy**
-
-Run: `nix develop -c cargo test --workspace && nix develop -c cargo clippy --workspace`
-Expected: PASS, clippy clean.
-
-- [ ] **Step 3: Commit**
-
-```bash
-git add atlaswm/src/handlers/syncobj.rs
-git commit -m "$(printf 'fix(syncobj): signal explicit-sync release on render-done, not commit\n\nCo-Authored-By: Claude Opus 4.8 (1M context) <noreply@anthropic.com>')"
-```
+- [x] **Capture the replaced buffer (blocker-safe).** `release_pre_commit` enqueues the release `pending()` carries this commit (`Some` when acquire+release present — mirroring `merge_into`'s fire condition — else `None` placeholder) into a per-surface FIFO. `release_post_commit` (apply time, after `merge_into`) pops it and, via the `current` mirror, yields the buffer just superseded. FIFO + placeholders keep it aligned 1:1 with apply order even when the acquire blocker defers several commits.
+- [x] **Signal gated on render-done.** `signal_release_when_read` collects all outputs' un-reached render fences; none → `signal()` now (anti-freeze); else push to `deferred_releases`. `drain_deferred_releases` (called from `frame_finished` on every vblank) signals each once its specific captured fences all reach.
+- [x] **Anti-freeze.** No-fence/all-reached → immediate; deferred → drained at the fence's own vblank; `release_destroy` signals un-applied queued releases; smithay's `destruction_hook` covers the current buffer.
+- [x] **Verified:** `cargo check` + `cargo clippy --workspace` clean + `cargo test --workspace` (422) green.
 
 ---
 
@@ -196,6 +169,7 @@ File a smithay issue (+ PR if feasible): `DrmSyncobjCachedState::merge_into` sig
 ---
 
 ## Self-review
-- **Spec coverage:** fork stop-early-signal (Task 2, done) + rev/hash bump (Task 4) + per-surface fence tracking (Task 5) + event-driven release-on-replacement with anti-freeze fallback (Task 6) + TTY validation (Task 7) + upstream (Task 8). Task 3 dropped (tier B needs no fork method). ✓
-- **Known soft spot (flagged, not hidden):** getting the `WlSurface` set from the rendered element list — resolved in Task 5 Step 2 (enumerate from `output_elements` or track alongside). An existing-codebase integration point, not a design gap.
-- **Anti-freeze invariant:** Task 6 Step 1 has explicit immediate-signal branches for the no-fence / superseded / already-done cases; smithay's `destruction_hook` covers surface destroy. Every path signals.
+- **Spec coverage:** fork stop-early-signal (Task 2, done) + rev/hash bump (Task 4, done) + per-**output** fence tracking (Task 5, done) + capture-and-signal-on-replacement with anti-freeze fallback (Task 6, done) + TTY validation (Task 7, pending — user) + upstream (Task 8, pending). Task 3 dropped (tier B needs no fork method). ✓
+- **Resolved soft spot:** the original "get the `WlSurface` set from the rendered element list" was found **impossible** (`WaylandSurfaceRenderElement` exposes no surface) — hence the per-output pivot, which sidesteps it entirely. Correct because an output's renders are vblank-serialized, so gating a replaced buffer on all outputs' newest fences covers every read of it.
+- **Anti-freeze invariant:** immediate-signal for the no-fence / all-reached cases; deferred releases drain at their fence's own vblank (`frame_finished`); `release_destroy` signals un-applied queued releases; smithay's `destruction_hook` covers the current buffer; `teardown_camera` clears a dead output's fence. Every path signals.
+- **Not unit-tested:** the logic lives in the Smithay-coupled shell (DRM commit/render path), not the pure `atlas-layout` crate — acceptance is Task 7 (daily-use TTY validation), per the project's testing strategy.

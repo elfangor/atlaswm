@@ -62,14 +62,14 @@ After each frame's render, for every surface whose buffer was sampled this frame
 
 **Fork surface:** just (1) — drop the early `release_point.signal()` in `merge_into`. **No `import_sync_file` needed** → a one-line, easily-upstreamable fork patch.
 
-**atlaswm side (tier B):** track per-surface the render `SyncPoint` of the last frame that sampled its buffer (`last_read_fence`). On buffer **replacement** (commit), take the OLD buffer's `current().release_point` and:
-- last-read fence reached (`is_reached()`) / no fence recorded (never rendered — superseded/off-screen) → `release_point.signal()` immediately.
-- else → one-shot calloop `Generic` source on `fence.export()` fd; on ready, `release_point.signal()`; drop the source. (Bounded, short-lived — often the render is already done at replacement so we signal immediately.)
-- surface destroyed → smithay's `destruction_hook` already signals. **Every path signals** (anti-freeze).
+**atlaswm side (tier B — per-output, revised during implementation).** The original per-surface plan assumed we could enumerate which surfaces a frame sampled from the rendered element list. Verified against the fork: **not possible** — `WaylandSurfaceRenderElement` stores only an opaque `Id`, exposing no `WlSurface`, so `RenderFrameResult`/`RenderElementStates` can't be mapped back to surfaces without threading a surface collector through every element-building call site. Revised to a **per-output** design (same fork change, same guarantees, no surface enumeration):
 
-Trade-off vs A: a small event-loop round-trip for still-in-flight releases (negligible) instead of a pure kernel signal.
+- **Track the render out-fence per output** — `last_render_fence: HashMap<OutputId, SyncPoint>`, updated in `render_surface` after `render_frame`, taken from `PrimaryPlaneElement::Swapchain(e).sync`. Recorded ONLY for *presented* (queued) frames, so every stored fence is guaranteed a vblank that reaches it.
+- **Capture the buffer being replaced** per surface via commit hooks: a pre-commit hook enqueues the release point THIS commit carries (`pending().release_point`, read before the commit is cached → blocker-independent) into a FIFO; the post-commit hook (apply time, after `merge_into`) dequeues it and, via a per-surface `current` mirror, identifies the buffer just superseded. The FIFO (with `None` placeholders for non-replacing commits) stays aligned 1:1 with apply order even when the acquire blocker defers several commits in flight.
+- **Signal the replaced buffer's release gated on ALL outputs' current render fences** — a buffer that was current until this apply could have been sampled by any output's in-flight render; an output's renders are vblank-serialized, so its newest fence reaching implies its earlier reads are done. All reached / none recorded → signal immediately; else defer and drain on vblank (`frame_finished`), keyed on the specific fences captured at replacement (so continuous rendering on an unrelated output can't starve the release).
+- **Anti-freeze:** every path signals — immediate when fences are reached/absent; on vblank once the specific fences reach; smithay's `destruction_hook` covers the currently-applied buffer on destroy, and our destruction hook drains any un-applied queued releases. `last_render_fence` is cleared on output teardown so a torn-down GPU's never-signalling fence can't gate releases forever.
 
-**Buffer/surface tracking:** determine which surfaces' buffers were used in the frame from smithay's render output (`RenderElementStates` / the element list `output_elements` already builds). For each, read `current().release_point` from its `DrmSyncobjCachedState` and signal it. A surface with no release point (SHM / no syncobj) is skipped (its `wl_buffer.release` path is unchanged).
+Trade-off vs A: slightly conservative — a replaced buffer waits for all outputs' current renders (≤~1 frame; idle outputs have reached fences → no wait) — instead of a pure kernel signal. No calloop fd source needed (vblank drives the drain).
 
 ## Key smithay APIs (confirmed present)
 
