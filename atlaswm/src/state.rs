@@ -3677,8 +3677,11 @@ impl AtlasState {
         }
         let focused = self.active_layout().focused().and_then(|id| self.window_for(id).cloned());
 
-        let windows: Vec<Window> = self.space.elements().cloned().collect();
-        for window in &windows {
+        // Iterate the Space's windows directly (no clone-collect): the borrow
+        // ends with this loop, before the `raise_element` below, and
+        // `set_activated` takes `&self` — so the old per-sync Vec + Arc-clone of
+        // every mapped window is unnecessary (PERF-08).
+        for window in self.space.elements() {
             let active = focused.as_ref() == Some(window);
             // `set_activated` is surface-kind-aware: the xdg arm only stages a
             // pending state (needs the configure below), the X11 arm already
