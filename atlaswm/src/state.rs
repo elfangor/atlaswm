@@ -393,6 +393,12 @@ pub struct AtlasState {
     /// Rebuilt each `sync_layout`, keyed by `PlaneId` — same invalidation as
     /// `tab_strips`.
     pub plane_decorations: std::collections::HashMap<PlaneId, Decoration>,
+    /// Per-output global rects, cached so the per-motion pointer path
+    /// (`global_bounds` / `output_at_global`) doesn't re-lock every Output's
+    /// mode/transform/scale mutex on each event. Index-aligned with `outputs`,
+    /// rebuilt by `sync_layout` (PERF-11); read only when its length matches
+    /// `outputs`, else the live computation is used.
+    pub output_rects_cache: Vec<Rectangle<i32, Logical>>,
     /// At most one window covers the output; it keeps its layout slot.
     pub fullscreen: Option<WindowId>,
     /// Live left/top-edge float resize: the far edge to glue the float
@@ -719,6 +725,7 @@ impl AtlasState {
             children: Vec::new(),
             tab_strips: Vec::new(),
             plane_decorations: std::collections::HashMap::new(),
+            output_rects_cache: Vec::new(),
             fullscreen: None,
             pending_float_anchor: None,
             drag_resize: None,
@@ -915,23 +922,40 @@ impl AtlasState {
     pub fn global_bounds(&self) -> Rectangle<i32, Logical> {
         let mut w = 0;
         let mut h = 0;
-        for i in 0..self.outputs.len() {
-            let r = self.output_global_rect(i);
-            w = w.max(r.loc.x + r.size.w);
-            h = h.max(r.loc.y + r.size.h);
+        // Prefer the sync_layout-cached rects (PERF-11); fall back to the live
+        // computation if the cache is out of sync (e.g. before the first
+        // sync_layout, or an output count change mid-window).
+        if self.output_rects_cache.len() == self.outputs.len() {
+            for r in &self.output_rects_cache {
+                w = w.max(r.loc.x + r.size.w);
+                h = h.max(r.loc.y + r.size.h);
+            }
+        } else {
+            for i in 0..self.outputs.len() {
+                let r = self.output_global_rect(i);
+                w = w.max(r.loc.x + r.size.w);
+                h = h.max(r.loc.y + r.size.h);
+            }
         }
         Rectangle::new((0, 0).into(), (w, h).into())
     }
 
     /// Which output contains a point in combined screen space.
     pub fn output_at_global(&self, p: Point<f64, Logical>) -> Option<usize> {
-        (0..self.outputs.len()).find(|&i| {
-            let r = self.output_global_rect(i);
+        let hit = |r: &Rectangle<i32, Logical>| {
             p.x >= r.loc.x as f64
                 && p.y >= r.loc.y as f64
                 && p.x < (r.loc.x + r.size.w) as f64
                 && p.y < (r.loc.y + r.size.h) as f64
-        })
+        };
+        // Prefer the sync_layout-cached rects (PERF-11); live fallback when the
+        // cache length doesn't match `outputs`. Both are index-aligned with
+        // `outputs`, so the returned index is the same either way.
+        if self.output_rects_cache.len() == self.outputs.len() {
+            self.output_rects_cache.iter().position(hit)
+        } else {
+            (0..self.outputs.len()).find(|&i| hit(&self.output_global_rect(i)))
+        }
     }
 
     /// The x-origin for the NEXT output added, laid out left-to-right.
@@ -3061,6 +3085,14 @@ impl AtlasState {
             }
         }
         self.plane_decorations = plane_decos;
+
+        // Cache per-output global rects (PERF-11): the per-motion pointer path
+        // reads these instead of re-locking every Output's mode/transform/scale
+        // mutex on each event. Rebuilt here — sync_layout runs after every
+        // output add/remove and config-apply, the events that move these rects.
+        let output_rects: Vec<Rectangle<i32, Logical>> =
+            (0..self.outputs.len()).map(|i| self.output_global_rect(i)).collect();
+        self.output_rects_cache = output_rects;
 
         if !self.outputs.is_empty() {
             if let (Some(os), Some(vp)) = (self.active_output_state(), self.viewport()) {
