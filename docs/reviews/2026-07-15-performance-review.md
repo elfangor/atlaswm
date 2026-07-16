@@ -34,18 +34,18 @@ regimes**, not the idle baseline:
 | PERF-01 | 🟡 med | scheduling | Any animation re-renders **every** output every frame, not just the animating one | ✅ fixed 2026-07-15 (pending live check) |
 | PERF-02 | 🟡 low | render/frame | O(on-screen × total-windows) window→id lookup in the size/open-anim render path | ✅ fixed 2026-07-15 |
 | PERF-03 | 🟡 med | render/frame | Divergent-output decoration + window clones recomputed every frame (no cache) | ✅ fixed 2026-07-16 (pending live check) |
-| PERF-04 | 🟡 low | render/frame | Linear `window_for()` scans in per-frame animation helpers | ☐ todo |
+| PERF-04 | 🟡 low | render/frame | Linear `window_for()` scans in per-frame animation helpers | ✅ fixed 2026-07-16 |
 | PERF-05 | 🟡 low | sync_layout | Float z-order pass re-walks the whole layout instead of reusing placements | ✅ fixed 2026-07-15 |
 | PERF-06 | 🟡 low | sync_layout | `reconfigure_x11_positions` recomputes full placements once per X11 window (O(x·n)) | ✅ fixed 2026-07-15 |
 | PERF-07 | 🟡 low | layout-core | `rect_of` does a full-layout rebuild for a single-window lookup | ✅ fixed 2026-07-15 (SMELL-A) |
-| PERF-08 | 🟡 low | sync_layout | `update_focus` clones every window in the Space into a temp Vec each call | ☐ todo |
+| PERF-08 | 🟡 low | sync_layout | `update_focus` clones every window in the Space into a temp Vec each call | ✅ fixed 2026-07-16 |
 | PERF-09 | 🟡 low | layout-core | `union_of` rebuilds the whole placement list once per window (seam highlight) | ✅ fixed 2026-07-15 (SMELL-A) |
 | PERF-10 | 🟡 low | layout-core | `subtree_extent` rebuilds placements + O(N·k) membership scan | ✅ fixed 2026-07-15 (SMELL-A) |
-| PERF-11 | 🟡 low | input/event | Output-union geometry (mutex-locking) recomputed on every motion event | ☐ todo |
-| PERF-12 | 🟡 low | input/event | `under` surface cloned 2–3× per motion event | ☐ todo |
-| PERF-13 | 🟡 low | input/event | Keyboard-focus lookup + surface clone every motion even though constraints are rare | ☐ todo |
+| PERF-11 | 🟡 low | input/event | Output-union geometry (mutex-locking) recomputed on every motion event | ✅ fixed 2026-07-16 |
+| PERF-12 | 🟡 low | input/event | `under` surface cloned 2–3× per motion event | ✅ fixed 2026-07-16 |
+| PERF-13 | 🟡 low | input/event | Keyboard-focus lookup + surface clone every motion even though constraints are rare | ✅ fixed 2026-07-16 |
 | PERF-14 | 🟡 low | render/frame | Two full `flush_clients()` passes per frame per output | ✅ fixed 2026-07-15 |
-| PERF-15 | 🟡 low | scheduling | `PaceRepaint` inserts a fresh calloop Timer source (boxed closure) every empty frame | ☐ todo |
+| PERF-15 | 🟡 low | scheduling | `PaceRepaint` inserts a fresh calloop Timer source (boxed closure) every empty frame | ⏸ deferred (delicate; see note) |
 
 **Suggested tackle order:** PERF-01 (highest impact; extends the `fa8ba69` fix)
 → PERF-02 + PERF-04 (both dissolve once **root-cause B** is fixed) → PERF-05..10
@@ -218,6 +218,15 @@ decoration cache) → PERF-11..15 (small per-event / per-frame wins).
   holds and disarmed when the client stops committing, reusing a single source.
 - **Confidence:** high. *(Directly relevant to the unverified idle-wakeup-drop
   concern — [[render-scheduling-idle-test-pending]].)*
+- **⏸ Deferred 2026-07-16:** the persistent-timer restructure is *feasible*
+  (the pace→vblank handoff can mirror the one-shot model's guarantees: re-arm
+  while the surface stays `Queued`-via-pace, drop when it reaches
+  `WaitingForVblank`/`Idle`), but it rewires the carefully-tuned #22/#23 render
+  pacing state machine, adds flip-in-flight race surface, and can only be
+  validated with a live callback-driven client (Firefox/swaylock) on the DRM
+  session. Low reward (one `Box` alloc + timer-wheel insert/remove per driven
+  empty frame). Held pending an explicit go-ahead rather than risking a pacing
+  regression right before daily use.
 
 ---
 
