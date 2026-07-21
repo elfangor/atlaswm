@@ -1,0 +1,28 @@
+#!/bin/sh
+# atlaswm session launcher for a non-NixOS (Debian) box, native build — no nix.
+#
+# Deployment context: on the Intel laptop atlaswm runs as a real GDM session.
+# The compositor at /usr/local/bin/atlaswm is built NATIVELY on Debian (system
+# rustc + system -dev libs), so it links entirely against the system libraries
+# in /usr/lib/x86_64-linux-gnu. That means Debian's own Mesa resolves its GBM
+# backend at /usr/lib/x86_64-linux-gnu/gbm — NO nixGL / GBM_BACKENDS_PATH bridge
+# is needed. (The earlier nix-built binary looked for its GBM backend at the
+# NixOS path /run/opengl-driver/lib/gbm, which does not exist on Debian, so GBM
+# device init failed and the session bounced straight back to the greeter.)
+#
+# Install: copy to /usr/local/bin/start-atlaswm-debian (root-owned, chmod +x)
+# and point the wayland-sessions .desktop entry's Exec= at it.
+export XDG_CURRENT_DESKTOP=atlaswm
+export XDG_SESSION_TYPE=wayland
+export XDG_SESSION_DESKTOP=atlaswm
+export RUST_BACKTRACE=1
+# The bar + helpers (waybar, mako, swaybg) are installed in the nix profile;
+# put it on PATH so the compositor's spawn-at-startup entries resolve.
+export PATH="$HOME/.nix-profile/bin${PATH:+:$PATH}"
+# Real cursor theme (the DRM backend rasterizes its own cursor; without a
+# theme it falls back to an ugly square). A user's own XCURSOR_* still wins.
+: "${XCURSOR_THEME:=Adwaita}"
+: "${XCURSOR_SIZE:=24}"
+export XCURSOR_THEME XCURSOR_SIZE
+export XCURSOR_PATH="${XCURSOR_PATH:+$XCURSOR_PATH:}/usr/share/icons"
+exec /usr/local/bin/atlaswm --session "$@"

@@ -66,3 +66,33 @@ re-associating them would require fragile title-matching + an IPC move. This is
 the same reason i3's *live* restart can't be reproduced on Wayland: it relies on
 X11 mechanisms (a persistent server, per-window desktop hints) that Wayland
 deliberately doesn't have.
+
+## `start-atlaswm-debian` — GDM session launcher (non-NixOS)
+
+`start-atlaswm-debian` is the session-entry launcher for running atlaswm on a
+**non-NixOS box** (the Intel laptop, Debian forky/sid, under GDM). Point the
+`wayland-sessions/*.desktop` `Exec=` at it.
+
+It assumes atlaswm is **built natively on Debian** (system `rustc` + system `-dev`
+libs, so the binary links `/usr/lib/x86_64-linux-gnu`). That's the whole trick: a
+native binary uses Debian's own Mesa, which finds its GBM backend at
+`/usr/lib/x86_64-linux-gnu/gbm` — no `nixGL` / `GBM_BACKENDS_PATH` bridge. A
+*nix*-built atlaswm instead looks for its GBM backend at the NixOS path
+`/run/opengl-driver/lib/gbm` (absent on Debian), so GBM init fails and GDM bounces
+you back to the greeter.
+
+Native build needs two extra apt packages on a default dev box — `libdrm-dev` and
+`libgles-dev` (the only missing pkg-config files) — then:
+
+```sh
+env -u IN_NIX_SHELL PATH=/usr/bin:/bin cargo build --release   # NOT `nix develop`
+sudo install -m755 target/release/atlaswm /usr/local/bin/atlaswm
+sudo install -m755 contrib/session/start-atlaswm-debian /usr/local/bin/start-atlaswm-debian
+```
+
+(If `target/` holds a stale nix build, `cargo clean` first — mixing toolchains gives
+`E0460 found possibly newer crate core/std`.)
+
+The launcher sets the XDG session identity, an Adwaita cursor theme, and prepends
+`~/.nix-profile/bin` to `PATH` so the bar + helpers (`waybar`, `mako`, `swaybg`,
+still nix-profile installs here) resolve for the compositor's `spawn-at-startup`.
