@@ -94,10 +94,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         redirect_session_log();
     }
 
+    // Log to STDERR: --session redirects fd 2 to session.log, and display
+    // managers throw stdout away — fmt()'s default stdout writer made the
+    // compositor's tracing invisible in a GDM session (found on the laptop:
+    // session.log had client output but zero atlaswm lines).
     if let Ok(env_filter) = tracing_subscriber::EnvFilter::try_from_default_env() {
-        tracing_subscriber::fmt().with_env_filter(env_filter).init();
+        tracing_subscriber::fmt()
+            .with_env_filter(env_filter)
+            .with_writer(std::io::stderr)
+            .init();
     } else {
-        tracing_subscriber::fmt().init();
+        tracing_subscriber::fmt().with_writer(std::io::stderr).init();
     }
 
     let mut event_loop: EventLoop<AtlasState> = EventLoop::try_new()?;
