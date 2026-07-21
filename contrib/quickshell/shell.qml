@@ -38,7 +38,9 @@ ShellRoot {
                 BrightnessControl {}
                 NetControl {}
                 BatteryControl {}
+                Tray { visible: bar.modelData.name === "eDP-1" }
                 Clock {}
+                PowerMenu {}
             }
         }
     }

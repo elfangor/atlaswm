@@ -46,7 +46,8 @@ Singleton {
         command: ["nmcli", "-t", "-f", "ACTIVE,SIGNAL,SSID", "device", "wifi", "list"]
         stdout: StdioCollector {
             onStreamFinished: {
-                var nets = [];
+                // one row per BSSID → dedupe by SSID, keeping the strongest
+                var bySsid = {};
                 var lines = text.trim().split("\n");
                 for (var i = 0; i < lines.length; i++) {
                     var p = lines[i].split(":");
@@ -56,9 +57,16 @@ Singleton {
                         strength: parseInt(p[1]) || 0,
                         ssid: p.slice(2).join(":")
                     };
-                    nets.push(net);
+                    var seen = bySsid[net.ssid];
+                    if (!seen || net.active || (!seen.active && net.strength > seen.strength))
+                        bySsid[net.ssid] = net;
                     if (net.active) { root.ssid = net.ssid; root.strength = net.strength; }
                 }
+                var nets = Object.values(bySsid);
+                nets.sort(function (a, b) {
+                    if (a.active !== b.active) return a.active ? -1 : 1;
+                    return b.strength - a.strength;
+                });
                 root.networks = nets;
             }
         }

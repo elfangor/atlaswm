@@ -43,13 +43,24 @@ Item {
                 font.pixelSize: Theme.fontSize
                 text: "󰤨  Wi-Fi" + (Net.ssid !== "" ? "  —  " + Net.ssid : "")
             }
-            Repeater {
+            ListView {
+                id: list
                 model: Net.networks
-                Text {
+                width: 260
+                // cap so a crowded scan can't push the popup off-screen;
+                // scroll (wheel/drag) for the rest
+                height: Math.min(contentHeight, 12 * 22)
+                clip: true
+
+                delegate: Text {
                     required property var modelData
+                    height: 22
+                    verticalAlignment: Text.AlignVCenter
                     color: modelData.active ? Theme.green : Theme.fg
                     font.family: Theme.fontFamily
                     font.pixelSize: Theme.fontSize
+                    elide: Text.ElideRight
+                    width: list.width
                     text: (modelData.active ? "● " : "  ") + modelData.ssid
                           + "  " + modelData.strength + "%"
                     MouseArea {

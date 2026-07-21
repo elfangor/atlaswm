@@ -16,6 +16,16 @@ PopupWindow {
 
     anchor.item: anchorItem
     anchor.rect.y: Theme.barHeight
+    // Clamp to the screen's right edge: rect.x is relative to the anchor
+    // item, so shift left when the popup would overflow the bar window.
+    // (atlaswm doesn't unconstrain layer-parented popups, so the client
+    // must keep itself on-screen. anchor.window is set from anchor.item.)
+    anchor.rect.x: {
+        var win = pop.anchor.window;
+        if (!anchorItem || !win) return 0;
+        var gx = anchorItem.mapToItem(win.contentItem, 0, 0).x;
+        return Math.min(0, win.width - gx - pop.implicitWidth - Theme.pad);
+    }
 
     function toggle() { pop.visible = !pop.visible }
 
