@@ -22,5 +22,5 @@ QtObject {
     readonly property int gap:        14
     readonly property int pad:        10
     readonly property int radius:     6
-    readonly property string fontFamily: "monospace"
+    readonly property string fontFamily: "JetBrainsMono Nerd Font"
 }

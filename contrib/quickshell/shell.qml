@@ -33,6 +33,9 @@ ShellRoot {
                 id: rightRow
                 anchors { right: parent.right; rightMargin: Theme.pad; verticalCenter: parent.verticalCenter }
                 spacing: Theme.gap
+                AudioControl {}
+                BrightnessControl {}
+                BatteryControl {}
                 Clock {}
             }
         }
