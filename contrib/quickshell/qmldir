@@ -1,3 +1,2 @@
 singleton AtlasIpc 1.0 AtlasIpc.qml
 singleton Theme 1.0 Theme.qml
-Bar 1.0 Bar.qml
