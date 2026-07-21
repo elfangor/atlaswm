@@ -1,6 +1,9 @@
 use smithay::{
     delegate_xdg_shell,
-    desktop::{find_popup_root_surface, get_popup_toplevel_coords, PopupKind, Window},
+    desktop::{
+        find_popup_root_surface, get_popup_toplevel_coords, layer_map_for_output, PopupKind,
+        Window,
+    },
     reexports::{
         wayland_protocols::xdg::shell::server::xdg_toplevel,
         wayland_server::protocol::{wl_seat, wl_surface::WlSurface},
@@ -442,6 +445,11 @@ impl AtlasState {
         // doesn't panic the lookup — it simply won't match.
         let Some(window) = self.space.elements().find(|w| w.wl_surface().as_deref() == Some(&root))
         else {
+            // Not a toplevel: xdg popups can also parent to a LAYER surface
+            // (a bar/panel menu, e.g. Quickshell or waybar popups). Without
+            // this branch such popups were never unconstrained and could
+            // open off-screen at the output edge.
+            self.unconstrain_layer_popup(popup, &root);
             return;
         };
 
@@ -470,5 +478,33 @@ impl AtlasState {
         popup.with_pending_state(|state| {
             state.geometry = state.positioner.get_unconstrained_geometry(target);
         });
+    }
+
+    /// Unconstrain a popup whose root surface is a layer-shell surface (bar,
+    /// panel, …): clamp it to the output that layer surface is mapped on.
+    fn unconstrain_layer_popup(&self, popup: &PopupSurface, root: &WlSurface) {
+        for output in self.space.outputs() {
+            let map = layer_map_for_output(output);
+            let Some(layer) = map.layers().find(|l| *l.wl_surface() == *root) else {
+                continue;
+            };
+            let Some(layer_geo) = map.layer_geometry(layer) else {
+                return;
+            };
+            let Some(output_geo) = self.space.output_geometry(output) else {
+                return;
+            };
+            // Output rect in the popup's coordinate space: output-local,
+            // shifted by the layer surface position and any nested-popup
+            // offset (mirrors the toplevel path above).
+            let mut target =
+                smithay::utils::Rectangle::new((0, 0).into(), output_geo.size);
+            target.loc -= layer_geo.loc;
+            target.loc -= get_popup_toplevel_coords(&PopupKind::Xdg(popup.clone()));
+            popup.with_pending_state(|state| {
+                state.geometry = state.positioner.get_unconstrained_geometry(target);
+            });
+            return;
+        }
     }
 }
