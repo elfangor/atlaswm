@@ -2,6 +2,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Wayland
 import "."
+import "widgets"
 
 // One bar (wlr-layer-shell PanelWindow) per monitor. The panel is inlined as
 // the Variants delegate — Quickshell's Variants only injects `modelData` into
@@ -24,6 +25,8 @@ ShellRoot {
                 id: leftRow
                 anchors { left: parent.left; leftMargin: Theme.pad; verticalCenter: parent.verticalCenter }
                 spacing: Theme.gap
+                PlaneIndicator { connector: bar.modelData.name }
+                Submap {}
             }
 
             Row {
