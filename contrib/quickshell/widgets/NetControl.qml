@@ -63,11 +63,27 @@ Item {
                     width: list.width
                     text: (modelData.active ? "● " : "  ") + modelData.ssid
                           + "  " + modelData.strength + "%"
+                          + (Net.connecting === modelData.ssid ? "  ⋯" : "")
+                    // Keep the popup open: the attempt takes seconds and its
+                    // outcome (active dot moves / error line below) is the
+                    // only feedback there is. (QS-10.)
                     MouseArea {
                         anchors.fill: parent
-                        onClicked: { Net.connectTo(modelData.ssid); pop.toggle(); }
+                        onClicked: Net.connectTo(modelData.ssid)
                     }
                 }
+            }
+            // Connect failures were silent (popup just closed) — surface the
+            // nmcli error; secured-without-profile gets the explicit
+            // password-required wording from the service. (QS-10.)
+            Text {
+                visible: Net.connectError !== ""
+                width: 260
+                wrapMode: Text.WordWrap
+                color: Theme.red
+                font.family: Theme.fontFamily
+                font.pixelSize: Theme.fontSize
+                text: "✕ " + Net.errorSsid + ": " + Net.connectError
             }
         }
     }
