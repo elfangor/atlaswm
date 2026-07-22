@@ -34,6 +34,11 @@ BIN="$REPO/target/debug/atlaswm"
 # in /tmp means `/tmp/atlas-drm-state/atlaswm/trace.log` survives the relogin.
 export XDG_STATE_HOME="/tmp/atlas-drm-state"
 TRACE="$XDG_STATE_HOME/atlaswm/trace.log"
+# Under --session the compositor dup2's fd 2 onto session.log BEFORE tracing
+# init and logs to stderr, so a pipe on our side captures nothing — the live
+# log lives here and must be tailed/copied, not piped.
+SESSION_LOG="$XDG_STATE_HOME/atlaswm/session.log"
+TAIL_PID=""
 
 # 1. Don't run inside a graphical session — stopping the DM would kill us.
 if [ -n "${WAYLAND_DISPLAY:-}" ] || [ -n "${DISPLAY:-}" ]; then
@@ -66,7 +71,9 @@ cleanup() {
   echo
   echo "▶ cleanup: stopping atlaswm, restoring the desktop …"
   pkill -x atlaswm 2>/dev/null
+  [ -n "$TAIL_PID" ] && kill "$TAIL_PID" 2>/dev/null
   [ -n "$DM" ] && sudo systemctl start "$DM"
+  cp -f "$SESSION_LOG" "$LOG" 2>/dev/null
   echo "  log saved to $LOG"
   echo "  action trace saved to $TRACE  (survives relogin)"
 }
@@ -96,6 +103,11 @@ echo "  Mod+z zoom, typing goes to the focused kitty; the mouse moves a"
 echo "  cursor, click-to-focus + Mod+drag move/resize work (Task 6/6b)."
 echo "  VT switching works (Task 7): Ctrl+Alt+F<n> away and back resumes."
 export RUST_LOG="${RUST_LOG:-atlaswm=debug,smithay=warn}"
-nix develop -c bash -c "timeout -k 5 ${TIMEOUT}s '$BIN' --session" 2>&1 | tee "$LOG"
+# Mirror the live session.log to the TTY (visible before the compositor takes
+# the screen and after it exits). -n 0 skips any stale previous-run content;
+# -F re-opens after atlaswm rotates session.log -> session.log.old.
+tail -F -n 0 "$SESSION_LOG" 2>/dev/null &
+TAIL_PID=$!
+nix develop -c bash -c "timeout -k 5 ${TIMEOUT}s '$BIN' --session"
 
 # trap cleanup runs here

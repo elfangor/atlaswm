@@ -21,7 +21,10 @@ BIN="$REPO/target/debug/atlaswm"
 TMP="$(mktemp -d /tmp/atlas-scanout.XXXXXX)"
 CFG="$TMP/config"           # -> XDG_CONFIG_HOME
 STATE="$TMP/state"          # -> XDG_STATE_HOME (clean trace.log)
-SESSION_LOG="$TMP/session.log"
+# --session dup2's fd 2 here before tracing init — this is where the
+# compositor's tracing actually lands, not on the launch redirect below.
+SESSION_LOG="$STATE/atlaswm/session.log"
+LAUNCH_LOG="$TMP/launch.log"
 GPU_LOG="$TMP/gpu.log"
 TRACE="$STATE/atlaswm/trace.log"
 # Fixed (non-temp) path so you can `cat` the verdict after your desktop is back.
@@ -143,9 +146,11 @@ trap cleanup EXIT INT TERM
 #    backstop so the desktop comes back even if atlaswm wedges.
 [ -n "$DM" ] && { echo "▶ stopping $DM …"; sudo systemctl stop "$DM"; sleep 1; }
 echo "▶ running atlaswm --session for ${TIMEOUT}s (fullscreen client: $CLIENT) …"
+# Launch output (pre-dup2 stderr + stray client stdout) goes to LAUNCH_LOG;
+# the compositor's own tracing lands in SESSION_LOG via the --session dup2.
 nix develop -c bash -c \
   "XDG_CONFIG_HOME='$CFG' XDG_STATE_HOME='$STATE' RUST_BACKTRACE=1 timeout -k 5 ${TIMEOUT}s '$BIN' --session" \
-  >"$SESSION_LOG" 2>&1 &
+  >"$LAUNCH_LOG" 2>&1 &
 ATLAS_PID=$!
 
 # 7. Sample GPU utilization a few times while it runs (best-effort).
