@@ -6,6 +6,13 @@
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
+# On non-NixOS hosts (e.g. the Debian laptop) target/ belongs to the native
+# toolchain; the flake's rustc must not share it or crate metadata collides
+# (E0460 "found possibly newer version of crate `core`").
+if [ ! -e /etc/NIXOS ]; then
+  export CARGO_TARGET_DIR="$PWD/target/nix-hook"
+fi
+
 echo "pre-push: cargo test --workspace"
 nix develop -c cargo test --workspace --quiet
 
