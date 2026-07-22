@@ -12,12 +12,30 @@ Singleton {
     property int cur: 0
     property int max: 1
     readonly property real value: max > 0 ? cur / max : 0
+    // Queued set() target while setProc runs (-1 = none). `running = true` is
+    // a no-op on a live Process, so without the queue every set() during the
+    // previous brightnessctl's lifetime is silently dropped (a slider drag
+    // would stick at its first sample).
+    property real pending: -1
+    // What callers should step from: the queued target if one exists, else the
+    // last-read value. Stepping from `value` mid-burst compounds staleness
+    // (value only refreshes after the process exits).
+    readonly property real target: pending >= 0 ? pending : value
 
     function refresh() { readProc.running = true }
 
     function set(v) {
-        var pct = Math.round(Math.max(0, Math.min(1, v)) * 100);
-        setProc.command = ["brightnessctl", "-m", "set", pct + "%"];
+        // 1% floor: 0% switches most backlights fully off (recover blind).
+        var clamped = Math.max(0.01, Math.min(1, v));
+        if (setProc.running) {
+            root.pending = clamped;
+            return;
+        }
+        apply(clamped);
+    }
+
+    function apply(v) {
+        setProc.command = ["brightnessctl", "-m", "set", Math.round(v * 100) + "%"];
         setProc.running = true;
     }
 
@@ -37,7 +55,15 @@ Singleton {
 
     Process {
         id: setProc
-        onExited: root.refresh()
+        onExited: {
+            if (root.pending >= 0) {
+                var v = root.pending;
+                root.pending = -1;
+                root.apply(v);
+            } else {
+                root.refresh();
+            }
+        }
     }
 
     Timer {

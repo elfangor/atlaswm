@@ -14,9 +14,18 @@ Singleton {
     property int strength: 0          // wifi signal 0..100
     property var networks: []         // [{ssid, strength, active}]
 
+    // Queued connect target while conProc runs ("" = none). `running = true`
+    // is a no-op on a live Process, so without the queue a second click while
+    // a previous (multi-second) nmcli connect runs is silently dropped.
+    property string pendingConnect: ""
+
     function refresh() { statusProc.running = true }
     function scan() { scanProc.running = true }
     function connectTo(name) {
+        if (conProc.running) {
+            root.pendingConnect = name;
+            return;
+        }
         conProc.command = ["nmcli", "device", "wifi", "connect", name];
         conProc.running = true;
     }
@@ -74,7 +83,15 @@ Singleton {
 
     Process {
         id: conProc
-        onExited: root.refresh()
+        onExited: {
+            if (root.pendingConnect !== "") {
+                var name = root.pendingConnect;
+                root.pendingConnect = "";
+                root.connectTo(name);
+            } else {
+                root.refresh();
+            }
+        }
     }
 
     Timer {

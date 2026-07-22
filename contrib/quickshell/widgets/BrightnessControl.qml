@@ -19,7 +19,7 @@ Item {
     MouseArea {
         anchors.fill: parent
         onClicked: pop.toggle()
-        onWheel: (w) => Brightness.set(Brightness.value + (w.angleDelta.y > 0 ? 0.05 : -0.05))
+        onWheel: (w) => Brightness.set(Brightness.target + (w.angleDelta.y > 0 ? 0.05 : -0.05))
     }
 
     Popup {
