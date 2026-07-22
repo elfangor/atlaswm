@@ -1,4 +1,5 @@
 singleton AtlasIpc 1.0 AtlasIpc.qml
 singleton Theme 1.0 Theme.qml
+singleton Popups 1.0 Popups.qml
 singleton Brightness 1.0 services/Brightness.qml
 singleton Net 1.0 services/Net.qml
