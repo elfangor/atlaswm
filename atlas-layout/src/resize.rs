@@ -514,9 +514,7 @@ impl Layout {
     /// drag.
     fn subtree_extent(&self, children: &[Weighted], horizontal: bool) -> i32 {
         let ids: Vec<WindowId> = children.iter().flat_map(|c| c.node.windows()).collect();
-        self.union_rect(&ids)
-            .map_or(1, |r| if horizontal { r.w } else { r.h })
-            .max(1)
+        self.union_rect(&ids).map_or(1, |r| if horizontal { r.w } else { r.h }).max(1)
     }
 
     /// Apply an absolute drag delta (px since button-down) to a seam.

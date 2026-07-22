@@ -533,12 +533,11 @@ impl AtlasState {
                 // first (reusing the outer `pointer`), so the common no-constraint
                 // motion skips the keyboard-focus lookup + WlSurface clone below
                 // entirely (PERF-13). Borrow `under` rather than clone it (PERF-12).
-                let has_constraint =
-                    smithay::wayland::pointer_constraints::with_pointer_constraint(
-                        surface,
-                        &pointer,
-                        |c| c.is_some(),
-                    );
+                let has_constraint = smithay::wayland::pointer_constraints::with_pointer_constraint(
+                    surface,
+                    &pointer,
+                    |c| c.is_some(),
+                );
                 if has_constraint {
                     let focused_here = self
                         .seat

@@ -158,12 +158,8 @@ fn release_destroy(state: &mut AtlasState, surface: &WlSurface) {
 /// fence completing implies its earlier reads are done). All reached / none
 /// recorded → signal now; otherwise defer to `drain_deferred_releases`.
 fn signal_release_when_read(state: &mut AtlasState, release: DrmSyncPoint) {
-    let pending: Vec<SyncPoint> = state
-        .last_render_fence
-        .values()
-        .filter(|fence| !fence.is_reached())
-        .cloned()
-        .collect();
+    let pending: Vec<SyncPoint> =
+        state.last_render_fence.values().filter(|fence| !fence.is_reached()).cloned().collect();
     if pending.is_empty() {
         if let Err(err) = release.signal() {
             tracing::error!("failed to signal syncobj release: {err}");

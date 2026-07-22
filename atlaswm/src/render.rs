@@ -273,8 +273,7 @@ pub fn output_elements(
         // immutable `id` (window.rs); the interior-mutable AtomicF64 it also
         // carries never affects the key, so this is a false positive.
         #[allow(clippy::mutable_key_type)]
-        let id_of: HashMap<&Window, WindowId> =
-            windows.iter().map(|(id, w)| (w, *id)).collect();
+        let id_of: HashMap<&Window, WindowId> = windows.iter().map(|(id, w)| (w, *id)).collect();
         for window in space.elements().rev() {
             let Some(loc_logical) = space.element_location(window) else {
                 continue;

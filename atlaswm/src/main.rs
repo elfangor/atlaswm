@@ -99,10 +99,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // compositor's tracing invisible in a GDM session (found on the laptop:
     // session.log had client output but zero atlaswm lines).
     if let Ok(env_filter) = tracing_subscriber::EnvFilter::try_from_default_env() {
-        tracing_subscriber::fmt()
-            .with_env_filter(env_filter)
-            .with_writer(std::io::stderr)
-            .init();
+        tracing_subscriber::fmt().with_env_filter(env_filter).with_writer(std::io::stderr).init();
     } else {
         tracing_subscriber::fmt().with_writer(std::io::stderr).init();
     }

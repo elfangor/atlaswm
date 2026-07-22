@@ -2514,11 +2514,7 @@ impl AtlasState {
                     .get(&id)
                     .and_then(|pl| self.planes.iter().find(|p| p.id == *pl))
                     .and_then(|p| {
-                        p.layout
-                            .placements()
-                            .into_iter()
-                            .find(|(pp, _)| *pp == id)
-                            .map(|(_, r)| r)
+                        p.layout.placements().into_iter().find(|(pp, _)| *pp == id).map(|(_, r)| r)
                     })
             }) else {
                 continue;

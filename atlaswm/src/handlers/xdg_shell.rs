@@ -1,8 +1,7 @@
 use smithay::{
     delegate_xdg_shell,
     desktop::{
-        find_popup_root_surface, get_popup_toplevel_coords, layer_map_for_output, PopupKind,
-        Window,
+        find_popup_root_surface, get_popup_toplevel_coords, layer_map_for_output, PopupKind, Window,
     },
     reexports::{
         wayland_protocols::xdg::shell::server::xdg_toplevel,
@@ -497,8 +496,7 @@ impl AtlasState {
             // Output rect in the popup's coordinate space: output-local,
             // shifted by the layer surface position and any nested-popup
             // offset (mirrors the toplevel path above).
-            let mut target =
-                smithay::utils::Rectangle::new((0, 0).into(), output_geo.size);
+            let mut target = smithay::utils::Rectangle::new((0, 0).into(), output_geo.size);
             target.loc -= layer_geo.loc;
             target.loc -= get_popup_toplevel_coords(&PopupKind::Xdg(popup.clone()));
             popup.with_pending_state(|state| {

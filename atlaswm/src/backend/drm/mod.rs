@@ -384,12 +384,13 @@ pub fn init_drm(
                     // fd, so dropping DeviceData does NOT close it — the calloop
                     // source must be removed explicitly or it stays registered
                     // and polling forever across GPU add/remove cycles (BUG-09).
-                    let removed_token =
-                        if let Some(crate::backend::Backend::Drm(backend)) = data.backend.as_mut() {
-                            backend.devices.remove(&node).map(|d| d.drm_token)
-                        } else {
-                            None
-                        };
+                    let removed_token = if let Some(crate::backend::Backend::Drm(backend)) =
+                        data.backend.as_mut()
+                    {
+                        backend.devices.remove(&node).map(|d| d.drm_token)
+                    } else {
+                        None
+                    };
                     if let Some(token) = removed_token {
                         data.loop_handle.remove(token);
                     }
@@ -1327,27 +1328,27 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
         Vec<(atlas_layout::WindowId, smithay::desktop::Window, atlas_layout::Rect)>,
         Vec<(atlas_layout::Point, SolidColorBuffer)>,
     );
-    let divergent: Option<DivergentPlane> =
-        if lock.is_some() || fs_window.is_some() || attached == state.active {
-            None
-        } else {
-            // Reuse the decoration `sync_layout` cached for this plane (PERF-03)
-            // instead of re-running `decorate` (two layout walks + fresh
-            // SolidColorBuffers) every frame. Same gaps + borders as the active
-            // plane, so the monitor looks identical whether or not it's active.
-            // Cloning the cached `strips` reuses their SolidColorBuffers (stable
-            // Ids → no per-frame over-damage); only the Window handles are cloned
-            // here (cheap Arc bumps).
-            state.plane_decorations.get(&attached).map(|(placed, strips)| {
-                let placements = placed
-                    .iter()
-                    .filter_map(|(id, rect)| {
-                        state.window_for(*id).cloned().map(|w| (*id, w, *rect))
-                    })
-                    .collect();
-                (placements, strips.clone())
-            })
-        };
+    let divergent: Option<DivergentPlane> = if lock.is_some()
+        || fs_window.is_some()
+        || attached == state.active
+    {
+        None
+    } else {
+        // Reuse the decoration `sync_layout` cached for this plane (PERF-03)
+        // instead of re-running `decorate` (two layout walks + fresh
+        // SolidColorBuffers) every frame. Same gaps + borders as the active
+        // plane, so the monitor looks identical whether or not it's active.
+        // Cloning the cached `strips` reuses their SolidColorBuffers (stable
+        // Ids → no per-frame over-damage); only the Window handles are cloned
+        // here (cheap Arc bumps).
+        state.plane_decorations.get(&attached).map(|(placed, strips)| {
+            let placements = placed
+                .iter()
+                .filter_map(|(id, rect)| state.window_for(*id).cloned().map(|w| (*id, w, *rect)))
+                .collect();
+            (placements, strips.clone())
+        })
+    };
 
     // Jump-to-window label badges for the active-plane output (normal view).
     // Rasterized here (state.font), BEFORE the &mut backend borrow, so the
