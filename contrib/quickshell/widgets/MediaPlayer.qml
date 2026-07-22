@@ -7,12 +7,40 @@ import ".."
 Item {
     id: root
 
-    readonly property var player: {
+    // Sticky selection, recomputed on player-list / playback changes — NOT a
+    // preference binding: "prefer whichever isPlaying, else ps[0]" re-bound
+    // the widget to a DIFFERENT player the moment the user paused the active
+    // one (pause Firefox → widget flips to Spotify → next click plays
+    // Spotify). Keep the just-paused player while it exists and nothing else
+    // is playing. (QS-13.)
+    property var player: null
+
+    function pick() {
         var ps = (Mpris.players && Mpris.players.values) ? Mpris.players.values : [];
         for (var i = 0; i < ps.length; i++)
-            if (ps[i].isPlaying) return ps[i];
-        return ps.length > 0 ? ps[0] : null;
+            if (ps[i].isPlaying) { player = ps[i]; return; }
+        if (player && ps.indexOf(player) >= 0)
+            return;
+        player = ps.length > 0 ? ps[0] : null;
     }
+
+    Connections {
+        target: Mpris.players
+        function onValuesChanged() { root.pick() }
+    }
+
+    // One Connections per player: valuesChanged only fires on add/remove,
+    // so playback-state flips need their own signal to re-pick.
+    Instantiator {
+        model: Mpris.players
+        delegate: Connections {
+            required property var modelData
+            target: modelData
+            function onIsPlayingChanged() { root.pick() }
+        }
+    }
+
+    Component.onCompleted: pick()
 
     visible: player !== null
     implicitWidth: visible ? row.implicitWidth : 0
