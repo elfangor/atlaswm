@@ -1,5 +1,5 @@
 import QtQuick
-import Quickshell.Io
+import Quickshell
 import ".."
 
 // Session/power actions behind a popup. Lock uses swaylock (the Mod+Shift+x
@@ -9,11 +9,12 @@ Item {
     implicitWidth: label.implicitWidth
     implicitHeight: Theme.barHeight
 
-    Process { id: runner }
+    // Detached, not an attached Process: swaylock must survive a qs
+    // crash/restart, or the compositor's dead-locker handling would cancel
+    // the lock and leave the session silently unlocked.
     function run(cmd) {
         pop.visible = false;
-        runner.command = cmd;
-        runner.running = true;
+        Quickshell.execDetached(cmd);
     }
 
     Text {
