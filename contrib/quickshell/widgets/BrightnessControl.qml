@@ -2,8 +2,10 @@ import QtQuick
 import ".."
 
 // Backlight: text + %, scroll to adjust, click for slider.
+// Hidden on machines with no backlight device (Brightness.present).
 Item {
     id: root
+    visible: Brightness.present
     implicitWidth: label.implicitWidth
     implicitHeight: Theme.barHeight
 

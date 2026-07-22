@@ -38,7 +38,10 @@ ShellRoot {
                 BrightnessControl {}
                 NetControl {}
                 BatteryControl {}
-                Tray { visible: bar.modelData.name === "eDP-1" }
+                // One tray only (StatusNotifierItems would duplicate on every
+                // monitor): the first screen stands in for "primary" — Wayland
+                // has no primary-output concept. (QS-03: was hardcoded eDP-1.)
+                Tray { visible: bar.modelData === Quickshell.screens[0] }
                 Clock {}
                 PowerMenu {}
             }

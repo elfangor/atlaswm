@@ -31,9 +31,13 @@ Right: **media** (Mpris now-playing; click = play/pause, scroll = next/prev),
 **brightness** (`brightnessctl`; scroll or slider), **network** (`nmcli`;
 strength glyph, click = deduped/sorted wifi list, click a row to connect),
 **battery** (UPower; level-tracking glyph, click = detail), **tray**
-(StatusNotifierItem, primary monitor only; left-click = activate — context
-menus not implemented yet), **clock** (click = month calendar) and a
-**power menu** (lock / logout / suspend / reboot / poweroff).
+(StatusNotifierItem, first screen only to avoid duplication; left-click =
+activate — context menus not implemented yet), **clock** (click = month
+calendar) and a **power menu** (lock / logout / suspend / reboot / poweroff).
+Brightness hides itself on machines with no backlight device; wifi connect
+failures show under the list (secured networks without a saved profile need
+a one-time `nmcli`/`nmtui` connect — the popup can't take keyboard input
+until atlaswm honors popup grabs, repo issue #40).
 
 ## Files
 
@@ -56,9 +60,9 @@ menus not implemented yet), **clock** (click = month calendar) and a
 
 ## Requirements
 
-- atlaswm running; `atlasctl` reachable (defaults to `~/.local/bin/atlasctl`,
-  override with `$ATLASCTL`; the socket comes from `$ATLASWM_SOCKET`, which
-  atlaswm exports to spawned processes).
+- atlaswm running; `atlasctl` reachable (PATH lookup with `~/.local/bin`
+  prepended, override with `$ATLASCTL`; the socket comes from
+  `$ATLASWM_SOCKET`, which atlaswm exports to spawned processes).
 - Quickshell (`qs`) — developed against the `noctalia-qs` 0.0.12 fork
   (Debian); plain upstream quickshell should work too.
 - `nmcli`, `brightnessctl`, `swaylock` (power-menu lock), JetBrainsMono

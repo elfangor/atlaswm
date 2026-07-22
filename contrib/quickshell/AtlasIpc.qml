@@ -17,8 +17,9 @@ pragma Singleton
 // It is EVENT-DRIVEN (no polling): atlasctl sends a snapshot first, then
 // live events. It reconnects automatically if atlaswm restarts.
 //
-// Requirements: `atlasctl` reachable (defaults to ~/.local/bin/atlasctl —
-// override with the $ATLASCTL env var) and a running atlaswm. atlasctl finds
+// Requirements: `atlasctl` reachable (PATH lookup with ~/.local/bin
+// prepended — override with the $ATLASCTL env var) and a running atlaswm.
+// atlasctl finds
 // the compositor via $ATLASWM_SOCKET, which atlaswm exports to everything it
 // spawns, so a noctalia started from spawn-at-startup inherits it.
 
@@ -110,13 +111,14 @@ Singleton {
         }
     }
 
-    // The subscribe stream. We launch through `sh -c` with an absolute-path
-    // fallback because a compositor-spawned shell inherits a minimal PATH
-    // that often lacks ~/.local/bin (where a user-built atlasctl lives) —
-    // the same gotcha the waybar scripts guard against.
+    // The subscribe stream. Like the waybar scripts, prepend ~/.local/bin
+    // (where a user-built atlasctl lives; compositor-spawned shells often
+    // lack it) and then resolve via PATH — NOT a hardcoded absolute path,
+    // which breaks on hosts where atlasctl is elsewhere on PATH (e.g. a
+    // NixOS system package). $ATLASCTL still overrides. (QS-02.)
     Process {
         id: proc
-        command: ["sh", "-c", "exec \"${ATLASCTL:-$HOME/.local/bin/atlasctl}\" subscribe"]
+        command: ["sh", "-c", "PATH=\"$HOME/.local/bin:$PATH\"; exec \"${ATLASCTL:-atlasctl}\" subscribe"]
         running: true
         stdout: SplitParser {
             onRead: function (line) { root.connected = true; root.handleLine(line); }
