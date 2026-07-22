@@ -37,6 +37,11 @@ pub struct Ipc {
     subscribers: Vec<Subscriber>,
     /// Last focus emitted, to diff in sync_layout without spamming.
     pub last_focus: Option<Option<WindowId>>,
+    /// Last per-output plane mapping emitted, to diff in sync_layout without
+    /// spamming. Keyed by stable `OutputId` (NOT connector name): the fast
+    /// no-change path must not call `Output::name()`, which locks the Output
+    /// mutex and clones a String per output per sync (cf. PERF-11).
+    pub last_output_planes: Vec<(crate::state::OutputId, crate::state::PlaneId)>,
 }
 
 struct Subscriber {

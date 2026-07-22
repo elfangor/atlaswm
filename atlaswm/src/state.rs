@@ -1498,17 +1498,14 @@ impl AtlasState {
         // Phase 3d: the plane switch targets the ACTIVE output — that monitor
         // now shows this plane (its `attached`), keeping the invariant
         // `outputs[active_output].attached == active`. Other outputs keep
-        // their own attached plane. Emit a per-output event so a per-monitor
-        // bar can track just its own output's plane (it ignores the global
-        // `plane switch` below, which only follows the active output).
+        // their own attached plane. (The per-output `output-plane` IPC event
+        // is emitted by sync_layout's diff below, which sees this re-point.)
         let Some(active_idx) = self.index_of_output(self.active_output) else {
             tracing::warn!(active = ?self.active_output, "switch_plane: active_output id not found; skipping");
             return;
         };
         if let Some(o) = self.outputs.get_mut(active_idx) {
             o.attached = id;
-            let name = o.output.name();
-            self.ipc.emit(&atlas_ipc::Event::OutputPlane { output: name, plane: id.0 });
         }
         // The single, output-owned viewport carries across the switch; bring
         // the new plane's focused window into view (the old per-plane viewport
@@ -1962,6 +1959,10 @@ impl AtlasState {
         let ev = atlas_ipc::Event::Plane { change: "closed".into(), id: dead.0 };
         self.ipc.emit(&ev);
         self.planes.retain(|p| p.id != dead);
+        // The re-point above happened AFTER step_plane's sync_layout, so its
+        // diff hasn't seen the non-active outputs move off `dead` yet — emit
+        // now so per-monitor bars don't keep highlighting a closed plane.
+        self.emit_output_plane_changes();
     }
 
     /// Trace a plane verb with the resulting active-plane position.
@@ -2959,6 +2960,36 @@ impl AtlasState {
     /// Push the layout's current truth into the Wayland world: window
     /// sizes/positions, viewport (= output position in the Space), focus
     /// and activation. The single choke point called after every action.
+    /// Emit an `output-plane` IPC event for every output whose attached plane
+    /// changed since the last emission (including outputs that just appeared —
+    /// a replug gets a fresh `OutputId`, so it always re-emits). Diff-based
+    /// like the Focus emission in sync_layout: callers can invoke it
+    /// unconditionally without spamming subscribers. The no-change fast path
+    /// is allocation- and lock-free (it runs per sync, i.e. per motion event
+    /// during an interactive resize).
+    fn emit_output_plane_changes(&mut self) {
+        let same = self.ipc.last_output_planes.len() == self.outputs.len()
+            && self
+                .outputs
+                .iter()
+                .zip(&self.ipc.last_output_planes)
+                .all(|(o, (id, plane))| o.id == *id && o.attached == *plane);
+        if same {
+            return;
+        }
+        for o in &self.outputs {
+            let cached =
+                self.ipc.last_output_planes.iter().find(|(id, _)| *id == o.id).map(|(_, p)| *p);
+            if cached != Some(o.attached) {
+                self.ipc.emit(&atlas_ipc::Event::OutputPlane {
+                    output: o.output.name(),
+                    plane: o.attached.0,
+                });
+            }
+        }
+        self.ipc.last_output_planes = self.outputs.iter().map(|o| (o.id, o.attached)).collect();
+    }
+
     pub fn sync_layout(&mut self) {
         // Gaps + focus/float borders for the active plane. The SAME `decorate`
         // runs for a non-active monitor's plane in the DRM render, so a monitor
@@ -3253,6 +3284,13 @@ impl AtlasState {
                 self.ipc.emit(&atlas_ipc::Event::Focus { id: focus_now.map(|w| w.raw()) });
             }
         }
+
+        // Same diff pattern for the per-output plane mapping: every path that
+        // re-points an output (plane switch, hotplug add/restore/removal) ends
+        // in sync_layout, so a per-monitor bar hears about every change — not
+        // just switch_plane's. (close_active_plane re-points non-active
+        // outputs AFTER its inner sync and calls this again itself.) (QS-06.)
+        self.emit_output_plane_changes();
 
         // Refresh X11 window positions; panning/zooming changes on-screen coords
         // without a layout change, so a final pass here keeps them current.
