@@ -77,9 +77,7 @@ impl FontRenderer {
         let w = (advance + 2 * PAD).max(1);
         let h = (line + 2 * PAD).max(1);
         let mut rgba = vec![0u8; (w * h * 4) as usize];
-        for px4 in rgba.chunks_exact_mut(4) {
-            px4.copy_from_slice(&bg);
-        }
+        rgba.as_chunks_mut::<4>().0.fill(bg);
         let mut pen_x = PAD;
         let baseline = h - PAD - (line / 5); // small descender allowance
         for (m, cov) in &glyphs {
@@ -150,9 +148,7 @@ mod tests {
         let (w, h, rgba) = fr.rasterize_label("a", 24, [0, 0, 0, 255], [255, 255, 255, 255]);
         assert!(w > 0 && h > 0, "label has real dimensions");
         assert_eq!(rgba.len(), (w * h * 4) as usize, "buffer is w*h*4 bytes");
-        let drew = rgba
-            .chunks_exact(4)
-            .any(|p| !(p[0] == 255 && p[1] == 255 && p[2] == 255 && p[3] == 255));
+        let drew = rgba.as_chunks::<4>().0.iter().any(|p| *p != [255; 4]);
         assert!(drew, "a glyph rasterized (some pixel differs from the bg)");
     }
 
