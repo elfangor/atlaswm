@@ -55,9 +55,86 @@ impl LockAck {
     }
 }
 
+/// What to do with an incoming `ext_session_lock_manager_v1.lock` request
+/// (SEC-07).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LockDecision {
+    /// The session is unlocked: start a fresh lock.
+    Fresh,
+    /// The session is locked but its locker died (e.g. swaylock crashed): let
+    /// this client take over drawing the lock screen.
+    Replace,
+    /// A live locker already holds (or is acquiring) the lock: refuse.
+    Reject,
+}
+
+/// Decide an incoming lock request from whether the session is `locked`,
+/// whether the current lock instance is still alive, and whether the lock was
+/// ever `confirmed` (the `locked` event sent). Same policy as sway/niri: one
+/// locker at a time; a replacement only once the current one is gone.
+pub fn decide_lock(locked: bool, current_locker_alive: bool, confirmed: bool) -> LockDecision {
+    match (locked, current_locker_alive, confirmed) {
+        (false, _, _) => LockDecision::Fresh,
+        (true, true, _) => LockDecision::Reject,
+        (true, false, true) => LockDecision::Replace,
+        (true, false, false) => LockDecision::Fresh,
+    }
+}
+
+impl LockDecision {
+    /// The accepted locker died before `locked` was sent: should the lock be
+    /// cancelled (session restored)? Only for a `Fresh` lock — nothing was
+    /// locked yet. A `Replace` keeps the already-locked session locked (else a
+    /// client could `lock` + exit to unlock it); `Reject` never gets that far.
+    pub fn cancel_if_locker_dies_before_ack(self) -> bool {
+        self == LockDecision::Fresh
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn unlocked_session_takes_a_fresh_lock() {
+        assert_eq!(decide_lock(false, false, false), LockDecision::Fresh);
+    }
+
+    #[test]
+    fn second_lock_is_rejected_while_the_locker_is_alive() {
+        // SEC-07 path B: a second client's `lock` must not be accepted (and
+        // later acked) while the real locker is up, or that client can unlock.
+        assert_eq!(decide_lock(true, true, true), LockDecision::Reject);
+        // Also while the first lock is still being acquired (not yet acked).
+        assert_eq!(decide_lock(true, true, false), LockDecision::Reject);
+    }
+
+    #[test]
+    fn dead_locker_can_be_replaced() {
+        assert_eq!(decide_lock(true, false, true), LockDecision::Replace);
+    }
+
+    #[test]
+    fn newcomer_after_an_unconfirmed_lock_died_stays_cancellable() {
+        // The first locker died BEFORE `locked` was sent: nothing is locked from
+        // the protocol's view, so a newcomer is a fresh lock — if it dies too,
+        // the session must be restored, not left black with no way to unlock.
+        assert_eq!(decide_lock(true, false, false), LockDecision::Fresh);
+    }
+
+    #[test]
+    fn fresh_lock_whose_locker_dies_before_ack_is_cancelled() {
+        // Nothing was ever locked from the protocol's view: restore the session
+        // rather than leave a black screen nobody can unlock.
+        assert!(LockDecision::Fresh.cancel_if_locker_dies_before_ack());
+    }
+
+    #[test]
+    fn replacement_dying_before_ack_keeps_the_session_locked() {
+        // The session was ALREADY locked by an authenticated-unlock locker: a
+        // newcomer that sends `lock` and exits must not unlock it.
+        assert!(!LockDecision::Replace.cancel_if_locker_dies_before_ack());
+    }
 
     #[test]
     fn no_outputs_is_complete_immediately() {

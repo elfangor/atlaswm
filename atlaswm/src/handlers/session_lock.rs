@@ -17,6 +17,7 @@ use smithay::wayland::session_lock::{
     LockSurface, SessionLockHandler, SessionLockManagerState, SessionLocker,
 };
 
+use crate::lockack::LockDecision;
 use crate::AtlasState;
 
 /// A deferred lock acknowledgment: the `SessionLocker` confirmation held until
@@ -26,6 +27,9 @@ use crate::AtlasState;
 pub struct PendingLockAck {
     pub locker: SessionLocker,
     pub ack: crate::lockack::LockAck,
+    /// How this lock was accepted: a `Fresh` lock whose client dies before the
+    /// ack is cancelled; a `Replace` (session already confirmed locked) is not.
+    pub decision: LockDecision,
 }
 
 /// A locked frame reached the glass on output `name`: drain it from the
@@ -77,6 +81,31 @@ impl SessionLockHandler for AtlasState {
     }
 
     fn lock(&mut self, confirmation: SessionLocker) {
+        // SEC-07: one locker at a time. A second `lock` while the current locker
+        // is alive is refused (dropping `confirmation` sends `finished`) — else
+        // it would be acked and its `unlock_and_destroy` would be legal, or it
+        // could `lock` + exit to trip the dead-locker cancel. A crashed locker
+        // may be replaced. "Confirmed" = `locked` was sent: locked with no ack
+        // pending, or the pending one is itself a replacement.
+        let alive = self.current_lock.as_ref().is_some_and(|l| l.is_alive());
+        let confirmed = self.locked
+            && self.pending_lock_ack.as_ref().is_none_or(|p| p.decision == LockDecision::Replace);
+        let decision = crate::lockack::decide_lock(self.locked, alive, confirmed);
+        match decision {
+            LockDecision::Reject => {
+                tracing::warn!("refusing a session lock: the current locker is still alive");
+                self.trace.log("session lock refused (a live locker holds it)");
+                return;
+            }
+            LockDecision::Replace => {
+                tracing::warn!("session locker died; a new locker takes over (still locked)");
+                self.trace.log("session locker replaced");
+            }
+            LockDecision::Fresh => {}
+        }
+        self.current_lock = Some(confirmation.ext_session_lock().clone());
+        // Any surfaces left are a dead previous locker's (empty on a fresh lock).
+        self.lock_surfaces.clear();
         self.locked = true;
         let serial = SERIAL_COUNTER.next_serial();
         // FIRST: forcibly end every client grab, BEFORE any focus change.
@@ -154,7 +183,7 @@ impl SessionLockHandler for AtlasState {
             confirmation.lock();
             self.trace.log("session locked (no outputs)");
         } else {
-            self.pending_lock_ack = Some(PendingLockAck { locker: confirmation, ack });
+            self.pending_lock_ack = Some(PendingLockAck { locker: confirmation, ack, decision });
             self.schedule_render();
             self.trace.log("session locking (awaiting locked frames on every output)");
         }
@@ -162,8 +191,10 @@ impl SessionLockHandler for AtlasState {
 
     fn unlock(&mut self) {
         self.locked = false;
-        // A pending (never-acked) locker reaching unlock means the client bailed
-        // or errored before the ack completed — dropping it sends `finished`.
+        // smithay only calls this for the instance it confirmed locked; the other
+        // caller is `maybe_cancel_dead_lock` (a fresh lock whose client died
+        // before the ack) — dropping that pending entry sends `finished`.
+        self.current_lock = None;
         self.pending_lock_ack = None;
         self.lock_surfaces.clear();
         // Restart the auto-lock idle clock so the countdown begins fresh after
@@ -176,6 +207,15 @@ impl SessionLockHandler for AtlasState {
     }
 
     fn new_surface(&mut self, surface: LockSurface, output: WlOutput) {
+        // SEC-07: only the current lock instance may draw the lock screen and
+        // take the keyboard. smithay lets every in-flight `ext_session_lock_v1`
+        // create lock surfaces (`duplicate_output` is per instance), so a refused
+        // or stale locker's surface must be ignored — never swapped in over the
+        // real locker's, where it would receive the typed password.
+        if self.current_lock.as_ref() != Some(surface.ext_session_lock()) {
+            tracing::warn!("ignoring a lock surface from a non-current session lock");
+            return;
+        }
         // Size the lock surface to the output's LOGICAL size (scale- and
         // transform-aware), then configure it. The raw physical mode would be
         // `scale`× too large on a HiDPI output and mis-oriented on a 90/270

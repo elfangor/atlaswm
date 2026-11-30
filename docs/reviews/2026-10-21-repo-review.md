@@ -44,7 +44,7 @@ Plus a process gap: **nothing enforces the quality gate** (PROC-01).
 
 | ID | Sev | Area | Item | Status |
 |----|-----|------|------|--------|
-| SEC-07 | 🔴 critical | session-lock | **Any Wayland client can unlock a locked session** (smithay missing `return` + atlaswm accepts a second lock) | ☐ todo |
+| SEC-07 | 🔴 critical | session-lock | **Any Wayland client can unlock a locked session** (smithay missing `return` + atlaswm accepts a second lock) | ✅ fixed 2026-11-30 (smithay half via upstream 8d33fec90 on the master pin; atlaswm: one locker at a time, dead-locker replacement never cancellable, foreign lock surfaces ignored; nested-verified, pending daily use) |
 | BUG-20 | 🟠 high | config/startup | Bad `xkb-layout`/`xkb-variant` survives reload, then **panics at next login** | ☐ todo |
 | BUG-21 | 🟡 med | xwayland/grabs | X11 CSD move/resize grab **never ends** (X11 button no. vs evdev code) + no lock/grab guards | ☐ todo |
 | BUG-22 | 🟡 med | input/layer-shell | Layer surfaces lose keyboard focus: clicks focus window below; `sync_layout` steals Exclusive focus; OnDemand never focusable | ☐ todo |

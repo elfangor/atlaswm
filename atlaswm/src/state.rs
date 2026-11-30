@@ -245,6 +245,13 @@ pub struct AtlasState {
     /// (DRM vblank / winit submit) and by output teardown; dropping it un-acked
     /// sends `finished`. `None` = no lock waiting.
     pub pending_lock_ack: Option<crate::handlers::session_lock::PendingLockAck>,
+    /// The `ext_session_lock_v1` instance currently entitled to draw the lock
+    /// screen (accepted by `lock`, cleared by `unlock`). Only ITS lock surfaces
+    /// are shown and get the keyboard; a second lock is refused while it is
+    /// alive (SEC-07). May be a dead resource while locked (crashed locker).
+    pub current_lock: Option<
+        smithay::reexports::wayland_protocols::ext::session_lock::v1::server::ext_session_lock_v1::ExtSessionLockV1,
+    >,
     /// wlr-layer-shell: the protocol global state. Layer surfaces (bars /
     /// panels / launchers) live in per-output `LayerMap`s (Smithay's
     /// `layer_map_for_output`), not on the infinite plane — they belong to
@@ -715,6 +722,7 @@ impl AtlasState {
             lock_surfaces: Vec::new(),
             active_popup_grab: None,
             pending_lock_ack: None,
+            current_lock: None,
             layer_shell_state,
             popups,
             xwayland_shell_state,
@@ -3474,6 +3482,22 @@ impl AtlasState {
     /// this never fires there).
     pub fn maybe_cancel_dead_lock(&mut self) {
         if crate::handlers::session_lock::locker_is_dead(&self.pending_lock_ack) {
+            // Only a FRESH lock (never confirmed) is cancelled. A replacement for a
+            // crashed locker took over an already-confirmed lock: if it dies too,
+            // stay locked (else `lock` + exit would unlock — SEC-07) and just drop
+            // the dead entry so the next locker is again classed a replacement.
+            let cancel = self
+                .pending_lock_ack
+                .as_ref()
+                .is_some_and(|p| p.decision.cancel_if_locker_dies_before_ack());
+            if !cancel {
+                tracing::warn!(
+                    "replacement session-lock client died before its ack — staying locked"
+                );
+                self.trace.log("replacement locker died before ack (session stays locked)");
+                self.pending_lock_ack = None;
+                return;
+            }
             tracing::warn!(
                 "session-lock client died before the lock was acknowledged — cancelling"
             );
