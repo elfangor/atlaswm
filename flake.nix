@@ -144,6 +144,14 @@
 
           RUST_BACKTRACE = "1";
 
+          # Nix's fortify hardening adds -D_FORTIFY_SOURCE, which glibc turns
+          # into a #warning at -O0; cc-rs build-script probes compile with
+          # -O0 -Werror in dev builds, so smithay's gbm feature probes FAILED
+          # silently (gbm_bo_create_with_modifiers2 / gbm_bo_get_fd_for_plane
+          # compiled out of every debug binary, incl. scripts/test-drm.sh's,
+          # while the -O release package had them). Dev builds never ship.
+          hardeningDisable = [ "fortify" ];
+
           # nix develop clobbers SHELL with a readline-less stdenv bash;
           # terminals spawned inside a nested atlaswm inherit it and end up
           # with no line editing (no arrow-key history) and a mangled
