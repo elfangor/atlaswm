@@ -6,7 +6,6 @@
 //! alongside the linux-dmabuf global (see `AtlasState::syncobj_state`).
 
 use smithay::backend::renderer::sync::{Fence, SyncPoint};
-use smithay::delegate_drm_syncobj;
 use smithay::reexports::wayland_server::{
     protocol::wl_surface::WlSurface, DisplayHandle, Resource,
 };
@@ -26,15 +25,16 @@ impl DrmSyncobjHandler for AtlasState {
     }
 }
 
-delegate_drm_syncobj!(AtlasState);
-
 /// Register the explicit-sync commit hooks on a new surface (called from
 /// `CompositorHandler::new_surface`). A cheap no-op for the vast majority of
 /// surfaces, which never carry `linux-drm-syncobj-v1` points:
 /// - `acquire_pre_commit` — defer the commit until the client's render is done.
 /// - `release_pre_commit` / `release_post_commit` — capture the buffer being
-///   replaced and signal its release when *our* render of it finishes (the fork
-///   drops smithay's early commit-time release signal; see `state.rs`).
+///   replaced and signal its release when *our* render of it finishes. KNOWN
+///   GAP (2026-11): smithay still signals the release EARLY — `InnerBuffer::drop`
+///   fires when the next commit replaces the renderer `Buffer` — so this
+///   currently re-signals an already-released point. Fix: hold a `Buffer` clone
+///   until the render fence is reached (see `state.rs`).
 /// - `release_destroy` — anti-freeze cleanup of any un-applied releases.
 pub(crate) fn register_syncobj_hooks(surface: &WlSurface) {
     add_pre_commit_hook::<AtlasState, _>(surface, acquire_pre_commit);
@@ -84,7 +84,7 @@ fn acquire_pre_commit(state: &mut AtlasState, _dh: &DisplayHandle, surface: &WlS
 /// `release_post_commit` can, at apply time, signal the release of the buffer
 /// this commit replaces. One FIFO entry per commit on a tracked surface:
 /// `Some(release)` when the commit brings a fresh syncobj buffer (mirroring the
-/// fork's `merge_into` fire condition — acquire AND release present), else
+/// smithay `merge_into`'s fire condition — acquire AND release present), else
 /// `None` (a placeholder that keeps the FIFO aligned 1:1 with apply order).
 /// Reading `pending()` here — before the commit is cached — is independent of
 /// the acquire blocker, so the alignment holds even when applies are deferred.
@@ -116,7 +116,7 @@ fn release_pre_commit(state: &mut AtlasState, _dh: &DisplayHandle, surface: &WlS
     }
 }
 
-/// Post-commit hook — runs at APPLY time, after the fork's `merge_into` has
+/// Post-commit hook — runs at APPLY time, after smithay's `merge_into` has
 /// swapped this commit's release point into `current()`. Pop this commit's FIFO
 /// entry; if it carried a fresh buffer, the buffer it replaced (the
 /// previously-current release point) can be released once our render of it

@@ -7,7 +7,7 @@
 //! `input.rs` (`KeyAction::allowed_while_locked`). Unlock restores normal
 //! rendering and focus. VT-switch always works as a last-resort recovery.
 
-use smithay::delegate_session_lock;
+use smithay::backend::input::InputTime;
 use smithay::input::pointer::MotionEvent;
 use smithay::output::Output;
 use smithay::reexports::wayland_server::protocol::wl_output::WlOutput;
@@ -102,7 +102,7 @@ impl SessionLockHandler for AtlasState {
         }
         if let Some(pointer) = self.seat.get_pointer() {
             if pointer.is_grabbed() {
-                pointer.unset_grab(self, serial, 0);
+                pointer.unset_grab(self, serial, InputTime::from_millis(0));
             }
         }
         if let Some(touch) = self.seat.get_touch() {
@@ -127,7 +127,11 @@ impl SessionLockHandler for AtlasState {
         // retargets to the lock surface.
         if let Some(pointer) = self.seat.get_pointer() {
             let location = pointer.current_location();
-            pointer.motion(self, None, &MotionEvent { location, serial, time: 0 });
+            pointer.motion(
+                self,
+                None,
+                &MotionEvent { location, serial, time: InputTime::from_millis(0) },
+            );
             pointer.frame(self);
         }
         // Drop any CLIENT-provided cursor surface — the DRM path composites
@@ -200,5 +204,3 @@ impl SessionLockHandler for AtlasState {
         }
     }
 }
-
-delegate_session_lock!(AtlasState);

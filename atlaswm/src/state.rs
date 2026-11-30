@@ -399,8 +399,9 @@ pub struct AtlasState {
     /// dmabuf WITHOUT this makes nvidia client EGL init fail (EGL_BAD_ALLOC).
     /// Created on the DRM backend only when the device supports syncobj eventfd.
     pub syncobj_state: Option<DrmSyncobjState>,
-    /// Explicit-sync **release** timing (the fork drops smithay's early
-    /// commit-time release signal; atlaswm signals it at render-completion).
+    /// Explicit-sync **release** timing: atlaswm signals it at render-completion.
+    /// Known gap: smithay also releases early (renderer `Buffer` drop on the next
+    /// commit), so this is not yet effective — see `handlers::syncobj`.
     /// Most-recent GL render out-fence per output — a buffer sampled by an
     /// output's render is safe to release once that render finishes. Updated on
     /// every successful render, INCLUDING frames whose page flip failed (the
@@ -2813,7 +2814,9 @@ impl AtlasState {
             // OR geometry is OUTPUT-LOCAL now → hit-test in `screen` coords and
             // return the surface origin in `pos` space (so `pos - origin` =
             // surface-local), mirroring `layer_hit` and the fullscreen path.
-            let location = x11.geometry().loc - window.geometry().loc;
+            // The X window rect (shadow included) IS the buffer origin: no
+            // `geometry().loc` CSD offset (that now subtracts _GTK_FRAME_EXTENTS).
+            let location = x11.last_configure().loc;
             let local = screen - location.to_f64();
             if let Some((s, sp)) = window.surface_under(local, WindowSurfaceType::ALL) {
                 let surface_local = local - sp.to_f64();
@@ -2853,7 +2856,7 @@ impl AtlasState {
     }
 
     /// XWayland override-redirect windows paired with their PLANE-space
-    /// top-left (`X11Surface::geometry().loc`). Cloned (Window is Arc-backed)
+    /// top-left (`X11Surface::last_configure().loc`). Cloned (Window is Arc-backed)
     /// so the caller can hold it across a `&mut backend` borrow. The render
     /// pass (`render::override_redirect_elements`) draws each with the plane
     /// pan+zoom transform; the list is empty in a session without X11 menus,
@@ -2861,7 +2864,7 @@ impl AtlasState {
     pub fn override_redirect_windows(&self) -> Vec<(Window, Point<i32, Logical>)> {
         self.x11_unmanaged
             .iter()
-            .filter_map(|w| w.x11_surface().map(|x| (w.clone(), x.geometry().loc)))
+            .filter_map(|w| w.x11_surface().map(|x| (w.clone(), x.last_configure().loc)))
             .collect()
     }
 

@@ -48,6 +48,7 @@ pub fn init_winit(
             subpixel: Subpixel::Unknown,
             make: "atlaswm".into(),
             model: "Winit".into(),
+            serial_number: "Unknown".into(),
         },
     );
     let global = output.create_global::<AtlasState>(display_handle);

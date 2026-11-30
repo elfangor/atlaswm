@@ -1,5 +1,4 @@
 use smithay::{
-    delegate_xdg_activation,
     reexports::wayland_server::protocol::wl_surface::WlSurface,
     wayland::xdg_activation::{
         XdgActivationHandler, XdgActivationState, XdgActivationToken, XdgActivationTokenData,
@@ -26,5 +25,3 @@ impl XdgActivationHandler for AtlasState {
         tracing::debug!(?surface, "activation requested; focus stealing is disabled");
     }
 }
-
-delegate_xdg_activation!(AtlasState);

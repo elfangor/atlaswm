@@ -7,10 +7,9 @@ version = "0.1.0"
 edition = "2021"
 license = "MIT"
 
-# smithay 0.7.0 + one fix: a stale synthetic (ICCCM-withdraw) UnmapNotify
-# arriving after a rapid unmap->remap tore down the fresh mapping and
-# cascaded until the X11 window was permanently unmanaged (lost Wine/Electron
-# windows at login->main transitions, e.g. the RSI Launcher). Drop the patch
-# once the fix ships in a smithay release.
+# smithay is pinned to an UPSTREAM master commit (no fork): 0.7.0 is still the
+# latest release, and master carries fixes we need (xwm unmap→remap loop, PR
+# #2271 — supersedes our old fork patch; foreign session unlock, 8d33fec90).
+# Move back to a crates.io release once one ships past these.
 [patch.crates-io]
-smithay = { git = "https://github.com/elfangor/smithay", rev = "c60d6e8e7d7659e1ad3f722fe6a82dea29a9aaf7" }
+smithay = { git = "https://github.com/Smithay/smithay", rev = "840be4e6db402d2c3d92e624955e805a68604454" }

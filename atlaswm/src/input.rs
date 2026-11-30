@@ -1,8 +1,8 @@
 use smithay::{
     backend::input::{
         AbsolutePositionEvent, Axis, AxisSource, ButtonState, Event, InputBackend, InputEvent,
-        KeyState, KeyboardKeyEvent, PointerAxisEvent, PointerButtonEvent, PointerMotionEvent,
-        TouchEvent,
+        InputTime, KeyState, KeyboardKeyEvent, PointerAxisEvent, PointerButtonEvent,
+        PointerMotionEvent, TouchEvent,
     },
     input::{
         keyboard::{FilterResult, Keysym},
@@ -93,11 +93,11 @@ pub fn spawn_command(argv: &[String], display: Option<&str>) -> Option<std::proc
 }
 
 /// Raw relative-pointer delta for `pointer_moved`: (accelerated,
-/// unaccelerated, microseconds) — the zwp_relative_pointer payload.
+/// unaccelerated, timestamp) — the zwp_relative_pointer payload.
 type RelDelta = (
     smithay::utils::Point<f64, smithay::utils::Logical>,
     smithay::utils::Point<f64, smithay::utils::Logical>,
-    u64,
+    InputTime,
 );
 
 #[derive(Debug, Clone, PartialEq)]
@@ -309,7 +309,7 @@ impl AtlasState {
     /// CSI-u sequences like `ESC [113;9u`).
     pub fn release_all_keys(&mut self) {
         let keyboard = self.seat.get_keyboard().unwrap();
-        let time = self.start_time.elapsed().as_millis() as u32;
+        let time = InputTime::from_millis(self.start_time.elapsed().as_millis() as u32);
         for keycode in keyboard.pressed_keys() {
             let serial = SERIAL_COUNTER.next_serial();
             keyboard.input::<(), _>(self, keycode, KeyState::Released, serial, time, |_, _, _| {
@@ -420,7 +420,7 @@ impl AtlasState {
     fn pointer_moved(
         &mut self,
         global: smithay::utils::Point<f64, smithay::utils::Logical>,
-        time: u32,
+        time: InputTime,
         // Raw device delta for the relative-pointer protocol (mouse-look in
         // games): (accelerated, unaccelerated, microseconds). `Some` for
         // relative devices (libinput/DRM), `None` for absolute motion (winit,
@@ -436,14 +436,14 @@ impl AtlasState {
         // (no output switch, no absolute move, cursor frozen). Reuses the focus
         // from the last absolute motion.
         if self.pointer_locked() {
-            if let (Some((delta, delta_unaccel, utime)), Some(focus)) =
+            if let (Some((delta, delta_unaccel, time)), Some(focus)) =
                 (relative, self.last_pointer_focus.clone())
             {
                 let pointer = self.seat.get_pointer().unwrap();
                 pointer.relative_motion(
                     self,
                     Some(focus),
-                    &RelativeMotionEvent { delta, delta_unaccel, utime },
+                    &RelativeMotionEvent { delta, delta_unaccel, time },
                 );
                 pointer.frame(self);
             }
@@ -602,11 +602,11 @@ impl AtlasState {
         // relative-pointer: deliver the raw device delta to the focused
         // surface (after the absolute motion, same focus), so games/3D apps
         // can read mouse-look motion. Skipped for absolute (winit) input.
-        if let Some((delta, delta_unaccel, utime)) = relative {
+        if let Some((delta, delta_unaccel, rel_time)) = relative {
             pointer.relative_motion(
                 self,
                 under,
-                &RelativeMotionEvent { delta, delta_unaccel, utime },
+                &RelativeMotionEvent { delta, delta_unaccel, time: rel_time },
             );
         }
         pointer.frame(self);
@@ -625,7 +625,7 @@ impl AtlasState {
         match event {
             InputEvent::Keyboard { event, .. } => {
                 let serial = SERIAL_COUNTER.next_serial();
-                let time = Event::time_msec(&event);
+                let time = Event::time(&event);
                 let key_state = event.state();
 
                 let action = self.seat.get_keyboard().unwrap().input::<SubmapInput, _>(
@@ -772,7 +772,7 @@ impl AtlasState {
                 global.x = global.x.clamp(0.0, (bounds.size.w.max(1) - 1) as f64);
                 global.y = global.y.clamp(0.0, (bounds.size.h.max(1) - 1) as f64);
                 let relative = Some((event.delta(), event.delta_unaccel(), event.time()));
-                self.pointer_moved(global, event.time_msec(), relative);
+                self.pointer_moved(global, event.time(), relative);
             }
             InputEvent::PointerMotionAbsolute { event, .. } => {
                 // ABSOLUTE motion (winit): map the device position into output
@@ -784,7 +784,7 @@ impl AtlasState {
                 let size = self.space.output_geometry(output).unwrap().size;
                 let global = event.position_transformed(size);
                 // winit absolute motion has no relative delta.
-                self.pointer_moved(global, event.time_msec(), None);
+                self.pointer_moved(global, event.time(), None);
             }
             InputEvent::PointerButton { event, .. } => {
                 let pointer = self.seat.get_pointer().unwrap();
@@ -802,12 +802,7 @@ impl AtlasState {
                 if self.locked {
                     pointer.button(
                         self,
-                        &ButtonEvent {
-                            button,
-                            state: button_state,
-                            serial,
-                            time: event.time_msec(),
-                        },
+                        &ButtonEvent { button, state: button_state, serial, time: event.time() },
                     );
                     pointer.frame(self);
                     return;
@@ -1058,7 +1053,7 @@ impl AtlasState {
 
                 pointer.button(
                     self,
-                    &ButtonEvent { button, state: button_state, serial, time: event.time_msec() },
+                    &ButtonEvent { button, state: button_state, serial, time: event.time() },
                 );
                 pointer.frame(self);
             }
@@ -1087,7 +1082,7 @@ impl AtlasState {
                 let horizontal_amount_discrete = event.amount_v120(Axis::Horizontal);
                 let vertical_amount_discrete = event.amount_v120(Axis::Vertical);
 
-                let mut frame = AxisFrame::new(event.time_msec()).source(source);
+                let mut frame = AxisFrame::new(event.time()).source(source);
                 if horizontal_amount != 0.0 {
                     frame = frame.value(Axis::Horizontal, horizontal_amount);
                     if let Some(discrete) = horizontal_amount_discrete {
@@ -1129,7 +1124,7 @@ impl AtlasState {
                 let idx = self.index_of_output(self.active_output).unwrap_or(0);
                 let local = event.position_transformed(self.output_size(idx));
                 let serial = SERIAL_COUNTER.next_serial();
-                let time = event.time_msec();
+                let time = event.time();
                 let slot = event.slot();
 
                 if self.locked {
@@ -1203,7 +1198,7 @@ impl AtlasState {
                 }
                 let idx = self.index_of_output(self.active_output).unwrap_or(0);
                 let local = event.position_transformed(self.output_size(idx));
-                let time = event.time_msec();
+                let time = event.time();
                 let slot = event.slot();
                 if self.locked {
                     let name = self.outputs[idx].output.name();
@@ -1236,7 +1231,7 @@ impl AtlasState {
                 };
                 let serial = SERIAL_COUNTER.next_serial();
                 let slot = event.slot();
-                let time = event.time_msec();
+                let time = event.time();
                 if self.locked {
                     touch.up(self, &TouchUpEvt { slot, serial, time });
                     touch.frame(self);

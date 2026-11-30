@@ -19,7 +19,7 @@
 use std::borrow::Cow;
 
 use smithay::{
-    backend::input::KeyState,
+    backend::input::{InputTime, KeyState},
     desktop::{Window, WindowSurface},
     input::{
         keyboard::{KeyboardTarget, KeysymHandle, ModifiersState},
@@ -40,6 +40,9 @@ use crate::AtlasState;
 /// `WM_TAKE_FOCUS` is set. Layer and lock surfaces are plain `wl_surface`s and
 /// ride the `Wayland` variant.
 #[derive(Debug, Clone, PartialEq)]
+// smithay's `X11Surface` carries its atom table inline (~430 B); same allow as
+// upstream anvil's focus target. Focus changes are not a hot path.
+#[allow(clippy::large_enum_variant)]
 pub enum KeyboardFocusTarget {
     /// A native Wayland surface (window toplevel, layer surface, lock surface).
     Wayland(WlSurface),
@@ -137,7 +140,7 @@ impl KeyboardTarget<AtlasState> for KeyboardFocusTarget {
         key: KeysymHandle<'_>,
         state: KeyState,
         serial: Serial,
-        time: u32,
+        time: InputTime,
     ) {
         match self {
             Self::Wayland(s) => KeyboardTarget::key(s, seat, data, key, state, serial, time),

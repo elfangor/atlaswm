@@ -1,7 +1,6 @@
 use crate::{state::ClientState, AtlasState};
 use smithay::{
     backend::renderer::utils::on_commit_buffer_handler,
-    delegate_compositor, delegate_shm,
     reexports::wayland_server::{
         protocol::{wl_buffer, wl_surface::WlSurface},
         Client,
@@ -95,6 +94,3 @@ impl ShmHandler for AtlasState {
         &self.shm_state
     }
 }
-
-delegate_compositor!(AtlasState);
-delegate_shm!(AtlasState);

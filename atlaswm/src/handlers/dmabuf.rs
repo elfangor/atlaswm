@@ -1,6 +1,5 @@
 use smithay::{
     backend::{allocator::dmabuf::Dmabuf, renderer::ImportDma},
-    delegate_dmabuf,
     wayland::dmabuf::{DmabufGlobal, DmabufHandler, DmabufState, ImportNotifier},
 };
 
@@ -39,5 +38,3 @@ impl DmabufHandler for AtlasState {
         }
     }
 }
-
-delegate_dmabuf!(AtlasState);

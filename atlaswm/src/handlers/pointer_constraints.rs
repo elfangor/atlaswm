@@ -4,7 +4,6 @@
 //! confine clamp.
 
 use smithay::{
-    delegate_pointer_constraints,
     input::pointer::PointerHandle,
     reexports::wayland_server::protocol::wl_surface::WlSurface,
     utils::{Logical, Point, Rectangle},
@@ -31,8 +30,6 @@ impl PointerConstraintsHandler for AtlasState {
         // The hint is stored by Smithay on the LockedPointer; no action needed.
     }
 }
-
-delegate_pointer_constraints!(AtlasState);
 
 /// Clamp `p` (logical coords) into `rect`. Used to confine the pointer to a
 /// surface's rect. A point inside passes through; outside is clamped to the

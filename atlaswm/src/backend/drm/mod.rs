@@ -36,7 +36,7 @@ use smithay::backend::{
     allocator::gbm::{GbmAllocator, GbmBufferFlags, GbmDevice},
     drm::{
         compositor::{DrmCompositor, FrameFlags, PrimaryPlaneElement},
-        exporter::gbm::GbmFramebufferExporter,
+        exporter::gbm::{GbmFramebufferExporter, NodeFilter},
         DrmDevice, DrmDeviceFd, DrmEvent, DrmNode, DrmSurface,
     },
     egl::{EGLContext, EGLDevice, EGLDisplay},
@@ -822,6 +822,7 @@ fn connector_connected(
             subpixel: Subpixel::from(connector.subpixel()),
             make: "atlaswm".into(),
             model: name.clone(),
+            serial_number: "Unknown".into(),
         },
     );
     // The output's origin in the combined screen space: an explicit config
@@ -867,7 +868,9 @@ fn connector_connected(
 
         let drm_surface: DrmSurface =
             device.drm.create_surface(crtc, drm_mode, &[connector.handle()])?;
-        let exporter = GbmFramebufferExporter::new(device.gbm.clone(), None);
+        // `NodeFilter::None` = never direct-scan-out CLIENT buffers (same as 0.7's
+        // `None`).
+        let exporter = GbmFramebufferExporter::new(device.gbm.clone(), NodeFilter::None);
         let renderer_formats = device.renderer.dmabuf_formats();
         let cursor_size = device.drm.cursor_size();
 

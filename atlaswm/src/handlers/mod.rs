@@ -15,23 +15,21 @@ use crate::AtlasState;
 // Wl Seat
 //
 
+use smithay::input::dnd::{DnDGrab, DndGrabHandler, GrabType, Source};
+use smithay::input::pointer::Focus;
 use smithay::input::{Seat, SeatHandler, SeatState};
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::reexports::wayland_server::Resource;
+use smithay::utils::Serial;
 use smithay::wayland::output::OutputHandler;
 use smithay::wayland::selection::data_device::{
-    set_data_device_focus, ClientDndGrabHandler, DataDeviceHandler, DataDeviceState,
-    ServerDndGrabHandler,
+    set_data_device_focus, DataDeviceHandler, DataDeviceState, WaylandDndGrabHandler,
 };
 use smithay::wayland::selection::primary_selection::{
     set_primary_focus, PrimarySelectionHandler, PrimarySelectionState,
 };
 use smithay::wayland::selection::wlr_data_control::{DataControlHandler, DataControlState};
 use smithay::wayland::selection::{SelectionHandler, SelectionSource, SelectionTarget};
-use smithay::{
-    delegate_data_control, delegate_data_device, delegate_output, delegate_primary_selection,
-    delegate_relative_pointer, delegate_seat, delegate_viewporter,
-};
 use std::os::unix::io::OwnedFd;
 
 impl SeatHandler for AtlasState {
@@ -83,8 +81,6 @@ impl SeatHandler for AtlasState {
     }
 }
 
-delegate_seat!(AtlasState);
-
 //
 // Wl Data Device
 //
@@ -117,10 +113,9 @@ impl SelectionHandler for AtlasState {
         _user_data: &(),
     ) {
         // A Wayland client is pasting an X-owned selection → have Xwayland pump
-        // the bytes into `fd`. Needs the loop handle for the async transfer.
-        let handle = self.loop_handle.clone();
+        // the bytes into `fd`.
         if let Some(xwm) = self.xwm.as_mut() {
-            if let Err(err) = xwm.send_selection(ty, mime_type, fd, handle) {
+            if let Err(err) = xwm.send_selection(ty, mime_type, fd) {
                 tracing::warn!("failed to send the X11 selection to a Wayland client: {err}");
             }
         }
@@ -128,55 +123,80 @@ impl SelectionHandler for AtlasState {
 }
 
 impl DataDeviceHandler for AtlasState {
-    fn data_device_state(&self) -> &DataDeviceState {
-        &self.data_device_state
+    fn data_device_state(&mut self) -> &mut DataDeviceState {
+        &mut self.data_device_state
     }
 }
 
-impl ClientDndGrabHandler for AtlasState {}
-impl ServerDndGrabHandler for AtlasState {}
+impl DndGrabHandler for AtlasState {}
 
-delegate_data_device!(AtlasState);
+impl WaylandDndGrabHandler for AtlasState {
+    // smithay 0.7 started the DnD grab itself; on master the compositor must
+    // (the trait default cancels the drag). No drag-icon rendering yet, same
+    // as before — `_icon` is dropped.
+    fn dnd_requested<S: Source>(
+        &mut self,
+        source: S,
+        _icon: Option<WlSurface>,
+        seat: Seat<Self>,
+        serial: Serial,
+        type_: GrabType,
+    ) {
+        let dh = self.display_handle.clone();
+        match type_ {
+            GrabType::Pointer => {
+                let pointer = seat.get_pointer().expect("seat has a pointer");
+                let Some(start_data) = pointer.grab_start_data() else {
+                    source.cancel();
+                    return;
+                };
+                let grab = DnDGrab::new_pointer(&dh, start_data, source, seat);
+                pointer.set_grab(self, grab, serial, Focus::Keep);
+            }
+            GrabType::Touch => {
+                let Some(touch) = seat.get_touch() else {
+                    source.cancel();
+                    return;
+                };
+                let Some(start_data) = touch.grab_start_data() else {
+                    source.cancel();
+                    return;
+                };
+                let grab = DnDGrab::new_touch(&dh, start_data, source, seat);
+                touch.set_grab(self, grab, serial);
+            }
+        }
+    }
+}
 
 //
 // Primary selection (middle-click paste)
 //
 
 impl PrimarySelectionHandler for AtlasState {
-    fn primary_selection_state(&self) -> &PrimarySelectionState {
-        &self.primary_selection_state
+    fn primary_selection_state(&mut self) -> &mut PrimarySelectionState {
+        &mut self.primary_selection_state
     }
 }
-
-delegate_primary_selection!(AtlasState);
 
 //
 // wlr-data-control (clipboard managers / wl-clip-persist)
 //
 
 impl DataControlHandler for AtlasState {
-    fn data_control_state(&self) -> &DataControlState {
-        &self.data_control_state
+    fn data_control_state(&mut self) -> &mut DataControlState {
+        &mut self.data_control_state
     }
 }
-
-delegate_data_control!(AtlasState);
-
-//
-// wp_viewporter (client surface crop/scale; handler-free)
-//
-
-delegate_viewporter!(AtlasState);
-
-//
-// zwp_relative_pointer (raw mouse deltas; handler-free)
-//
-
-delegate_relative_pointer!(AtlasState);
 
 //
 // Wl Output & Xdg Output
 //
 
 impl OutputHandler for AtlasState {}
-delegate_output!(AtlasState);
+
+// One blanket `Dispatch`/`GlobalDispatch` impl covering every smithay protocol
+// (replaces the per-protocol `delegate_*!` macros, incl. the handler-free
+// wp_viewporter + zwp_relative_pointer). Our hand-written protocols
+// (screencopy, system bell) keep their own concrete `Dispatch` impls.
+smithay::delegate_dispatch2!(AtlasState);

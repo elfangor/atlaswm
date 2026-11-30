@@ -1,5 +1,4 @@
 use smithay::{
-    delegate_xdg_shell,
     desktop::{
         find_popup_root_surface, get_popup_toplevel_coords, layer_map_for_output, PopupKind, Window,
     },
@@ -267,8 +266,6 @@ impl XdgShellHandler for AtlasState {
     }
 }
 
-delegate_xdg_shell!(AtlasState);
-
 /// Should be called on `WlSurface::commit`.
 ///
 /// Looks toplevels up in the authoritative window list, NOT the Space: a
@@ -402,7 +399,6 @@ pub fn handle_commit(state: &mut AtlasState, surface: &WlSurface) {
 // Xdg Decoration
 //
 
-use smithay::delegate_xdg_decoration;
 use smithay::reexports::wayland_protocols::xdg::decoration::zv1::server::zxdg_toplevel_decoration_v1::Mode as DecorationMode;
 use smithay::wayland::shell::xdg::decoration::XdgDecorationHandler;
 
@@ -430,9 +426,13 @@ impl XdgDecorationHandler for AtlasState {
         });
         AtlasState::configure_if_mapped(&toplevel);
     }
-}
 
-delegate_xdg_decoration!(AtlasState);
+    fn decoration_destroyed(&mut self, _toplevel: ToplevelSurface) {
+        // The client dropped its decoration object: per protocol it is back to
+        // CSD (smithay already reset the mode to `None`), and there is no
+        // decoration object left to configure. Nothing to do.
+    }
+}
 
 impl AtlasState {
     fn unconstrain_popup(&self, popup: &PopupSurface) {

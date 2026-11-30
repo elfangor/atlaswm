@@ -14,7 +14,7 @@
 //! `LoopHandle<'static, D>` and drives `XwmHandler`/`XWaylandShellHandler` on
 //! `D` — our loop is over `AtlasState`, which impls both. The
 //! xwayland-shell-v1 Wayland global is also dispatched through the `Display`
-//! (`AtlasState`), and `delegate_xwayland_shell!`'s `Dispatch` bounds require
+//! (`AtlasState`), and `delegate_dispatch2!`'s `Dispatch` bounds require
 //! `AtlasState: XwmHandler + XWaylandShellHandler` too — the same type, so the
 //! real logic lives in ONE place. `xwm_state` returns `AtlasState.xwm`.
 //!
@@ -42,7 +42,6 @@
 use std::os::unix::io::OwnedFd;
 
 use smithay::{
-    delegate_xwayland_shell,
     desktop::Window,
     utils::{Logical, Rectangle},
     wayland::{
@@ -102,6 +101,7 @@ pub fn start_xwayland(
         &dh,
         None,
         std::iter::empty::<(std::ffi::OsString, std::ffi::OsString)>(),
+        std::iter::empty::<std::ffi::OsString>(),
         true,
         std::process::Stdio::null(),
         std::process::Stdio::null(),
@@ -124,7 +124,12 @@ pub fn start_xwayland(
     let res = loop_handle.clone().insert_source(xwayland, move |event, _, data| match event {
         XWaylandEvent::Ready { x11_socket, display_number } => {
             tracing::info!("XWayland ready on :{display_number}");
-            match X11Wm::start_wm(wm_handle.clone(), x11_socket, data.client_for_xwayland()) {
+            match X11Wm::start_wm(
+                wm_handle.clone(),
+                &data.display_handle.clone(),
+                x11_socket,
+                data.client_for_xwayland(),
+            ) {
                 Ok(wm) => {
                     data.xwm = Some(wm);
                     // Record DISPLAY so binds that spawn children reach the X
@@ -156,12 +161,10 @@ impl XWaylandShellHandler for AtlasState {
     }
 }
 
-delegate_xwayland_shell!(AtlasState);
-
 // ── XwmHandler ─────────────────────────────────────────────────────────────
 // Real logic on AtlasState (so it can reuse map_window / sync_layout / the
 // state helpers directly). The X11Wm event source runs over AtlasState, which
-// also satisfies delegate_xwayland_shell!'s Dispatch bounds.
+// also satisfies delegate_dispatch2!'s Dispatch bounds.
 
 impl XwmHandlerImpl for AtlasState {
     fn xwm(&mut self) -> &mut X11Wm {
@@ -201,7 +204,7 @@ impl XwmHandlerImpl for AtlasState {
         // prepended above normal windows below the overlay layer + cursor),
         // re-deriving the position from the X11 surface geometry each frame.
         //
-        // Coordinate note: an OR window's `geometry().loc` is in PLANE space
+        // Coordinate note: an OR window's `last_configure().loc` is in PLANE space
         // (XWayland is rootless / single flat screen, and atlaswm configures
         // managed X11 windows to plane-coordinate slots — so X positions the
         // menu relative to its parent in that same space). The OR pass applies
@@ -309,7 +312,7 @@ impl XwmHandlerImpl for AtlasState {
         }
         // Not in the active layout (float / OR / unmapped): honour the request,
         // keeping the current geometry for any unspecified field.
-        let mut geo = surface.geometry();
+        let mut geo = surface.last_configure();
         if let Some(w) = w {
             geo.size.w = w as i32;
         }
@@ -333,7 +336,7 @@ impl XwmHandlerImpl for AtlasState {
     ) {
         // An override-redirect window moved/resized itself. Nothing to do: it's
         // not in the `Space` (issue #20) — the OR render pass re-reads
-        // `X11Surface::geometry()` for the new position every frame, so the move
+        // `X11Surface::last_configure()` for the new position every frame, so the move
         // is picked up automatically. Managed windows are positioned by
         // sync_layout, not here.
     }

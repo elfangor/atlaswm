@@ -539,7 +539,7 @@ pub fn output_elements_for_plane(
 /// screen-space — mirroring `fullscreen_elements` and the layer-surface path.
 ///
 /// `windows` carries each OR window paired with its output-local top-left
-/// (`X11Surface::geometry().loc`). Empty `windows` → empty Vec, so a session
+/// (`X11Surface::last_configure().loc`). Empty `windows` → empty Vec, so a session
 /// with no OR windows is byte-identical to one without this pass.
 pub fn override_redirect_elements(
     renderer: &mut GlesRenderer,
@@ -557,10 +557,10 @@ pub fn override_redirect_elements(
     let mut elements: Vec<LayerElement> = Vec::new();
     for (window, geo_loc) in windows {
         // `geo_loc` is OUTPUT-LOCAL (X-screen) coords now. Draw screen-space at
-        // that position minus the window's own geometry().loc (CSD offset),
-        // like the fullscreen / layer-surface path — no plane pan/zoom/offset.
-        let win_geo = window.geometry().loc;
-        let loc = logical_to_physical((geo_loc.x - win_geo.x, geo_loc.y - win_geo.y), scale);
+        // exactly that position — the X window rect (shadow included) IS the
+        // buffer origin, so no `geometry().loc` CSD offset (on smithay master
+        // that subtracts _GTK_FRAME_EXTENTS) — and no plane pan/zoom/offset.
+        let loc = logical_to_physical((geo_loc.x, geo_loc.y), scale);
         let win_elems: Vec<WaylandSurfaceRenderElement<GlesRenderer>> =
             window.render_elements(renderer, loc, Scale::from(scale as f64), 1.0);
         elements.extend(win_elems.into_iter().map(wrap));

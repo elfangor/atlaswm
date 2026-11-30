@@ -31,10 +31,10 @@
           src = ./.;
           # Vendor from the committed lockfile — no cargoHash to maintain.
           cargoLock.lockFile = ./Cargo.lock;
-          # smithay comes from the patched fork (see [patch.crates-io] in
-          # Cargo.toml); git deps need a pinned hash to vendor.
+          # smithay is pinned to an upstream git commit (see [patch.crates-io]
+          # in Cargo.toml); git deps need a pinned hash to vendor.
           cargoLock.outputHashes."smithay-0.7.0" =
-            "sha256-4pY16ZwntLevDZCrOUTPJgnROiiZsufI+YecwQvxzA4=";
+            "sha256-LMCH2anMxwVp1QM/nPonIZxfnOWtuI1H5E0QYSYdE6E=";
 
           nativeBuildInputs = with pkgs; [ pkg-config makeWrapper ];
 

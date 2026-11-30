@@ -16,10 +16,11 @@ windows snap into implicit groups), [halley](https://github.com/saltnpepper97/ha
 
 ## Decisions made
 
-- **Stack:** Rust + [Smithay](https://github.com/Smithay/smithay) 0.7 — via the
-  patched fork `elfangor/smithay` branch `v0.7.0-atlas` (`[patch.crates-io]` +
-  flake `outputHashes`): one xwm fix for the stale-synthetic-UnmapNotify window
-  loss (see the `xwayland-unmap-remap-race` memory). Drop when smithay ships a fix.
+- **Stack:** Rust + [Smithay](https://github.com/Smithay/smithay) — pinned to an
+  **upstream master commit** (`[patch.crates-io]` git rev + flake `outputHashes`),
+  no fork (dropped 2026-11-30: our xwm patch is superseded upstream by PR #2271,
+  our syncobj patch was a near no-op). Return to a crates.io release once one
+  ships past 0.7.0.
 - **License:** MIT (user wanted the most permissive option)
 - **Git:** default branch is `master` (user preference — never `main`),
   remote is private repo `github.com/elfangor/atlaswm`

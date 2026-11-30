@@ -10,7 +10,6 @@
 //! zones (per-output `usable`) come in later stages.
 
 use smithay::{
-    delegate_layer_shell,
     desktop::{layer_map_for_output, LayerSurface as DesktopLayerSurface},
     output::Output,
     reexports::wayland_server::protocol::{wl_output::WlOutput, wl_surface::WlSurface},
@@ -87,8 +86,6 @@ impl WlrLayerShellHandler for AtlasState {
         }
     }
 }
-
-delegate_layer_shell!(AtlasState);
 
 /// Is this surface a (root) layer surface? Layer surfaces carry
 /// `LayerSurfaceData` in their surface data map.
