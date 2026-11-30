@@ -868,9 +868,14 @@ fn connector_connected(
 
         let drm_surface: DrmSurface =
             device.drm.create_surface(crtc, drm_mode, &[connector.handle()])?;
-        // `NodeFilter::None` = never direct-scan-out CLIENT buffers (same as 0.7's
-        // `None`).
-        let exporter = GbmFramebufferExporter::new(device.gbm.clone(), NodeFilter::None);
+        // Let CLIENT dmabufs be scanned out directly (fullscreen games/video on
+        // the primary plane, no composite pass). `NodeFilter::All` accepts any
+        // client buffer — most clients never send `SetSamplingDevice`, so their
+        // dmabufs carry no node and a `Node(render)` filter would never match.
+        // Safe on a single GPU; DrmCompositor still TEST-commits every plane
+        // assignment and composites on rejection. Was `None` (never), which is
+        // why fullscreen always composited.
+        let exporter = GbmFramebufferExporter::new(device.gbm.clone(), NodeFilter::All);
         let renderer_formats = device.renderer.dmabuf_formats();
         let cursor_size = device.drm.cursor_size();
 
