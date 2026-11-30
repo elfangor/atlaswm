@@ -117,19 +117,28 @@ second-row move/eject** (`move` slides the row as a unit, `eject` pops a window
 into its own row).
 
 Open / watch:
+- **2026-11-30 upgrade batch — merged, NOT yet run on DRM:** cargo update,
+  nixpkgs bump, smithay → upstream master pin (fork dropped), SEC-07 lock fix,
+  Discord explicit-sync release fix (`release_gate`), client-buffer scanout
+  (`NodeFilter::All`). Validate on a TTY (`scripts/test-drm.sh`, then
+  `scripts/test-scanout.sh`) before relogin; see the `deps-upgrade-2026-11`
+  memory for what to watch.
 - **Animations remaining:** window **close** (needs a buffer snapshot — open
   shipped 2026-06-23), and move/swap/eject **reflow** (each rides the shipped
   animation enabler).
-- **Direct scanout (gaming/perf):** fullscreen currently *composites* rather
-  than scanning out on the RTX 3080 — phase-3 fix open (opaque region /
-  modifier). See the `scanout-fullscreen-composites` memory.
+- **Direct scanout (gaming/perf):** fullscreen composited because client buffers
+  were never scan-out eligible (exporter import node `None`); `NodeFilter::All`
+  merged 2026-11-30, awaiting `test-scanout.sh`. Overlay planes are allowed too —
+  first knob if glitches. See the `scanout-fullscreen-composites` memory.
 - **Render-scheduling idle win** is real but the idle-wakeup *drop* is still
   unmeasured end-to-end (`render-scheduling-idle-test-pending` memory).
 - ~~Discord native-Wayland stability~~ **looks resolved (2026-06-23):** Discord
   ran native-Wayland (`--ozone-platform=wayland`) for 27 min, tiled + tracked,
   zero crashes — the 2026-06-14 ~10 s freeze is gone (almost certainly the
   explicit-sync acquire-fence blocker `93b3f01` + dmabuf-with-syncobj `e02e68f`).
-  Keep an eye on it, but no longer an open investigation.
+  Keep an eye on it, but no longer an open investigation. The separate
+  **typing-flicker** (early explicit-sync release) fix was rebuilt 2026-11-30
+  (the July one never took effect) — awaiting a native-Wayland typing test.
 
 ## Roadmap (forward-looking; user-requested beyond the spec)
 
