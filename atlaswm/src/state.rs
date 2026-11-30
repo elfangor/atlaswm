@@ -19,7 +19,7 @@ use smithay::{
     wayland::{
         compositor::{get_parent, CompositorClientState, CompositorState},
         dmabuf::{DmabufGlobal, DmabufState},
-        drm_syncobj::{DrmSyncPoint, DrmSyncobjState},
+        drm_syncobj::DrmSyncobjState,
         idle_inhibit::IdleInhibitManagerState,
         idle_notify::IdleNotifierState,
         output::OutputManagerState,
@@ -181,18 +181,6 @@ pub struct OverviewDrag {
     pub coord: atlas_layout::Point,
     /// Raw screen press position (for the move threshold).
     pub start_screen: atlas_layout::Point,
-}
-
-/// Per-surface explicit-sync release bookkeeping (see `surface_release`).
-/// `current` is the release point of the currently-applied buffer; `incoming`
-/// is a FIFO of the release points carried by committed-but-not-yet-superseded
-/// buffers (one entry per commit — `None` for commits that don't replace the
-/// syncobj buffer, so the queue stays aligned 1:1 with commit/apply order even
-/// when the acquire blocker defers applies).
-#[derive(Default)]
-pub struct SurfaceReleaseState {
-    pub incoming: std::collections::VecDeque<Option<DrmSyncPoint>>,
-    pub current: Option<DrmSyncPoint>,
 }
 
 pub struct AtlasState {
@@ -406,27 +394,25 @@ pub struct AtlasState {
     /// dmabuf WITHOUT this makes nvidia client EGL init fail (EGL_BAD_ALLOC).
     /// Created on the DRM backend only when the device supports syncobj eventfd.
     pub syncobj_state: Option<DrmSyncobjState>,
-    /// Explicit-sync **release** timing: atlaswm signals it at render-completion.
-    /// Known gap: smithay also releases early (renderer `Buffer` drop on the next
-    /// commit), so this is not yet effective — see `handlers::syncobj`.
-    /// Most-recent GL render out-fence per output — a buffer sampled by an
+    /// Explicit-sync **release** timing (`handlers::syncobj::commit_buffer`):
+    /// most-recent GL render out-fence per output — a buffer sampled by an
     /// output's render is safe to release once that render finishes. Updated on
     /// every successful render, INCLUDING frames whose page flip failed (the
     /// GPU still sampled the buffers, so their release must gate on it); the
     /// fence reaches on GPU completion regardless of any flip.
     /// See `handlers::syncobj`.
     pub last_render_fence: std::collections::HashMap<OutputId, SyncPoint>,
-    /// Per-surface release bookkeeping, tracking the currently-applied buffer's
-    /// release point and a FIFO of incoming ones, so the buffer *being
-    /// replaced* by a commit can be signalled at render-done. FIFO (not a
-    /// single slot) because the acquire blocker can leave several commits
-    /// in-flight. Keyed by surface; entries live only for syncobj clients and
-    /// are dropped on surface destroy.
-    pub surface_release: std::collections::HashMap<WlSurface, SurfaceReleaseState>,
-    /// Release points awaiting the render(s) that sampled their buffer. Each is
-    /// gated on the specific render fences captured when the buffer was
-    /// replaced; drained on vblank (`frame_finished`) once those fences reach.
-    pub deferred_releases: Vec<(DrmSyncPoint, Vec<SyncPoint>)>,
+    /// Surfaces whose CURRENT renderer buffer carries explicit-sync points —
+    /// only those buffers are release-gated when replaced. Dropped on destroy.
+    pub explicit_buffer_surfaces: std::collections::HashSet<WlSurface>,
+    /// Replaced explicit-sync renderer `Buffer`s, each held until the render
+    /// fences captured at replacement are reached; dropping one is what
+    /// signals its release (smithay `InnerBuffer::drop`). Drained on vblank
+    /// (`frame_finished`) and before every render.
+    pub release_gate: crate::release_gate::ReleaseGate<
+        smithay::backend::renderer::utils::Buffer,
+        SyncPoint,
+    >,
     pub next_insert: InsertMode,
     pub children: Vec<std::process::Child>,
     /// Compositor-drawn solids (tab strips, float borders) in plane
@@ -769,8 +755,8 @@ impl AtlasState {
             dmabuf_state: None,
             syncobj_state: None,
             last_render_fence: std::collections::HashMap::new(),
-            surface_release: std::collections::HashMap::new(),
-            deferred_releases: Vec::new(),
+            explicit_buffer_surfaces: std::collections::HashSet::new(),
+            release_gate: crate::release_gate::ReleaseGate::new(),
             next_insert: InsertMode::default(),
             children: Vec::new(),
             tab_strips: Vec::new(),

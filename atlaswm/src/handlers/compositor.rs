@@ -1,6 +1,5 @@
 use crate::{state::ClientState, AtlasState};
 use smithay::{
-    backend::renderer::utils::on_commit_buffer_handler,
     reexports::wayland_server::{
         protocol::{wl_buffer, wl_surface::WlSurface},
         Client,
@@ -26,9 +25,8 @@ impl CompositorHandler for AtlasState {
     fn new_surface(&mut self, surface: &WlSurface) {
         // Wire the explicit-sync (linux-drm-syncobj-v1) commit hooks: the
         // acquire-fence blocker (defer commits with an unsignalled fence so we
-        // don't sample early — nvidia tearing/blinking) plus the release-timing
-        // hooks (signal a buffer's release when our render of it finishes, not
-        // on the next commit). No-op for surfaces that never use syncobj.
+        // don't sample early — nvidia tearing/blinking). Release timing runs in
+        // `commit` (`syncobj::commit_buffer`). No-op for non-syncobj surfaces.
         super::syncobj::register_syncobj_hooks(surface);
     }
 
@@ -44,7 +42,8 @@ impl CompositorHandler for AtlasState {
     }
 
     fn commit(&mut self, surface: &WlSurface) {
-        on_commit_buffer_handler::<Self>(surface);
+        // smithay's buffer handler + explicit-sync release gating.
+        super::syncobj::commit_buffer(self, surface);
         if !is_sync_subsurface(surface) {
             let mut root = surface.clone();
             while let Some(parent) = get_parent(&root) {

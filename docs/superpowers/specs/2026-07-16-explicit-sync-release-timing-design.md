@@ -1,5 +1,20 @@
 # Explicit-sync release-fence timing — design
 
+> **REVISION 2026-11-30 — the mechanism below was wrong; the shipped fix never
+> took effect.** `merge_into`'s signal almost never fires: `on_commit_buffer_handler`
+> → `RendererSurfaceState::update_buffer` `take()`s the release point into a
+> renderer `Buffer`, and **`InnerBuffer::drop`** signals it (+ `wl_buffer.release`)
+> when the NEXT commit replaces that `Buffer` — the real early release. The fork
+> hunk was a near no-op and the FIFO-of-release-points tracker re-signalled
+> already-released points. Replacement (branch `fix/explicit-sync-release`, no
+> smithay patch — upstream's intended contract, "keep a `Buffer` clone as long as
+> you read it"): `handlers::syncobj::commit_buffer` wraps
+> `on_commit_buffer_handler`, snapshots the surface tree's renderer `Buffer`s,
+> and parks each replaced **explicit-sync** `Buffer` in `release_gate::ReleaseGate`
+> until every output's newest render fence is reached; dropping it releases it.
+> The diagnosis (Discord, `--disable-gpu` fixes it) and the render-fence gating
+> below still hold.
+
 **Status:** design, pending approval. **Type:** bugfix (smithay fork + atlaswm render path). **Risk:** high (DRM/EGL/present path — lockout-adjacent; TTY-validate one change at a time).
 
 ## Problem (root cause, confirmed)

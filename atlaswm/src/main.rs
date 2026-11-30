@@ -15,6 +15,7 @@ mod labels;
 mod lockack;
 mod marks;
 mod overview;
+mod release_gate;
 mod render;
 mod rules;
 mod screencopy;
