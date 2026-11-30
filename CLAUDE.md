@@ -67,10 +67,13 @@ nix develop -c cargo clippy --workspace
 
 ## Environment & constraints (read before touching the GPU path)
 
-- **GPU: NVIDIA RTX 3080 (GA102, Ampere), proprietary driver 595.71.05 with GSP
-  disabled** — switched from `nvidia-open` on **2026-06-23** to stop recurring
-  Xid 62 GSP/PMU firmware halts (see the `gpu-xid62-freeze` memory). Older notes
-  calling the baseline "nvidia-open" are superseded.
+- **GPU: NVIDIA RTX 3080 (GA102, Ampere), open kernel module, GSP enabled**,
+  driver pinned via `mkDriver` in `/etc/nixos/configuration.nix` (615.78.08 as of
+  2026-11-30). **That file's comments are the authoritative driver history** —
+  don't duplicate versions here. Summary: the GPU hangs (Xid 62/109/31) were
+  NOT the driver branch, open vs proprietary module, or GSP (all ruled out by
+  controlled tests 2026-09-18); remaining suspects are platform-level (AMD
+  IOMMU, PCIe ASPM, C-states). Older notes blaming 595/GSP are superseded.
 - **Keyboard: azerty/fr; terminal: kitty.** Never test with bare-qwerty
   assumptions. Punctuation keysyms are NOT layout-normalized the way letters are,
   so punctuation default binds are layout-fragile.
