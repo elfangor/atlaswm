@@ -35,7 +35,12 @@ outputs {
 
 ## When it applies (owner decision: live)
 
-- **Bring-up:** login, VT return and replug go through `connector_connected`.
+- **Bring-up:** login and replug go through `connector_connected`. If the
+  driver refuses to light the configured mode (`create_surface` or
+  `DrmCompositor::new` fails), it is **retried once with the preferred
+  mode**. A bad `mode=` must never leave a monitor dark, because on a
+  single-monitor machine that would be a lockout. `wl_output`'s "preferred"
+  flag always stays the monitor's own preferred mode.
 - **Config reload:** `apply_output_config` calls
   `backend::drm::apply_output_modes`. For each lit surface it re-reads the
   connector's mode list and runs `select_mode`. Only when the target differs
@@ -46,6 +51,13 @@ outputs {
   (viewport, usable area, reference size). A refused mode logs a warning and
   keeps the current one.
 - Removing `mode=` reverts live to the preferred mode, the same as at startup.
+- Known limitation: a reload while atlaswm is on another VT gets
+  `DeviceInactive` from smithay. It is logged and skipped, and the change
+  applies at the next reload or relogin. VT return does not re-run it.
+- Resolution changes go through the same geometry re-derive as a live
+  `x`/`y` change, so they share BUG-29: bar exclusive zones are dropped
+  until the next layer commit. Refresh-only changes, the common case, skip
+  it.
 
 ## Risk and validation
 

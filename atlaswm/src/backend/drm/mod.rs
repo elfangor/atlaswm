@@ -807,9 +807,10 @@ fn connector_connected(
     // The configured `mode=` if the connector offers it, else its preferred
     // mode (else the first listed). Same selection as the live reload path
     // (`apply_output_modes`), so startup and reload always agree.
-    let drm_mode = pick_mode(&name, connector.modes(), state.configured_output_mode(&name))
+    let preferred = pick_mode(&name, connector.modes(), None)
         .ok_or_else(|| format!("connector {name} lists no modes"))?;
-    let wl_mode = WlMode::from(drm_mode);
+    let drm_mode = pick_mode(&name, connector.modes(), state.configured_output_mode(&name))
+        .unwrap_or(preferred);
     let (w, h) = drm_mode.size();
     tracing::info!(connector = %name, ?crtc, mode = %format!("{w}x{h}@{}", drm_mode.vrefresh()), "DRM: bringing up connector");
 
@@ -842,9 +843,11 @@ fn connector_connected(
     // }`); 1 (unset) advertises the smithay default, byte-identical to before
     // this was threaded through.
     let scale = state.configured_output_scale(&name);
-    output.set_preferred(wl_mode);
+    // wl_output's "preferred" flag stays the monitor's own preferred mode,
+    // whatever `mode=` lights.
+    output.set_preferred(WlMode::from(preferred));
     output.change_current_state(
-        Some(wl_mode),
+        Some(WlMode::from(drm_mode)),
         Some(transform),
         Some(smithay::output::Scale::Integer(scale)),
         Some(global_pos),
@@ -855,41 +858,18 @@ fn connector_connected(
     // OutputState. Advertising the output only after the crtc is confirmed
     // usable avoids a phantom output that clients can bind but that never
     // renders (and, with the global leak, could not be removed). (BUG-04.)
-    // The renderer's dmabuf formats drive the scan-out format intersection; the
-    // allocator and gbm device are cloned out of the DeviceData (DrmCompositor
-    // takes them by value). DrmCompositor::new does NOT borrow the renderer
-    // mutably (only its FORMATS), so this is a short immutable backend borrow.
-    let compositor = {
-        let Some(crate::backend::Backend::Drm(backend)) = state.backend.as_mut() else {
-            return Err("DRM backend missing during connector bring-up".into());
-        };
-        let device =
-            backend.devices.get_mut(&node).ok_or("device gone during connector bring-up")?;
-
-        let drm_surface: DrmSurface =
-            device.drm.create_surface(crtc, drm_mode, &[connector.handle()])?;
-        // Let CLIENT dmabufs be scanned out directly (fullscreen games/video on
-        // the primary plane, no composite pass). `NodeFilter::All` accepts any
-        // client buffer — most clients never send `SetSamplingDevice`, so their
-        // dmabufs carry no node and a `Node(render)` filter would never match.
-        // Safe on a single GPU; DrmCompositor still TEST-commits every plane
-        // assignment and composites on rejection. Was `None` (never), which is
-        // why fullscreen always composited.
-        let exporter = GbmFramebufferExporter::new(device.gbm.clone(), NodeFilter::All);
-        let renderer_formats = device.renderer.dmabuf_formats();
-        let cursor_size = device.drm.cursor_size();
-
-        DrmCompositor::new(
-            &output,
-            drm_surface,
-            None, // use all planes the surface reports
-            device.gbm_allocator.clone(),
-            exporter,
-            [smithay::reexports::drm::buffer::DrmFourcc::Argb8888],
-            renderer_formats,
-            cursor_size,
-            Some(device.gbm.clone()),
-        )?
+    //
+    // A configured mode the driver refuses must never leave the monitor dark,
+    // because on a single-monitor machine that is a lockout. So it is retried
+    // once with the preferred mode.
+    let compositor = match light_crtc(state, node, crtc, connector.handle(), &output, drm_mode) {
+        Ok(compositor) => compositor,
+        Err(e) if drm_mode != preferred => {
+            tracing::warn!(connector = %name, "configured mode failed to light ({e}); falling back to the preferred mode");
+            output.change_current_state(Some(WlMode::from(preferred)), None, None, None);
+            light_crtc(state, node, crtc, connector.handle(), &output, preferred)?
+        }
+        Err(e) => return Err(e),
     };
 
     // The crtc is confirmed usable — now advertise the output. Keep the
@@ -982,6 +962,52 @@ fn connector_connected(
     state.scroll_to_focus();
 
     Ok(())
+}
+
+/// Create the `DrmSurface` + `DrmCompositor` that drive `crtc` → `conn` in
+/// `mode`: the fallible half of `connector_connected` (allocator, planes,
+/// and the driver's test commit of the mode).
+///
+/// The renderer's dmabuf formats drive the scan-out format intersection; the
+/// allocator and gbm device are cloned out of the DeviceData (DrmCompositor
+/// takes them by value). DrmCompositor::new does NOT borrow the renderer
+/// mutably (only its FORMATS), so this is a short immutable backend borrow.
+fn light_crtc(
+    state: &mut crate::AtlasState,
+    node: DrmNode,
+    crtc: crtc::Handle,
+    conn: connector::Handle,
+    output: &Output,
+    mode: smithay::reexports::drm::control::Mode,
+) -> Result<AtlasDrmCompositor, Box<dyn std::error::Error>> {
+    let Some(crate::backend::Backend::Drm(backend)) = state.backend.as_mut() else {
+        return Err("DRM backend missing during connector bring-up".into());
+    };
+    let device = backend.devices.get_mut(&node).ok_or("device gone during connector bring-up")?;
+
+    let drm_surface: DrmSurface = device.drm.create_surface(crtc, mode, &[conn])?;
+    // Let CLIENT dmabufs be scanned out directly (fullscreen games/video on
+    // the primary plane, no composite pass). `NodeFilter::All` accepts any
+    // client buffer — most clients never send `SetSamplingDevice`, so their
+    // dmabufs carry no node and a `Node(render)` filter would never match.
+    // Safe on a single GPU; DrmCompositor still TEST-commits every plane
+    // assignment and composites on rejection. Was `None` (never), which is
+    // why fullscreen always composited.
+    let exporter = GbmFramebufferExporter::new(device.gbm.clone(), NodeFilter::All);
+    let renderer_formats = device.renderer.dmabuf_formats();
+    let cursor_size = device.drm.cursor_size();
+
+    Ok(DrmCompositor::new(
+        output,
+        drm_surface,
+        None, // use all planes the surface reports
+        device.gbm_allocator.clone(),
+        exporter,
+        [smithay::reexports::drm::buffer::DrmFourcc::Argb8888],
+        renderer_formats,
+        cursor_size,
+        Some(device.gbm.clone()),
+    )?)
 }
 
 /// Re-apply `outputs { "<name>" mode= }` on config reload (FUNC-01, live).
