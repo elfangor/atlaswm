@@ -140,6 +140,12 @@ Open / watch:
   - FUNC-12: focus-back / plane-back.
   - TECH-02: layout invariants + fuzz.
   - BUG-24/40/42: layout focus/float fixes, fuzz-guarded.
+  - FUNC-04: activation hand-off + urgency.
+  - **Keybind track (breaking):** physical-key binds, `noun-verb` rename
+    (no aliases), prompt mark verbs, which-key, cheatsheet, `query binds`,
+    recent windows, layered defaults. The owner config is migrated in
+    `~/.config/atlaswm/config-next.kdl`, which `test-drm.sh` uses via
+    `ATLASWM_CONFIG`.
 - **2026-11-30 upgrade batch — merged, NOT yet run on DRM:** cargo update,
   nixpkgs bump, smithay → upstream master pin (fork dropped), SEC-07 lock fix,
   Discord explicit-sync release fix (`release_gate`), client-buffer scanout

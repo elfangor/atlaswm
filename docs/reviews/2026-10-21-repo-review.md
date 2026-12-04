@@ -61,8 +61,8 @@ Plus a process gap: **nothing enforces the quality gate** (PROC-01).
 | BUG-33 | 🟡 med | input | Mod+scroll steps the whole zoom ladder per axis event (touchpad → overview) | ☐ todo |
 | BUG-34 | 🟡 med | explicit-sync | Release FIFO drifts on synchronized subsurfaces → withheld releases, unbounded growth | ☐ todo |
 | BUG-35 | 🟡 med | render | Borders/tab strips drawn above every window, incl. popups and floats | ☐ todo |
-| BUG-36 | 🟡 med | config/keys | User `Super+h` silently shadowed by default `Mod+h` in a DRM session | ☐ todo |
-| BUG-37 | 🟡 low-med | config/keys | Uppercase key names collapse to lowercase (`"L"` == `"l"`) → dead/overriding binds | ☐ todo |
+| BUG-36 | 🟡 med | config/keys | User `Super+h` silently shadowed by default `Mod+h` in a DRM session | ◐ on local master 2026-12-04, awaiting TTY batch test (last-match-wins lookup) |
+| BUG-37 | 🟡 low-med | config/keys | Uppercase key names collapse to lowercase (`"L"` == `"l"`) → dead/overriding binds | ◐ on local master 2026-12-04, awaiting TTY batch test (single uppercase letter = Shift) |
 | BUG-38 | 🟡 low-med | input/overview | A pointer grab active when overview is entered never ends | ☐ todo |
 | BUG-39 | 🟡 low-med | input/multi-mon | Cursor can enter dead zones of the output bounding box; negative positions unreachable | ☐ todo |
 | BUG-40 | 🟡 low-med | layout/groups | Float re-tile ignores `active_origin` → lands at end of last row in non-origin groups | ✅ fixed 2026-12-04 on local master (scan seeded with active_origin; fuzz-guarded), pending daily use |

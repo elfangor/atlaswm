@@ -103,12 +103,12 @@ These answer the reviewer's "Questions for the owner" section.
 | FUNC-04 | Honour xdg-activation (token-validated) + urgency model | M | ◐ on HELD branch feat/activation-urgency (bfaaeb4, gate green), merge after the batch TTY test; X11 urgency hint + overview tint todo |
 | FUNC-05 | Output addressing + window-to-output/plane | S–M | ◐ on local master 2026-12-04, awaiting TTY batch test (testing-checklist §0) (mirroring kept) |
 | FUNC-06 | Orientation: minimap OSD, plane names, edge hints | M | ☐ todo |
-| FUNC-07 | Physical-key (keycode) binds — before the keybind redesign | S–M | ☐ todo |
-| FUNC-08 | Keybind redesign approach + discoverability (which-key, `query binds`) | M | ☐ todo |
+| FUNC-07 | Physical-key (keycode) binds — before the keybind redesign | S–M | ◐ on local master 2026-12-04, awaiting TTY batch test (physical keys; BUG-36/37 fixed in the same pass) |
+| FUNC-08 | Keybind redesign approach + discoverability (which-key, `query binds`) | M | ◐ on local master 2026-12-04, awaiting TTY batch test: verb rename (clean break), prompt verbs, query binds, which-key, cheatsheet, layered defaults; owner config migrated to config-next.kdl |
 | FUNC-09 | Touchpad: libinput options, gestures, pointer-gestures | S + M | ◐ step 1 (tap/natural-scroll/dwt/click-method) on local master; gestures (2–4) todo |
 | FUNC-10 | Per-window screen share (portal side likely ready) | M–L | ☐ todo |
 | FUNC-11 | VRR (adaptive sync), on demand | M | ◐ on local master 2026-12-04, awaiting TTY batch test (testing-checklist §0) (DP-1, opt-in) |
-| FUNC-12 | Focus history: back-and-forth + recent-windows switcher | S / M | ◐ focus-back + plane-back on local master; MRU switcher todo |
+| FUNC-12 | Focus history: back-and-forth + recent-windows switcher | S / M | ◐ on local master 2026-12-04, awaiting TTY batch test: focus-back/plane-back + window-jump-recent (Mod+Tab labels) |
 | FUNC-13 | Idle & power: monitors off, lock before sleep | S / M | ☐ todo |
 | FUNC-14 | Mouse direct manipulation: grab-pan, zoom at cursor | S / L | ☐ todo |
 | FUNC-15 | Window rules v2 + verb parity (includes spawn-at-anchor) | S each | ☐ todo |
