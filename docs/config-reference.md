@@ -86,6 +86,12 @@ animations {
     curve "ease-out-cubic"
 }
 
+// Layout: the smallest row height / column width (px) that resizing and the
+// ratio verbs (column-width-set, row-height-set, …) will leave. At least 20.
+layout {
+    min-size 100
+}
+
 // Diagnostics: when on, every action and its resolved target is
 // appended to $XDG_STATE_HOME/atlaswm/trace.log (fresh per session). It is
 // action-rate (per-frame lines need RUST_LOG=atlaswm::render=trace), so it is

@@ -40,7 +40,7 @@
 //!   without focus is a hard error; so is floats without focus (BUG-42, fixed).
 //! - "Placed rects ≥ 1 px" covers windows only. A tab group narrower than
 //!   its tab count has 0-px-wide segments and a 1-px slot a 0-px strip;
-//!   BUG-46's own fix only asks for strips ≥ 0.
+//!   strips clamp at 0 px (BUG-46, fixed).
 //! - Rows and columns are checked against 1 px, not `MIN_ROW_PX` /
 //!   `MIN_COLUMN_PX`: the ratio and preset verbs floor at 1 px today.
 //! - A group's remembered focus may be stale or name a float; `load_group`
@@ -48,28 +48,27 @@
 
 use crate::geometry::{Point, Rect};
 use crate::layout::{Layout, Row, WindowId};
-use crate::node::{share_px, Node};
+use crate::node::{distribute_px, Node};
 
 /// Invariant clauses that open, tracked bugs are known to break.
 /// [`Layout::check_invariants`] tolerates them, so a debug-build assert
 /// trips on *new* corruption only; tests turn a flag off to reproduce its
 /// bug. When a bug is fixed: delete its flag and make the clause
 /// unconditional.
+/// Every tracked layout bug it covered is fixed (BUG-24/40/42/46,
+/// 2026-12-04), so it has no flags today; it stays as the place to add one.
 #[derive(Debug, Clone, Copy)]
-pub(crate) struct KnownBugs {
-    /// BUG-46: a 0-px slot, so a 0-px window or a -1 px tab strip.
-    pub(crate) bug46: bool,
-}
+pub(crate) struct KnownBugs;
 
 impl KnownBugs {
     /// Every open bug tolerated: what `check_invariants` uses.
-    pub(crate) const OPEN: KnownBugs = KnownBugs { bug46: true };
+    pub(crate) const OPEN: KnownBugs = KnownBugs;
 }
 
 impl Layout {
     /// Check the layout's structural invariants (see the `invariants`
     /// module docs). Returns the first violation found. Clauses broken by
-    /// open, tracked bugs (BUG-46) are tolerated. Debug and test
+    /// open, tracked bugs (none today) are tolerated. Debug and test
     /// builds only.
     pub fn check_invariants(&self) -> Result<(), String> {
         self.check_invariants_with(KnownBugs::OPEN)
@@ -239,14 +238,10 @@ fn tile_grid(
     for (r, row) in rows.iter().enumerate() {
         let mut x = origin.x + row.x_offset;
         for (c, col) in row.columns.iter().enumerate() {
-            let total: f32 = col.cells.iter().map(|cell| cell.w).sum();
+            let weights: Vec<f32> = col.cells.iter().map(|cell| cell.w).collect();
+            let heights = distribute_px(row.height, &weights);
             let mut cy = y;
-            for (i, cell) in col.cells.iter().enumerate() {
-                let h = if i + 1 == col.cells.len() {
-                    y + row.height - cy
-                } else {
-                    share_px(row.height, cell.w, total)
-                };
+            for (i, (cell, h)) in col.cells.iter().zip(heights).enumerate() {
                 let slot = Rect::new(x, cy, col.width, h);
                 windows.clear();
                 strips.clear();
@@ -263,12 +258,12 @@ fn tile_grid(
     Ok(())
 }
 
-fn check_window_size(r: Rect, known: KnownBugs) -> Result<(), String> {
+fn check_window_size(r: Rect, _known: KnownBugs) -> Result<(), String> {
     if r.w < 0 || r.h < 0 {
         return Err(format!("negative size {r:?}"));
     }
-    if (r.w == 0 || r.h == 0) && !known.bug46 {
-        return Err(format!("BUG-46: 0-px window {r:?}"));
+    if r.w == 0 || r.h == 0 {
+        return Err(format!("0-px window {r:?}"));
     }
     Ok(())
 }
@@ -278,25 +273,19 @@ fn check_tiling(
     slot: Rect,
     windows: &[(WindowId, Rect)],
     strips: &[(Rect, bool)],
-    known: KnownBugs,
+    _known: KnownBugs,
 ) -> Result<(), String> {
-    // A 0-px slot (BUG-46) places a 0-px window, or for a tab group a -1 px
-    // strip above a 1-px window. Anything more negative is another bug.
     let negative = slot.h < 0
         || windows.iter().any(|(_, r)| r.w < 0 || r.h < 0)
-        || strips.iter().any(|(r, _)| r.w < 0 || r.h < -1);
+        || strips.iter().any(|(r, _)| r.w < 0 || r.h < 0);
     if negative {
         return Err(format!("negative size in slot {slot:?}: {windows:?}, strips {strips:?}"));
     }
-    let zero_px = slot.h == 0
-        || windows.iter().any(|(_, r)| r.w == 0 || r.h == 0)
-        || strips.iter().any(|(r, _)| r.h < 0);
+    // A 0-px slot places a 0-px window (BUG-46, fixed: rows and columns now
+    // floor at the configurable minimum size).
+    let zero_px = slot.h == 0 || windows.iter().any(|(_, r)| r.w == 0 || r.h == 0);
     if zero_px {
-        return if known.bug46 {
-            Ok(())
-        } else {
-            Err(format!("BUG-46: 0-px slot {slot:?}: {windows:?}, strips {strips:?}"))
-        };
+        return Err(format!("0-px slot {slot:?}: {windows:?}, strips {strips:?}"));
     }
     let pieces = || windows.iter().map(|(_, r)| *r).chain(strips.iter().map(|(r, _)| *r));
     if let Some(p) = pieces().find(|p| !slot.contains_rect(p)) {
@@ -332,7 +321,7 @@ mod tests {
     use crate::layout::{Column, Group};
     use crate::node::Weighted;
 
-    const STRICT: KnownBugs = KnownBugs { bug46: false };
+    const STRICT: KnownBugs = KnownBugs;
 
     fn layout() -> Layout {
         Layout::new(Size { w: 1280, h: 720 })
@@ -518,19 +507,20 @@ mod tests {
     }
 
     #[test]
-    fn zero_px_slot_is_bug46() {
-        // BUG-46: a 1-px row split into two cells gives the first a 0-px slot.
+    fn zero_px_slot_is_caught() {
+        // The BUG-46 state, built directly: a 1-px row split into two cells.
         let mut l = layout();
         l.insert_window();
         l.insert_window_below();
         l.rows[0].height = 1;
-        assert_err_contains(&l, "BUG-46");
-        assert_eq!(l.check_invariants(), Ok(()), "tolerated while BUG-46 is open");
+        assert_err_contains(&l, "0-px");
+        assert!(l.check_invariants().is_err(), "no longer tolerated");
     }
 
     #[test]
-    fn zero_px_tab_slot_is_bug46() {
-        // BUG-46: a 0-px tab slot draws a -1 px strip.
+    fn zero_px_tab_slot_is_caught() {
+        // A 0-px tab slot (the BUG-46 state, built directly); the strip now
+        // clamps at 0 px instead of going negative.
         let mut l = layout();
         l.insert_window();
         l.insert_window_below();
@@ -539,7 +529,7 @@ mod tests {
         l.set_focus(l.rows[0].columns[0].cells[0].node.visible());
         l.split_spawn(false);
         l.rows[0].height = 1; // the tab group's half of the split gets 0 px
-        assert_err_contains(&l, "BUG-46");
+        assert_err_contains(&l, "0-px");
     }
 
     #[test]

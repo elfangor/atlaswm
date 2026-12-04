@@ -71,7 +71,7 @@ Plus a process gap: **nothing enforces the quality gate** (PROC-01).
 | BUG-43 | 🟢 low | state | Windows leaving the Space keep `Activated` (hidden tabs, other-plane windows) | ☐ todo |
 | BUG-44 | 🟢 low | contrib/session | Session restore uses `PlaneId` as pool index; window order is map order | ☐ todo |
 | BUG-45 | 🟢 low | contrib/session | Auto-save can overwrite a good snapshot with empty/partial one | ☐ todo |
-| BUG-46 | 🟢 low | layout/geometry | 0-px slots: negative tab strip (debug panic), 0-size configures; row ratio floor 1 px | ☐ todo |
+| BUG-46 | 🟢 low | layout/geometry | 0-px slots: negative tab strip (debug panic), 0-size configures; row ratio floor 1 px | ✅ fixed 2026-12-04 on local master (configurable min-size + distribute_px; strict checker, 80k-seed fuzz clean), pending daily use |
 | BUG-47 | 🟢 low | layout/tabs | Move/eject Up/Down out of a nested tab group lands sideways | ☐ todo |
 | BUG-48 | 🟢 low | layout/tabs | Open-as-tab from a nested tab group collapses the whole column | ☐ todo |
 | BUG-49 | 🟢 low | explicit-sync | Release points never signalled on syncobj-surface-first destroy | ☐ todo |

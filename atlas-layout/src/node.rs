@@ -42,6 +42,33 @@ pub(crate) fn share_px(extent: i32, w: f32, total: f32) -> i32 {
     (extent as f32 * w / total) as i32
 }
 
+/// Split `extent` px among siblings by `weights`: each gets its truncated
+/// share and the last takes the remainder, so the sizes always sum to
+/// `extent`. When there are at least as many pixels as siblings, a sibling
+/// that truncated to 0 px is given 1, taken from the largest (BUG-46:
+/// minimum-share children in a small slot). Otherwise unchanged, so layouts
+/// without a starving child are byte-identical to plain truncation.
+pub(crate) fn distribute_px(extent: i32, weights: &[f32]) -> Vec<i32> {
+    let n = weights.len();
+    if n == 0 {
+        return Vec::new();
+    }
+    let total: f32 = weights.iter().sum();
+    let mut px: Vec<i32> = weights[..n - 1].iter().map(|w| share_px(extent, *w, total)).collect();
+    px.push(extent - px.iter().sum::<i32>());
+    if extent >= n as i32 {
+        while let Some(starved) = px.iter().position(|p| *p < 1) {
+            let donor = (0..n).max_by_key(|&i| px[i]).expect("n > 0");
+            if px[donor] <= 1 {
+                break;
+            }
+            px[donor] -= 1;
+            px[starved] += 1;
+        }
+    }
+    px
+}
+
 #[derive(Debug, Clone)]
 pub(crate) enum Node {
     Window(WindowId),
@@ -125,7 +152,8 @@ impl Node {
         match self {
             Node::Window(w) => out.push((*w, rect)),
             Node::Tabs { windows, active } => {
-                let strip_h = TAB_STRIP_H.min(rect.h - 1);
+                // Never negative, even in a 0-px slot (BUG-46).
+                let strip_h = TAB_STRIP_H.min(rect.h - 1).max(0);
                 let count = windows.len() as i32;
                 let seg = rect.w / count;
                 let mut sx = rect.x;
@@ -140,29 +168,18 @@ impl Node {
                 ));
             }
             Node::Split { horizontal, children } => {
-                // share = weight / sum of sibling weights, truncated to
-                // pixels; the last child takes the remainder
-                let total: f32 = children.iter().map(|c| c.w).sum();
-                let n = children.len();
+                // share = weight / sum of sibling weights, in whole pixels
+                // (see `distribute_px`: no child starves when it can be helped)
+                let weights: Vec<f32> = children.iter().map(|c| c.w).collect();
                 if *horizontal {
                     let mut x = rect.x;
-                    for (k, ch) in children.iter().enumerate() {
-                        let w = if k == n - 1 {
-                            rect.x + rect.w - x
-                        } else {
-                            share_px(rect.w, ch.w, total)
-                        };
+                    for (ch, w) in children.iter().zip(distribute_px(rect.w, &weights)) {
                         ch.node.place(Rect::new(x, rect.y, w, rect.h), out, strips);
                         x += w;
                     }
                 } else {
                     let mut y = rect.y;
-                    for (k, ch) in children.iter().enumerate() {
-                        let h = if k == n - 1 {
-                            rect.y + rect.h - y
-                        } else {
-                            share_px(rect.h, ch.w, total)
-                        };
+                    for (ch, h) in children.iter().zip(distribute_px(rect.h, &weights)) {
                         ch.node.place(Rect::new(rect.x, y, rect.w, h), out, strips);
                         y += h;
                     }
@@ -300,6 +317,24 @@ pub(crate) fn tree_neighbor(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn distribute_px_matches_truncation_when_no_child_starves() {
+        assert_eq!(distribute_px(100, &[1.0, 1.0]), vec![50, 50]);
+        assert_eq!(distribute_px(100, &[1.0, 1.0, 1.0]), vec![33, 33, 34]);
+        assert_eq!(distribute_px(10, &[3.0]), vec![10]);
+    }
+
+    #[test]
+    fn distribute_px_gives_every_child_a_pixel_when_it_can() {
+        // BUG-46: min-share children in a small slot truncated to 0 px.
+        let px = distribute_px(18, &[1.0, 0.05, 0.05]);
+        assert_eq!(px.iter().sum::<i32>(), 18);
+        assert!(px.iter().all(|p| *p >= 1), "{px:?}");
+        // not enough pixels for everyone: still sums to the extent
+        let px = distribute_px(2, &[1.0, 1.0, 1.0]);
+        assert_eq!(px.iter().sum::<i32>(), 2);
+    }
 
     fn w(raw: u64) -> Node {
         Node::Window(WindowId::test(raw))

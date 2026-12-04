@@ -182,6 +182,12 @@ animations {
     curve "ease-out-cubic"
 }
 
+// Layout: the smallest row height / column width (px) that resizing and the
+// ratio verbs (column-width-set, row-height-set, …) will leave. At least 20.
+layout {
+    min-size 100
+}
+
 // Diagnostics: when on, every action and its resolved target is
 // appended to $XDG_STATE_HOME/atlaswm/trace.log (fresh per session). It is
 // action-rate (per-frame lines need RUST_LOG=atlaswm::render=trace), so it is
@@ -612,6 +618,9 @@ pub struct Config {
     pub gaps: i32,
     pub zoom_steps: Vec<f32>,
     pub resize_step_px: i32,
+    /// Smallest row height / column width (px) the layout leaves, `layout {
+    /// min-size N }` (default 100, at least 20; BUG-46).
+    pub min_size: i32,
     pub resize_step_share: f32,
     pub debug_trace: bool,
     pub tab_active: [f32; 4],
@@ -758,6 +767,7 @@ struct ScalarOverrides {
     gaps: Option<i32>,
     zoom_steps: Option<Vec<f32>>,
     resize_step_px: Option<i32>,
+    min_size: Option<i32>,
     resize_step_share: Option<f32>,
     debug_trace: Option<bool>,
     tab_active: Option<[f32; 4]>,
@@ -798,6 +808,7 @@ impl ScalarOverrides {
             gaps: None,
             zoom_steps: None,
             resize_step_px: None,
+            min_size: None,
             resize_step_share: None,
             debug_trace: None,
             tab_active: None,
@@ -839,6 +850,7 @@ impl ScalarOverrides {
             gaps: other.gaps.or(self.gaps),
             zoom_steps: other.zoom_steps.or(self.zoom_steps),
             resize_step_px: other.resize_step_px.or(self.resize_step_px),
+            min_size: other.min_size.or(self.min_size),
             resize_step_share: other.resize_step_share.or(self.resize_step_share),
             debug_trace: other.debug_trace.or(self.debug_trace),
             tab_active: other.tab_active.or(self.tab_active),
@@ -880,6 +892,7 @@ impl ScalarOverrides {
             gaps: self.gaps.unwrap_or(0),
             zoom_steps: self.zoom_steps.unwrap_or_else(|| vec![1.0, 0.5]),
             resize_step_px: self.resize_step_px.unwrap_or(50),
+            min_size: self.min_size.unwrap_or(100),
             resize_step_share: self.resize_step_share.unwrap_or(0.05),
             debug_trace: self.debug_trace.unwrap_or(false),
             tab_active: self.tab_active.unwrap_or([0.48, 0.63, 0.97, 1.0]),
@@ -1292,6 +1305,26 @@ fn collect(text: &str) -> Result<CollectResult, String> {
                     return Err("zoom-steps: expected at least one factor".into());
                 }
                 scalars.zoom_steps = Some(steps);
+            }
+            "layout" => {
+                no_entries(node, "layout")?;
+                let children = node.children().ok_or("layout: expected a children block")?;
+                for child in children.nodes() {
+                    match child.name().value() {
+                        "min-size" => {
+                            let v =
+                                parse_i32_entry("layout min-size", single_arg(child, "min-size")?)?;
+                            if v < atlas_layout::MIN_SIZE_FLOOR {
+                                return Err(format!(
+                                    "layout min-size: must be at least {} px, got {v}",
+                                    atlas_layout::MIN_SIZE_FLOOR
+                                ));
+                            }
+                            scalars.min_size = Some(v);
+                        }
+                        other => return Err(format!("layout: unknown key {other:?}")),
+                    }
+                }
             }
             "resize" => {
                 no_entries(node, "resize")?;
@@ -3136,6 +3169,15 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn layout_min_size_parses_with_a_floor() {
+        assert_eq!(Config::default().min_size, 100);
+        assert_eq!(Config::parse("layout { min-size 60 }").unwrap().min_size, 60);
+        assert!(Config::parse("layout { min-size 5 }").is_err()); // below 20
+        assert!(Config::parse("layout { min-size \"big\" }").is_err());
+        assert!(Config::parse("layout { typo 1 }").is_err());
     }
 
     #[test]
