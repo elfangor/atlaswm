@@ -26,7 +26,7 @@ const HELP_VERB: &str = "help-toggle";
 
 /// An action text longer than this many chars is cut with an ellipsis, so
 /// one long `spawn:` command can't stretch the whole panel.
-const MAX_TEXT_CHARS: usize = 56;
+const MAX_TEXT_CHARS: usize = 40;
 
 /// `s`, cut to [`MAX_TEXT_CHARS`] with a trailing ellipsis.
 pub fn clip(s: &str) -> String {
@@ -184,6 +184,31 @@ pub fn layout_panel(
     PanelLayout { items, size: (right + pad, h) }
 }
 
+/// The smallest font size a panel shrinks to; below it, text stops being
+/// readable, so a panel that still doesn't fit is cut at the screen edge.
+pub const MIN_PANEL_PX: u32 = 10;
+
+/// Lay `panel` out at the largest font size from `max_px` down to
+/// [`MIN_PANEL_PX`] whose layout fits `max.0` wide (rows wrap to fit
+/// `max.1` tall). `line_h(px)` and `measure(text, px)` come from the font.
+/// Returns the layout and the size it chose.
+pub fn fit_panel(
+    panel: &Panel,
+    max_px: u32,
+    max: (i32, i32),
+    line_h: impl Fn(u32) -> i32,
+    measure: impl Fn(&str, u32) -> i32,
+) -> (PanelLayout, u32) {
+    let mut px = max_px.max(MIN_PANEL_PX);
+    loop {
+        let layout = layout_panel(panel, |s| measure(s, px), line_h(px), max.1);
+        if layout.size.0 <= max.0 || px == MIN_PANEL_PX {
+            return (layout, px);
+        }
+        px -= 1;
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -236,6 +261,21 @@ mod tests {
         assert!(a < b, "Mod+a keeps its first position");
         assert_eq!(rows.iter().filter(|(k, _)| k == "Mod+a").count(), 1);
         assert_eq!(rows[a].1, "window-maximize");
+    }
+
+    #[test]
+    fn a_panel_too_wide_for_the_screen_shrinks_its_font_until_it_fits() {
+        // half a px per char per px of font size; lines px tall
+        let measure = |s: &str, px: u32| s.chars().count() as i32 * px as i32 / 2;
+        let p = panel("title", &[("Mod+x", "a fairly long action text")]);
+        let (wide, px) = fit_panel(&p, 20, (10_000, 1000), |px| px as i32, measure);
+        assert_eq!(px, 20, "fits as is: no shrinking");
+        let (fit, px) = fit_panel(&p, 20, (wide.size.0 - 40, 1000), |px| px as i32, measure);
+        assert!((MIN_PANEL_PX..20).contains(&px), "{px}");
+        assert!(fit.size.0 <= wide.size.0 - 40, "{:?}", fit.size);
+        // nothing fits: the floor size, cut at the edge
+        let (_, px) = fit_panel(&p, 20, (10, 1000), |px| px as i32, measure);
+        assert_eq!(px, MIN_PANEL_PX);
     }
 
     #[test]

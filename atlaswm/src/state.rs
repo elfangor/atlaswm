@@ -3884,20 +3884,16 @@ impl AtlasState {
         let Some((panel, centred)) = self.current_panel() else {
             return out;
         };
-        let px = (self.config.label_size as u32).clamp(12, 20);
         let colors = crate::overlay::panel_colors(
             crate::render::rgba_u8(self.config.label_fg),
             crate::render::rgba_u8(self.config.label_bg),
         );
         let (screen_w, screen_h) = (logical.0 * scale, logical.1 * scale);
         let margin = 24 * scale;
-        let line_h = self.font.line_height(px);
-        let layout = crate::overlay::layout_panel(
-            &panel,
-            |s| self.font.measure(s, px),
-            line_h,
-            screen_h - 2 * margin,
-        );
+        // A big bind table shrinks its font to fit the screen width.
+        let max_px = (self.config.label_size as u32).clamp(12, 20);
+        let room = (screen_w - 2 * margin, screen_h - 2 * margin);
+        let (layout, px, line_h) = self.font.fit_panel(&panel, max_px, room);
         let items =
             layout.items.into_iter().map(|(text, pos, ink)| (text, pos, colors.ink(ink))).collect();
         let (w, h) = layout.size;
