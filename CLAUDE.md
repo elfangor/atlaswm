@@ -136,6 +136,8 @@ Open / watch:
   - FUNC-09 step 1: touchpad toggles.
   - FUNC-02 + BUG-20: config-error banner, xkb validation.
   - FUNC-33: shortcuts-inhibit.
+  - TECH-03: flight recorder, build identity.
+  - FUNC-12: focus-back / plane-back.
 - **2026-11-30 upgrade batch — merged, NOT yet run on DRM:** cargo update,
   nixpkgs bump, smithay → upstream master pin (fork dropped), SEC-07 lock fix,
   Discord explicit-sync release fix (`release_gate`), client-buffer scanout

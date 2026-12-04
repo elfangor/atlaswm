@@ -69,6 +69,15 @@ pushed and rebuilt, you can keep them.
 - [ ] **VM / remote desktop (FUNC-33).** Focus virt-viewer, virt-manager or
       Remmina. Mod+keys should reach the guest. Click another window to get
       your binds back. `Ctrl+Alt+F3` must still work.
+- [ ] **Go back (FUNC-12).** Bind `"Mod+BackSpace" "focus-back"` and
+      `"Mod+Shift+BackSpace" "plane-back"`. Switching planes and pressing
+      either one returns you; pressing it again toggles.
+- [ ] **Diagnostics (TECH-03).** session.log starts with
+      `atlaswm starting … rev=…`. The `test-drm.sh` debug build says
+      `rev=dev`; the Nix package has the commit. `atlasctl query version`
+      returns `{version, rev}`. If anything crashes during this test,
+      session.log ends with a `flight recorder` block holding the last 256
+      actions. Paste it to Claude.
 - [ ] **comms (config only, already live).** Open Discord, Telegram or kChat;
       `Mod+F3` summons it.
 - [ ] **Laptop: touchpad (FUNC-09).** Add

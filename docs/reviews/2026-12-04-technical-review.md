@@ -33,7 +33,7 @@ global bug sequence as **BUG-60..62** (renamed from the reviewer's NEW-01..03).
 |---|---|---|---|
 | TECH-01 | `nix flake check` as the single gate, hook turned on (completes PROC-01) | S | ✅ done 2026-12-04 (`3cf00b2`; hook checks the exact pushed commit; 135 s cold, cache hit on re-push) |
 | TECH-02 | Layout invariant checker + committed op-sequence property test | S–M | ☐ todo |
-| TECH-03 | Always-on action flight recorder, build identity, per-frame tracing split | S | ☐ todo |
+| TECH-03 | Always-on action flight recorder, build identity, per-frame tracing split | S | ◐ on local master 2026-12-04, awaiting TTY batch test (testing-checklist §0) (step 2, log-level reload, todo) |
 | TECH-04 | "What each output displays" as a first-class view; stop special-casing the non-active output | L (steps 1–2: S) | ◐ steps 1–2 on local master (BUG-60/62); steps 3–4 todo |
 | TECH-05 | Backend-agnostic camera lifecycle, one `activate_output`, derived active plane | S–M | ☐ todo |
 | TECH-06 | Headless shell test harness (issue #6) | M / L | ☐ todo |

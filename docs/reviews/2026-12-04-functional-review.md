@@ -61,7 +61,7 @@ These answer the reviewer's "Questions for the owner" section.
 | FUNC-09 | Touchpad: libinput options, gestures, pointer-gestures | S + M | ◐ step 1 (tap/natural-scroll/dwt/click-method) on local master; gestures (2–4) todo |
 | FUNC-10 | Per-window screen share (portal side likely ready) | M–L | ☐ todo |
 | FUNC-11 | VRR (adaptive sync), on demand | M | ◐ on local master 2026-12-04, awaiting TTY batch test (testing-checklist §0) (DP-1, opt-in) |
-| FUNC-12 | Focus history: back-and-forth + recent-windows switcher | S / M | ☐ todo |
+| FUNC-12 | Focus history: back-and-forth + recent-windows switcher | S / M | ◐ focus-back + plane-back on local master; MRU switcher todo |
 | FUNC-13 | Idle & power: monitors off, lock before sleep | S / M | ☐ todo |
 | FUNC-14 | Mouse direct manipulation: grab-pan, zoom at cursor | S / L | ☐ todo |
 | FUNC-15 | Window rules v2 + verb parity (includes spawn-at-anchor) | S each | ☐ todo |
