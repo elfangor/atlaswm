@@ -73,13 +73,18 @@ impl FontRenderer {
         let glyphs: Vec<(fontdue::Metrics, Vec<u8>)> =
             text.chars().map(|c| self.font.rasterize(c, size)).collect();
         let advance: i32 = glyphs.iter().map(|(m, _)| m.advance_width.ceil() as i32).sum();
-        let line = px as i32; // a generous single-row line box
+        // The line box from the font's own ascent/descent (descent < 0), so
+        // every glyph sits on one baseline with room for its tail.
+        let (ascent, descent) = match self.font.horizontal_line_metrics(size) {
+            Some(l) => (l.ascent.ceil() as i32, (-l.descent).ceil() as i32),
+            None => (px as i32 * 4 / 5, px as i32 / 5),
+        };
         let w = (advance + 2 * PAD).max(1);
-        let h = (line + 2 * PAD).max(1);
+        let h = (ascent + descent + 2 * PAD).max(1);
         let mut rgba = vec![0u8; (w * h * 4) as usize];
         rgba.as_chunks_mut::<4>().0.fill(bg);
         let mut pen_x = PAD;
-        let baseline = h - PAD - (line / 5); // small descender allowance
+        let baseline = PAD + ascent;
         for (m, cov) in &glyphs {
             for gy in 0..m.height as i32 {
                 for gx in 0..m.width as i32 {
@@ -88,7 +93,9 @@ impl FontRenderer {
                         continue;
                     }
                     let x = pen_x + m.xmin + gx;
-                    let y = baseline - (m.height as i32 - m.ymin) + gy;
+                    // fontdue: ymin = the bitmap's bottom edge relative to
+                    // the baseline (negative for descenders), y up.
+                    let y = baseline - (m.height as i32 + m.ymin) + gy;
                     if x < 0 || y < 0 || x >= w || y >= h {
                         continue;
                     }
@@ -150,6 +157,33 @@ mod tests {
         assert_eq!(rgba.len(), (w * h * 4) as usize, "buffer is w*h*4 bytes");
         let drew = rgba.as_chunks::<4>().0.iter().any(|p| *p != [255; 4]);
         assert!(drew, "a glyph rasterized (some pixel differs from the bg)");
+    }
+
+    /// The (top, bottom) rows holding ink, by comparing against the bg.
+    fn ink_rows(w: i32, rgba: &[u8], bg: [u8; 4]) -> (i32, i32) {
+        let rows: Vec<i32> = rgba
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .enumerate()
+            .filter(|(_, p)| **p != bg)
+            .map(|(i, _)| i as i32 / w)
+            .collect();
+        (*rows.iter().min().unwrap(), *rows.iter().max().unwrap())
+    }
+
+    #[test]
+    fn letters_share_one_baseline() {
+        // `g` hangs below the baseline (fontdue ymin < 0): its top must line
+        // up with `a`'s (both x-height) and its tail reach lower, not float up.
+        let fr = FontRenderer::load(None);
+        let (bg, fg) = ([0, 0, 0, 255], [255, 255, 255, 255]);
+        let (wa, _, a) = fr.rasterize_label("a", 24, fg, bg);
+        let (wg, _, g) = fr.rasterize_label("g", 24, fg, bg);
+        let (a_top, a_bottom) = ink_rows(wa, &a, bg);
+        let (g_top, g_bottom) = ink_rows(wg, &g, bg);
+        assert!((a_top - g_top).abs() <= 1, "x-height tops differ: a {a_top}, g {g_top}");
+        assert!(g_bottom > a_bottom, "g's tail ({g_bottom}) is not below a ({a_bottom})");
     }
 
     #[test]
