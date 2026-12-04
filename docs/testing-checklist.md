@@ -28,9 +28,14 @@ remove that one line rather than rebuilding. Trackers:
 2. Open a terminal inside the session with `Mod+Return`. The log is in
    `/tmp/atlas-drm-state/atlaswm/session.log`.
 
-⚠️ The **installed** build doesn't know the new keys. Remove every line you
-add below before logging back into your normal session. Once the batch is
-pushed and rebuilt, you can keep them.
+⚠️ **Config files.** The verb rename is a clean break, so the build under test
+and your installed build need different config files:
+- `~/.config/atlaswm/config-next.kdl` is your config, already migrated by
+  Claude. `test-drm.sh` uses it automatically (`ATLASWM_CONFIG`).
+- `config.kdl` stays as-is for your installed session.
+
+Make the test edits below in **`config-next.kdl`**. After the push and
+rebuild, `mv config-next.kdl config.kdl`.
 
 - [ ] **Baseline, config untouched.** Both monitors light (`@60` in the log),
       kitty renders, and there are no EGL errors. This also covers the
@@ -61,10 +66,9 @@ pushed and rebuilt, you can keep them.
       - close a tiled window; its siblings should resize without you moving
         the pointer there;
       - a float on that plane should be drawn above the tiles.
-- [ ] **Output addressing (FUNC-05) ⚠️ breaking.** Numbers now count from the
-      left, so `output-focus:1` is DP-1. Flip your two azerty binds:
-      `"Mod+Shift+ampersand" "output-focus:1"` and
-      `"Mod+Shift+eacute" "output-focus:2"`. Also try `output-focus:right`,
+- [ ] **Output addressing (FUNC-05).** Numbers now count from the left:
+      `output-focus:1` is DP-1. `config-next.kdl` already has your
+      `Mod+Shift+1` / `Mod+Shift+2`. Also try `output-focus:right`,
       `window-to-output:right` and `window-to-plane:3`.
 - [ ] **VM / remote desktop (FUNC-33).** Focus virt-viewer, virt-manager or
       Remmina. Mod+keys should reach the guest. Click another window to get
@@ -77,6 +81,16 @@ pushed and rebuilt, you can keep them.
         floats;
       - closing the last tiled window while a float is open leaves the
         **float focused**.
+- [ ] **Keys (FUNC-07/08).**
+      - `Mod+1`…`Mod+0` switch planes on azerty, unshifted.
+      - `Mod+b` then a letter sets a mark; `Mod+Shift+b` then the letter
+        jumps (your 44 submap lines are gone).
+      - Entering a submap (`Mod+r`, `Mod+g`, `Mod+e`) lists its keys at the
+        bottom of the screen.
+      - `atlasctl query binds` prints the table.
+      - Defaults your config overrides: `Mod+Tab` (recent windows),
+        `Mod+F1` (cheatsheet), `Mod+m` (mark), `Mod+p` (planes submap),
+        `Mod+Shift+1/2` (window-to-plane). To try one, comment out your line.
 - [ ] **Go back (FUNC-12).** Bind `"Mod+BackSpace" "window-focus-back"` and
       `"Mod+Shift+BackSpace" "plane-back"`. Switching planes and pressing
       either one returns you; pressing it again toggles.
