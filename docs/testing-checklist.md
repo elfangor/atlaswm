@@ -69,6 +69,14 @@ pushed and rebuilt, you can keep them.
 - [ ] **VM / remote desktop (FUNC-33).** Focus virt-viewer, virt-manager or
       Remmina. Mod+keys should reach the guest. Click another window to get
       your binds back. `Ctrl+Alt+F3` must still work.
+- [ ] **Groups and floats (BUG-24/40/42, fuzz-guarded).** With two groups
+      on a plane (`spawn-new-group`):
+      - clicking a window in the other group, or using `focus-window` or a
+        mark, now **focuses** it;
+      - `Mod+space` on a float in a non-origin group re-tiles it where it
+        floats;
+      - closing the last tiled window while a float is open leaves the
+        **float focused**.
 - [ ] **Go back (FUNC-12).** Bind `"Mod+BackSpace" "focus-back"` and
       `"Mod+Shift+BackSpace" "plane-back"`. Switching planes and pressing
       either one returns you; pressing it again toggles.

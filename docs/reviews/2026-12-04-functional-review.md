@@ -73,7 +73,7 @@ These answer the reviewer's "Questions for the owner" section.
 | FUNC-21 | Frame pacing: presentation-time, fifo, commit-timing | M | ☐ todo |
 | FUNC-22 | Session persistence | M / L | ☐ todo |
 | FUNC-23 | Onboarding for a public release | S–M | ☐ todo (docs milestone) |
-| FUNC-24 | Night light (`wlr-gamma-control`) | M | ☐ todo — **wanted** |
+| FUNC-24 | Night light (`wlr-gamma-control`) | M | ⏸ deferred 2026-12-04: smithay (840be4e) has NO gamma API; only drm-rs legacy set_gamma ioctl (own atomic commit, can race DrmCompositor; nvidia-drm support unverified) → needs an isolated TTY experiment first |
 | FUNC-25 | `wlr-output-management` (kanshi, wdisplays) — laptop docking | M | ☐ todo — revisit (laptop daily) |
 | FUNC-26 | `ext-workspace-v1`: planes for generic bars | M | ☐ todo |
 | FUNC-27 | Roadmap animations: reflow before close | S–M / M | ☐ todo |
