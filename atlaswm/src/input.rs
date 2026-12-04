@@ -249,6 +249,8 @@ pub enum KeyAction {
     OverviewToggle,
     /// Show / hide the on-screen cheatsheet of root binds (FUNC-08).
     CheatsheetToggle,
+    /// Pin / unpin the corner minimap (FUNC-06).
+    MinimapToggle,
     /// Enter the jump-to-window label overlay (badge each on-screen window;
     /// press its letter to focus it).
     JumpToWindow,
@@ -436,6 +438,7 @@ impl AtlasState {
             vp.pan(-(ix as i32), -(iy as i32));
         }
         self.schedule_render();
+        self.note_view_change();
     }
 
     /// Set the active viewport's zoom to `z`, keeping the plane point under
@@ -453,6 +456,7 @@ impl AtlasState {
             vp.zoom_set_around(z, fx, fy);
         }
         self.schedule_render();
+        self.note_view_change();
     }
 
     /// Run what a finished switch swipe decided (FUNC-09): plane next/prev,
@@ -1578,9 +1582,13 @@ impl AtlasState {
 
     pub(crate) fn handle_action(&mut self, action: KeyAction, source: ActionSource) {
         let overlay_before = self.overlay_signature();
+        let view_before = self.view_signature();
         self.dispatch_action(action, source);
         if self.overlay_signature() != overlay_before {
             self.schedule_render();
+        }
+        if self.view_signature() != view_before {
+            self.note_view_change();
         }
         // Debug builds (nested dev + scripts/test-drm.sh) re-check every plane's
         // layout after each action (TECH-02). Report, don't panic: a debug_assert
@@ -2117,6 +2125,7 @@ impl AtlasState {
             KeyAction::SummonDismiss => self.summon_dismiss(),
             KeyAction::OverviewToggle => self.overview_toggle(),
             KeyAction::CheatsheetToggle => self.cheatsheet = !self.cheatsheet,
+            KeyAction::MinimapToggle => self.minimap_pinned = !self.minimap_pinned,
             KeyAction::JumpToWindow => self.enter_labels(),
             KeyAction::JumpRecent => self.enter_recent_labels(),
             KeyAction::UnlockPointer => self.unlock_pointer(),

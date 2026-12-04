@@ -182,6 +182,15 @@ animations {
     curve "ease-out-cubic"
 }
 
+// Orientation on the infinite plane: a small corner minimap (windows + your
+// view) appears for a second whenever the view moves ("off" disables it;
+// minimap-toggle pins it), and edge hints count windows off-screen in each
+// direction ("< 3"). Neither shows over a fullscreen window.
+orientation {
+    minimap "transient"
+    edge-hints #true
+}
+
 // Touchpad gestures (DRM session): finger counts, 0 disables one. A swipe
 // with pan-fingers pans the canvas (content follows the fingers); with
 // switch-fingers, left/right switches plane and up/down opens/closes the
@@ -634,6 +643,10 @@ pub struct Config {
     pub min_size: i32,
     /// Touchpad gesture finger counts (`gestures { … }`; FUNC-09).
     pub gestures: crate::gestures::GestureConfig,
+    /// Show the transient corner minimap when the view changes (FUNC-06).
+    pub minimap: bool,
+    /// Show off-screen window counts at the screen edges (FUNC-06).
+    pub edge_hints: bool,
     pub resize_step_share: f32,
     pub debug_trace: bool,
     pub tab_active: [f32; 4],
@@ -784,6 +797,8 @@ struct ScalarOverrides {
     gesture_pan: Option<u32>,
     gesture_switch: Option<u32>,
     gesture_zoom: Option<u32>,
+    minimap: Option<bool>,
+    edge_hints: Option<bool>,
     resize_step_share: Option<f32>,
     debug_trace: Option<bool>,
     tab_active: Option<[f32; 4]>,
@@ -828,6 +843,8 @@ impl ScalarOverrides {
             gesture_pan: None,
             gesture_switch: None,
             gesture_zoom: None,
+            minimap: None,
+            edge_hints: None,
             resize_step_share: None,
             debug_trace: None,
             tab_active: None,
@@ -873,6 +890,8 @@ impl ScalarOverrides {
             gesture_pan: other.gesture_pan.or(self.gesture_pan),
             gesture_switch: other.gesture_switch.or(self.gesture_switch),
             gesture_zoom: other.gesture_zoom.or(self.gesture_zoom),
+            minimap: other.minimap.or(self.minimap),
+            edge_hints: other.edge_hints.or(self.edge_hints),
             resize_step_share: other.resize_step_share.or(self.resize_step_share),
             debug_trace: other.debug_trace.or(self.debug_trace),
             tab_active: other.tab_active.or(self.tab_active),
@@ -915,6 +934,8 @@ impl ScalarOverrides {
             zoom_steps: self.zoom_steps.unwrap_or_else(|| vec![1.0, 0.5]),
             resize_step_px: self.resize_step_px.unwrap_or(50),
             min_size: self.min_size.unwrap_or(100),
+            minimap: self.minimap.unwrap_or(true),
+            edge_hints: self.edge_hints.unwrap_or(true),
             gestures: {
                 let d = crate::gestures::GestureConfig::default();
                 crate::gestures::GestureConfig {
@@ -1335,6 +1356,34 @@ fn collect(text: &str) -> Result<CollectResult, String> {
                     return Err("zoom-steps: expected at least one factor".into());
                 }
                 scalars.zoom_steps = Some(steps);
+            }
+            "orientation" => {
+                no_entries(node, "orientation")?;
+                let children = node.children().ok_or("orientation: expected a children block")?;
+                for child in children.nodes() {
+                    match child.name().value() {
+                        "minimap" => {
+                            scalars.minimap =
+                                Some(match single_arg(child, "orientation minimap")?.as_string() {
+                                    Some("transient") => true,
+                                    Some("off") => false,
+                                    _ => {
+                                        return Err("orientation minimap: expected \
+                                                    \"transient\" or \"off\""
+                                            .into())
+                                    }
+                                });
+                        }
+                        "edge-hints" => {
+                            scalars.edge_hints = Some(
+                                single_arg(child, "orientation edge-hints")?
+                                    .as_bool()
+                                    .ok_or("orientation edge-hints: expected #true or #false")?,
+                            );
+                        }
+                        other => return Err(format!("orientation: unknown key {other:?}")),
+                    }
+                }
             }
             "gestures" => {
                 no_entries(node, "gestures")?;
@@ -2354,6 +2403,7 @@ pub(crate) fn parse_action(s: &str, pan_step: i32) -> Result<KeyAction, String> 
         }
         "overview-toggle" => KeyAction::OverviewToggle,
         "cheatsheet-toggle" => KeyAction::CheatsheetToggle,
+        "minimap-toggle" => KeyAction::MinimapToggle,
         "window-jump" => KeyAction::JumpToWindow,
         "window-jump-recent" => KeyAction::JumpRecent,
         "pointer-unlock" => KeyAction::UnlockPointer,
@@ -3244,6 +3294,16 @@ mod tests {
         assert!(Config::parse("gestures { pan-fingers 2 }").is_err()); // two fingers are the client's
         assert!(Config::parse("gestures { pan-fingers 6 }").is_err());
         assert!(Config::parse("gestures { swipe 3 }").is_err());
+    }
+
+    #[test]
+    fn orientation_aids_parse_and_default_on() {
+        let d = Config::default();
+        assert!(d.minimap && d.edge_hints);
+        let c = Config::parse(r#"orientation { minimap "off"; edge-hints #false }"#).unwrap();
+        assert!(!c.minimap && !c.edge_hints);
+        assert!(Config::parse(r#"orientation { minimap "always" }"#).is_err());
+        assert!(Config::parse("orientation { edge-hints 1 }").is_err());
     }
 
     #[test]
