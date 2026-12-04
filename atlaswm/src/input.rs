@@ -3,7 +3,8 @@ use smithay::{
         AbsolutePositionEvent, Axis, AxisSource, ButtonState, Event, GestureBeginEvent,
         GestureEndEvent, GesturePinchUpdateEvent, GestureSwipeUpdateEvent, InputBackend,
         InputEvent, InputTime, KeyState, KeyboardKeyEvent, PointerAxisEvent, PointerButtonEvent,
-        PointerMotionEvent, TouchEvent,
+        PointerMotionEvent, ProximityState, TabletToolButtonEvent, TabletToolEvent,
+        TabletToolProximityEvent, TabletToolTipEvent, TabletToolTipState, TouchEvent,
     },
     input::{
         keyboard::{FilterResult, Keysym},
@@ -13,6 +14,14 @@ use smithay::{
             GesturePinchEndEvent as PtrPinchEnd, GesturePinchUpdateEvent as PtrPinchUpdate,
             GestureSwipeBeginEvent as PtrSwipeBegin, GestureSwipeEndEvent as PtrSwipeEnd,
             GestureSwipeUpdateEvent as PtrSwipeUpdate, MotionEvent, RelativeMotionEvent,
+        },
+        tablet::{
+            tool::{
+                ButtonEvent as TabletButton, DownEvent as TabletDown, MotionEvent as TabletMotion,
+                ProximityInEvent as TabletProximityIn, ProximityOutEvent as TabletProximityOut,
+                UpEvent as TabletUp,
+            },
+            TabletDescriptor, TabletSeatTrait,
         },
         touch::{DownEvent as TouchDownEvt, MotionEvent as TouchMotionEvt, UpEvent as TouchUpEvt},
     },
@@ -328,6 +337,20 @@ fn prompt_name(sym: Keysym) -> Option<String> {
     sym.key_char().filter(char::is_ascii_alphanumeric).map(String::from)
 }
 
+/// A tablet tool event's changed axes as a protocol axis frame (FUNC-34).
+fn tablet_axis_frame<B: InputBackend, E: TabletToolEvent<B>>(
+    e: &E,
+) -> smithay::input::tablet::tool::AxisFrame {
+    smithay::input::tablet::tool::AxisFrame {
+        pressure: e.pressure_has_changed().then(|| e.pressure()),
+        distance: e.distance_has_changed().then(|| e.distance()),
+        tilt: e.tilt_has_changed().then(|| e.tilt()),
+        rotation: e.rotation_has_changed().then(|| e.rotation()),
+        slider: e.slider_has_changed().then(|| e.slider_position()),
+        wheel: e.wheel_has_changed().then(|| (e.wheel_delta(), e.wheel_delta_discrete())),
+    }
+}
+
 /// True for bare modifier keysyms that should pass through even when a
 /// submap is active, so the XKB state tracker stays coherent.
 fn is_modifier_sym(sym: Keysym) -> bool {
@@ -424,6 +447,24 @@ impl AtlasState {
             .sum::<f64>()
             / n as f64;
         Some(TouchGesture { centroid, spread: spread.max(1.0) })
+    }
+
+    /// Map a tablet event's absolute position onto the ACTIVE output and move
+    /// the pointer there (FUNC-34: the tablet follows focus). Returns the
+    /// surface under the pen and the location tool events use (the one
+    /// `pointer_moved` just delivered).
+    #[allow(clippy::type_complexity)]
+    fn tablet_move<B: InputBackend, E: AbsolutePositionEvent<B>>(
+        &mut self,
+        event: &E,
+    ) -> Option<(Option<(WlSurface, LogicalPoint)>, LogicalPoint)> {
+        let idx = self.index_of_output(self.active_output)?;
+        let local = event.position_transformed(self.output_size(idx));
+        let origin = self.outputs[idx].global_pos;
+        let global = LogicalPoint::from((origin.x as f64 + local.x, origin.y as f64 + local.y));
+        self.pointer_moved(global, Event::time(event), None);
+        let location = self.seat.get_pointer()?.current_location();
+        Some((self.last_pointer_focus.clone(), location))
     }
 
     /// Pan the active viewport by a touchpad swipe delta (FUNC-09): content
@@ -1557,6 +1598,80 @@ impl AtlasState {
                     pointer.gesture_pinch_end(self, &ev);
                 }
             },
+            // Drawing tablet (FUNC-34; ported from anvil). The pen maps to the
+            // active output and moves the pointer; tool events go to the
+            // surface under it with pressure / tilt / buttons.
+            InputEvent::TabletToolAxis { event } => {
+                if let Some((under, location)) = self.tablet_move(&event) {
+                    if let Some(tool) = self.seat.tablet_seat().get_tool(&event.tool()) {
+                        tool.axis(self, tablet_axis_frame(&event));
+                        let serial = SERIAL_COUNTER.next_serial();
+                        let ev = TabletMotion { location, serial, time: Event::time(&event) };
+                        tool.motion(self, under, &ev);
+                        tool.frame(self, Event::time(&event));
+                    }
+                }
+            }
+            InputEvent::TabletToolProximity { event } => {
+                if let Some((under, location)) = self.tablet_move(&event) {
+                    let tablet_seat = self.seat.tablet_seat();
+                    let dh = self.display_handle.clone();
+                    let descriptor = event.tool();
+                    let tool = tablet_seat
+                        .get_tool(&descriptor)
+                        .unwrap_or_else(|| tablet_seat.add_wp_tool(self, &dh, &descriptor));
+                    let tablet = tablet_seat.get_tablet(&TabletDescriptor::from(&event.device()));
+                    let time = Event::time(&event);
+                    if let Some(tablet) = tablet {
+                        let serial = SERIAL_COUNTER.next_serial();
+                        match event.state() {
+                            ProximityState::In => {
+                                let axis = Some(tablet_axis_frame(&event));
+                                let ev = TabletProximityIn { location, axis, serial, time };
+                                tool.proximity_in(self, under, tablet, &ev);
+                            }
+                            ProximityState::Out => {
+                                tool.proximity_out(self, &TabletProximityOut { serial, time });
+                            }
+                        }
+                        tool.frame(self, time);
+                    }
+                }
+            }
+            InputEvent::TabletToolTip { event } => {
+                if let Some(tool) = self.seat.tablet_seat().get_tool(&event.tool()) {
+                    let serial = SERIAL_COUNTER.next_serial();
+                    let time = Event::time(&event);
+                    match event.tip_state() {
+                        TabletToolTipState::Down => {
+                            tool.down(self, &TabletDown { serial, time });
+                            // A pen tap focuses the window under it, like a click.
+                            let at = self.seat.get_pointer().unwrap().current_location();
+                            if let Some(id) = self.space.element_under(at).and_then(|(w, _)| {
+                                w.wl_surface().and_then(|s| self.id_for_surface(&s))
+                            }) {
+                                self.active_layout_mut().set_focus(id);
+                                self.sync_layout();
+                            }
+                        }
+                        TabletToolTipState::Up => tool.up(self, &TabletUp { serial, time }),
+                    }
+                    tool.frame(self, time);
+                }
+            }
+            InputEvent::TabletToolButton { event } => {
+                if let Some(tool) = self.seat.tablet_seat().get_tool(&event.tool()) {
+                    let time = Event::time(&event);
+                    let ev = TabletButton {
+                        serial: SERIAL_COUNTER.next_serial(),
+                        button: event.button(),
+                        state: event.button_state(),
+                        time,
+                    };
+                    tool.button(self, &ev);
+                    tool.frame(self, time);
+                }
+            }
             // Hold gestures are never claimed: forward them as-is.
             InputEvent::GestureHoldBegin { event } => {
                 let pointer = self.seat.get_pointer().unwrap();
