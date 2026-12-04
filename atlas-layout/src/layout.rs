@@ -291,12 +291,16 @@ impl Layout {
             rows: std::mem::take(&mut self.rows),
             focus: self.focus,
         };
+        // Focus stays on a focused float; otherwise it goes to the promoted
+        // group's, or to the topmost float when no group remains (BUG-42).
+        let float_focus = self.float_focus();
         if !self.others.is_empty() {
             let g = self.others.remove(0);
             self.load_group(g);
         } else {
             self.focus = None;
         }
+        self.focus = float_focus.or(self.focus).or_else(|| self.topmost_float());
         Some(DetachedGroup(leaving))
     }
 
@@ -527,6 +531,9 @@ impl Layout {
             self.focus = Some(id);
             return;
         }
+        if self.find(id).is_none() {
+            self.promote_group_of(id);
+        }
         let Some((r, c, i)) = self.find(id) else {
             return;
         };
@@ -680,14 +687,30 @@ impl Layout {
                 .and_then(|row| row.columns.get(c.min(row.columns.len().saturating_sub(1))))
                 .and_then(|col| col.cells.get(i.min(col.cells.len().saturating_sub(1))))
                 .map(|c| c.node.visible())
-                .or_else(|| self.window_at_clamped(r, c, i));
+                .or_else(|| self.window_at_clamped(r, c, i))
+                // The last tiled window closed under a float (BUG-42).
+                .or_else(|| self.topmost_float());
         }
         // If the active group just emptied but other groups remain, promote one
-        // so the plane isn't "empty" while a group still exists.
+        // so the plane isn't "empty" while a group still exists. A focused float
+        // keeps focus (BUG-42): the promoted group's remembered focus mustn't
+        // steal it.
         if self.rows.is_empty() && !self.others.is_empty() {
+            let float_focus = self.float_focus();
             let g = self.others.remove(0);
             self.load_group(g);
+            self.focus = float_focus.or(self.focus);
         }
+    }
+
+    /// The focused window if it is a float.
+    fn float_focus(&self) -> Option<WindowId> {
+        self.focus.filter(|f| self.is_floating(*f))
+    }
+
+    /// The float drawn on top (last in stacking order), if any.
+    fn topmost_float(&self) -> Option<WindowId> {
+        self.floating.last().map(|(w, _)| *w)
     }
 
     /// Make `g` the active group, restoring its remembered focus (or the first
@@ -700,6 +723,28 @@ impl Layout {
             .focus
             .filter(|id| self.find(*id).is_some())
             .or_else(|| self.placements().first().map(|(w, _)| *w));
+    }
+
+    /// Make the inactive group holding `id` the active one (BUG-24: focusing a
+    /// window in the other cluster). The current active group takes its slot
+    /// in `others`, so creation order stays stable for `group_next`. An empty
+    /// active grid is dropped, never stashed as a group. No-op when no
+    /// inactive group holds `id`.
+    fn promote_group_of(&mut self, id: WindowId) {
+        let Some(gi) = self.others.iter().position(|g| Self::find_in(&g.rows, id).is_some()) else {
+            return;
+        };
+        let target = if self.rows.is_empty() {
+            self.others.remove(gi)
+        } else {
+            let active = Group {
+                origin: self.active_origin,
+                rows: std::mem::take(&mut self.rows),
+                focus: self.focus,
+            };
+            std::mem::replace(&mut self.others[gi], active)
+        };
+        self.load_group(target);
     }
 
     /// Switch the active group to the next/prev disconnected group (creation
@@ -2018,6 +2063,22 @@ mod tests {
         assert_eq!(l.focused(), Some(a));
         assert_eq!(l.placements().len(), 1);
         assert_eq!(l.rect_of(a).map(|r| r.x), Some(0));
+    }
+
+    #[test]
+    fn set_focus_into_an_inactive_group_promotes_it() {
+        // BUG-24: click / focus-window on a window in the other cluster.
+        let mut l = Layout::new(Size { w: 1000, h: 800 });
+        let a = l.insert_window(); // group A at (0,0)
+        let b = l.add_group(Point { x: 2000, y: 0 }); // B active, A in others
+        l.set_focus(a);
+        assert_eq!(l.focused(), Some(a));
+        // both groups keep their place; focusing B again goes back
+        assert_eq!(l.rect_of(a).map(|r| r.x), Some(0));
+        assert_eq!(l.rect_of(b).map(|r| r.x), Some(2000));
+        l.set_focus(b);
+        assert_eq!(l.focused(), Some(b));
+        assert_eq!(l.placements().len(), 2);
     }
 
     #[test]

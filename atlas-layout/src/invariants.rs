@@ -37,7 +37,7 @@
 //!   `placement_map` rely on is that `placements()` names each window at
 //!   most once, and the cross-check enforces that.
 //! - "Focus is `Some` when any window exists" splits in two: tiled windows
-//!   without focus is a hard error; floats without focus is BUG-42.
+//!   without focus is a hard error; so is floats without focus (BUG-42, fixed).
 //! - "Placed rects ≥ 1 px" covers windows only. A tab group narrower than
 //!   its tab count has 0-px-wide segments and a 1-px slot a 0-px strip;
 //!   BUG-46's own fix only asks for strips ≥ 0.
@@ -57,21 +57,19 @@ use crate::node::{share_px, Node};
 /// unconditional.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct KnownBugs {
-    /// BUG-42: the grid emptied under a float and focus went to `None`.
-    pub(crate) bug42: bool,
     /// BUG-46: a 0-px slot, so a 0-px window or a -1 px tab strip.
     pub(crate) bug46: bool,
 }
 
 impl KnownBugs {
     /// Every open bug tolerated: what `check_invariants` uses.
-    pub(crate) const OPEN: KnownBugs = KnownBugs { bug42: true, bug46: true };
+    pub(crate) const OPEN: KnownBugs = KnownBugs { bug46: true };
 }
 
 impl Layout {
     /// Check the layout's structural invariants (see the `invariants`
     /// module docs). Returns the first violation found. Clauses broken by
-    /// open, tracked bugs (BUG-42, BUG-46) are tolerated. Debug and test
+    /// open, tracked bugs (BUG-46) are tolerated. Debug and test
     /// builds only.
     pub fn check_invariants(&self) -> Result<(), String> {
         self.check_invariants_with(KnownBugs::OPEN)
@@ -143,9 +141,9 @@ impl Layout {
                 if !self.rows.is_empty() {
                     return Err("tiled windows but no focus".into());
                 }
-                if !self.floating.is_empty() && !known.bug42 {
+                if !self.floating.is_empty() {
                     return Err(format!(
-                        "BUG-42: focus is None while {} float(s) remain",
+                        "focus is None while {} float(s) remain (BUG-42)",
                         self.floating.len()
                     ));
                 }
@@ -334,7 +332,7 @@ mod tests {
     use crate::layout::{Column, Group};
     use crate::node::Weighted;
 
-    const STRICT: KnownBugs = KnownBugs { bug42: false, bug46: false };
+    const STRICT: KnownBugs = KnownBugs { bug46: false };
 
     fn layout() -> Layout {
         Layout::new(Size { w: 1280, h: 720 })
@@ -509,15 +507,14 @@ mod tests {
     }
 
     #[test]
-    fn focus_lost_with_only_floats_left_is_bug42() {
-        // BUG-42 (a): [a] + float b, remove a -> focus None.
+    fn floats_without_focus_are_caught() {
+        // The BUG-42 state (fixed 2026-12-04), built directly: only floats
+        // left and focus None.
         let mut l = layout();
-        let a = l.insert_window();
         l.insert_float(Rect::new(0, 0, 200, 200));
-        l.set_focus(a);
-        l.remove_window(a);
-        assert_err_contains(&l, "BUG-42");
-        assert_eq!(l.check_invariants(), Ok(()), "tolerated while BUG-42 is open");
+        l.focus = None;
+        assert_err_contains(&l, "focus is None while 1 float(s) remain");
+        assert!(l.check_invariants().is_err(), "no longer tolerated");
     }
 
     #[test]
