@@ -407,6 +407,8 @@ pub struct AtlasState {
     /// zwp_pointer_gestures_v1: unclaimed gestures (two-finger pinch, …) are
     /// forwarded to the client under the pointer.
     pub pointer_gestures_state: smithay::wayland::pointer_gestures::PointerGesturesState,
+    /// zwp_tablet_manager_v2: drawing tablets (FUNC-34).
+    pub tablet_manager_state: smithay::wayland::tablet_manager::TabletManagerState,
     /// Windows that asked for attention (FUNC-04: a bell, a stale or foreign
     /// activation request), oldest first. Cleared on focus or close. Drawn
     /// with `border-urgent`; `focus-urgent` jumps to the oldest.
@@ -701,6 +703,9 @@ impl AtlasState {
         // the compositor doesn't claim (FUNC-09).
         let pointer_gestures_state =
             smithay::wayland::pointer_gestures::PointerGesturesState::new::<Self>(&dh);
+        // zwp_tablet_manager_v2: pen pressure / tilt for drawing apps (FUNC-34).
+        let tablet_manager_state =
+            smithay::wayland::tablet_manager::TabletManagerState::new::<Self>(&dh);
         // ext-session-lock-v1: secure screen lock (swaylock/hyprlock/gtklock).
         // No client filter for now (matches wlroots); a security-context filter
         // can restrict it later.
@@ -863,6 +868,7 @@ impl AtlasState {
             minimap_until: None,
             minimap_pinned: false,
             pointer_gestures_state,
+            tablet_manager_state,
             urgent: Vec::new(),
             overview_drag: None,
             windows: Vec::new(),

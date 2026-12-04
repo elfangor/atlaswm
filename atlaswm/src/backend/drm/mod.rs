@@ -1228,6 +1228,12 @@ pub(crate) fn apply_pointer_config(device: &mut Device, cfg: &crate::config::Poi
 fn track_input_device(state: &mut AtlasState, event: &InputEvent<LibinputInputBackend>) {
     match event {
         InputEvent::DeviceAdded { device } => {
+            // Drawing tablets (FUNC-34): advertise the tablet to clients.
+            if device.has_capability(DeviceCapability::TabletTool) {
+                use smithay::input::tablet::{TabletDescriptor, TabletSeatTrait};
+                let dh = state.display_handle.clone();
+                state.seat.tablet_seat().add_wp_tablet(&dh, &TabletDescriptor::from(device));
+            }
             let leds = state.seat.get_keyboard().map(|k| led_flags(k.led_state()));
             // Copy the two pointer sections out before borrowing the backend.
             let (mouse_cfg, touchpad_cfg) = (state.config.mouse, state.config.touchpad);
@@ -1254,6 +1260,14 @@ fn track_input_device(state: &mut AtlasState, event: &InputEvent<LibinputInputBa
             }
         }
         InputEvent::DeviceRemoved { device } => {
+            if device.has_capability(DeviceCapability::TabletTool) {
+                use smithay::input::tablet::{TabletDescriptor, TabletSeatTrait};
+                let tablet_seat = state.seat.tablet_seat();
+                tablet_seat.remove_tablet(&TabletDescriptor::from(device));
+                if tablet_seat.count_tablets() == 0 {
+                    tablet_seat.clear_tools();
+                }
+            }
             if let Some(crate::backend::Backend::Drm(drm)) = state.backend.as_mut() {
                 drm.keyboards.retain(|d| d != device);
                 drm.pointers.retain(|(d, _)| d != device);
