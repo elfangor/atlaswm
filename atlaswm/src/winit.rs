@@ -233,8 +233,6 @@ pub fn init_winit(
                         scale,
                         true,
                     ));
-                    let minimap =
-                        state.overlay_solids((size.w / scale, size.h / scale), scale, true);
 
                     // Split the borrow: the renderer lives inside
                     // `state.backend`, the element sources (`space`,
@@ -296,13 +294,12 @@ pub fn init_winit(
                             scale,
                         )
                     };
-                    // Prepend label badges (topmost), then the minimap.
-                    let elements = if label_bufs.is_empty() && minimap.is_empty() {
+                    // Prepend label badges (topmost) when label mode is active.
+                    let elements = if label_bufs.is_empty() {
                         elements
                     } else {
                         label_layer_elements(renderer, &label_bufs)
                             .into_iter()
-                            .chain(crate::render::solid_layer_elements(&minimap))
                             .chain(elements)
                             .collect()
                     };

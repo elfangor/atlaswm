@@ -126,26 +126,6 @@ pub(crate) fn label_layer_elements(
         .collect()
 }
 
-/// Screen-space solid rectangles (the minimap, FUNC-06) as `LayerElement`s:
-/// each buffer at its final physical position, identity rescale + relocate
-/// like the label badges.
-pub(crate) fn solid_layer_elements(
-    solids: &[(Point<i32, Physical>, SolidColorBuffer)],
-) -> Vec<LayerElement> {
-    let origin = Point::<i32, Physical>::from((0, 0));
-    solids
-        .iter()
-        .map(|(loc, buf)| {
-            let elem = SolidColorRenderElement::from_buffer(buf, *loc, 1.0, 1.0, Kind::Unspecified);
-            RelocateRenderElement::from_element(
-                RescaleRenderElement::from_element(AtlasRenderElement::Solid(elem), origin, 1.0),
-                origin,
-                Relocate::Relative,
-            )
-        })
-        .collect()
-}
-
 /// Badges as screen-space `ZoomedElement`s (identity rescale), for the winit
 /// overview path which composes `ZoomedElement`s directly (no Relocate wrap —
 /// that wrap is what `label_layer_elements` adds for the LayerElement paths).

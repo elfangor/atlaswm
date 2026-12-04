@@ -74,7 +74,8 @@ These answer the reviewer's "Questions for the owner" section.
 - **Mod+Tab (FUNC-12).** A **labels overlay** on recent windows: press a letter
   to jump. Not hold-to-cycle.
 - **Orientation (FUNC-06).** The **transient minimap** and **edge hints**.
-  **No plane names.**
+  **No plane names.** Built, then **removed 2026-12-04 after the TTY test**:
+  the owner found both ugly and prefers the zoomed-out overview.
 - **Gestures (FUNC-09).** The proposed mapping:
   - 3-finger swipe pans 1:1, with momentum;
   - 4-finger left/right = plane prev/next;
@@ -102,7 +103,7 @@ These answer the reviewer's "Questions for the owner" section.
 | FUNC-03 | Dialogs, transients, fixed-size windows float | S | ◐ on local master 2026-12-04, awaiting TTY batch test (testing-checklist §0) |
 | FUNC-04 | Honour xdg-activation (token-validated) + urgency model | M | ◐ on HELD branch feat/activation-urgency (bfaaeb4, gate green), merge after the batch TTY test; X11 urgency hint + overview tint todo |
 | FUNC-05 | Output addressing + window-to-output/plane | S–M | ◐ on local master 2026-12-04, awaiting TTY batch test (testing-checklist §0) (mirroring kept) |
-| FUNC-06 | Orientation: minimap OSD, plane names, edge hints | M | ◐ on local master 2026-12-04, awaiting TTY batch test (transient minimap + edge hints; no plane names, owner choice) |
+| FUNC-06 | Orientation: minimap OSD, plane names, edge hints | M | ✗ dropped 2026-12-04: built (transient minimap + edge hints), removed after the TTY test, owner prefers the overview |
 | FUNC-07 | Physical-key (keycode) binds — before the keybind redesign | S–M | ◐ on local master 2026-12-04, awaiting TTY batch test (physical keys; BUG-36/37 fixed in the same pass) |
 | FUNC-08 | Keybind redesign approach + discoverability (which-key, `query binds`) | M | ◐ on local master 2026-12-04, awaiting TTY batch test: verb rename (clean break), prompt verbs, query binds, which-key, cheatsheet, layered defaults; owner config migrated to config-next.kdl |
 | FUNC-09 | Touchpad: libinput options, gestures, pointer-gestures | S + M | ◐ on local master 2026-12-04, awaiting TTY batch test (toggles + gestures + client pointer-gestures; pan momentum not done) |

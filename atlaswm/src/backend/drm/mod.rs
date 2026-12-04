@@ -1629,8 +1629,6 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
         scale,
         is_active_output,
     ));
-    // The corner minimap (FUNC-06): solid rects, drawn under the badges.
-    let minimap = state.overlay_solids((logical_size.w, logical_size.h), scale, is_active_output);
 
     // Resize-target highlight (active output only): owned Vec computed before
     // the &mut backend borrow. Never shown on a divergent output.
@@ -1895,12 +1893,11 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
     };
     // Prepend label badges above content (the cursor is prepended after this,
     // so it stays topmost).
-    let elements = if label_bufs.is_empty() && minimap.is_empty() {
+    let elements = if label_bufs.is_empty() {
         elements
     } else {
         crate::render::label_layer_elements(&mut device.renderer, &label_bufs)
             .into_iter()
-            .chain(crate::render::solid_layer_elements(&minimap))
             .chain(elements)
             .collect()
     };
