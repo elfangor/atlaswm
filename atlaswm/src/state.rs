@@ -277,6 +277,10 @@ pub struct AtlasState {
     pub idle_inhibit_manager: IdleInhibitManagerState,
     /// Surfaces currently holding an idle inhibitor; any present suppresses idle.
     pub idle_inhibitors: std::collections::HashSet<WlSurface>,
+    /// zwp_keyboard_shortcuts_inhibit_manager_v1 (FUNC-33): VMs / remote
+    /// desktops can take Mod+keys while focused.
+    pub keyboard_shortcuts_inhibit_state:
+        smithay::wayland::keyboard_shortcuts_inhibit::KeyboardShortcutsInhibitState,
     /// Override-redirect X11 windows (menus, tooltips, popups). NOT tiled and
     /// never toplevel-focusable. Kept OUT of the `Space` (issue #20): a
     /// dedicated render pass (`render::override_redirect_elements`) draws them
@@ -672,6 +676,12 @@ impl AtlasState {
         // zwp_idle_inhibit_manager_v1: advertise it so a fullscreen video/game
         // can pause the idle countdown while it holds an inhibitor.
         let idle_inhibit_manager = IdleInhibitManagerState::new::<Self>(&dh);
+        // zwp_keyboard_shortcuts_inhibit_manager_v1: a VM viewer / remote
+        // desktop can take every key while focused (FUNC-33).
+        let keyboard_shortcuts_inhibit_state =
+            smithay::wayland::keyboard_shortcuts_inhibit::KeyboardShortcutsInhibitState::new::<Self>(
+                &dh,
+            );
         let popups = PopupManager::default();
 
         // xdg-system-bell-v1: advertise it so clients defer their bell to us
@@ -774,6 +784,7 @@ impl AtlasState {
             loop_handle: event_loop.handle(),
             idle_notifier,
             idle_inhibit_manager,
+            keyboard_shortcuts_inhibit_state,
             idle_inhibitors: std::collections::HashSet::new(),
             x11_unmanaged: Vec::new(),
             seat,
@@ -1116,6 +1127,21 @@ impl AtlasState {
             return &g.layout;
         }
         self.active_plane_layout()
+    }
+
+    /// Whether the keyboard-focused surface holds an ACTIVE shortcuts
+    /// inhibitor (FUNC-33), so compositor binds should pass through to it.
+    /// Read per key event, before `KeyboardHandle::input`.
+    pub fn shortcuts_inhibited(&self) -> bool {
+        use smithay::wayland::keyboard_shortcuts_inhibit::KeyboardShortcutsInhibitorSeat;
+        use smithay::wayland::seat::WaylandFocus;
+        let Some(focus) = self.seat.get_keyboard().and_then(|k| k.current_focus()) else {
+            return false;
+        };
+        let Some(surface) = focus.wl_surface() else {
+            return false;
+        };
+        self.seat.keyboard_shortcuts_inhibitor_for_surface(&surface).is_some_and(|i| i.is_active())
     }
 
     /// Whether the active pointer constraint is a LOCK (cursor pinned). Checked

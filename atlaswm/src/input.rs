@@ -634,6 +634,9 @@ impl AtlasState {
                 let serial = SERIAL_COUNTER.next_serial();
                 let time = Event::time(&event);
                 let key_state = event.state();
+                // Read before `input()`: the focused client holds an active
+                // shortcuts inhibitor (VM / remote desktop, FUNC-33).
+                let inhibited = self.shortcuts_inhibited();
 
                 let action = self.seat.get_keyboard().unwrap().input::<SubmapInput, _>(
                     self,
@@ -649,6 +652,28 @@ impl AtlasState {
                         // (allowed_while_locked), so a stuck or crashed locker
                         // can always be escaped from another TTY.
                         if state.locked {
+                            if key_state == KeyState::Pressed {
+                                let raw = handle
+                                    .raw_latin_sym_or_raw_current_sym()
+                                    .unwrap_or_else(|| handle.modified_sym());
+                                if let Some(action) =
+                                    state.config.lookup_bind(modifiers, raw, state.is_session())
+                                {
+                                    if action.allowed_while_locked() {
+                                        return FilterResult::Intercept(SubmapInput::Action(
+                                            action,
+                                        ));
+                                    }
+                                }
+                            }
+                            return FilterResult::Forward;
+                        }
+                        // Shortcuts inhibited (FUNC-33): same rule as the lock
+                        // screen. Every key goes to the client except the binds
+                        // allowed while locked (VT switch), so the session can
+                        // always be escaped; a mouse click elsewhere also moves
+                        // focus away.
+                        if inhibited {
                             if key_state == KeyState::Pressed {
                                 let raw = handle
                                     .raw_latin_sym_or_raw_current_sym()
