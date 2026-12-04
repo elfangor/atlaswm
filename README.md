@@ -92,7 +92,7 @@ input {
 
 pan-step 200
 
-// Zoom ladder factors: descending, each in (0, 1]. Mod+z / zoom-out
+// Zoom ladder factors: descending, each in (0, 1]. Mod+z / view-zoom:out
 // steps down the list; fit-plane is always the last rung after these.
 zoom-steps 1.0 0.5
 
@@ -116,44 +116,44 @@ appearance {
 }
 
 binds {
-    "Mod+Return" "spawn-column"
-    "Mod+Shift+Return" "spawn-below"
-    "Mod+Ctrl+Return" "spawn-split-h"
-    "Mod+Ctrl+Shift+Return" "spawn-split-v"
-    "Mod+h" "focus-left"
-    "Mod+j" "focus-down"
-    "Mod+k" "focus-up"
-    "Mod+l" "focus-right"
-    "Mod+Shift+h" "move-left"
-    "Mod+Shift+j" "move-down"
-    "Mod+Shift+k" "move-up"
-    "Mod+Shift+l" "move-right"
-    "Mod+Ctrl+h" "pan-left"
-    "Mod+Ctrl+j" "pan-down"
-    "Mod+Ctrl+k" "pan-up"
-    "Mod+Ctrl+l" "pan-right"
-    "Mod+Ctrl+Shift+h" "eject-left"
-    "Mod+Ctrl+Shift+j" "eject-down"
-    "Mod+Ctrl+Shift+k" "eject-up"
-    "Mod+Ctrl+Shift+l" "eject-right"
-    "Mod+s" "cycle-width"
-    "Mod+Shift+s" "cycle-width-back"
-    "Mod+t" "toggle-tabs"
+    "Mod+Return" "terminal-spawn"
+    "Mod+Shift+Return" "terminal-spawn:below"
+    "Mod+Ctrl+Return" "terminal-spawn:split-h"
+    "Mod+Ctrl+Shift+Return" "terminal-spawn:split-v"
+    "Mod+h" "window-focus:left"
+    "Mod+j" "window-focus:down"
+    "Mod+k" "window-focus:up"
+    "Mod+l" "window-focus:right"
+    "Mod+Shift+h" "window-move:left"
+    "Mod+Shift+j" "window-move:down"
+    "Mod+Shift+k" "window-move:up"
+    "Mod+Shift+l" "window-move:right"
+    "Mod+Ctrl+h" "view-pan:left"
+    "Mod+Ctrl+j" "view-pan:down"
+    "Mod+Ctrl+k" "view-pan:up"
+    "Mod+Ctrl+l" "view-pan:right"
+    "Mod+Ctrl+Shift+h" "window-eject:left"
+    "Mod+Ctrl+Shift+j" "window-eject:down"
+    "Mod+Ctrl+Shift+k" "window-eject:up"
+    "Mod+Ctrl+Shift+l" "window-eject:right"
+    "Mod+s" "column-width-cycle"
+    "Mod+Shift+s" "column-width-cycle-back"
+    "Mod+t" "tabs-toggle"
     "Mod+Tab" "tab-next"
     "Mod+Shift+Tab" "tab-prev"
-    "Mod+z" "zoom-out"
-    "Mod+Shift+z" "zoom-in"
-    "Mod+space" "toggle-float"
-    "Mod+f" "fullscreen"
-    "Mod+q" "close"
-    "Mod+Shift+e" "quit"
+    "Mod+z" "view-zoom:out"
+    "Mod+Shift+z" "view-zoom:in"
+    "Mod+space" "window-float-toggle"
+    "Mod+f" "window-fullscreen-toggle"
+    "Mod+q" "window-close"
+    "Mod+Shift+e" "session-quit"
     "Mod+period" "plane-next"
     "Mod+comma" "plane-prev"
-    "Mod+w" "submap:pan"
-    "Mod+r" "submap:resize"
-    "Mod+o" "submap:planes"
+    "Mod+w" "submap-enter:pan"
+    "Mod+r" "submap-enter:resize"
+    "Mod+o" "submap-enter:planes"
     // Tags are free-form labels on windows. Bind whatever you use, e.g.:
-    //   "Mod+F1" "tag-toggle:work"
+    //   "Mod+F1" "window-tag-toggle:work"
     // (atlasctl action tag-toggle:work works too.)
     // Gather all windows with a tag into a temporary tiled view, e.g.:
     //   "Mod+F2" "gather-toggle:work"
@@ -166,21 +166,21 @@ binds {
 
 submaps {
     pan {
-        "h" "pan-left"
-        "j" "pan-down"
-        "k" "pan-up"
-        "l" "pan-right"
+        "h" "view-pan:left"
+        "j" "view-pan:down"
+        "k" "view-pan:up"
+        "l" "view-pan:right"
         "Escape" "submap-exit"
         "Return" "submap-exit"
     }
     resize {
-        "h" "shrink-x"
-        "l" "grow-x"
-        "j" "shrink-y"
-        "k" "grow-y"
-        "Shift+j" "shrink-row"
-        "Shift+k" "grow-row"
-        "s" "cycle-width"
+        "h" "window-width:shrink"
+        "l" "window-width:grow"
+        "j" "window-height:shrink"
+        "k" "window-height:grow"
+        "Shift+j" "row-height:shrink"
+        "Shift+k" "row-height:grow"
+        "s" "column-width-cycle"
         "Escape" "submap-exit"
         "Return" "submap-exit"
     }
@@ -200,7 +200,7 @@ submaps {
 ### Submaps
 
 Modal bind tables (Hyprland submaps / i3 modes). A bind with the
-`"submap:<name>"` action enters the mode; while it's active its table
+`"submap-enter:<name>"` action enters the mode; while it's active its table
 replaces the normal binds (typically bare keys — no chords), unbound keys
 are swallowed instead of reaching the focused app, and **Escape always
 exits — it cannot be rebound into a trap**. Try the default: `Mod+w`,
@@ -265,8 +265,8 @@ The rungs come from the `zoom-steps` config node — descending factors,
 each in (0, 1], at least one (fit-plane is always appended as the
 implicit last rung). Invalid lists are rejected like any config error:
 the previous config keeps running. Two more actions exist for binds
-and `atlasctl action`: `zoom-fit` (jump straight to fit-plane) and
-`zoom-reset` (jump to 100%). `atlasctl query viewport` reports the
+and `atlasctl action`: `view-zoom:fit` (jump straight to fit-plane) and
+`view-zoom:reset` (jump to 100%). `atlasctl query viewport` reports the
 current factor in its `zoom` field.
 
 ## Planes
@@ -394,10 +394,10 @@ them.
 Four verbs act on the **focused** window, all bindable and all
 invocable through `atlasctl action`:
 
-- `tag-toggle:<name>` — add `<name>` if absent, remove it if present.
-- `tag-add:<name>` / `tag-remove:<name>` — explicit set / unset (each a
+- `window-tag-toggle:<name>` — add `<name>` if absent, remove it if present.
+- `window-tag-add:<name>` / `window-tag-remove:<name>` — explicit set / unset (each a
   clean no-op if already in that state).
-- `tag-clear` — remove every tag from the window at once.
+- `window-tag-clear` — remove every tag from the window at once.
 
 Tag names are everything after the first `:`, trimmed of surrounding
 whitespace; an empty name is rejected.
@@ -408,11 +408,11 @@ The default config ships only a commented example:
 
 ```kdl
 // Tags are free-form labels on windows. Bind whatever you use, e.g.:
-//   "Mod+F1" "tag-toggle:work"
+//   "Mod+F1" "window-tag-toggle:work"
 // (atlasctl action tag-toggle:work works too.)
 ```
 
-So `"Mod+F1" "tag-toggle:work"` in your `binds` toggles `work` from the
+So `"Mod+F1" "window-tag-toggle:work"` in your `binds` toggles `work` from the
 keyboard, and `atlasctl action tag-toggle:work` does the same from a
 script.
 
@@ -426,7 +426,7 @@ script.
   `[]` for untagged), alongside the existing `plane` field.
 - The event stream gains a `tag` event —
   `{"event":"tag","id":N,"tag":"work","change":"added"}` (or
-  `"removed"`) on every mutation; `tag-clear` emits one `removed` per
+  `"removed"`) on every mutation; `window-tag-clear` emits one `removed` per
   tag it dropped. (Closing a window emits no per-tag events — the
   `window` `closed` event already says the window and its tags are
   gone.)
@@ -523,7 +523,7 @@ from any terminal inside the session, and from outside it after
 `export ATLASWM_SOCKET=…`. Three verbs:
 
 ```sh
-atlasctl action submap:resize   # dispatch any bindable action string
+atlasctl action submap-enter:resize   # dispatch any bindable action string
 atlasctl query windows | jq     # windows|focused|viewport|submap|mod|planes|tags|gather|summon|overview|version
 atlasctl subscribe              # stream events, one JSON object per line
 ```

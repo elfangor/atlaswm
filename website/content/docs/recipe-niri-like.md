@@ -24,7 +24,7 @@ horizontal: a long, scrollable run of columns.
 - **Focus that scrolls the viewport** — moving focus to an off-screen column
   pans to it (built in; no config needed).
 - **Pan in X** for free scrolling without moving focus.
-- **Column-width presets** (`cycle-width`) for niri's "set column width" feel.
+- **Column-width presets** (`column-width-cycle`) for niri's "set column width" feel.
 
 ## Config
 
@@ -36,31 +36,31 @@ mod "super"
 
 // Spawn into a new column to the right; stack vertically only when you ask.
 binds {
-    "Mod+Return" "spawn-column"
-    "Mod+Shift+Return" "spawn-below"
+    "Mod+Return" "terminal-spawn"
+    "Mod+Shift+Return" "terminal-spawn:below"
 
     // Move focus along the strip (scrolls the viewport to follow).
-    "Mod+h" "focus-left"
-    "Mod+l" "focus-right"
-    "Mod+k" "focus-up"
-    "Mod+j" "focus-down"
+    "Mod+h" "window-focus:left"
+    "Mod+l" "window-focus:right"
+    "Mod+k" "window-focus:up"
+    "Mod+j" "window-focus:down"
 
     // Carry the focused window along the strip.
-    "Mod+Shift+h" "move-left"
-    "Mod+Shift+l" "move-right"
+    "Mod+Shift+h" "window-move:left"
+    "Mod+Shift+l" "window-move:right"
 
     // Free-scroll the strip without moving focus.
-    "Mod+Ctrl+h" "pan-left"
-    "Mod+Ctrl+l" "pan-right"
+    "Mod+Ctrl+h" "view-pan:left"
+    "Mod+Ctrl+l" "view-pan:right"
 
     // niri-style column width: cycle the presets.
-    "Mod+s" "cycle-width"
-    "Mod+Shift+s" "cycle-width-back"
+    "Mod+s" "column-width-cycle"
+    "Mod+Shift+s" "column-width-cycle-back"
 
     // Snap a column to a fraction of the screen.
-    "Mod+u" "width-set:1/3"
-    "Mod+i" "width-set:2/3"
-    "Mod+p" "width-set:1"
+    "Mod+u" "column-width-set:1/3"
+    "Mod+i" "column-width-set:2/3"
+    "Mod+p" "column-width-set:1"
 }
 ```
 

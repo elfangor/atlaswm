@@ -65,7 +65,7 @@ binds {
     "Mod+Return" "spawn:wofi --show drun"
     // add new ones (these have no default — the action exists, the bind doesn't)
     "Mod+Print" "spawn:grim -g \"$(slurp)\" ~/shot.png"
-    "Mod+slash" "jump-to-window"
+    "Mod+slash" "window-jump"
     "Mod+1" "plane-switch:1"
     "Mod+2" "plane-switch:2"
 }
@@ -73,15 +73,15 @@ binds {
 
 The action string is the same vocabulary `atlasctl action` accepts — anything
 bindable is invocable from a script too. Actions that take an argument use a
-colon: `spawn:<cmd>`, `tag-toggle:<name>`, `plane-switch:<n>`,
-`width-set:<ratio>`, `mark-jump:<name>`. See
+colon: `spawn:<cmd>`, `window-tag-toggle:<name>`, `plane-switch:<n>`,
+`column-width-set:<ratio>`, `mark-jump:<name>`. See
 [Configuration](@/docs/configuration.md) and the config reference for the full
 list.
 
 ## Submaps
 
 A submap is a modal bind table (Hyprland submaps / i3 modes). A bind with the
-`"submap:<name>"` action enters the mode; while it's active **its table replaces
+`"submap-enter:<name>"` action enters the mode; while it's active **its table replaces
 the normal binds** (typically bare keys — no chords), unbound keys are swallowed
 instead of reaching the focused app, and **Escape always exits**. The shortcut
 that *entered* a submap also exits it (toggle), on top of Escape.
@@ -128,12 +128,12 @@ mode); the default is sticky.
 
 ```kdl
 binds {
-    "Mod+g" "submap:groups"
+    "Mod+g" "submap-enter:groups"
 }
 
 submaps {
     groups oneshot=#true {
-        "n" "spawn-new-group"
+        "n" "terminal-spawn:group"
         "l" "group-next"
         "h" "group-prev"
         "Escape" "submap-exit"

@@ -53,12 +53,12 @@ binds {
     "Mod+Shift+a" "anchor-set:hub"
 
     // Window marks: a mark submap to set, a jump submap to jump.
-    "Mod+m" "submap:mark"
-    "Mod+apostrophe" "submap:jump"
+    "Mod+m" "submap-enter:mark"
+    "Mod+apostrophe" "submap-enter:jump"
 
     // Zoom out to survey the whole map, back in to land.
-    "Mod+z" "zoom-out"
-    "Mod+Shift+z" "zoom-in"
+    "Mod+z" "view-zoom:out"
+    "Mod+Shift+z" "view-zoom:in"
 }
 
 submaps {

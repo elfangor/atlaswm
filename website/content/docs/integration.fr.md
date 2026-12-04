@@ -92,7 +92,7 @@ l'intérieur de la session, et depuis l'extérieur après `export ATLASWM_SOCKET
 Trois verbes :
 
 ```sh
-atlasctl action submap:resize   # déclenche n'importe quelle chaîne d'action assignable
+atlasctl action submap-enter:resize   # déclenche n'importe quelle chaîne d'action assignable
 atlasctl query windows | jq     # interrogation ponctuelle
 atlasctl subscribe              # diffuse les événements, un objet JSON par ligne
 ```

@@ -66,7 +66,7 @@ pan-step 200
 // in the gap).
 gaps 0
 
-// Zoom ladder factors: descending, each in (0, 1]. Mod+z / zoom-out
+// Zoom ladder factors: descending, each in (0, 1]. Mod+z / view-zoom:out
 // steps down the list; fit-plane is always the last rung after these.
 zoom-steps 1.0 0.5
 
@@ -113,7 +113,7 @@ appearance {
     // turns it off; it is drawn thicker than the focus border on purpose).
     resize-highlight "#e0af68"
     resize-highlight-width 4
-    // Jump-to-window label overlay (the "jump-to-window" bind). font "" = the
+    // Jump-to-window label overlay (the "window-jump" bind). font "" = the
     // bundled default; a path loads a TTF/OTF. label-keys = the alphabet
     // offered to on-screen windows, in order (all 26, azerty home row first).
     font ""
@@ -126,40 +126,40 @@ appearance {
 binds {
     // Bind a key to "none" to UNBIND it: the default (or an earlier) bind for
     // that key is dropped and the key does nothing (works in submaps too).
-    "Mod+Return" "spawn-column"
-    "Mod+Shift+Return" "spawn-below"
-    "Mod+Ctrl+Return" "spawn-split-h"
-    "Mod+Ctrl+Shift+Return" "spawn-split-v"
-    "Mod+h" "focus-left"
-    "Mod+j" "focus-down"
-    "Mod+k" "focus-up"
-    "Mod+l" "focus-right"
+    "Mod+Return" "terminal-spawn"
+    "Mod+Shift+Return" "terminal-spawn:below"
+    "Mod+Ctrl+Return" "terminal-spawn:split-h"
+    "Mod+Ctrl+Shift+Return" "terminal-spawn:split-v"
+    "Mod+h" "window-focus:left"
+    "Mod+j" "window-focus:down"
+    "Mod+k" "window-focus:up"
+    "Mod+l" "window-focus:right"
     // Jump focus to the first / last column of the row (no default bind):
-    // "Mod+Home" "focus-row-first"
-    // "Mod+End" "focus-row-last"
-    "Mod+Shift+h" "move-left"
-    "Mod+Shift+j" "move-down"
-    "Mod+Shift+k" "move-up"
-    "Mod+Shift+l" "move-right"
-    "Mod+Ctrl+h" "pan-left"
-    "Mod+Ctrl+j" "pan-down"
-    "Mod+Ctrl+k" "pan-up"
-    "Mod+Ctrl+l" "pan-right"
-    "Mod+Ctrl+Shift+h" "eject-left"
-    "Mod+Ctrl+Shift+j" "eject-down"
-    "Mod+Ctrl+Shift+k" "eject-up"
-    "Mod+Ctrl+Shift+l" "eject-right"
-    "Mod+s" "cycle-width"
-    "Mod+Shift+s" "cycle-width-back"
-    "Mod+t" "toggle-tabs"
+    // "Mod+Home" "window-focus:row-first"
+    // "Mod+End" "window-focus:row-last"
+    "Mod+Shift+h" "window-move:left"
+    "Mod+Shift+j" "window-move:down"
+    "Mod+Shift+k" "window-move:up"
+    "Mod+Shift+l" "window-move:right"
+    "Mod+Ctrl+h" "view-pan:left"
+    "Mod+Ctrl+j" "view-pan:down"
+    "Mod+Ctrl+k" "view-pan:up"
+    "Mod+Ctrl+l" "view-pan:right"
+    "Mod+Ctrl+Shift+h" "window-eject:left"
+    "Mod+Ctrl+Shift+j" "window-eject:down"
+    "Mod+Ctrl+Shift+k" "window-eject:up"
+    "Mod+Ctrl+Shift+l" "window-eject:right"
+    "Mod+s" "column-width-cycle"
+    "Mod+Shift+s" "column-width-cycle-back"
+    "Mod+t" "tabs-toggle"
     "Mod+Tab" "tab-next"
     "Mod+Shift+Tab" "tab-prev"
-    "Mod+z" "zoom-out"
-    "Mod+Shift+z" "zoom-in"
-    "Mod+space" "toggle-float"
-    "Mod+f" "fullscreen"
-    "Mod+q" "close"
-    "Mod+Shift+e" "quit"
+    "Mod+z" "view-zoom:out"
+    "Mod+Shift+z" "view-zoom:in"
+    "Mod+space" "window-float-toggle"
+    "Mod+f" "window-fullscreen-toggle"
+    "Mod+q" "window-close"
+    "Mod+Shift+e" "session-quit"
     // Switch virtual terminals (DRM session only; no-op nested).
     "Ctrl+Alt+F1" "vt-switch:1"
     "Ctrl+Alt+F2" "vt-switch:2"
@@ -167,29 +167,29 @@ binds {
     "Ctrl+Alt+F4" "vt-switch:4"
     "Ctrl+Alt+F5" "vt-switch:5"
     "Ctrl+Alt+F6" "vt-switch:6"
-    "Mod+w" "submap:pan"
-    "Mod+r" "submap:resize"
+    "Mod+w" "submap-enter:pan"
+    "Mod+r" "submap-enter:resize"
     "Mod+semicolon" "plane-next"
     "Mod+comma" "plane-prev"
-    "Mod+o" "submap:planes"
+    "Mod+o" "submap-enter:planes"
     // Launch an arbitrary command with "spawn:<command>" (run via sh -c, so
     // args/quoting/pipes work). App launcher, screenshot, lock, etc. — e.g.:
     //   "Mod+d" "spawn:wofi --show drun"
     //   "Mod+Print" "spawn:grim -g \"$(slurp)\" ~/shot.png"
     // Force-release a game's pointer lock (focus-change also frees it):
-    //   "Mod+Escape" "unlock-pointer"
-    // Snap the focused window to a fraction of the screen. width-set sizes the
-    // column, height-set the row; "1" = full (still tiled, not the Mod+f
-    // overlay). width-cycle/height-cycle step a sequence (nearest -> next):
-    //   "Mod+u" "width-set:1/3"
-    //   "Mod+i" "width-set:2/3"
-    //   "Mod+p" "width-set:1"
-    //   "Mod+g" "width-cycle:1/3,2/3,1"
-    //   "Mod+Shift+g" "width-cycle:1/4,2/4,3/4,1"
-    //   "Mod+y" "height-cycle:1/2,1"
+    //   "Mod+Escape" "pointer-unlock"
+    // Snap the focused window to a fraction of the screen. column-width-set sizes the
+    // column, row-height-set the row; "1" = full (still tiled, not the Mod+f
+    // overlay). column-width-cycle/row-height-cycle step a sequence (nearest -> next):
+    //   "Mod+u" "column-width-set:1/3"
+    //   "Mod+i" "column-width-set:2/3"
+    //   "Mod+p" "column-width-set:1"
+    //   "Mod+g" "column-width-cycle:1/3,2/3,1"
+    //   "Mod+Shift+g" "column-width-cycle:1/4,2/4,3/4,1"
+    //   "Mod+y" "row-height-cycle:1/2,1"
     // Tags are free-form labels on windows. Bind whatever you use, e.g.:
-    //   "Mod+F1" "tag-toggle:work"
-    // (atlasctl action tag-toggle:work works too.)
+    //   "Mod+F1" "window-tag-toggle:work"
+    // (atlasctl action window-tag-toggle:work works too.)
     // Gather all windows with a tag into a temporary tiled view, e.g.:
     //   "Mod+F2" "gather-toggle:work"
     // Summon a tag's windows as a floating overlay, e.g.:
@@ -198,23 +198,23 @@ binds {
     // past fit-plane (Mod+z). e.g.:
     //   "Mod+Shift+Tab" "overview-toggle"   // Mod+Shift+Tab is tab-prev by default
     // Per-plane overview: fit the whole current plane to the screen, one key to
-    // flip standard <-> fit (or the one-shot "zoom-fit" / "zoom-reset"), e.g.:
-    //   "Mod+Tab" "fit-toggle"        // Mod+Tab is tab-next by default
-    // Go back: focus-back jumps to the previously focused window (across
+    // flip standard <-> fit (or the one-shot "view-zoom:fit" / "view-zoom:reset"), e.g.:
+    //   "Mod+Tab" "view-fit-toggle"        // Mod+Tab is tab-next by default
+    // Go back: window-focus-back jumps to the previously focused window (across
     // planes; press again to return), plane-back to the previous plane, e.g.:
-    //   "Mod+BackSpace"       "focus-back"
+    //   "Mod+BackSpace"       "window-focus-back"
     //   "Mod+Shift+BackSpace" "plane-back"
     // A window that asks for attention (bell, a link opened from another app
-    // that isn't a hand-off) gets border-urgent; focus-urgent goes to the
+    // that isn't a hand-off) gets border-urgent; window-focus-urgent goes to the
     // oldest one, across planes and monitors, e.g.:
-    //   "Mod+u" "focus-urgent"
+    //   "Mod+u" "window-focus-urgent"
     // Select a screen/monitor (the cursor is NOT moved — only the active
     // context, so focus/spawn/pan/zoom act on that screen). The target is a
     // number counted left to right (then top to bottom), a direction
     // (left/right/up/down) or a connector name (DP-1), e.g.:
-    //   "Mod+Shift+1" "focus-output:1"   // NB on azerty the digit row needs the
+    //   "Mod+Shift+1" "output-focus:1"   // NB on azerty the digit row needs the
     //                                    // symbol name, e.g. "Mod+Shift+ampersand"
-    //   "Mod+Ctrl+l"  "focus-output:right"
+    //   "Mod+Ctrl+l"  "output-focus:right"
     // Send the focused window to the plane another screen shows (and follow
     // it), or to plane N:
     //   "Mod+Ctrl+Shift+l" "window-to-output:right"
@@ -222,24 +222,24 @@ binds {
     // Window marks (vim-style): a lowercase name is local (per-plane), an
     // UPPERCASE name is global (jumps across planes). No defaults; wire a set
     // submap + a jump submap, e.g.:
-    //   "Mod+m" "submap:mark"
-    //   "Mod+apostrophe" "submap:jump"
+    //   "Mod+m" "submap-enter:mark"
+    //   "Mod+apostrophe" "submap-enter:jump"
     // with: submaps { mark { "a" "mark-set:a" }  jump { "a" "mark-jump:a" } }
     // (mark-clear:<name> drops a mark.)
     // Jump-to-window: badge every on-screen window, press the letter to focus.
-    //   "Mod+slash" "jump-to-window"
-    // Disconnected groups: spawn-new-group starts a fresh tiled cluster at the
+    //   "Mod+slash" "window-jump"
+    // Disconnected groups: terminal-spawn:group starts a fresh tiled cluster at the
     // viewport top-left; group-next/group-prev switch between clusters. Move the
     // whole focused group to another plane with group-to-plane-next /
     // group-to-plane-prev / group-to-plane:<n> (follows it), or tag every window
     // in the group at once with group-tag-toggle:<name> / group-tag-add:<name> /
     // group-tag-remove:<name> / group-tag-clear. Pairs well with a one-shot
     // submap, e.g.:
-    //   "Mod+g" "submap:groups"
-    // with: submaps { groups oneshot=#true { "n" "spawn-new-group"; "l" "group-next"; "h" "group-prev"; "L" "group-to-plane-next"; "H" "group-to-plane-prev"; "t" "group-tag-toggle:work" } }
+    //   "Mod+g" "submap-enter:groups"
+    // with: submaps { groups oneshot=#true { "n" "terminal-spawn:group"; "l" "group-next"; "h" "group-prev"; "L" "group-to-plane-next"; "H" "group-to-plane-prev"; "t" "group-tag-toggle:work" } }
 }
 
-// Modal keybind tables. Enter with the "submap:<name>" action; Escape
+// Modal keybind tables. Enter with the "submap-enter:<name>" action; Escape
 // always exits, even when unbound. While a submap is active, its binds
 // replace the normal ones and unbound keys are swallowed. The shortcut that
 // ENTERS a submap also exits it (toggle), on top of Escape. Add `oneshot=#true`
@@ -247,21 +247,21 @@ binds {
 // oneshot=#true { ... }`); the default is sticky.
 submaps {
     pan {
-        "h" "pan-left"
-        "j" "pan-down"
-        "k" "pan-up"
-        "l" "pan-right"
+        "h" "view-pan:left"
+        "j" "view-pan:down"
+        "k" "view-pan:up"
+        "l" "view-pan:right"
         "Escape" "submap-exit"
         "Return" "submap-exit"
     }
     resize {
-        "h" "shrink-x"
-        "l" "grow-x"
-        "j" "shrink-y"
-        "k" "grow-y"
-        "Shift+j" "shrink-row"
-        "Shift+k" "grow-row"
-        "s" "cycle-width"
+        "h" "window-width:shrink"
+        "l" "window-width:grow"
+        "j" "window-height:shrink"
+        "k" "window-height:grow"
+        "Shift+j" "row-height:shrink"
+        "Shift+k" "row-height:grow"
+        "s" "column-width-cycle"
         "Escape" "submap-exit"
         "Return" "submap-exit"
     }

@@ -68,7 +68,7 @@ binds {
     "Mod+Return" "spawn:wofi --show drun"
     // en ajouter de nouveaux (sans valeur par défaut — l'action existe, pas le raccourci)
     "Mod+Print" "spawn:grim -g \"$(slurp)\" ~/shot.png"
-    "Mod+slash" "jump-to-window"
+    "Mod+slash" "window-jump"
     "Mod+1" "plane-switch:1"
     "Mod+2" "plane-switch:2"
 }
@@ -77,14 +77,14 @@ binds {
 La chaîne d'action est le même vocabulaire qu'accepte `atlasctl action` — tout ce
 qui est assignable à un raccourci est aussi invocable depuis un script. Les actions
 qui prennent un argument utilisent un deux-points : `spawn:<cmd>`,
-`tag-toggle:<name>`, `plane-switch:<n>`, `width-set:<ratio>`, `mark-jump:<name>`.
+`window-tag-toggle:<name>`, `plane-switch:<n>`, `column-width-set:<ratio>`, `mark-jump:<name>`.
 Voir [Configuration](@/docs/configuration.md) et la référence de configuration pour
 la liste complète.
 
 ## Sous-modes
 
 Un sous-mode est une table de raccourcis modale (sous-modes Hyprland / modes i3).
-Un raccourci avec l'action `"submap:<name>"` entre dans le mode ; tant qu'il est
+Un raccourci avec l'action `"submap-enter:<name>"` entre dans le mode ; tant qu'il est
 actif **sa table remplace les raccourcis normaux** (typiquement des touches simples
 — pas d'accords), les touches non assignées sont absorbées au lieu d'atteindre
 l'application ciblée, et **Escape quitte toujours**. Le raccourci qui a *fait
@@ -134,12 +134,12 @@ puis dégager ») ; par défaut, un sous-mode est persistant.
 
 ```kdl
 binds {
-    "Mod+g" "submap:groups"
+    "Mod+g" "submap-enter:groups"
 }
 
 submaps {
     groups oneshot=#true {
-        "n" "spawn-new-group"
+        "n" "terminal-spawn:group"
         "l" "group-next"
         "h" "group-prev"
         "Escape" "submap-exit"

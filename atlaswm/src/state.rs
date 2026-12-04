@@ -1738,7 +1738,7 @@ impl AtlasState {
         let prev = self.active_output;
         self.active_output = self.outputs[idx].id;
         if self.trace.is_enabled() {
-            self.trace.log(&format!("focus-output -> output {idx}"));
+            self.trace.log(&format!("output-focus -> output {idx}"));
         }
         // Crossing to a monitor showing a DIFFERENT plane makes that plane
         // active (keyboard verbs act on it) and re-maps the Space. No-op when
@@ -3919,7 +3919,7 @@ impl AtlasState {
             return;
         };
         if self.trace.is_enabled() {
-            self.trace.log(&format!("focus-window {}", id.raw()));
+            self.trace.log(&format!("window-focus-id {}", id.raw()));
         }
         // Capture the view the glide eases FROM, BEFORE moving it, so the jump
         // GLIDES instead of snapping (the capture→apply→animate pattern of the

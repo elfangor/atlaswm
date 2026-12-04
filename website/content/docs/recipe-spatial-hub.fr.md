@@ -57,12 +57,12 @@ binds {
     "Mod+Shift+a" "anchor-set:hub"
 
     // Marques de fenêtre : un sous-mode « mark » pour poser, un sous-mode « jump » pour sauter.
-    "Mod+m" "submap:mark"
-    "Mod+apostrophe" "submap:jump"
+    "Mod+m" "submap-enter:mark"
+    "Mod+apostrophe" "submap-enter:jump"
 
     // Dézoome pour survoler toute la carte, re-zoome pour atterrir.
-    "Mod+z" "zoom-out"
-    "Mod+Shift+z" "zoom-in"
+    "Mod+z" "view-zoom:out"
+    "Mod+Shift+z" "view-zoom:in"
 }
 
 submaps {

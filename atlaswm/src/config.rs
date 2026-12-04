@@ -158,7 +158,7 @@ pan-step 200
 // in the gap).
 gaps 0
 
-// Zoom ladder factors: descending, each in (0, 1]. Mod+z / zoom-out
+// Zoom ladder factors: descending, each in (0, 1]. Mod+z / view-zoom:out
 // steps down the list; fit-plane is always the last rung after these.
 zoom-steps 1.0 0.5
 
@@ -205,7 +205,7 @@ appearance {
     // turns it off; it is drawn thicker than the focus border on purpose).
     resize-highlight "#e0af68"
     resize-highlight-width 4
-    // Jump-to-window label overlay (the "jump-to-window" bind). font "" = the
+    // Jump-to-window label overlay (the "window-jump" bind). font "" = the
     // bundled default; a path loads a TTF/OTF. label-keys = the alphabet
     // offered to on-screen windows, in order (all 26, azerty home row first).
     font ""
@@ -218,40 +218,40 @@ appearance {
 binds {
     // Bind a key to "none" to UNBIND it: the default (or an earlier) bind for
     // that key is dropped and the key does nothing (works in submaps too).
-    "Mod+Return" "spawn-column"
-    "Mod+Shift+Return" "spawn-below"
-    "Mod+Ctrl+Return" "spawn-split-h"
-    "Mod+Ctrl+Shift+Return" "spawn-split-v"
-    "Mod+h" "focus-left"
-    "Mod+j" "focus-down"
-    "Mod+k" "focus-up"
-    "Mod+l" "focus-right"
+    "Mod+Return" "terminal-spawn"
+    "Mod+Shift+Return" "terminal-spawn:below"
+    "Mod+Ctrl+Return" "terminal-spawn:split-h"
+    "Mod+Ctrl+Shift+Return" "terminal-spawn:split-v"
+    "Mod+h" "window-focus:left"
+    "Mod+j" "window-focus:down"
+    "Mod+k" "window-focus:up"
+    "Mod+l" "window-focus:right"
     // Jump focus to the first / last column of the row (no default bind):
-    // "Mod+Home" "focus-row-first"
-    // "Mod+End" "focus-row-last"
-    "Mod+Shift+h" "move-left"
-    "Mod+Shift+j" "move-down"
-    "Mod+Shift+k" "move-up"
-    "Mod+Shift+l" "move-right"
-    "Mod+Ctrl+h" "pan-left"
-    "Mod+Ctrl+j" "pan-down"
-    "Mod+Ctrl+k" "pan-up"
-    "Mod+Ctrl+l" "pan-right"
-    "Mod+Ctrl+Shift+h" "eject-left"
-    "Mod+Ctrl+Shift+j" "eject-down"
-    "Mod+Ctrl+Shift+k" "eject-up"
-    "Mod+Ctrl+Shift+l" "eject-right"
-    "Mod+s" "cycle-width"
-    "Mod+Shift+s" "cycle-width-back"
-    "Mod+t" "toggle-tabs"
+    // "Mod+Home" "window-focus:row-first"
+    // "Mod+End" "window-focus:row-last"
+    "Mod+Shift+h" "window-move:left"
+    "Mod+Shift+j" "window-move:down"
+    "Mod+Shift+k" "window-move:up"
+    "Mod+Shift+l" "window-move:right"
+    "Mod+Ctrl+h" "view-pan:left"
+    "Mod+Ctrl+j" "view-pan:down"
+    "Mod+Ctrl+k" "view-pan:up"
+    "Mod+Ctrl+l" "view-pan:right"
+    "Mod+Ctrl+Shift+h" "window-eject:left"
+    "Mod+Ctrl+Shift+j" "window-eject:down"
+    "Mod+Ctrl+Shift+k" "window-eject:up"
+    "Mod+Ctrl+Shift+l" "window-eject:right"
+    "Mod+s" "column-width-cycle"
+    "Mod+Shift+s" "column-width-cycle-back"
+    "Mod+t" "tabs-toggle"
     "Mod+Tab" "tab-next"
     "Mod+Shift+Tab" "tab-prev"
-    "Mod+z" "zoom-out"
-    "Mod+Shift+z" "zoom-in"
-    "Mod+space" "toggle-float"
-    "Mod+f" "fullscreen"
-    "Mod+q" "close"
-    "Mod+Shift+e" "quit"
+    "Mod+z" "view-zoom:out"
+    "Mod+Shift+z" "view-zoom:in"
+    "Mod+space" "window-float-toggle"
+    "Mod+f" "window-fullscreen-toggle"
+    "Mod+q" "window-close"
+    "Mod+Shift+e" "session-quit"
     // Switch virtual terminals (DRM session only; no-op nested).
     "Ctrl+Alt+F1" "vt-switch:1"
     "Ctrl+Alt+F2" "vt-switch:2"
@@ -259,29 +259,29 @@ binds {
     "Ctrl+Alt+F4" "vt-switch:4"
     "Ctrl+Alt+F5" "vt-switch:5"
     "Ctrl+Alt+F6" "vt-switch:6"
-    "Mod+w" "submap:pan"
-    "Mod+r" "submap:resize"
+    "Mod+w" "submap-enter:pan"
+    "Mod+r" "submap-enter:resize"
     "Mod+semicolon" "plane-next"
     "Mod+comma" "plane-prev"
-    "Mod+o" "submap:planes"
+    "Mod+o" "submap-enter:planes"
     // Launch an arbitrary command with "spawn:<command>" (run via sh -c, so
     // args/quoting/pipes work). App launcher, screenshot, lock, etc. — e.g.:
     //   "Mod+d" "spawn:wofi --show drun"
     //   "Mod+Print" "spawn:grim -g \"$(slurp)\" ~/shot.png"
     // Force-release a game's pointer lock (focus-change also frees it):
-    //   "Mod+Escape" "unlock-pointer"
-    // Snap the focused window to a fraction of the screen. width-set sizes the
-    // column, height-set the row; "1" = full (still tiled, not the Mod+f
-    // overlay). width-cycle/height-cycle step a sequence (nearest -> next):
-    //   "Mod+u" "width-set:1/3"
-    //   "Mod+i" "width-set:2/3"
-    //   "Mod+p" "width-set:1"
-    //   "Mod+g" "width-cycle:1/3,2/3,1"
-    //   "Mod+Shift+g" "width-cycle:1/4,2/4,3/4,1"
-    //   "Mod+y" "height-cycle:1/2,1"
+    //   "Mod+Escape" "pointer-unlock"
+    // Snap the focused window to a fraction of the screen. column-width-set sizes the
+    // column, row-height-set the row; "1" = full (still tiled, not the Mod+f
+    // overlay). column-width-cycle/row-height-cycle step a sequence (nearest -> next):
+    //   "Mod+u" "column-width-set:1/3"
+    //   "Mod+i" "column-width-set:2/3"
+    //   "Mod+p" "column-width-set:1"
+    //   "Mod+g" "column-width-cycle:1/3,2/3,1"
+    //   "Mod+Shift+g" "column-width-cycle:1/4,2/4,3/4,1"
+    //   "Mod+y" "row-height-cycle:1/2,1"
     // Tags are free-form labels on windows. Bind whatever you use, e.g.:
-    //   "Mod+F1" "tag-toggle:work"
-    // (atlasctl action tag-toggle:work works too.)
+    //   "Mod+F1" "window-tag-toggle:work"
+    // (atlasctl action window-tag-toggle:work works too.)
     // Gather all windows with a tag into a temporary tiled view, e.g.:
     //   "Mod+F2" "gather-toggle:work"
     // Summon a tag's windows as a floating overlay, e.g.:
@@ -290,23 +290,23 @@ binds {
     // past fit-plane (Mod+z). e.g.:
     //   "Mod+Shift+Tab" "overview-toggle"   // Mod+Shift+Tab is tab-prev by default
     // Per-plane overview: fit the whole current plane to the screen, one key to
-    // flip standard <-> fit (or the one-shot "zoom-fit" / "zoom-reset"), e.g.:
-    //   "Mod+Tab" "fit-toggle"        // Mod+Tab is tab-next by default
-    // Go back: focus-back jumps to the previously focused window (across
+    // flip standard <-> fit (or the one-shot "view-zoom:fit" / "view-zoom:reset"), e.g.:
+    //   "Mod+Tab" "view-fit-toggle"        // Mod+Tab is tab-next by default
+    // Go back: window-focus-back jumps to the previously focused window (across
     // planes; press again to return), plane-back to the previous plane, e.g.:
-    //   "Mod+BackSpace"       "focus-back"
+    //   "Mod+BackSpace"       "window-focus-back"
     //   "Mod+Shift+BackSpace" "plane-back"
     // A window that asks for attention (bell, a link opened from another app
-    // that isn't a hand-off) gets border-urgent; focus-urgent goes to the
+    // that isn't a hand-off) gets border-urgent; window-focus-urgent goes to the
     // oldest one, across planes and monitors, e.g.:
-    //   "Mod+u" "focus-urgent"
+    //   "Mod+u" "window-focus-urgent"
     // Select a screen/monitor (the cursor is NOT moved — only the active
     // context, so focus/spawn/pan/zoom act on that screen). The target is a
     // number counted left to right (then top to bottom), a direction
     // (left/right/up/down) or a connector name (DP-1), e.g.:
-    //   "Mod+Shift+1" "focus-output:1"   // NB on azerty the digit row needs the
+    //   "Mod+Shift+1" "output-focus:1"   // NB on azerty the digit row needs the
     //                                    // symbol name, e.g. "Mod+Shift+ampersand"
-    //   "Mod+Ctrl+l"  "focus-output:right"
+    //   "Mod+Ctrl+l"  "output-focus:right"
     // Send the focused window to the plane another screen shows (and follow
     // it), or to plane N:
     //   "Mod+Ctrl+Shift+l" "window-to-output:right"
@@ -314,24 +314,24 @@ binds {
     // Window marks (vim-style): a lowercase name is local (per-plane), an
     // UPPERCASE name is global (jumps across planes). No defaults; wire a set
     // submap + a jump submap, e.g.:
-    //   "Mod+m" "submap:mark"
-    //   "Mod+apostrophe" "submap:jump"
+    //   "Mod+m" "submap-enter:mark"
+    //   "Mod+apostrophe" "submap-enter:jump"
     // with: submaps { mark { "a" "mark-set:a" }  jump { "a" "mark-jump:a" } }
     // (mark-clear:<name> drops a mark.)
     // Jump-to-window: badge every on-screen window, press the letter to focus.
-    //   "Mod+slash" "jump-to-window"
-    // Disconnected groups: spawn-new-group starts a fresh tiled cluster at the
+    //   "Mod+slash" "window-jump"
+    // Disconnected groups: terminal-spawn:group starts a fresh tiled cluster at the
     // viewport top-left; group-next/group-prev switch between clusters. Move the
     // whole focused group to another plane with group-to-plane-next /
     // group-to-plane-prev / group-to-plane:<n> (follows it), or tag every window
     // in the group at once with group-tag-toggle:<name> / group-tag-add:<name> /
     // group-tag-remove:<name> / group-tag-clear. Pairs well with a one-shot
     // submap, e.g.:
-    //   "Mod+g" "submap:groups"
-    // with: submaps { groups oneshot=#true { "n" "spawn-new-group"; "l" "group-next"; "h" "group-prev"; "L" "group-to-plane-next"; "H" "group-to-plane-prev"; "t" "group-tag-toggle:work" } }
+    //   "Mod+g" "submap-enter:groups"
+    // with: submaps { groups oneshot=#true { "n" "terminal-spawn:group"; "l" "group-next"; "h" "group-prev"; "L" "group-to-plane-next"; "H" "group-to-plane-prev"; "t" "group-tag-toggle:work" } }
 }
 
-// Modal keybind tables. Enter with the "submap:<name>" action; Escape
+// Modal keybind tables. Enter with the "submap-enter:<name>" action; Escape
 // always exits, even when unbound. While a submap is active, its binds
 // replace the normal ones and unbound keys are swallowed. The shortcut that
 // ENTERS a submap also exits it (toggle), on top of Escape. Add `oneshot=#true`
@@ -339,21 +339,21 @@ binds {
 // oneshot=#true { ... }`); the default is sticky.
 submaps {
     pan {
-        "h" "pan-left"
-        "j" "pan-down"
-        "k" "pan-up"
-        "l" "pan-right"
+        "h" "view-pan:left"
+        "j" "view-pan:down"
+        "k" "view-pan:up"
+        "l" "view-pan:right"
         "Escape" "submap-exit"
         "Return" "submap-exit"
     }
     resize {
-        "h" "shrink-x"
-        "l" "grow-x"
-        "j" "shrink-y"
-        "k" "grow-y"
-        "Shift+j" "shrink-row"
-        "Shift+k" "grow-row"
-        "s" "cycle-width"
+        "h" "window-width:shrink"
+        "l" "window-width:grow"
+        "j" "window-height:shrink"
+        "k" "window-height:grow"
+        "Shift+j" "row-height:shrink"
+        "Shift+k" "row-height:grow"
+        "s" "column-width-cycle"
         "Escape" "submap-exit"
         "Return" "submap-exit"
     }
@@ -1788,7 +1788,9 @@ impl Config {
         for bind in all_binds_iter {
             if let KeyAction::Submap(ref name) = bind.action {
                 if !known_names.contains(&name.as_str()) {
-                    return Err(format!("action \"submap:{name}\" references an undefined submap"));
+                    return Err(format!(
+                        "action \"submap-enter:{name}\" references an undefined submap"
+                    ));
                 }
             }
         }
@@ -1975,61 +1977,74 @@ pub(crate) fn parse_key_pattern(s: &str) -> Result<KeyPattern, String> {
 
 pub(crate) fn parse_action(s: &str, pan_step: i32) -> Result<KeyAction, String> {
     Ok(match s {
-        "spawn-column" => KeyAction::Spawn { mode: InsertMode::Column },
-        "spawn-below" => KeyAction::Spawn { mode: InsertMode::Below },
-        "spawn-split-h" => KeyAction::Spawn { mode: InsertMode::SplitH },
-        "spawn-split-v" => KeyAction::Spawn { mode: InsertMode::SplitV },
-        "spawn-new-group" => KeyAction::SpawnNewGroup,
+        // Verbs are `noun-verb[:arg]` (2026-12-04 rename, no aliases).
+        "terminal-spawn" => KeyAction::Spawn { mode: InsertMode::Column },
+        other if other.starts_with("terminal-spawn:") => {
+            match verb_arg(other, "terminal-spawn:")?.as_str() {
+                "below" => KeyAction::Spawn { mode: InsertMode::Below },
+                "split-h" => KeyAction::Spawn { mode: InsertMode::SplitH },
+                "split-v" => KeyAction::Spawn { mode: InsertMode::SplitV },
+                "group" => KeyAction::SpawnNewGroup,
+                arg => {
+                    return Err(format!(
+                        "terminal-spawn: unknown placement {arg:?} (below/split-h/split-v/group)"
+                    ))
+                }
+            }
+        }
         // `spawn:<command>` launches an arbitrary command line (via `sh -c`):
         // app launchers, screenshots, lock screen, etc. Everything after the
         // colon is the command (args and quoting allowed).
         other if other.starts_with("spawn:") => KeyAction::SpawnCmd(verb_arg(other, "spawn:")?),
-        "focus-left" => KeyAction::Focus(Dir::Left),
-        "focus-down" => KeyAction::Focus(Dir::Down),
-        "focus-up" => KeyAction::Focus(Dir::Up),
-        "focus-right" => KeyAction::Focus(Dir::Right),
-        "focus-row-first" => KeyAction::FocusRowFirst,
-        "focus-row-last" => KeyAction::FocusRowLast,
-        "move-left" => KeyAction::Move(Dir::Left),
-        "move-down" => KeyAction::Move(Dir::Down),
-        "move-up" => KeyAction::Move(Dir::Up),
-        "move-right" => KeyAction::Move(Dir::Right),
-        "pan-left" => KeyAction::Pan(-pan_step, 0),
-        "pan-down" => KeyAction::Pan(0, pan_step),
-        "pan-up" => KeyAction::Pan(0, -pan_step),
-        "pan-right" => KeyAction::Pan(pan_step, 0),
-        "eject-left" => KeyAction::Eject(Dir::Left),
-        "eject-down" => KeyAction::Eject(Dir::Down),
-        "eject-up" => KeyAction::Eject(Dir::Up),
-        "eject-right" => KeyAction::Eject(Dir::Right),
-        "cycle-width" => KeyAction::CycleWidth(true),
-        "cycle-width-back" => KeyAction::CycleWidth(false),
-        "grow-x" => KeyAction::ResizeX(true),
-        "shrink-x" => KeyAction::ResizeX(false),
-        "grow-y" => KeyAction::ResizeY(true),
-        "shrink-y" => KeyAction::ResizeY(false),
-        "grow-row" => KeyAction::ResizeRow(true),
-        "shrink-row" => KeyAction::ResizeRow(false),
-        "zoom-out" => KeyAction::ZoomLadder(true),
-        "zoom-in" => KeyAction::ZoomLadder(false),
-        "zoom-fit" => KeyAction::ZoomFit,
-        "zoom-reset" => KeyAction::ZoomReset,
-        "fit-toggle" => KeyAction::FitToggle,
-        "toggle-tabs" => KeyAction::ToggleTabs,
+        other if other.starts_with("window-focus:") => {
+            match verb_arg(other, "window-focus:")?.as_str() {
+                "row-first" => KeyAction::FocusRowFirst,
+                "row-last" => KeyAction::FocusRowLast,
+                d => KeyAction::Focus(dir_arg("window-focus", d)?),
+            }
+        }
+        other if other.starts_with("window-move:") => {
+            KeyAction::Move(dir_arg("window-move", &verb_arg(other, "window-move:")?)?)
+        }
+        other if other.starts_with("window-eject:") => {
+            KeyAction::Eject(dir_arg("window-eject", &verb_arg(other, "window-eject:")?)?)
+        }
+        other if other.starts_with("view-pan:") => {
+            match dir_arg("view-pan", &verb_arg(other, "view-pan:")?)? {
+                Dir::Left => KeyAction::Pan(-pan_step, 0),
+                Dir::Right => KeyAction::Pan(pan_step, 0),
+                Dir::Up => KeyAction::Pan(0, -pan_step),
+                Dir::Down => KeyAction::Pan(0, pan_step),
+            }
+        }
+        other if other.starts_with("view-zoom:") => match verb_arg(other, "view-zoom:")?.as_str() {
+            "out" => KeyAction::ZoomLadder(true),
+            "in" => KeyAction::ZoomLadder(false),
+            "fit" => KeyAction::ZoomFit,
+            "reset" => KeyAction::ZoomReset,
+            arg => return Err(format!("view-zoom: unknown {arg:?} (in/out/fit/reset)")),
+        },
+        "view-fit-toggle" => KeyAction::FitToggle,
+        "column-width-cycle" => KeyAction::CycleWidth(true),
+        "column-width-cycle-back" => KeyAction::CycleWidth(false),
+        other if other.starts_with("window-width:") => KeyAction::ResizeX(grow_arg(other)?),
+        other if other.starts_with("window-height:") => KeyAction::ResizeY(grow_arg(other)?),
+        other if other.starts_with("row-height:") => KeyAction::ResizeRow(grow_arg(other)?),
+        "tabs-toggle" => KeyAction::ToggleTabs,
         "tab-next" => KeyAction::TabCycle(true),
         "tab-prev" => KeyAction::TabCycle(false),
-        "toggle-float" => KeyAction::ToggleFloat,
-        "fullscreen" => KeyAction::ToggleFullscreen,
-        "maximize" => KeyAction::Maximize,
-        "close" => KeyAction::Close,
-        "quit" => KeyAction::Quit,
+        "window-float-toggle" => KeyAction::ToggleFloat,
+        "window-fullscreen-toggle" => KeyAction::ToggleFullscreen,
+        "window-maximize" => KeyAction::Maximize,
+        "window-close" => KeyAction::Close,
+        "session-quit" => KeyAction::Quit,
         "submap-exit" => KeyAction::SubmapExit,
         "group-next" => KeyAction::GroupNext,
         "group-prev" => KeyAction::GroupPrev,
         "plane-next" => KeyAction::PlaneNext,
         "plane-back" => KeyAction::PlaneBack,
-        "focus-back" => KeyAction::FocusBack,
-        "focus-urgent" => KeyAction::FocusUrgent,
+        "window-focus-back" => KeyAction::FocusBack,
+        "window-focus-urgent" => KeyAction::FocusUrgent,
         "plane-prev" => KeyAction::PlanePrev,
         "plane-create" => KeyAction::PlaneCreate,
         "plane-close" => KeyAction::PlaneClose,
@@ -2088,9 +2103,9 @@ pub(crate) fn parse_action(s: &str, pan_step: i32) -> Result<KeyAction, String> 
         }
         // A spatial number, a direction or a connector name. No max or name
         // check: outputs are runtime, so the handler no-ops a miss.
-        other if other.starts_with("focus-output:") => KeyAction::FocusOutput(
-            crate::output_target::OutputTarget::parse(&other["focus-output:".len()..])
-                .map_err(|e| format!("focus-output: {e}"))?,
+        other if other.starts_with("output-focus:") => KeyAction::FocusOutput(
+            crate::output_target::OutputTarget::parse(&other["output-focus:".len()..])
+                .map_err(|e| format!("output-focus: {e}"))?,
         ),
         other if other.starts_with("window-to-output:") => KeyAction::WindowToOutput(
             crate::output_target::OutputTarget::parse(&other["window-to-output:".len()..])
@@ -2108,20 +2123,22 @@ pub(crate) fn parse_action(s: &str, pan_step: i32) -> Result<KeyAction, String> 
             }
             KeyAction::WindowToPlane(n)
         }
-        other if other.starts_with("submap:") => {
-            let name = &other["submap:".len()..];
+        other if other.starts_with("submap-enter:") => {
+            let name = &other["submap-enter:".len()..];
             if name.is_empty() {
-                return Err("submap: missing a name after the colon".into());
+                return Err("submap-enter: missing a name after the colon".into());
             }
             KeyAction::Submap(name.to_owned())
         }
-        "tag-clear" => KeyAction::TagClear,
-        other if other.starts_with("tag-toggle:") => {
-            KeyAction::TagToggle(verb_arg(other, "tag-toggle:")?)
+        "window-tag-clear" => KeyAction::TagClear,
+        other if other.starts_with("window-tag-toggle:") => {
+            KeyAction::TagToggle(verb_arg(other, "window-tag-toggle:")?)
         }
-        other if other.starts_with("tag-add:") => KeyAction::TagAdd(verb_arg(other, "tag-add:")?),
-        other if other.starts_with("tag-remove:") => {
-            KeyAction::TagRemove(verb_arg(other, "tag-remove:")?)
+        other if other.starts_with("window-tag-add:") => {
+            KeyAction::TagAdd(verb_arg(other, "window-tag-add:")?)
+        }
+        other if other.starts_with("window-tag-remove:") => {
+            KeyAction::TagRemove(verb_arg(other, "window-tag-remove:")?)
         }
         other if other.starts_with("anchor-set:") => {
             KeyAction::AnchorSet(verb_arg(other, "anchor-set:")?)
@@ -2141,19 +2158,19 @@ pub(crate) fn parse_action(s: &str, pan_step: i32) -> Result<KeyAction, String> 
             KeyAction::SummonToggle(verb_arg(other, "summon-toggle:")?)
         }
         "overview-toggle" => KeyAction::OverviewToggle,
-        "jump-to-window" => KeyAction::JumpToWindow,
-        "unlock-pointer" => KeyAction::UnlockPointer,
-        other if other.starts_with("width-set:") => {
-            KeyAction::WidthSet(parse_ratio(&verb_arg(other, "width-set:")?)?)
+        "window-jump" => KeyAction::JumpToWindow,
+        "pointer-unlock" => KeyAction::UnlockPointer,
+        other if other.starts_with("column-width-set:") => {
+            KeyAction::WidthSet(parse_ratio(&verb_arg(other, "column-width-set:")?)?)
         }
-        other if other.starts_with("height-set:") => {
-            KeyAction::HeightSet(parse_ratio(&verb_arg(other, "height-set:")?)?)
+        other if other.starts_with("row-height-set:") => {
+            KeyAction::HeightSet(parse_ratio(&verb_arg(other, "row-height-set:")?)?)
         }
-        other if other.starts_with("width-cycle:") => {
-            KeyAction::WidthCycle(parse_ratio_list(&verb_arg(other, "width-cycle:")?)?)
+        other if other.starts_with("column-width-cycle:") => {
+            KeyAction::WidthCycle(parse_ratio_list(&verb_arg(other, "column-width-cycle:")?)?)
         }
-        other if other.starts_with("height-cycle:") => {
-            KeyAction::HeightCycle(parse_ratio_list(&verb_arg(other, "height-cycle:")?)?)
+        other if other.starts_with("row-height-cycle:") => {
+            KeyAction::HeightCycle(parse_ratio_list(&verb_arg(other, "row-height-cycle:")?)?)
         }
         other if other.starts_with("mark-set:") => {
             KeyAction::MarkSet(verb_arg(other, "mark-set:")?)
@@ -2164,11 +2181,11 @@ pub(crate) fn parse_action(s: &str, pan_step: i32) -> Result<KeyAction, String> 
         other if other.starts_with("mark-clear:") => {
             KeyAction::MarkClear(verb_arg(other, "mark-clear:")?)
         }
-        other if other.starts_with("focus-window:") => {
-            let id: u64 = other["focus-window:".len()..]
+        other if other.starts_with("window-focus-id:") => {
+            let id: u64 = other["window-focus-id:".len()..]
                 .trim()
                 .parse()
-                .map_err(|_| format!("focus-window: expected a window id, got {other:?}"))?;
+                .map_err(|_| format!("window-focus-id: expected a window id, got {other:?}"))?;
             KeyAction::FocusWindow(id)
         }
         other => return Err(format!("unknown action {other:?}")),
@@ -2182,6 +2199,28 @@ fn verb_arg(action: &str, prefix: &str) -> Result<String, String> {
         return Err(format!("{prefix}<name>: name must not be empty"));
     }
     Ok(name.to_string())
+}
+
+/// A direction argument (`window-focus:left`, `view-pan:up`, …).
+fn dir_arg(verb: &str, arg: &str) -> Result<Dir, String> {
+    match arg {
+        "left" => Ok(Dir::Left),
+        "right" => Ok(Dir::Right),
+        "up" => Ok(Dir::Up),
+        "down" => Ok(Dir::Down),
+        other => Err(format!("{verb}: unknown direction {other:?} (left/right/up/down)")),
+    }
+}
+
+/// The `grow`/`shrink` argument of `window-width:`, `window-height:` and
+/// `row-height:`. Returns true for grow.
+fn grow_arg(action: &str) -> Result<bool, String> {
+    let (verb, arg) = action.split_once(':').unwrap_or((action, ""));
+    match arg {
+        "grow" => Ok(true),
+        "shrink" => Ok(false),
+        other => Err(format!("{verb}: expected grow or shrink, got {other:?}")),
+    }
 }
 
 /// Parse a size ratio: a fraction `a/b`, a decimal `0.5`, or an integer `1`
@@ -2199,7 +2238,7 @@ fn parse_ratio(s: &str) -> Result<f32, String> {
         s.parse().map_err(|_| format!("ratio {s:?}: expected a number or an a/b fraction"))?
     };
     // Reject non-finite too: `"NaN"`/`"inf"` parse as valid f32, and `NaN <= 0.0`
-    // is false, so a config/IPC `width-set:NaN` would otherwise reach layout
+    // is false, so a config/IPC `column-width-set:NaN` would otherwise reach layout
     // sizing and poison geometry arithmetic.
     if !v.is_finite() || v <= 0.0 {
         return Err(format!("ratio {s:?}: must be finite and > 0"));
@@ -2262,17 +2301,17 @@ mod tests {
 
     #[test]
     fn parse_action_jump_to_window() {
-        assert_eq!(parse_action("jump-to-window", 300).unwrap(), KeyAction::JumpToWindow);
+        assert_eq!(parse_action("window-jump", 300).unwrap(), KeyAction::JumpToWindow);
     }
 
     #[test]
     fn parse_action_unlock_pointer() {
-        assert_eq!(parse_action("unlock-pointer", 200).unwrap(), KeyAction::UnlockPointer);
+        assert_eq!(parse_action("pointer-unlock", 200).unwrap(), KeyAction::UnlockPointer);
     }
 
     #[test]
     fn parse_action_spawn_new_group() {
-        assert_eq!(parse_action("spawn-new-group", 300).unwrap(), KeyAction::SpawnNewGroup);
+        assert_eq!(parse_action("terminal-spawn:group", 300).unwrap(), KeyAction::SpawnNewGroup);
     }
 
     #[test]
@@ -2339,19 +2378,19 @@ mod tests {
 
     #[test]
     fn parse_action_ratio_verbs() {
-        assert_eq!(parse_action("width-set:1/2", 300).unwrap(), KeyAction::WidthSet(0.5));
-        assert_eq!(parse_action("height-set:1", 300).unwrap(), KeyAction::HeightSet(1.0));
+        assert_eq!(parse_action("column-width-set:1/2", 300).unwrap(), KeyAction::WidthSet(0.5));
+        assert_eq!(parse_action("row-height-set:1", 300).unwrap(), KeyAction::HeightSet(1.0));
         assert_eq!(
-            parse_action("width-cycle:1/3,2/3,1", 300).unwrap(),
+            parse_action("column-width-cycle:1/3,2/3,1", 300).unwrap(),
             KeyAction::WidthCycle(vec![1.0 / 3.0, 2.0 / 3.0, 1.0])
         );
         assert_eq!(
-            parse_action("height-cycle:1/2,1", 300).unwrap(),
+            parse_action("row-height-cycle:1/2,1", 300).unwrap(),
             KeyAction::HeightCycle(vec![0.5, 1.0])
         );
-        assert!(parse_action("width-set:0", 300).is_err());
-        assert!(parse_action("width-cycle:", 300).is_err()); // empty arg rejected by verb_arg
-        assert!(parse_action("height-set:abc", 300).is_err());
+        assert!(parse_action("column-width-set:0", 300).is_err());
+        assert!(parse_action("column-width-cycle:", 300).is_err()); // empty arg rejected by verb_arg
+        assert!(parse_action("row-height-set:abc", 300).is_err());
     }
 
     #[test]
@@ -2362,11 +2401,11 @@ mod tests {
             parse_action("mark-clear:work", 300).unwrap(),
             KeyAction::MarkClear("work".into())
         );
-        assert_eq!(parse_action("focus-window:42", 300).unwrap(), KeyAction::FocusWindow(42));
+        assert_eq!(parse_action("window-focus-id:42", 300).unwrap(), KeyAction::FocusWindow(42));
         assert!(parse_action("mark-set:", 300).is_err());
         assert!(parse_action("mark-jump:", 300).is_err());
         assert!(parse_action("mark-clear:", 300).is_err());
-        assert!(parse_action("focus-window:abc", 300).is_err());
+        assert!(parse_action("window-focus-id:abc", 300).is_err());
     }
 
     #[test]
@@ -2386,11 +2425,11 @@ mod tests {
     #[test]
     fn actions_parse() {
         use crate::input::KeyAction;
-        assert_eq!(parse_action("focus-left", 200).unwrap(), KeyAction::Focus(Dir::Left));
-        assert_eq!(parse_action("focus-row-first", 300).unwrap(), KeyAction::FocusRowFirst);
-        assert_eq!(parse_action("focus-row-last", 300).unwrap(), KeyAction::FocusRowLast);
-        assert_eq!(parse_action("pan-down", 150).unwrap(), KeyAction::Pan(0, 150));
-        assert_eq!(parse_action("quit", 200).unwrap(), KeyAction::Quit);
+        assert_eq!(parse_action("window-focus:left", 200).unwrap(), KeyAction::Focus(Dir::Left));
+        assert_eq!(parse_action("window-focus:row-first", 300).unwrap(), KeyAction::FocusRowFirst);
+        assert_eq!(parse_action("window-focus:row-last", 300).unwrap(), KeyAction::FocusRowLast);
+        assert_eq!(parse_action("view-pan:down", 150).unwrap(), KeyAction::Pan(0, 150));
+        assert_eq!(parse_action("session-quit", 200).unwrap(), KeyAction::Quit);
         assert!(parse_action("frobnicate", 200).is_err());
         // spawn:<command> carries the whole command line (args and all),
         // distinct from the terminal-spawning spawn-* verbs.
@@ -2404,7 +2443,7 @@ mod tests {
         );
         // Still distinct from the terminal spawn verbs.
         assert_eq!(
-            parse_action("spawn-column", 200).unwrap(),
+            parse_action("terminal-spawn", 200).unwrap(),
             KeyAction::Spawn { mode: InsertMode::Column }
         );
         // An empty command is rejected.
@@ -2430,8 +2469,8 @@ mod tests {
             input { xkb-layout "fr" }
             pan-step 400
             binds {
-                "Mod+d" "close"
-                "Mod+q" "fullscreen"
+                "Mod+d" "window-close"
+                "Mod+q" "window-fullscreen-toggle"
             }
             "##,
         )
@@ -2457,7 +2496,7 @@ mod tests {
 
     #[test]
     fn none_unbinds_a_default_bind() {
-        // "Mod+q" defaults to `close`; binding it to "none" removes it entirely.
+        // "Mod+q" defaults to `window-close`; binding it to "none" removes it entirely.
         let c = Config::parse(r##"binds { "Mod+q" "none" }"##).unwrap();
         assert_eq!(c.binds.len(), 41, "the Mod+q default is removed, nothing added");
         assert!(
@@ -2904,7 +2943,7 @@ mod tests {
     #[test]
     fn a_user_super_bind_beats_the_default_mod_bind() {
         // BUG-36: Mod resolves to Super in a session; the user's bind wins.
-        let c = Config::parse(r#"binds { "Super+h" "focus-right" }"#).unwrap();
+        let c = Config::parse(r#"binds { "Super+h" "window-focus:right" }"#).unwrap();
         let empty = KeyTable::default();
         let hit = c.lookup_bind(&super_down(), press(43, Keysym::h), &empty, true);
         assert_eq!(hit, Some(KeyAction::Focus(Dir::Right)));
@@ -3005,11 +3044,11 @@ mod tests {
             r##"
             submaps {
                 pan {
-                    "g" "pan-left"
+                    "g" "view-pan:left"
                     "Escape" "submap-exit"
                 }
                 widths {
-                    "s" "cycle-width"
+                    "s" "column-width-cycle"
                     "Escape" "submap-exit"
                 }
             }
@@ -3062,12 +3101,12 @@ mod tests {
 
     #[test]
     fn resize_actions_parse() {
-        assert_eq!(parse_action("grow-x", 200).unwrap(), KeyAction::ResizeX(true));
-        assert_eq!(parse_action("shrink-x", 200).unwrap(), KeyAction::ResizeX(false));
-        assert_eq!(parse_action("grow-y", 200).unwrap(), KeyAction::ResizeY(true));
-        assert_eq!(parse_action("shrink-y", 200).unwrap(), KeyAction::ResizeY(false));
-        assert_eq!(parse_action("grow-row", 200).unwrap(), KeyAction::ResizeRow(true));
-        assert_eq!(parse_action("shrink-row", 200).unwrap(), KeyAction::ResizeRow(false));
+        assert_eq!(parse_action("window-width:grow", 200).unwrap(), KeyAction::ResizeX(true));
+        assert_eq!(parse_action("window-width:shrink", 200).unwrap(), KeyAction::ResizeX(false));
+        assert_eq!(parse_action("window-height:grow", 200).unwrap(), KeyAction::ResizeY(true));
+        assert_eq!(parse_action("window-height:shrink", 200).unwrap(), KeyAction::ResizeY(false));
+        assert_eq!(parse_action("row-height:grow", 200).unwrap(), KeyAction::ResizeRow(true));
+        assert_eq!(parse_action("row-height:shrink", 200).unwrap(), KeyAction::ResizeRow(false));
     }
 
     #[test]
@@ -3107,37 +3146,37 @@ mod tests {
 
     #[test]
     fn zoom_actions_parse() {
-        assert_eq!(parse_action("zoom-out", 200).unwrap(), KeyAction::ZoomLadder(true));
-        assert_eq!(parse_action("zoom-in", 200).unwrap(), KeyAction::ZoomLadder(false));
-        assert_eq!(parse_action("zoom-fit", 200).unwrap(), KeyAction::ZoomFit);
-        assert_eq!(parse_action("zoom-reset", 200).unwrap(), KeyAction::ZoomReset);
-        assert_eq!(parse_action("fit-toggle", 200).unwrap(), KeyAction::FitToggle);
+        assert_eq!(parse_action("view-zoom:out", 200).unwrap(), KeyAction::ZoomLadder(true));
+        assert_eq!(parse_action("view-zoom:in", 200).unwrap(), KeyAction::ZoomLadder(false));
+        assert_eq!(parse_action("view-zoom:fit", 200).unwrap(), KeyAction::ZoomFit);
+        assert_eq!(parse_action("view-zoom:reset", 200).unwrap(), KeyAction::ZoomReset);
+        assert_eq!(parse_action("view-fit-toggle", 200).unwrap(), KeyAction::FitToggle);
     }
 
     #[test]
     fn back_verbs_parse() {
-        assert_eq!(parse_action("focus-back", 200).unwrap(), KeyAction::FocusBack);
+        assert_eq!(parse_action("window-focus-back", 200).unwrap(), KeyAction::FocusBack);
         assert_eq!(parse_action("plane-back", 200).unwrap(), KeyAction::PlaneBack);
-        assert_eq!(parse_action("focus-urgent", 200).unwrap(), KeyAction::FocusUrgent);
+        assert_eq!(parse_action("window-focus-urgent", 200).unwrap(), KeyAction::FocusUrgent);
     }
 
     #[test]
     fn output_and_plane_targets_parse() {
         use crate::output_target::OutputTarget;
         assert_eq!(
-            parse_action("focus-output:2", 200).unwrap(),
+            parse_action("output-focus:2", 200).unwrap(),
             KeyAction::FocusOutput(OutputTarget::Nth(2))
         );
         assert_eq!(
-            parse_action("focus-output:left", 200).unwrap(),
+            parse_action("output-focus:left", 200).unwrap(),
             KeyAction::FocusOutput(OutputTarget::Toward(atlas_layout::Dir::Left))
         );
         assert_eq!(
             parse_action("window-to-output:DP-1", 200).unwrap(),
             KeyAction::WindowToOutput(OutputTarget::Name("DP-1".into()))
         );
-        assert!(parse_action("focus-output:0", 200).is_err());
-        assert!(parse_action("focus-output:", 200).is_err());
+        assert!(parse_action("output-focus:0", 200).is_err());
+        assert!(parse_action("output-focus:", 200).is_err());
         assert!(parse_action("window-to-output:", 200).is_err());
         assert_eq!(parse_action("window-to-plane:3", 200).unwrap(), KeyAction::WindowToPlane(3));
         assert!(parse_action("window-to-plane:0", 200).is_err());
@@ -3221,25 +3260,28 @@ mod tests {
     #[test]
     fn tag_actions_parse() {
         assert_eq!(
-            parse_action("tag-toggle:work", 200).unwrap(),
+            parse_action("window-tag-toggle:work", 200).unwrap(),
             KeyAction::TagToggle("work".into())
         );
-        assert_eq!(parse_action("tag-add:chat", 200).unwrap(), KeyAction::TagAdd("chat".into()));
         assert_eq!(
-            parse_action("tag-remove:chat", 200).unwrap(),
+            parse_action("window-tag-add:chat", 200).unwrap(),
+            KeyAction::TagAdd("chat".into())
+        );
+        assert_eq!(
+            parse_action("window-tag-remove:chat", 200).unwrap(),
             KeyAction::TagRemove("chat".into())
         );
-        assert_eq!(parse_action("tag-clear", 200).unwrap(), KeyAction::TagClear);
+        assert_eq!(parse_action("window-tag-clear", 200).unwrap(), KeyAction::TagClear);
     }
 
     #[test]
     fn tag_name_is_trimmed_and_nonempty() {
         assert_eq!(
-            parse_action("tag-toggle:  work  ", 200).unwrap(),
+            parse_action("window-tag-toggle:  work  ", 200).unwrap(),
             KeyAction::TagToggle("work".into())
         );
-        assert!(parse_action("tag-toggle:", 200).is_err());
-        assert!(parse_action("tag-toggle:   ", 200).is_err());
+        assert!(parse_action("window-tag-toggle:", 200).is_err());
+        assert!(parse_action("window-tag-toggle:   ", 200).is_err());
     }
 
     #[test]
@@ -3354,11 +3396,14 @@ mod tests {
 
     #[test]
     fn submap_actions_parse_and_bad_ones_error() {
-        assert_eq!(parse_action("submap:resize", 200).unwrap(), KeyAction::Submap("resize".into()));
+        assert_eq!(
+            parse_action("submap-enter:resize", 200).unwrap(),
+            KeyAction::Submap("resize".into())
+        );
         assert_eq!(parse_action("submap-exit", 200).unwrap(), KeyAction::SubmapExit);
-        assert!(parse_action("submap:", 200).is_err());
+        assert!(parse_action("submap-enter:", 200).is_err());
         // entering an undefined submap is a config error at parse time
-        assert!(Config::parse(r#"binds { "Mod+z" "submap:ghost" }"#).is_err());
+        assert!(Config::parse(r#"binds { "Mod+z" "submap-enter:ghost" }"#).is_err());
     }
 
     #[test]

@@ -55,12 +55,12 @@ binds {
     "Mod+Shift+a" "anchor-set:hub"
 
     // Marcas de ventana: un submodo mark para marcar, un submodo jump para saltar.
-    "Mod+m" "submap:mark"
-    "Mod+apostrophe" "submap:jump"
+    "Mod+m" "submap-enter:mark"
+    "Mod+apostrophe" "submap-enter:jump"
 
     // Aleja el zoom para otear el mapa entero, acércalo para aterrizar.
-    "Mod+z" "zoom-out"
-    "Mod+Shift+z" "zoom-in"
+    "Mod+z" "view-zoom:out"
+    "Mod+Shift+z" "view-zoom:in"
 }
 
 submaps {

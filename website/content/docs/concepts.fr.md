@@ -54,13 +54,13 @@ flottante, la passer en plein écran ne touche pas aux étiquettes) et disparais
 
 Quatre verbes agissent sur la fenêtre **ciblée** :
 
-- `tag-toggle:<name>` — ajoute si absente, retire si présente.
-- `tag-add:<name>` / `tag-remove:<name>` — ajout / retrait explicite.
-- `tag-clear` — retire toutes les étiquettes d'un coup.
+- `window-tag-toggle:<name>` — ajoute si absente, retire si présente.
+- `window-tag-add:<name>` / `window-tag-remove:<name>` — ajout / retrait explicite.
+- `window-tag-clear` — retire toutes les étiquettes d'un coup.
 
 Il n'y a **aucun raccourci d'étiquette par défaut** — les noms d'étiquettes sont les
 vôtres, la configuration ne peut donc pas les deviner. Définissez les vôtres
-(`"Mod+F1" "tag-toggle:work"`) ou pilotez-les via `atlasctl`. Les étiquettes sont
+(`"Mod+F1" "window-tag-toggle:work"`) ou pilotez-les via `atlasctl`. Les étiquettes sont
 aussi ce sur quoi opèrent `gather`/`summon`, et ce que les règles de fenêtre
 peuvent apposer à l'ouverture.
 
@@ -168,7 +168,7 @@ fenêtre n'est pas stable d'un redémarrage à l'autre, elles ne sont donc pas
 ensemencées depuis la configuration). Les marques s'effacent automatiquement à la
 fermeture de leur fenêtre.
 
-À rapprocher : **jump-to-window** (`jump-to-window`) appose sur chaque fenêtre
+À rapprocher : **jump-to-window** (`window-jump`) appose sur chaque fenêtre
 actuellement à l'écran un badge avec une lettre ; appuyez sur la lettre pour cibler
 cette fenêtre. C'est un « cible celle-là » rapide sans avoir à mémoriser une marque.
 
@@ -219,7 +219,7 @@ Un **groupe** est un amas tuilé connexe. Un plan peut contenir plusieurs groupe
 déconnectés — des amas de tuiles posés à l'écart sur le canevas, le modèle
 d'ensembles de travail à la driftwm.
 
-- `spawn-new-group` démarre un amas neuf en haut à gauche de la vue.
+- `terminal-spawn:group` démarre un amas neuf en haut à gauche de la vue.
 - `group-next` / `group-prev` basculent entre les amas d'un plan (en restaurant le
   focus de chaque groupe).
 - `group-to-plane-next` / `group-to-plane-prev` / `group-to-plane:<n>` déplacent le
@@ -235,12 +235,12 @@ unique :
 
 ```kdl
 binds {
-    "Mod+g" "submap:groups"
+    "Mod+g" "submap-enter:groups"
 }
 
 submaps {
     groups oneshot=#true {
-        "n" "spawn-new-group"
+        "n" "terminal-spawn:group"
         "l" "group-next"
         "h" "group-prev"
         "L" "group-to-plane-next"

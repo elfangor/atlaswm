@@ -23,7 +23,7 @@ lo dejaste.
 ## Las primitivas de atlaswm que usa
 
 - **Grupos desconectados** — múltiples clústeres tilados en un plano
-  (`spawn-new-group`, `group-next` / `group-prev`).
+  (`terminal-spawn:group`, `group-next` / `group-prev`).
 - **Desplazamiento en X y en Y** para vagar por el lienzo.
 - **La escalera de zoom** (`100% → 50% → plano ajustado`) para alejarte y ver todo
   el conjunto.
@@ -39,24 +39,24 @@ mod "super"
 
 binds {
     // Vaga por el lienzo.
-    "Mod+Ctrl+h" "pan-left"
-    "Mod+Ctrl+j" "pan-down"
-    "Mod+Ctrl+k" "pan-up"
-    "Mod+Ctrl+l" "pan-right"
+    "Mod+Ctrl+h" "view-pan:left"
+    "Mod+Ctrl+j" "view-pan:down"
+    "Mod+Ctrl+k" "view-pan:up"
+    "Mod+Ctrl+l" "view-pan:right"
 
     // Aléjate para verlo todo, luego vuelve a sumergirte.
-    "Mod+z" "zoom-out"
-    "Mod+Shift+z" "zoom-in"
+    "Mod+z" "view-zoom:out"
+    "Mod+Shift+z" "view-zoom:in"
     "Mod+o" "overview-toggle"
 
     // Un submodo de grupos de un solo uso: inicia un clúster, cambia entre
     // clústeres, etiqueta el clúster entero de una vez.
-    "Mod+g" "submap:groups"
+    "Mod+g" "submap-enter:groups"
 }
 
 submaps {
     groups oneshot=#true {
-        "n" "spawn-new-group"
+        "n" "terminal-spawn:group"
         "l" "group-next"
         "h" "group-prev"
         "t" "group-tag-toggle:work"

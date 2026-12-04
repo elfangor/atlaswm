@@ -130,7 +130,7 @@ Say you want a `recenter` action. The path touches four files, in order:
    ops.)
 2. **`input.rs`** — add a `KeyAction::Recenter` variant.
 3. **`config.rs`** — handle `"recenter"` in `parse_action` (use `verb_arg`
-   if it takes an argument like `tag-add:work`). Add it to the commented
+   if it takes an argument like `window-tag-add:work`). Add it to the commented
    `DEFAULT_CONFIG` example if it deserves a default bind.
 4. **`input.rs` `handle_action`** — add the arm: mutate state, then the
    standard tail — `trace.log`, `ipc.emit` if it changes observable state,

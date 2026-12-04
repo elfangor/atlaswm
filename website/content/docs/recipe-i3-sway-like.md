@@ -23,8 +23,8 @@ loved for — the difference is each workspace is a 2D atlas, so a workspace nev
 ## The atlaswm primitives it uses
 
 - **Planes as workspaces** (`plane-switch:<n>`, 1-based, autocreated on demand).
-- **Recursive splits in place** (`spawn-split-h` / `spawn-split-v`).
-- **WM-level tabs** (`toggle-tabs`, `tab-next` / `tab-prev`).
+- **Recursive splits in place** (`terminal-spawn:split-h` / `terminal-spawn:split-v`).
+- **WM-level tabs** (`tabs-toggle`, `tab-next` / `tab-prev`).
 - **Directional focus and move** (`focus-*`, `move-*`).
 - **Move window to workspace** (`window-to-plane-next` / `-prev`).
 
@@ -41,28 +41,28 @@ binds {
     "Mod+apostrophe" "plane-switch:4"
 
     // Splits, in place (i3's split-h / split-v + the new window).
-    "Mod+Ctrl+Return" "spawn-split-h"
-    "Mod+Ctrl+Shift+Return" "spawn-split-v"
-    "Mod+Return" "spawn-column"
+    "Mod+Ctrl+Return" "terminal-spawn:split-h"
+    "Mod+Ctrl+Shift+Return" "terminal-spawn:split-v"
+    "Mod+Return" "terminal-spawn"
 
     // Tabs (i3 stacking/tabbed layout).
-    "Mod+t" "toggle-tabs"
+    "Mod+t" "tabs-toggle"
     "Mod+Tab" "tab-next"
     "Mod+Shift+Tab" "tab-prev"
 
     // Directional focus + move, vim keys.
-    "Mod+h" "focus-left"
-    "Mod+j" "focus-down"
-    "Mod+k" "focus-up"
-    "Mod+l" "focus-right"
-    "Mod+Shift+h" "move-left"
-    "Mod+Shift+j" "move-down"
-    "Mod+Shift+k" "move-up"
-    "Mod+Shift+l" "move-right"
+    "Mod+h" "window-focus:left"
+    "Mod+j" "window-focus:down"
+    "Mod+k" "window-focus:up"
+    "Mod+l" "window-focus:right"
+    "Mod+Shift+h" "window-move:left"
+    "Mod+Shift+j" "window-move:down"
+    "Mod+Shift+k" "window-move:up"
+    "Mod+Shift+l" "window-move:right"
 
     // Float toggle + fullscreen, i3-style.
-    "Mod+space" "toggle-float"
-    "Mod+f" "fullscreen"
+    "Mod+space" "window-float-toggle"
+    "Mod+f" "window-fullscreen-toggle"
 }
 ```
 

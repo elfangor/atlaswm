@@ -49,12 +49,12 @@ untouched) and drop when it closes.
 
 Four verbs act on the **focused** window:
 
-- `tag-toggle:<name>` — add if absent, remove if present.
-- `tag-add:<name>` / `tag-remove:<name>` — explicit set / unset.
-- `tag-clear` — remove every tag at once.
+- `window-tag-toggle:<name>` — add if absent, remove if present.
+- `window-tag-add:<name>` / `window-tag-remove:<name>` — explicit set / unset.
+- `window-tag-clear` — remove every tag at once.
 
 There are **no default tag binds** — tag names are yours, so the config can't
-guess them. Bind your own (`"Mod+F1" "tag-toggle:work"`) or drive them over
+guess them. Bind your own (`"Mod+F1" "window-tag-toggle:work"`) or drive them over
 `atlasctl`. Tags are also what `gather`/`summon` operate on, and what window
 rules can stamp at open time.
 
@@ -154,7 +154,7 @@ a `jump` submap to jump (so `Mod+m a` marks, `Mod+' a` jumps). Marks are runtime
 only (window identity isn't stable across restarts, so they aren't seeded from
 config). Marks auto-clear when their window closes.
 
-Related: **jump-to-window** (`jump-to-window`) badges every window currently
+Related: **jump-to-window** (`window-jump`) badges every window currently
 on-screen with a letter; press the letter to focus that window. It's a quick
 "focus that one" without remembering a mark.
 
@@ -202,7 +202,7 @@ A **group** is a connected tiled cluster. A plane can hold several disconnected
 groups — clusters of tiles sitting apart on the canvas, the driftwm-style
 working-set model.
 
-- `spawn-new-group` starts a fresh cluster at the viewport top-left.
+- `terminal-spawn:group` starts a fresh cluster at the viewport top-left.
 - `group-next` / `group-prev` switch between the clusters on a plane (restoring
   each group's focus).
 - `group-to-plane-next` / `group-to-plane-prev` / `group-to-plane:<n>` move the
@@ -216,12 +216,12 @@ A natural setup pairs these with a one-shot `groups` submap:
 
 ```kdl
 binds {
-    "Mod+g" "submap:groups"
+    "Mod+g" "submap-enter:groups"
 }
 
 submaps {
     groups oneshot=#true {
-        "n" "spawn-new-group"
+        "n" "terminal-spawn:group"
         "l" "group-next"
         "h" "group-prev"
         "L" "group-to-plane-next"

@@ -26,8 +26,8 @@ espace de travail ne « manque jamais de place ».
 
 - **Les plans comme espaces de travail** (`plane-switch:<n>`, indexé à partir de
   1, créé automatiquement à la demande).
-- **Les divisions récursives sur place** (`spawn-split-h` / `spawn-split-v`).
-- **Les onglets au niveau du WM** (`toggle-tabs`, `tab-next` / `tab-prev`).
+- **Les divisions récursives sur place** (`terminal-spawn:split-h` / `terminal-spawn:split-v`).
+- **Les onglets au niveau du WM** (`tabs-toggle`, `tab-next` / `tab-prev`).
 - **Le focus et le déplacement directionnels** (`focus-*`, `move-*`).
 - **Le déplacement de fenêtre vers un espace de travail**
   (`window-to-plane-next` / `-prev`).
@@ -45,28 +45,28 @@ binds {
     "Mod+apostrophe" "plane-switch:4"
 
     // Divisions, sur place (le split-h / split-v de i3 + la nouvelle fenêtre).
-    "Mod+Ctrl+Return" "spawn-split-h"
-    "Mod+Ctrl+Shift+Return" "spawn-split-v"
-    "Mod+Return" "spawn-column"
+    "Mod+Ctrl+Return" "terminal-spawn:split-h"
+    "Mod+Ctrl+Shift+Return" "terminal-spawn:split-v"
+    "Mod+Return" "terminal-spawn"
 
     // Onglets (disposition empilée/à onglets de i3).
-    "Mod+t" "toggle-tabs"
+    "Mod+t" "tabs-toggle"
     "Mod+Tab" "tab-next"
     "Mod+Shift+Tab" "tab-prev"
 
     // Focus + déplacement directionnels, touches vim.
-    "Mod+h" "focus-left"
-    "Mod+j" "focus-down"
-    "Mod+k" "focus-up"
-    "Mod+l" "focus-right"
-    "Mod+Shift+h" "move-left"
-    "Mod+Shift+j" "move-down"
-    "Mod+Shift+k" "move-up"
-    "Mod+Shift+l" "move-right"
+    "Mod+h" "window-focus:left"
+    "Mod+j" "window-focus:down"
+    "Mod+k" "window-focus:up"
+    "Mod+l" "window-focus:right"
+    "Mod+Shift+h" "window-move:left"
+    "Mod+Shift+j" "window-move:down"
+    "Mod+Shift+k" "window-move:up"
+    "Mod+Shift+l" "window-move:right"
 
     // Bascule flottant + plein écran, façon i3.
-    "Mod+space" "toggle-float"
-    "Mod+f" "fullscreen"
+    "Mod+space" "window-float-toggle"
+    "Mod+f" "window-fullscreen-toggle"
 }
 ```
 
