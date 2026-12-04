@@ -220,8 +220,8 @@ binds {
     //   "Mod+Tab" "fit-toggle"        // Mod+Tab is tab-next by default
     // Go back: focus-back jumps to the previously focused window (across
     // planes; press again to return), plane-back to the previous plane, e.g.:
-    //   "Mod+grave"       "focus-back"
-    //   "Mod+Shift+grave" "plane-back"
+    //   "Mod+BackSpace"       "focus-back"
+    //   "Mod+Shift+BackSpace" "plane-back"
     // Select a screen/monitor (the cursor is NOT moved — only the active
     // context, so focus/spawn/pan/zoom act on that screen). The target is a
     // number counted left to right (then top to bottom), a direction
