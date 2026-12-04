@@ -182,6 +182,17 @@ animations {
     curve "ease-out-cubic"
 }
 
+// Touchpad gestures (DRM session): finger counts, 0 disables one. A swipe
+// with pan-fingers pans the canvas (content follows the fingers); with
+// switch-fingers, left/right switches plane and up/down opens/closes the
+// overview; a pinch with zoom-fingers zooms around the pointer. Two-finger
+// scroll and pinch always go to the app. Mod + two-finger scroll zooms too.
+gestures {
+    pan-fingers 3
+    switch-fingers 4
+    zoom-fingers 3
+}
+
 // Layout: the smallest row height / column width (px) that resizing and the
 // ratio verbs (column-width-set, row-height-set, …) will leave. At least 20.
 layout {
@@ -621,6 +632,8 @@ pub struct Config {
     /// Smallest row height / column width (px) the layout leaves, `layout {
     /// min-size N }` (default 100, at least 20; BUG-46).
     pub min_size: i32,
+    /// Touchpad gesture finger counts (`gestures { … }`; FUNC-09).
+    pub gestures: crate::gestures::GestureConfig,
     pub resize_step_share: f32,
     pub debug_trace: bool,
     pub tab_active: [f32; 4],
@@ -768,6 +781,9 @@ struct ScalarOverrides {
     zoom_steps: Option<Vec<f32>>,
     resize_step_px: Option<i32>,
     min_size: Option<i32>,
+    gesture_pan: Option<u32>,
+    gesture_switch: Option<u32>,
+    gesture_zoom: Option<u32>,
     resize_step_share: Option<f32>,
     debug_trace: Option<bool>,
     tab_active: Option<[f32; 4]>,
@@ -809,6 +825,9 @@ impl ScalarOverrides {
             zoom_steps: None,
             resize_step_px: None,
             min_size: None,
+            gesture_pan: None,
+            gesture_switch: None,
+            gesture_zoom: None,
             resize_step_share: None,
             debug_trace: None,
             tab_active: None,
@@ -851,6 +870,9 @@ impl ScalarOverrides {
             zoom_steps: other.zoom_steps.or(self.zoom_steps),
             resize_step_px: other.resize_step_px.or(self.resize_step_px),
             min_size: other.min_size.or(self.min_size),
+            gesture_pan: other.gesture_pan.or(self.gesture_pan),
+            gesture_switch: other.gesture_switch.or(self.gesture_switch),
+            gesture_zoom: other.gesture_zoom.or(self.gesture_zoom),
             resize_step_share: other.resize_step_share.or(self.resize_step_share),
             debug_trace: other.debug_trace.or(self.debug_trace),
             tab_active: other.tab_active.or(self.tab_active),
@@ -893,6 +915,14 @@ impl ScalarOverrides {
             zoom_steps: self.zoom_steps.unwrap_or_else(|| vec![1.0, 0.5]),
             resize_step_px: self.resize_step_px.unwrap_or(50),
             min_size: self.min_size.unwrap_or(100),
+            gestures: {
+                let d = crate::gestures::GestureConfig::default();
+                crate::gestures::GestureConfig {
+                    pan_fingers: self.gesture_pan.unwrap_or(d.pan_fingers),
+                    switch_fingers: self.gesture_switch.unwrap_or(d.switch_fingers),
+                    zoom_fingers: self.gesture_zoom.unwrap_or(d.zoom_fingers),
+                }
+            },
             resize_step_share: self.resize_step_share.unwrap_or(0.05),
             debug_trace: self.debug_trace.unwrap_or(false),
             tab_active: self.tab_active.unwrap_or([0.48, 0.63, 0.97, 1.0]),
@@ -1305,6 +1335,27 @@ fn collect(text: &str) -> Result<CollectResult, String> {
                     return Err("zoom-steps: expected at least one factor".into());
                 }
                 scalars.zoom_steps = Some(steps);
+            }
+            "gestures" => {
+                no_entries(node, "gestures")?;
+                let children = node.children().ok_or("gestures: expected a children block")?;
+                for child in children.nodes() {
+                    let key = child.name().value();
+                    let slot = match key {
+                        "pan-fingers" => &mut scalars.gesture_pan,
+                        "switch-fingers" => &mut scalars.gesture_switch,
+                        "zoom-fingers" => &mut scalars.gesture_zoom,
+                        other => return Err(format!("gestures: unknown key {other:?}")),
+                    };
+                    let v = parse_i32_entry(&format!("gestures {key}"), single_arg(child, key)?)?;
+                    if v != 0 && !(3..=5).contains(&v) {
+                        return Err(format!(
+                            "gestures {key}: 3, 4 or 5 fingers (0 disables; two fingers \
+                             always go to the app), got {v}"
+                        ));
+                    }
+                    *slot = Some(v as u32);
+                }
             }
             "layout" => {
                 no_entries(node, "layout")?;
@@ -3178,6 +3229,21 @@ mod tests {
         assert!(Config::parse("layout { min-size 5 }").is_err()); // below 20
         assert!(Config::parse("layout { min-size \"big\" }").is_err());
         assert!(Config::parse("layout { typo 1 }").is_err());
+    }
+
+    #[test]
+    fn gesture_finger_counts_parse_and_merge() {
+        use crate::gestures::GestureConfig;
+        assert_eq!(Config::default().gestures, GestureConfig::default());
+        let c = Config::parse("gestures { pan-fingers 4; switch-fingers 3 }").unwrap();
+        assert_eq!(
+            c.gestures,
+            GestureConfig { pan_fingers: 4, switch_fingers: 3, zoom_fingers: 3 }
+        );
+        assert_eq!(Config::parse("gestures { zoom-fingers 0 }").unwrap().gestures.zoom_fingers, 0);
+        assert!(Config::parse("gestures { pan-fingers 2 }").is_err()); // two fingers are the client's
+        assert!(Config::parse("gestures { pan-fingers 6 }").is_err());
+        assert!(Config::parse("gestures { swipe 3 }").is_err());
     }
 
     #[test]

@@ -1,12 +1,19 @@
 use smithay::{
     backend::input::{
-        AbsolutePositionEvent, Axis, AxisSource, ButtonState, Event, InputBackend, InputEvent,
-        InputTime, KeyState, KeyboardKeyEvent, PointerAxisEvent, PointerButtonEvent,
+        AbsolutePositionEvent, Axis, AxisSource, ButtonState, Event, GestureBeginEvent,
+        GestureEndEvent, GesturePinchUpdateEvent, GestureSwipeUpdateEvent, InputBackend,
+        InputEvent, InputTime, KeyState, KeyboardKeyEvent, PointerAxisEvent, PointerButtonEvent,
         PointerMotionEvent, TouchEvent,
     },
     input::{
         keyboard::{FilterResult, Keysym},
-        pointer::{AxisFrame, ButtonEvent, MotionEvent, RelativeMotionEvent},
+        pointer::{
+            AxisFrame, ButtonEvent, GestureHoldBeginEvent as PtrHoldBegin,
+            GestureHoldEndEvent as PtrHoldEnd, GesturePinchBeginEvent as PtrPinchBegin,
+            GesturePinchEndEvent as PtrPinchEnd, GesturePinchUpdateEvent as PtrPinchUpdate,
+            GestureSwipeBeginEvent as PtrSwipeBegin, GestureSwipeEndEvent as PtrSwipeEnd,
+            GestureSwipeUpdateEvent as PtrSwipeUpdate, MotionEvent, RelativeMotionEvent,
+        },
         touch::{DownEvent as TouchDownEvt, MotionEvent as TouchMotionEvt, UpEvent as TouchUpEvt},
     },
     reexports::wayland_server::protocol::wl_surface::WlSurface,
@@ -15,6 +22,8 @@ use smithay::{
 };
 
 use atlas_layout::Dir;
+
+use crate::gestures::GestureMode;
 
 use crate::state::AtlasState;
 
@@ -413,6 +422,53 @@ impl AtlasState {
             .sum::<f64>()
             / n as f64;
         Some(TouchGesture { centroid, spread: spread.max(1.0) })
+    }
+
+    /// Pan the active viewport by a touchpad swipe delta (FUNC-09): content
+    /// follows the fingers. Fractions carry over in `gesture_rem`, so a slow
+    /// swipe still moves. Direct manipulation: cancels any in-flight glide.
+    fn gesture_pan(&mut self, dx: f64, dy: f64) {
+        let (rx, ry) = (self.gesture_rem.0 + dx, self.gesture_rem.1 + dy);
+        let (ix, iy) = (rx.trunc(), ry.trunc());
+        self.gesture_rem = (rx - ix, ry - iy);
+        if let Some(vp) = self.viewport_mut() {
+            vp.cancel_view_anim();
+            vp.pan(-(ix as i32), -(iy as i32));
+        }
+        self.schedule_render();
+    }
+
+    /// Set the active viewport's zoom to `z`, keeping the plane point under
+    /// the pointer fixed (pinch, Mod+touchpad scroll). The pointer is taken
+    /// relative to the active output's visible region.
+    fn zoom_around_pointer(&mut self, z: f32) {
+        let Some(idx) = self.index_of_output(self.active_output) else {
+            return;
+        };
+        let o = &self.outputs[idx];
+        let fx = (self.last_pointer_screen.x as i32 - o.global_pos.x - o.usable.loc.x).max(0);
+        let fy = (self.last_pointer_screen.y as i32 - o.global_pos.y - o.usable.loc.y).max(0);
+        if let Some(vp) = self.viewport_mut() {
+            vp.cancel_view_anim();
+            vp.zoom_set_around(z, fx, fy);
+        }
+        self.schedule_render();
+    }
+
+    /// Run what a finished switch swipe decided (FUNC-09): plane next/prev,
+    /// or open / close the overview.
+    fn gesture_switch(&mut self, outcome: crate::gestures::SwitchOutcome) {
+        use crate::gestures::SwitchOutcome as O;
+        let action = match outcome {
+            O::PlaneNext => Some(KeyAction::PlaneNext),
+            O::PlanePrev => Some(KeyAction::PlanePrev),
+            O::OverviewOn if !self.overview => Some(KeyAction::OverviewToggle),
+            O::OverviewOff if self.overview => Some(KeyAction::OverviewToggle),
+            _ => None,
+        };
+        if let Some(action) = action {
+            self.handle_action(action, ActionSource::Key);
+        }
     }
 
     /// Apply one step of the two-finger gesture to the active output's viewport:
@@ -1199,10 +1255,18 @@ impl AtlasState {
                 // client under the pointer never sees it. Disabled while
                 // locked (the scroll forwards to the lock surface instead).
                 if !self.locked && self.mod_held() && vertical_amount != 0.0 {
-                    self.handle_action(
-                        KeyAction::ZoomLadder(vertical_amount > 0.0),
-                        ActionSource::Key,
-                    );
+                    if source == AxisSource::Finger {
+                        // Touchpad: a continuous zoom around the pointer. A
+                        // swipe sends dozens of events; stepping the whole
+                        // ladder per event raced into the overview (BUG-33).
+                        let z = self.viewport().map(|v| v.zoom()).unwrap_or(1.0);
+                        self.zoom_around_pointer(crate::gestures::smooth_zoom(z, vertical_amount));
+                    } else {
+                        self.handle_action(
+                            KeyAction::ZoomLadder(vertical_amount > 0.0),
+                            ActionSource::Key,
+                        );
+                    }
                     return;
                 }
 
@@ -1394,6 +1458,115 @@ impl AtlasState {
                 self.touch_points.clear();
                 self.touch_gesture = None;
                 self.touch_latched = false;
+            }
+            // Touchpad gestures (FUNC-09): classified once at begin
+            // (`gestures.rs`); the compositor keeps 3+ finger swipes/pinches it
+            // is configured for and forwards everything else to the client.
+            InputEvent::GestureSwipeBegin { event } => {
+                let fingers = event.fingers();
+                let mode = if self.locked {
+                    GestureMode::Forward
+                } else {
+                    crate::gestures::classify_swipe(fingers, self.config.gestures)
+                };
+                self.gesture = Some(mode);
+                self.gesture_rem = (0.0, 0.0);
+                if mode == GestureMode::Forward {
+                    let pointer = self.seat.get_pointer().unwrap();
+                    let serial = SERIAL_COUNTER.next_serial();
+                    let ev = PtrSwipeBegin { serial, time: Event::time(&event), fingers };
+                    pointer.gesture_swipe_begin(self, &ev);
+                }
+            }
+            InputEvent::GestureSwipeUpdate { event } => {
+                let d = event.delta();
+                match self.gesture {
+                    Some(GestureMode::Pan) => self.gesture_pan(d.x, d.y),
+                    Some(GestureMode::Switch { dx, dy }) => {
+                        self.gesture = Some(GestureMode::Switch { dx: dx + d.x, dy: dy + d.y });
+                    }
+                    _ => {
+                        let pointer = self.seat.get_pointer().unwrap();
+                        let ev = PtrSwipeUpdate { time: Event::time(&event), delta: d };
+                        pointer.gesture_swipe_update(self, &ev);
+                    }
+                }
+            }
+            InputEvent::GestureSwipeEnd { event } => match self.gesture.take() {
+                Some(GestureMode::Switch { dx, dy }) => {
+                    let outcome = crate::gestures::switch_outcome(dx, dy, event.cancelled());
+                    self.gesture_switch(outcome);
+                }
+                Some(GestureMode::Pan) | Some(GestureMode::Zoom { .. }) => {}
+                _ => {
+                    let pointer = self.seat.get_pointer().unwrap();
+                    let serial = SERIAL_COUNTER.next_serial();
+                    let ev = PtrSwipeEnd {
+                        serial,
+                        time: Event::time(&event),
+                        cancelled: event.cancelled(),
+                    };
+                    pointer.gesture_swipe_end(self, &ev);
+                }
+            },
+            InputEvent::GesturePinchBegin { event } => {
+                let fingers = event.fingers();
+                let zoom = self.viewport().map(|v| v.zoom()).unwrap_or(1.0);
+                let mode = if self.locked {
+                    GestureMode::Forward
+                } else {
+                    crate::gestures::classify_pinch(fingers, self.config.gestures, zoom)
+                };
+                self.gesture = Some(mode);
+                if mode == GestureMode::Forward {
+                    let pointer = self.seat.get_pointer().unwrap();
+                    let serial = SERIAL_COUNTER.next_serial();
+                    let ev = PtrPinchBegin { serial, time: Event::time(&event), fingers };
+                    pointer.gesture_pinch_begin(self, &ev);
+                }
+            }
+            InputEvent::GesturePinchUpdate { event } => match self.gesture {
+                Some(GestureMode::Zoom { start }) => {
+                    self.zoom_around_pointer(start * event.scale() as f32);
+                }
+                _ => {
+                    let pointer = self.seat.get_pointer().unwrap();
+                    let ev = PtrPinchUpdate {
+                        time: Event::time(&event),
+                        delta: event.delta(),
+                        scale: event.scale(),
+                        rotation: event.rotation(),
+                    };
+                    pointer.gesture_pinch_update(self, &ev);
+                }
+            },
+            InputEvent::GesturePinchEnd { event } => match self.gesture.take() {
+                Some(GestureMode::Zoom { .. }) => {}
+                _ => {
+                    let pointer = self.seat.get_pointer().unwrap();
+                    let serial = SERIAL_COUNTER.next_serial();
+                    let ev = PtrPinchEnd {
+                        serial,
+                        time: Event::time(&event),
+                        cancelled: event.cancelled(),
+                    };
+                    pointer.gesture_pinch_end(self, &ev);
+                }
+            },
+            // Hold gestures are never claimed: forward them as-is.
+            InputEvent::GestureHoldBegin { event } => {
+                let pointer = self.seat.get_pointer().unwrap();
+                let serial = SERIAL_COUNTER.next_serial();
+                let ev =
+                    PtrHoldBegin { serial, time: Event::time(&event), fingers: event.fingers() };
+                pointer.gesture_hold_begin(self, &ev);
+            }
+            InputEvent::GestureHoldEnd { event } => {
+                let pointer = self.seat.get_pointer().unwrap();
+                let serial = SERIAL_COUNTER.next_serial();
+                let ev =
+                    PtrHoldEnd { serial, time: Event::time(&event), cancelled: event.cancelled() };
+                pointer.gesture_hold_end(self, &ev);
             }
             _ => {}
         }

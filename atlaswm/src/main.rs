@@ -7,6 +7,7 @@ mod config;
 mod cursor;
 mod focus;
 mod gather;
+mod gestures;
 mod grabs;
 mod handlers;
 mod input;
