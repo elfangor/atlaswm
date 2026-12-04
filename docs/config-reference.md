@@ -101,10 +101,13 @@ appearance {
     // Window borders. border-width 0 turns borders off. The focused window
     // gets border-focus; an unfocused floating window border-float; any other
     // unfocused (tiled) window border-unfocused.
+    // A window that asks for attention (bell, link opened elsewhere) gets
+    // border-urgent until it is focused.
     border-width 2
     border-focus "#7aa1f7"
     border-unfocused "#33354a"
     border-float "#545c75"
+    border-urgent "#f7768e"
     // Resize-target highlight: while the resize submap is active, the region a
     // resize will affect is outlined in this colour (resize-highlight-width 0
     // turns it off; it is drawn thicker than the focus border on purpose).
@@ -201,6 +204,10 @@ binds {
     // planes; press again to return), plane-back to the previous plane, e.g.:
     //   "Mod+BackSpace"       "focus-back"
     //   "Mod+Shift+BackSpace" "plane-back"
+    // A window that asks for attention (bell, a link opened from another app
+    // that isn't a hand-off) gets border-urgent; focus-urgent goes to the
+    // oldest one, across planes and monitors, e.g.:
+    //   "Mod+u" "focus-urgent"
     // Select a screen/monitor (the cursor is NOT moved — only the active
     // context, so focus/spawn/pan/zoom act on that screen). The target is a
     // number counted left to right (then top to bottom), a direction

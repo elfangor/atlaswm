@@ -122,10 +122,13 @@ appearance {
     // Window borders. border-width 0 turns borders off. The focused window
     // gets border-focus; an unfocused floating window border-float; any other
     // unfocused (tiled) window border-unfocused.
+    // A window that asks for attention (bell, link opened elsewhere) gets
+    // border-urgent until it is focused.
     border-width 2
     border-focus "#7aa1f7"
     border-unfocused "#33354a"
     border-float "#545c75"
+    border-urgent "#f7768e"
     // Resize-target highlight: while the resize submap is active, the region a
     // resize will affect is outlined in this colour (resize-highlight-width 0
     // turns it off; it is drawn thicker than the focus border on purpose).
@@ -222,6 +225,10 @@ binds {
     // planes; press again to return), plane-back to the previous plane, e.g.:
     //   "Mod+BackSpace"       "focus-back"
     //   "Mod+Shift+BackSpace" "plane-back"
+    // A window that asks for attention (bell, a link opened from another app
+    // that isn't a hand-off) gets border-urgent; focus-urgent goes to the
+    // oldest one, across planes and monitors, e.g.:
+    //   "Mod+u" "focus-urgent"
     // Select a screen/monitor (the cursor is NOT moved — only the active
     // context, so focus/spawn/pan/zoom act on that screen). The target is a
     // number counted left to right (then top to bottom), a direction
@@ -472,6 +479,8 @@ pub struct Config {
     pub border_focus: [f32; 4],
     pub border_unfocused: [f32; 4],
     pub border_float: [f32; 4],
+    /// Border of an unfocused window that wants attention (FUNC-04 urgency).
+    pub border_urgent: [f32; 4],
     /// Resize-target highlight: while the resize submap is active, the region a
     /// resize will affect is outlined in `resize_highlight` (width
     /// `resize_highlight_width` px, 0 = off).
@@ -613,6 +622,7 @@ struct ScalarOverrides {
     border_focus: Option<[f32; 4]>,
     border_unfocused: Option<[f32; 4]>,
     border_float: Option<[f32; 4]>,
+    border_urgent: Option<[f32; 4]>,
     resize_highlight: Option<[f32; 4]>,
     resize_highlight_width: Option<i32>,
     font: Option<String>,
@@ -652,6 +662,7 @@ impl ScalarOverrides {
             border_focus: None,
             border_unfocused: None,
             border_float: None,
+            border_urgent: None,
             resize_highlight: None,
             resize_highlight_width: None,
             font: None,
@@ -692,6 +703,7 @@ impl ScalarOverrides {
             border_focus: other.border_focus.or(self.border_focus),
             border_unfocused: other.border_unfocused.or(self.border_unfocused),
             border_float: other.border_float.or(self.border_float),
+            border_urgent: other.border_urgent.or(self.border_urgent),
             resize_highlight: other.resize_highlight.or(self.resize_highlight),
             resize_highlight_width: other.resize_highlight_width.or(self.resize_highlight_width),
             font: other.font.or(self.font),
@@ -732,6 +744,7 @@ impl ScalarOverrides {
             border_focus: self.border_focus.unwrap_or([0.48, 0.63, 0.97, 1.0]),
             border_unfocused: self.border_unfocused.unwrap_or([0.20, 0.21, 0.27, 1.0]),
             border_float: self.border_float.unwrap_or([0.33, 0.35, 0.46, 1.0]),
+            border_urgent: self.border_urgent.unwrap_or([0.97, 0.46, 0.56, 1.0]),
             resize_highlight: self
                 .resize_highlight
                 .unwrap_or(parse_color("#e0af68").expect("valid default color")),
@@ -1234,6 +1247,12 @@ fn collect(text: &str) -> Result<CollectResult, String> {
                                 .as_string()
                                 .ok_or("border-float: expected a color string")?;
                             scalars.border_float = Some(parse_color(s)?);
+                        }
+                        "border-urgent" => {
+                            let s = single_arg(child, "border-urgent")?
+                                .as_string()
+                                .ok_or("border-urgent: expected a color string")?;
+                            scalars.border_urgent = Some(parse_color(s)?);
                         }
                         "resize-highlight" => {
                             let s = single_arg(child, "resize-highlight")?
@@ -1922,6 +1941,7 @@ pub(crate) fn parse_action(s: &str, pan_step: i32) -> Result<KeyAction, String> 
         "plane-next" => KeyAction::PlaneNext,
         "plane-back" => KeyAction::PlaneBack,
         "focus-back" => KeyAction::FocusBack,
+        "focus-urgent" => KeyAction::FocusUrgent,
         "plane-prev" => KeyAction::PlanePrev,
         "plane-create" => KeyAction::PlaneCreate,
         "plane-close" => KeyAction::PlaneClose,
@@ -2734,6 +2754,16 @@ mod tests {
     }
 
     #[test]
+    fn border_urgent_parses_and_has_a_default() {
+        let d = Config::default();
+        assert_eq!(d.border_urgent, parse_color("#f7768e").unwrap());
+        let c = Config::parse(r##"appearance { border-urgent "#ff0000" }"##).unwrap();
+        assert_eq!(c.border_urgent, [1.0, 0.0, 0.0, 1.0]);
+        assert_eq!(c.border_float, d.border_float); // merge keeps the rest
+        assert!(Config::parse("appearance { border-urgent 3 }").is_err());
+    }
+
+    #[test]
     fn touchpad_options_parse_and_default_to_device() {
         let c = Config::parse(
             r#"input { touchpad { tap #true; natural-scroll #true; dwt #false; click-method "clickfinger" } }"#,
@@ -2941,6 +2971,7 @@ mod tests {
     fn back_verbs_parse() {
         assert_eq!(parse_action("focus-back", 200).unwrap(), KeyAction::FocusBack);
         assert_eq!(parse_action("plane-back", 200).unwrap(), KeyAction::PlaneBack);
+        assert_eq!(parse_action("focus-urgent", 200).unwrap(), KeyAction::FocusUrgent);
     }
 
     #[test]

@@ -385,6 +385,10 @@ pub struct AtlasState {
     pub prev_focus: Option<WindowId>,
     /// The plane active before the last `switch_plane` (`plane-back`).
     pub prev_plane: Option<PlaneId>,
+    /// Windows that asked for attention (FUNC-04: a bell, a stale or foreign
+    /// activation request), oldest first. Cleared on focus or close. Drawn
+    /// with `border-urgent`; `focus-urgent` jumps to the oldest.
+    pub urgent: Vec<WindowId>,
     /// In-progress overview drag (M4d-2): the hit captured at press, used
     /// to decide click-vs-move at release. `None` = no drag in flight.
     pub overview_drag: Option<OverviewDrag>,
@@ -561,18 +565,15 @@ pub(crate) type Decoration =
 /// is the active one — otherwise its windows would shift (and lose borders)
 /// when the pointer crosses to/from it. Returns the gap-inset placements (same
 /// coordinate space as `layout.placements()`) and the strips.
-#[allow(clippy::too_many_arguments)]
 pub(crate) fn decorate(
     layout: &Layout,
-    gap: i32,
-    border_width: i32,
-    border_focus: [f32; 4],
-    border_unfocused: [f32; 4],
-    border_float: [f32; 4],
+    cfg: &crate::config::Config,
     fullscreen: Option<WindowId>,
-    tab_active: [f32; 4],
-    tab_inactive: [f32; 4],
+    urgent: &[WindowId],
 ) -> Decoration {
+    let gap = cfg.gaps;
+    let border_width = cfg.border_width;
+    let (tab_active, tab_inactive) = (cfg.tab_active, cfg.tab_inactive);
     let half = gap / 2;
     let mut placements = layout.placements();
     if gap > 0 {
@@ -601,9 +602,10 @@ pub(crate) fn decorate(
     }
 
     // Borders around the (gapped) tiles: the focused window gets the focus
-    // colour, an unfocused float the float colour, an unfocused tiled window
-    // the unfocused colour. The fullscreen tile is drawn full-output by its own
-    // path → skip.
+    // colour, an unfocused window that wants attention the urgent colour
+    // (FUNC-04), an unfocused float the float colour, an unfocused tiled
+    // window the unfocused colour. The fullscreen tile is drawn full-output by
+    // its own path → skip.
     if border_width > 0 {
         let focused = layout.focused();
         let b = border_width;
@@ -612,11 +614,13 @@ pub(crate) fn decorate(
                 continue;
             }
             let color = if focused == Some(*id) {
-                border_focus
+                cfg.border_focus
+            } else if urgent.contains(id) {
+                cfg.border_urgent
             } else if layout.is_floating(*id) {
-                border_float
+                cfg.border_float
             } else {
-                border_unfocused
+                cfg.border_unfocused
             };
             let edges = [
                 (rect.x - b, rect.y - b, rect.w + 2 * b, b),      // top
@@ -822,6 +826,7 @@ impl AtlasState {
             config_banner: None,
             prev_focus: None,
             prev_plane: None,
+            urgent: Vec::new(),
             overview_drag: None,
             windows: Vec::new(),
             windows_by_id: std::collections::HashMap::new(),
@@ -1135,6 +1140,56 @@ impl AtlasState {
             return &g.layout;
         }
         self.active_plane_layout()
+    }
+
+    /// Mark `id` as wanting attention (FUNC-04): a bell, or an activation
+    /// request that isn't a hand-off from the user's own input. No-op for the
+    /// focused window, an unknown id or one already marked. Emits
+    /// `window urgent-on` and repaints its border.
+    pub fn mark_urgent(&mut self, id: WindowId) {
+        if self.active_layout().focused() == Some(id)
+            || self.urgent.contains(&id)
+            || self.window_for(id).is_none()
+        {
+            return;
+        }
+        self.urgent.push(id);
+        if self.trace.is_enabled() {
+            self.trace.log(&format!("urgent {}", id.raw()));
+        }
+        self.ipc.emit(&atlas_ipc::Event::Window { id: id.raw(), change: "urgent-on".into() });
+        self.sync_layout();
+    }
+
+    /// Drop `id`'s urgent mark (it got focus), emitting `window urgent-off`.
+    fn clear_urgent(&mut self, id: WindowId) {
+        if let Some(pos) = self.urgent.iter().position(|w| *w == id) {
+            self.urgent.remove(pos);
+            self.ipc.emit(&atlas_ipc::Event::Window { id: id.raw(), change: "urgent-off".into() });
+        }
+    }
+
+    /// Bring `id` to the user (a valid activation hand-off, `focus-urgent`).
+    /// If another monitor already shows its plane, move there instead of
+    /// pulling the plane onto this one; then focus it (`focus_window`, which
+    /// switches this monitor's plane when no monitor shows it).
+    pub fn activate_window(&mut self, id: WindowId) {
+        let Some(&plane) = self.window_plane.get(&id) else {
+            return;
+        };
+        if plane != self.active {
+            if let Some(idx) = self.outputs.iter().position(|o| o.attached == plane) {
+                self.focus_output_idx(idx);
+            }
+        }
+        self.focus_window(id);
+    }
+
+    /// `focus-urgent`: go to the window that has wanted attention longest.
+    pub fn focus_urgent(&mut self) {
+        if let Some(&id) = self.urgent.first() {
+            self.activate_window(id);
+        }
     }
 
     /// Whether the keyboard-focused surface holds an ACTIVE shortcuts
@@ -2047,6 +2102,7 @@ impl AtlasState {
             self.fullscreen = None;
         }
         self.ipc.emit(&atlas_ipc::Event::Window { id: id.raw(), change: "closed".into() });
+        self.urgent.retain(|w| *w != id);
         if let Some(pos) = self.windows.iter().position(|(w, _)| *w == id) {
             let (_, window) = self.windows.remove(pos);
             self.windows_by_id.remove(&id);
@@ -3173,22 +3229,18 @@ impl AtlasState {
     }
 
     pub fn sync_layout(&mut self) {
+        // Focusing a window answers its call for attention (FUNC-04). Done
+        // first so the border below is already drawn un-urgent.
+        if let Some(f) = self.active_layout().focused() {
+            self.clear_urgent(f);
+        }
         // Gaps + focus/float borders for the active plane. The SAME `decorate`
         // runs for a non-active monitor's plane in the DRM render, so a monitor
         // looks identical (no window shift, no border toggle) whether or not it
         // is the active one. `placements` are gap-inset; `decoration` is the
         // strip buffers (gapped tab strips + border rects).
-        let (placements, decoration) = decorate(
-            self.active_layout(),
-            self.config.gaps,
-            self.config.border_width,
-            self.config.border_focus,
-            self.config.border_unfocused,
-            self.config.border_float,
-            self.fullscreen,
-            self.config.tab_active,
-            self.config.tab_inactive,
-        );
+        let (placements, decoration) =
+            decorate(self.active_layout(), &self.config, self.fullscreen, &self.urgent);
         // Window-slide setup (captured before the mutating loop so the
         // per-window `is_floating`/config reads don't fight the space/
         // window_anims mutations below). `anim` is None when disabled.
@@ -3320,17 +3372,8 @@ impl AtlasState {
                 continue;
             }
             if let Some(plane) = self.planes.iter().find(|p| p.id == o.attached) {
-                let (mut placed, strips) = decorate(
-                    &plane.layout,
-                    self.config.gaps,
-                    self.config.border_width,
-                    self.config.border_focus,
-                    self.config.border_unfocused,
-                    self.config.border_float,
-                    self.fullscreen,
-                    self.config.tab_active,
-                    self.config.tab_inactive,
-                );
+                let (mut placed, strips) =
+                    decorate(&plane.layout, &self.config, self.fullscreen, &self.urgent);
                 // The divergent render draws `placed` front-to-back as-is.
                 stack_front_to_back(
                     &mut placed,

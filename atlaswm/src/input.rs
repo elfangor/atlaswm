@@ -162,6 +162,8 @@ pub enum KeyAction {
     PlaneBack,
     /// Jump back to the previously focused window, across planes (FUNC-12).
     FocusBack,
+    /// Go to the window that has wanted attention longest (FUNC-04).
+    FocusUrgent,
     PlanePrev,
     /// Append a fresh plane and switch to it.
     PlaneCreate,
@@ -1785,6 +1787,7 @@ impl AtlasState {
                 }
                 self.trace_plane("back");
             }
+            KeyAction::FocusUrgent => self.focus_urgent(),
             KeyAction::FocusBack => {
                 if let Some(prev) = self.prev_focus {
                     self.focus_window(prev);

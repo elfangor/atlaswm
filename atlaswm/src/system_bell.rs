@@ -3,11 +3,11 @@
 //! helper for this staging protocol, so the global + dispatch are wired by
 //! hand here.
 //!
-//! Policy for now is **swallow silently** (just trace the ring): simply
-//! advertising the global is what makes clients defer their bell to us, which
-//! is enough to stop kitty's audible double-bell under atlaswm. A visual
-//! urgent-mark or an actual sound can hang off the `ring` request later —
-//! that's the one decision point, isolated in `request()` below.
+//! Policy: no sound. Simply advertising the global is what makes clients defer
+//! their bell to us, which stops kitty's audible double-bell under atlaswm.
+//! The ringing window (when known and not focused) is marked urgent (FUNC-04:
+//! `border-urgent`, IPC `urgent-on`, `focus-urgent`). The one decision point
+//! is `request()` below.
 
 use smithay::reexports::wayland_server::{
     protocol::wl_surface::WlSurface, Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New,
@@ -51,10 +51,14 @@ impl Dispatch<XdgSystemBellV1, ()> for AtlasState {
     ) {
         match request {
             xdg_system_bell_v1::Request::Ring { surface } => {
-                // Swallow it (the win is that the client didn't play its own).
-                // Hook a visual/audible bell in here later if wanted.
-                let _: Option<WlSurface> = surface;
+                // Swallowed (the win is that the client didn't play its own),
+                // and the ringing window is marked urgent unless focused
+                // (FUNC-04).
                 state.trace.log("system-bell ring");
+                let id = surface.as_ref().and_then(|s: &WlSurface| state.id_for_surface(s));
+                if let Some(id) = id {
+                    state.mark_urgent(id);
+                }
             }
             // `destroy` is a destructor; the object is cleaned up by the
             // protocol layer, nothing for us to do.
