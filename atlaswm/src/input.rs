@@ -158,6 +158,10 @@ pub enum KeyAction {
     FitToggle,
     /// Switch the active plane forward/back through the pool order.
     PlaneNext,
+    /// Switch back to the plane shown before the last plane switch (toggles).
+    PlaneBack,
+    /// Jump back to the previously focused window, across planes (FUNC-12).
+    FocusBack,
     PlanePrev,
     /// Append a fresh plane and switch to it.
     PlaneCreate,
@@ -1743,6 +1747,18 @@ impl AtlasState {
             KeyAction::PlanePrev => {
                 self.step_plane(false);
                 self.trace_plane("prev");
+            }
+            KeyAction::PlaneBack => {
+                if let Some(prev) = self.prev_plane {
+                    self.dismiss_scratchpads();
+                    self.switch_plane(prev);
+                }
+                self.trace_plane("back");
+            }
+            KeyAction::FocusBack => {
+                if let Some(prev) = self.prev_focus {
+                    self.focus_window(prev);
+                }
             }
             KeyAction::PlaneCreate => {
                 // A plane verb exits any scratchpad view first (gather or
