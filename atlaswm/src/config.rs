@@ -312,11 +312,12 @@ binds {
     //   "Mod+Ctrl+Shift+l" "window-to-output:right"
     //   "Mod+Shift+F1"     "window-to-plane:1"
     // Window marks (vim-style): a lowercase name is local (per-plane), an
-    // UPPERCASE name is global (jumps across planes). No defaults; wire a set
-    // submap + a jump submap, e.g.:
-    //   "Mod+m" "submap-enter:mark"
-    //   "Mod+apostrophe" "submap-enter:jump"
-    // with: submaps { mark { "a" "mark-set:a" }  jump { "a" "mark-jump:a" } }
+    // UPPERCASE name is global (jumps across planes). Bare mark-set / mark-jump
+    // take the name from the NEXT key you press (Shift+letter = global;
+    // Escape cancels); mark-set:<name> / mark-jump:<name> name it directly.
+    // anchor-set / anchor-jump work the same way. e.g.:
+    //   "Mod+m" "mark-set"
+    //   "Mod+apostrophe" "mark-jump"
     // (mark-clear:<name> drops a mark.)
     // Jump-to-window: badge every on-screen window, press the letter to focus.
     //   "Mod+slash" "window-jump"
@@ -2188,6 +2189,11 @@ pub(crate) fn parse_action(s: &str, pan_step: i32) -> Result<KeyAction, String> 
         other if other.starts_with("row-height-cycle:") => {
             KeyAction::HeightCycle(parse_ratio_list(&verb_arg(other, "row-height-cycle:")?)?)
         }
+        // Bare mark/anchor verbs take their name from the next key.
+        "mark-set" => KeyAction::Prompt(crate::input::PromptVerb::MarkSet),
+        "mark-jump" => KeyAction::Prompt(crate::input::PromptVerb::MarkJump),
+        "anchor-set" => KeyAction::Prompt(crate::input::PromptVerb::AnchorSet),
+        "anchor-jump" => KeyAction::Prompt(crate::input::PromptVerb::AnchorJump),
         other if other.starts_with("mark-set:") => {
             KeyAction::MarkSet(verb_arg(other, "mark-set:")?)
         }

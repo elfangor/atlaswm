@@ -388,6 +388,8 @@ pub struct AtlasState {
     /// keysym -> physical key for the configured layout (FUNC-07); binds
     /// match through it. Rebuilt when the xkb settings change.
     pub key_table: crate::config::KeyTable,
+    /// A bare `mark-set`/`mark-jump`/`anchor-*` waiting for its name key.
+    pub key_prompt: Option<crate::input::PromptVerb>,
     /// Windows that asked for attention (FUNC-04: a bell, a stale or foreign
     /// activation request), oldest first. Cleared on focus or close. Drawn
     /// with `border-urgent`; `focus-urgent` jumps to the oldest.
@@ -831,6 +833,7 @@ impl AtlasState {
             prev_focus: None,
             prev_plane: None,
             key_table,
+            key_prompt: None,
             urgent: Vec::new(),
             overview_drag: None,
             windows: Vec::new(),
