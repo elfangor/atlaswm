@@ -5,6 +5,7 @@ mod idle;
 mod layer_shell;
 pub mod pointer_constraints;
 pub mod session_lock;
+mod shortcuts_inhibit;
 pub(crate) mod syncobj;
 mod xdg_shell;
 pub mod xwayland;
