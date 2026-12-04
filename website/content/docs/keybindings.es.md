@@ -67,7 +67,7 @@ binds {
     "Mod+Return" "spawn:wofi --show drun"
     // añade nuevos (estos no tienen valor por defecto — la acción existe, el atajo no)
     "Mod+Print" "spawn:grim -g \"$(slurp)\" ~/shot.png"
-    "Mod+slash" "jump-to-window"
+    "Mod+slash" "window-jump"
     "Mod+1" "plane-switch:1"
     "Mod+2" "plane-switch:2"
 }
@@ -75,15 +75,15 @@ binds {
 
 La cadena de acción es el mismo vocabulario que acepta `atlasctl action` —
 cualquier cosa asignable es también invocable desde un script. Las acciones que
-toman un argumento usan dos puntos: `spawn:<cmd>`, `tag-toggle:<name>`,
-`plane-switch:<n>`, `width-set:<ratio>`, `mark-jump:<name>`. Consulta
+toman un argumento usan dos puntos: `spawn:<cmd>`, `window-tag-toggle:<name>`,
+`plane-switch:<n>`, `column-width-set:<ratio>`, `mark-jump:<name>`. Consulta
 [Configuración](@/docs/configuration.md) y la referencia de configuración para la
 lista completa.
 
 ## Submodos
 
 Un submodo es una tabla de atajos modal (submaps de Hyprland / modes de i3). Un
-atajo con la acción `"submap:<name>"` entra en el modo; mientras está activo **su
+atajo con la acción `"submap-enter:<name>"` entra en el modo; mientras está activo **su
 tabla reemplaza a los atajos normales** (normalmente teclas sueltas — sin
 combinaciones), las teclas sin asignar se absorben en lugar de llegar a la app
 enfocada, y **Escape siempre sale**. El atajo que *entró* en un submodo también
@@ -133,12 +133,12 @@ medio"); el valor por defecto es pegajoso (sticky).
 
 ```kdl
 binds {
-    "Mod+g" "submap:groups"
+    "Mod+g" "submap-enter:groups"
 }
 
 submaps {
     groups oneshot=#true {
-        "n" "spawn-new-group"
+        "n" "terminal-spawn:group"
         "l" "group-next"
         "h" "group-prev"
         "Escape" "submap-exit"

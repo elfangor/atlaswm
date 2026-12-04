@@ -62,22 +62,22 @@ pushed and rebuilt, you can keep them.
         the pointer there;
       - a float on that plane should be drawn above the tiles.
 - [ ] **Output addressing (FUNC-05) ⚠️ breaking.** Numbers now count from the
-      left, so `focus-output:1` is DP-1. Flip your two azerty binds:
-      `"Mod+Shift+ampersand" "focus-output:1"` and
-      `"Mod+Shift+eacute" "focus-output:2"`. Also try `focus-output:right`,
+      left, so `output-focus:1` is DP-1. Flip your two azerty binds:
+      `"Mod+Shift+ampersand" "output-focus:1"` and
+      `"Mod+Shift+eacute" "output-focus:2"`. Also try `output-focus:right`,
       `window-to-output:right` and `window-to-plane:3`.
 - [ ] **VM / remote desktop (FUNC-33).** Focus virt-viewer, virt-manager or
       Remmina. Mod+keys should reach the guest. Click another window to get
       your binds back. `Ctrl+Alt+F3` must still work.
 - [ ] **Groups and floats (BUG-24/40/42, fuzz-guarded).** With two groups
-      on a plane (`spawn-new-group`):
+      on a plane (`terminal-spawn:group`):
       - clicking a window in the other group, or using `focus-window` or a
         mark, now **focuses** it;
       - `Mod+space` on a float in a non-origin group re-tiles it where it
         floats;
       - closing the last tiled window while a float is open leaves the
         **float focused**.
-- [ ] **Go back (FUNC-12).** Bind `"Mod+BackSpace" "focus-back"` and
+- [ ] **Go back (FUNC-12).** Bind `"Mod+BackSpace" "window-focus-back"` and
       `"Mod+Shift+BackSpace" "plane-back"`. Switching planes and pressing
       either one returns you; pressing it again toggles.
 - [ ] **Diagnostics (TECH-03).** session.log starts with
@@ -99,7 +99,7 @@ pushed and rebuilt, you can keep them.
         monitor showing it.
       - `printf '\a'` in an unfocused kitty, or a message arriving in a
         background app: that window gets the **red `border-urgent`**.
-      - `"Mod+u" "focus-urgent"` jumps to it, and the red clears on focus.
+      - `"Mod+u" "window-focus-urgent"` jumps to it, and the red clears on focus.
       - `atlasctl subscribe` shows `urgent-on` / `urgent-off`.
 
 All good? Tell Claude, and it will push master. Then, in `/etc/nixos`, run

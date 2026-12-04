@@ -27,7 +27,7 @@ longue suite défilante de colonnes.
 - **Un focus qui déplace la vue** — déplacer le focus vers une colonne hors écran
   s'y déplace (intégré ; aucune config nécessaire).
 - **Le déplacement en X** pour défiler librement sans bouger le focus.
-- **Les préréglages de largeur de colonne** (`cycle-width`) pour la sensation
+- **Les préréglages de largeur de colonne** (`column-width-cycle`) pour la sensation
   « définir la largeur de colonne » de niri.
 
 ## Config
@@ -41,31 +41,31 @@ mod "super"
 
 // Lance dans une nouvelle colonne à droite ; empile à la verticale seulement à la demande.
 binds {
-    "Mod+Return" "spawn-column"
-    "Mod+Shift+Return" "spawn-below"
+    "Mod+Return" "terminal-spawn"
+    "Mod+Shift+Return" "terminal-spawn:below"
 
     // Déplace le focus le long du ruban (la vue défile pour suivre).
-    "Mod+h" "focus-left"
-    "Mod+l" "focus-right"
-    "Mod+k" "focus-up"
-    "Mod+j" "focus-down"
+    "Mod+h" "window-focus:left"
+    "Mod+l" "window-focus:right"
+    "Mod+k" "window-focus:up"
+    "Mod+j" "window-focus:down"
 
     // Emporte la fenêtre focalisée le long du ruban.
-    "Mod+Shift+h" "move-left"
-    "Mod+Shift+l" "move-right"
+    "Mod+Shift+h" "window-move:left"
+    "Mod+Shift+l" "window-move:right"
 
     // Défile librement le ruban sans bouger le focus.
-    "Mod+Ctrl+h" "pan-left"
-    "Mod+Ctrl+l" "pan-right"
+    "Mod+Ctrl+h" "view-pan:left"
+    "Mod+Ctrl+l" "view-pan:right"
 
     // Largeur de colonne façon niri : parcourt les préréglages.
-    "Mod+s" "cycle-width"
-    "Mod+Shift+s" "cycle-width-back"
+    "Mod+s" "column-width-cycle"
+    "Mod+Shift+s" "column-width-cycle-back"
 
     // Cale une colonne sur une fraction de l'écran.
-    "Mod+u" "width-set:1/3"
-    "Mod+i" "width-set:2/3"
-    "Mod+p" "width-set:1"
+    "Mod+u" "column-width-set:1/3"
+    "Mod+i" "column-width-set:2/3"
+    "Mod+p" "column-width-set:1"
 }
 ```
 

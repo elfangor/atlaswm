@@ -21,7 +21,7 @@ focus, so coming back lands you where you left off.
 ## The atlaswm primitives it uses
 
 - **Disconnected groups** — multiple tiled clusters on one plane
-  (`spawn-new-group`, `group-next` / `group-prev`).
+  (`terminal-spawn:group`, `group-next` / `group-prev`).
 - **Pan in X and Y** to roam the canvas.
 - **The zoom ladder** (`100% → 50% → fit-plane`) to pull back and see the whole
   set.
@@ -36,24 +36,24 @@ mod "super"
 
 binds {
     // Roam the canvas.
-    "Mod+Ctrl+h" "pan-left"
-    "Mod+Ctrl+j" "pan-down"
-    "Mod+Ctrl+k" "pan-up"
-    "Mod+Ctrl+l" "pan-right"
+    "Mod+Ctrl+h" "view-pan:left"
+    "Mod+Ctrl+j" "view-pan:down"
+    "Mod+Ctrl+k" "view-pan:up"
+    "Mod+Ctrl+l" "view-pan:right"
 
     // Pull back to see everything, then dive back in.
-    "Mod+z" "zoom-out"
-    "Mod+Shift+z" "zoom-in"
+    "Mod+z" "view-zoom:out"
+    "Mod+Shift+z" "view-zoom:in"
     "Mod+o" "overview-toggle"
 
     // A one-shot groups mode: start a cluster, switch between clusters,
     // tag the whole cluster at once.
-    "Mod+g" "submap:groups"
+    "Mod+g" "submap-enter:groups"
 }
 
 submaps {
     groups oneshot=#true {
-        "n" "spawn-new-group"
+        "n" "terminal-spawn:group"
         "l" "group-next"
         "h" "group-prev"
         "t" "group-tag-toggle:work"

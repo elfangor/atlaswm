@@ -26,8 +26,8 @@ sin sitio».
 
 - **Planos como espacios de trabajo** (`plane-switch:<n>`, en base 1, autocreados
   bajo demanda).
-- **Divisiones recursivas en el sitio** (`spawn-split-h` / `spawn-split-v`).
-- **Pestañas a nivel del WM** (`toggle-tabs`, `tab-next` / `tab-prev`).
+- **Divisiones recursivas en el sitio** (`terminal-spawn:split-h` / `terminal-spawn:split-v`).
+- **Pestañas a nivel del WM** (`tabs-toggle`, `tab-next` / `tab-prev`).
 - **Foco y movimiento direccionales** (`focus-*`, `move-*`).
 - **Mover ventana a espacio de trabajo** (`window-to-plane-next` / `-prev`).
 
@@ -44,28 +44,28 @@ binds {
     "Mod+apostrophe" "plane-switch:4"
 
     // Divisiones, en el sitio (el split-h / split-v de i3 + la ventana nueva).
-    "Mod+Ctrl+Return" "spawn-split-h"
-    "Mod+Ctrl+Shift+Return" "spawn-split-v"
-    "Mod+Return" "spawn-column"
+    "Mod+Ctrl+Return" "terminal-spawn:split-h"
+    "Mod+Ctrl+Shift+Return" "terminal-spawn:split-v"
+    "Mod+Return" "terminal-spawn"
 
     // Pestañas (disposición apilada/con pestañas de i3).
-    "Mod+t" "toggle-tabs"
+    "Mod+t" "tabs-toggle"
     "Mod+Tab" "tab-next"
     "Mod+Shift+Tab" "tab-prev"
 
     // Foco + movimiento direccionales, teclas vim.
-    "Mod+h" "focus-left"
-    "Mod+j" "focus-down"
-    "Mod+k" "focus-up"
-    "Mod+l" "focus-right"
-    "Mod+Shift+h" "move-left"
-    "Mod+Shift+j" "move-down"
-    "Mod+Shift+k" "move-up"
-    "Mod+Shift+l" "move-right"
+    "Mod+h" "window-focus:left"
+    "Mod+j" "window-focus:down"
+    "Mod+k" "window-focus:up"
+    "Mod+l" "window-focus:right"
+    "Mod+Shift+h" "window-move:left"
+    "Mod+Shift+j" "window-move:down"
+    "Mod+Shift+k" "window-move:up"
+    "Mod+Shift+l" "window-move:right"
 
     // Alternar flotante + pantalla completa, estilo i3.
-    "Mod+space" "toggle-float"
-    "Mod+f" "fullscreen"
+    "Mod+space" "window-float-toggle"
+    "Mod+f" "window-fullscreen-toggle"
 }
 ```
 

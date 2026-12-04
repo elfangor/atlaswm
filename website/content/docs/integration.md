@@ -86,7 +86,7 @@ so `atlasctl` just works from any terminal inside the session, and from outside
 after `export ATLASWM_SOCKET=…`. Three verbs:
 
 ```sh
-atlasctl action submap:resize   # dispatch any bindable action string
+atlasctl action submap-enter:resize   # dispatch any bindable action string
 atlasctl query windows | jq     # one-shot query
 atlasctl subscribe              # stream events, one JSON object per line
 ```

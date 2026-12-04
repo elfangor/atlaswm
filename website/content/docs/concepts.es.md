@@ -53,13 +53,13 @@ intactas) y se sueltan cuando se cierra.
 
 Cuatro verbos actúan sobre la ventana **enfocada**:
 
-- `tag-toggle:<name>` — la añade si falta, la quita si está.
-- `tag-add:<name>` / `tag-remove:<name>` — añadir / quitar explícito.
-- `tag-clear` — quita todas las etiquetas a la vez.
+- `window-tag-toggle:<name>` — la añade si falta, la quita si está.
+- `window-tag-add:<name>` / `window-tag-remove:<name>` — añadir / quitar explícito.
+- `window-tag-clear` — quita todas las etiquetas a la vez.
 
 **No hay atajos de etiqueta por defecto** — los nombres de etiqueta son tuyos,
 así que la configuración no puede adivinarlos. Asigna los tuyos (`"Mod+F1"
-"tag-toggle:work"`) o contrólalos por `atlasctl`. Las etiquetas son también sobre
+"window-tag-toggle:work"`) o contrólalos por `atlasctl`. Las etiquetas son también sobre
 lo que operan `gather`/`summon`, y lo que las reglas de ventana pueden estampar al
 abrir.
 
@@ -167,7 +167,7 @@ salta). Las marcas son solo en tiempo de ejecución (la identidad de las ventana
 no es estable entre reinicios, así que no se siembran desde la configuración). Las
 marcas se autoeliminan cuando su ventana se cierra.
 
-Relacionado: **jump-to-window** (`jump-to-window`) pone una insignia con una letra
+Relacionado: **jump-to-window** (`window-jump`) pone una insignia con una letra
 en cada ventana que está actualmente en pantalla; pulsa la letra para enfocar esa
 ventana. Es un rápido "enfoca esa" sin recordar una marca.
 
@@ -217,7 +217,7 @@ Un **grupo** es un clúster tilado conectado. Un plano puede contener varios gru
 desconectados — clústeres de mosaicos separados sobre el lienzo, el modelo de
 conjuntos de trabajo al estilo driftwm.
 
-- `spawn-new-group` inicia un clúster nuevo en la esquina superior izquierda de la
+- `terminal-spawn:group` inicia un clúster nuevo en la esquina superior izquierda de la
   vista.
 - `group-next` / `group-prev` cambian entre los clústeres de un plano (restaurando
   el foco de cada grupo).
@@ -233,12 +233,12 @@ Un montaje natural empareja estos con un submodo `groups` de un solo disparo:
 
 ```kdl
 binds {
-    "Mod+g" "submap:groups"
+    "Mod+g" "submap-enter:groups"
 }
 
 submaps {
     groups oneshot=#true {
-        "n" "spawn-new-group"
+        "n" "terminal-spawn:group"
         "l" "group-next"
         "h" "group-prev"
         "L" "group-to-plane-next"

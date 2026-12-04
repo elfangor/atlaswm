@@ -258,7 +258,10 @@ mod tests {
 
     #[test]
     fn request_wire_format() {
-        rt(&Request::Action { action: "grow-x".into() }, r#"{"action":"grow-x"}"#);
+        rt(
+            &Request::Action { action: "window-width:grow".into() },
+            r#"{"action":"window-width:grow"}"#,
+        );
         rt(&Request::Query { query: "windows".into() }, r#"{"query":"windows"}"#);
         rt(&Request::Subscribe { subscribe: true }, r#"{"subscribe":true}"#);
     }

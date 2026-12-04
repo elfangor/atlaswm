@@ -34,6 +34,16 @@ BIN="$REPO/target/debug/atlaswm"
 # in /tmp means `/tmp/atlas-drm-state/atlaswm/trace.log` survives the relogin.
 export XDG_STATE_HOME="/tmp/atlas-drm-state"
 TRACE="$XDG_STATE_HOME/atlaswm/trace.log"
+
+# A config migrated for the build under test (e.g. after a breaking verb
+# rename) can wait next to the live one as config-next.kdl: test it without
+# touching config.kdl, which the installed session still reads. Only atlaswm
+# reads ATLASWM_CONFIG, so kitty & co keep their own config.
+NEXT_CFG="${XDG_CONFIG_HOME:-$HOME/.config}/atlaswm/config-next.kdl"
+if [ -f "$NEXT_CFG" ]; then
+  export ATLASWM_CONFIG="$NEXT_CFG"
+  echo "▶ config: $NEXT_CFG (via ATLASWM_CONFIG)"
+fi
 # Under --session the compositor dup2's fd 2 onto session.log BEFORE tracing
 # init and logs to stderr, so a pipe on our side captures nothing — the live
 # log lives here and must be tailed/copied, not piped.

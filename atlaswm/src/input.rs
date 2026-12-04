@@ -213,6 +213,9 @@ pub enum KeyAction {
     AnchorJump(String),
     /// Remove the named anchor from the active plane.
     AnchorClear(String),
+    /// Capture the NEXT key as the name for a mark/anchor verb (vim-style:
+    /// `mark-set` then `a`). Escape or a non-letter cancels.
+    Prompt(PromptVerb),
     /// Record the focused window under a name (case picks scope: lowercase =
     /// per-plane local, UPPERCASE = global).
     MarkSet(String),
@@ -266,6 +269,10 @@ pub(crate) enum ActionSource {
 enum SubmapInput {
     /// Run this action.
     Action(KeyAction),
+    /// A prompt verb got its name key: run the verb with that name.
+    Prompt(PromptVerb, String),
+    /// A prompt verb got a key that isn't a name (Escape, space, …): cancel.
+    PromptCancel,
     /// Exit the active submap (anti-lockout Escape hatch or explicit exit).
     Exit,
     /// Leave the global overview (Escape with no submap active).
@@ -276,6 +283,33 @@ enum SubmapInput {
     LabelCancel,
     /// Swallow the key silently (modal — client receives nothing).
     Swallow,
+}
+
+/// The mark/anchor verbs that can take their name from the next key.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PromptVerb {
+    MarkSet,
+    MarkJump,
+    AnchorSet,
+    AnchorJump,
+}
+
+impl PromptVerb {
+    /// The verb run once the name key arrives.
+    fn with_name(self, name: String) -> KeyAction {
+        match self {
+            PromptVerb::MarkSet => KeyAction::MarkSet(name),
+            PromptVerb::MarkJump => KeyAction::MarkJump(name),
+            PromptVerb::AnchorSet => KeyAction::AnchorSet(name),
+            PromptVerb::AnchorJump => KeyAction::AnchorJump(name),
+        }
+    }
+}
+
+/// The name a prompt verb takes from a key: one ASCII letter or digit, case
+/// kept (an UPPERCASE mark is global). Anything else cancels the prompt.
+fn prompt_name(sym: Keysym) -> Option<String> {
+    sym.key_char().filter(char::is_ascii_alphanumeric).map(String::from)
 }
 
 /// True for bare modifier keysyms that should pass through even when a
@@ -651,6 +685,9 @@ impl AtlasState {
                     serial,
                     time,
                     |state, modifiers, handle| {
+                        // Binds match the physical key (FUNC-07): the pressed
+                        // keycode plus its raw symbol for the fallback.
+                        let press = |sym| crate::config::KeyPress { code: handle.raw_code(), sym };
                         // While the session is locked the compositor matches NO
                         // binds — every key (press and release) goes straight to
                         // the focused lock surface so the user can type. ONE
@@ -662,9 +699,12 @@ impl AtlasState {
                                 let raw = handle
                                     .raw_latin_sym_or_raw_current_sym()
                                     .unwrap_or_else(|| handle.modified_sym());
-                                if let Some(action) =
-                                    state.config.lookup_bind(modifiers, raw, state.is_session())
-                                {
+                                if let Some(action) = state.config.lookup_bind(
+                                    modifiers,
+                                    press(raw),
+                                    &state.key_table,
+                                    state.is_session(),
+                                ) {
                                     if action.allowed_while_locked() {
                                         return FilterResult::Intercept(SubmapInput::Action(
                                             action,
@@ -684,9 +724,12 @@ impl AtlasState {
                                 let raw = handle
                                     .raw_latin_sym_or_raw_current_sym()
                                     .unwrap_or_else(|| handle.modified_sym());
-                                if let Some(action) =
-                                    state.config.lookup_bind(modifiers, raw, state.is_session())
-                                {
+                                if let Some(action) = state.config.lookup_bind(
+                                    modifiers,
+                                    press(raw),
+                                    &state.key_table,
+                                    state.is_session(),
+                                ) {
                                     if action.allowed_while_locked() {
                                         return FilterResult::Intercept(SubmapInput::Action(
                                             action,
@@ -700,6 +743,20 @@ impl AtlasState {
                             let raw = handle
                                 .raw_latin_sym_or_raw_current_sym()
                                 .unwrap_or_else(|| handle.modified_sym());
+                            // A prompt verb is waiting for its name key (FUNC-08):
+                            // one letter/digit names it, anything else cancels.
+                            // Bare modifiers pass so Shift can pick a global mark.
+                            if let Some(verb) = state.key_prompt {
+                                if is_modifier_sym(raw) {
+                                    return FilterResult::Forward;
+                                }
+                                return FilterResult::Intercept(
+                                    match prompt_name(handle.modified_sym()) {
+                                        Some(name) => SubmapInput::Prompt(verb, name),
+                                        None => SubmapInput::PromptCancel,
+                                    },
+                                );
+                            }
                             // Jump-to-window label mode swallows every key: a
                             // labelled key jumps to its window, anything else
                             // (incl. Escape) cancels. Checked before submaps/binds.
@@ -722,7 +779,8 @@ impl AtlasState {
                                     if let Some(action) = state.config.lookup_in(
                                         &sm.binds,
                                         modifiers,
-                                        raw,
+                                        press(raw),
+                                        &state.key_table,
                                         state.is_session(),
                                     ) {
                                         return FilterResult::Intercept(SubmapInput::Action(
@@ -732,9 +790,12 @@ impl AtlasState {
                                 }
                                 // Toggle-exit: the same shortcut that entered
                                 // this submap also leaves it (on top of Escape).
-                                if let Some(KeyAction::Submap(n)) =
-                                    state.config.lookup_bind(modifiers, raw, state.is_session())
-                                {
+                                if let Some(KeyAction::Submap(n)) = state.config.lookup_bind(
+                                    modifiers,
+                                    press(raw),
+                                    &state.key_table,
+                                    state.is_session(),
+                                ) {
                                     if n == name {
                                         return FilterResult::Intercept(SubmapInput::Exit);
                                     }
@@ -750,9 +811,12 @@ impl AtlasState {
                                 // submap active, it leaves the overview
                                 // (mirrors the submap Escape hatch above).
                                 return FilterResult::Intercept(SubmapInput::OverviewExit);
-                            } else if let Some(action) =
-                                state.config.lookup_bind(modifiers, raw, state.is_session())
-                            {
+                            } else if let Some(action) = state.config.lookup_bind(
+                                modifiers,
+                                press(raw),
+                                &state.key_table,
+                                state.is_session(),
+                            ) {
                                 return FilterResult::Intercept(SubmapInput::Action(action));
                             }
                         }
@@ -796,6 +860,14 @@ impl AtlasState {
                             self.focus_window(id);
                         }
                         SubmapInput::LabelCancel => self.exit_labels(),
+                        SubmapInput::Prompt(verb, name) => {
+                            self.key_prompt = None;
+                            self.handle_action(verb.with_name(name), ActionSource::Key);
+                        }
+                        SubmapInput::PromptCancel => {
+                            self.key_prompt = None;
+                            self.trace.log("prompt cancelled");
+                        }
                         SubmapInput::Swallow => {}
                     }
                 }
@@ -1837,6 +1909,10 @@ impl AtlasState {
             KeyAction::AnchorSet(name) => self.anchor_set(name),
             KeyAction::AnchorJump(name) => self.anchor_jump(name),
             KeyAction::AnchorClear(name) => self.anchor_clear(name),
+            KeyAction::Prompt(verb) => {
+                // The next key press names it (see the key filter).
+                self.key_prompt = Some(verb);
+            }
             KeyAction::MarkSet(name) => self.mark_set(name),
             KeyAction::MarkJump(name) => self.mark_jump(name),
             KeyAction::MarkClear(name) => self.mark_clear(name),
@@ -1860,6 +1936,28 @@ impl AtlasState {
 #[cfg(test)]
 mod tests {
     use super::KeyAction;
+
+    #[test]
+    fn prompt_names_are_single_letters_or_digits_keeping_case() {
+        use super::{prompt_name, Keysym};
+        assert_eq!(prompt_name(Keysym::a), Some("a".into()));
+        assert_eq!(prompt_name(Keysym::A), Some("A".into())); // Shift = global mark
+        assert_eq!(prompt_name(Keysym::_7), Some("7".into()));
+        assert_eq!(prompt_name(Keysym::Escape), None); // cancels
+        assert_eq!(prompt_name(Keysym::space), None);
+        assert_eq!(prompt_name(Keysym::eacute), None); // letters only, no accents
+    }
+
+    #[test]
+    fn bare_prompt_verbs_parse() {
+        use super::PromptVerb;
+        let p = |s| crate::config::parse_action(s, 200).unwrap();
+        assert_eq!(p("mark-set"), KeyAction::Prompt(PromptVerb::MarkSet));
+        assert_eq!(p("mark-jump"), KeyAction::Prompt(PromptVerb::MarkJump));
+        assert_eq!(p("anchor-set"), KeyAction::Prompt(PromptVerb::AnchorSet));
+        assert_eq!(p("anchor-jump"), KeyAction::Prompt(PromptVerb::AnchorJump));
+        assert_eq!(p("mark-set:a"), KeyAction::MarkSet("a".into())); // explicit still works
+    }
 
     #[test]
     fn vt_switch_is_allowed_while_locked() {

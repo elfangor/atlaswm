@@ -891,7 +891,7 @@ mod tests {
             r#"
             submaps {
                 resize {
-                    "h" "grow-x"
+                    "h" "window-width:grow"
                     "Escape" "submap-exit"
                 }
             }

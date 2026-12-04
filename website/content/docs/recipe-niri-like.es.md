@@ -26,7 +26,7 @@ desplazable de columnas.
 - **Foco que desplaza la vista** — mover el foco a una columna fuera de pantalla
   hace que la vista se desplace hacia ella (integrado; sin configuración).
 - **Desplazamiento en X** para moverte libremente sin mover el foco.
-- **Presets de ancho de columna** (`cycle-width`) para la sensación de «fijar el
+- **Presets de ancho de columna** (`column-width-cycle`) para la sensación de «fijar el
   ancho de columna» de niri.
 
 ## Config
@@ -40,31 +40,31 @@ mod "super"
 
 // Lanza en una nueva columna a la derecha; apila en vertical solo cuando lo pidas.
 binds {
-    "Mod+Return" "spawn-column"
-    "Mod+Shift+Return" "spawn-below"
+    "Mod+Return" "terminal-spawn"
+    "Mod+Shift+Return" "terminal-spawn:below"
 
     // Mueve el foco a lo largo de la tira (la vista se desplaza para seguirlo).
-    "Mod+h" "focus-left"
-    "Mod+l" "focus-right"
-    "Mod+k" "focus-up"
-    "Mod+j" "focus-down"
+    "Mod+h" "window-focus:left"
+    "Mod+l" "window-focus:right"
+    "Mod+k" "window-focus:up"
+    "Mod+j" "window-focus:down"
 
     // Lleva la ventana enfocada a lo largo de la tira.
-    "Mod+Shift+h" "move-left"
-    "Mod+Shift+l" "move-right"
+    "Mod+Shift+h" "window-move:left"
+    "Mod+Shift+l" "window-move:right"
 
     // Desplaza la tira libremente sin mover el foco.
-    "Mod+Ctrl+h" "pan-left"
-    "Mod+Ctrl+l" "pan-right"
+    "Mod+Ctrl+h" "view-pan:left"
+    "Mod+Ctrl+l" "view-pan:right"
 
     // Ancho de columna estilo niri: cicla por los presets.
-    "Mod+s" "cycle-width"
-    "Mod+Shift+s" "cycle-width-back"
+    "Mod+s" "column-width-cycle"
+    "Mod+Shift+s" "column-width-cycle-back"
 
     // Ajusta una columna a una fracción de la pantalla.
-    "Mod+u" "width-set:1/3"
-    "Mod+i" "width-set:2/3"
-    "Mod+p" "width-set:1"
+    "Mod+u" "column-width-set:1/3"
+    "Mod+i" "column-width-set:2/3"
+    "Mod+p" "column-width-set:1"
 }
 ```
 

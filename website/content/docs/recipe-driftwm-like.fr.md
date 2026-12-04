@@ -23,7 +23,7 @@ où vous l'aviez laissé.
 ## Les primitives atlaswm utilisées
 
 - **Groupes déconnectés** — plusieurs grappes en tuiles sur un même plan
-  (`spawn-new-group`, `group-next` / `group-prev`).
+  (`terminal-spawn:group`, `group-next` / `group-prev`).
 - **Le déplacement en X et en Y** pour parcourir la toile.
 - **L'échelle de zoom** (`100% → 50% → fit-plane`) pour reculer et voir
   l'ensemble.
@@ -39,24 +39,24 @@ mod "super"
 
 binds {
     // Parcourt la toile.
-    "Mod+Ctrl+h" "pan-left"
-    "Mod+Ctrl+j" "pan-down"
-    "Mod+Ctrl+k" "pan-up"
-    "Mod+Ctrl+l" "pan-right"
+    "Mod+Ctrl+h" "view-pan:left"
+    "Mod+Ctrl+j" "view-pan:down"
+    "Mod+Ctrl+k" "view-pan:up"
+    "Mod+Ctrl+l" "view-pan:right"
 
     // Recule pour tout voir, puis replonge.
-    "Mod+z" "zoom-out"
-    "Mod+Shift+z" "zoom-in"
+    "Mod+z" "view-zoom:out"
+    "Mod+Shift+z" "view-zoom:in"
     "Mod+o" "overview-toggle"
 
     // Un sous-mode « groups » à usage unique : démarrer une grappe, basculer entre
     // les grappes, étiqueter toute la grappe d'un coup.
-    "Mod+g" "submap:groups"
+    "Mod+g" "submap-enter:groups"
 }
 
 submaps {
     groups oneshot=#true {
-        "n" "spawn-new-group"
+        "n" "terminal-spawn:group"
         "l" "group-next"
         "h" "group-prev"
         "t" "group-tag-toggle:work"

@@ -92,7 +92,7 @@ que lanza — así que `atlasctl` simplemente funciona desde cualquier terminal
 dentro de la sesión, y desde fuera tras `export ATLASWM_SOCKET=…`. Tres verbos:
 
 ```sh
-atlasctl action submap:resize   # despacha cualquier cadena de acción asignable
+atlasctl action submap-enter:resize   # despacha cualquier cadena de acción asignable
 atlasctl query windows | jq     # consulta de un disparo
 atlasctl subscribe              # transmite eventos, un objeto JSON por línea
 ```

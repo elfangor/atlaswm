@@ -100,7 +100,7 @@ on a plane leaves you on it (empty), matching how workspaces behave elsewhere.
 
 ## Working across planes: tags, gather, summon, overview
 
-- **Tags** — free-form labels on windows (`tag-add:work`). Tags travel with
+- **Tags** — free-form labels on windows (`window-tag-add:work`). Tags travel with
   the window and power the scratchpad verbs.
 - **Gather** (`gather-toggle:<tag>`) — temporarily tile *every* window with a
   tag, from all planes, into one view. Dismiss and every plane is exactly as
