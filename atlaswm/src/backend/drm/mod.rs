@@ -26,6 +26,7 @@ use std::collections::HashMap;
 use std::path::Path;
 
 mod gpu_health;
+mod mode;
 mod render_state;
 mod scanout;
 pub(crate) use gpu_health::GpuHealth;
