@@ -492,6 +492,35 @@ pub struct AtlasState {
 
 /// A plane's placed windows (gap-inset) plus the decoration strip buffers
 /// (gapped tab strips + border rects), as returned by [`decorate`].
+/// Reorder a plane's placements into front-to-back draw order for the
+/// divergent-output render (BUG-62, TECH-04 step 2), matching the stacking
+/// the active output's Space path ends up with:
+/// 1. the focused window (`update_focus` raises it);
+/// 2. floats, last-placed on top (`sync_layout` raises them in placement
+///    order);
+/// 3. tiles.
+pub(crate) fn stack_front_to_back(
+    placed: &mut [(WindowId, atlas_layout::Rect)],
+    is_floating: impl Fn(WindowId) -> bool,
+    focused: Option<WindowId>,
+) {
+    let rank = |id: WindowId| {
+        if Some(id) == focused {
+            0
+        } else if is_floating(id) {
+            1
+        } else {
+            2
+        }
+    };
+    let mut indexed: Vec<(usize, (WindowId, atlas_layout::Rect))> =
+        placed.iter().copied().enumerate().collect();
+    indexed.sort_by_key(|(i, (id, _))| (rank(*id), std::cmp::Reverse(*i)));
+    for (slot, (_, p)) in placed.iter_mut().zip(indexed) {
+        *slot = p;
+    }
+}
+
 pub(crate) type Decoration =
     (Vec<(WindowId, atlas_layout::Rect)>, Vec<(atlas_layout::Point, SolidColorBuffer)>);
 
@@ -3228,20 +3257,52 @@ impl AtlasState {
                 continue;
             }
             if let Some(plane) = self.planes.iter().find(|p| p.id == o.attached) {
-                plane_decos.insert(
-                    o.attached,
-                    decorate(
-                        &plane.layout,
-                        self.config.gaps,
-                        self.config.border_width,
-                        self.config.border_focus,
-                        self.config.border_unfocused,
-                        self.config.border_float,
-                        self.fullscreen,
-                        self.config.tab_active,
-                        self.config.tab_inactive,
-                    ),
+                let (mut placed, strips) = decorate(
+                    &plane.layout,
+                    self.config.gaps,
+                    self.config.border_width,
+                    self.config.border_focus,
+                    self.config.border_unfocused,
+                    self.config.border_float,
+                    self.fullscreen,
+                    self.config.tab_active,
+                    self.config.tab_inactive,
                 );
+                // The divergent render draws `placed` front-to-back as-is.
+                stack_front_to_back(
+                    &mut placed,
+                    |id| plane.layout.is_floating(id),
+                    plane.layout.focused(),
+                );
+                plane_decos.insert(o.attached, (placed, strips));
+            }
+        }
+        // Configure the Wayland windows of planes shown on NON-active outputs
+        // too (BUG-60, TECH-04 step 1). The loop above covers the active plane
+        // only. A sibling closing, a rule-mapped window or a gaps reload on the
+        // other monitor used to leave its windows at their old size until the
+        // pointer crossed over.
+        // - X11 windows are covered by `reconfigure_x11_positions`.
+        // - The active output wins: a window it placed this sync (gather/summon
+        //   can show a window whose home plane the other monitor displays) is
+        //   skipped, so the two loops never fight over its size.
+        // - Configures are diffed, so this is cheap when nothing changed.
+        for (plane_id, (placed, _)) in &plane_decos {
+            let Some(plane) = self.planes.iter().find(|p| p.id == *plane_id) else {
+                continue;
+            };
+            for (id, rect) in placed {
+                if self.fullscreen == Some(*id) || placed_ids.contains(id) {
+                    continue;
+                }
+                let Some(window) = self.window_for(*id) else {
+                    continue;
+                };
+                if window.x11_surface().is_some() {
+                    continue;
+                }
+                let tiled = !plane.layout.is_floating(*id);
+                Self::configure_window(window, rect.x, rect.y, rect.w, rect.h, tiled);
             }
         }
         self.plane_decorations = plane_decos;
@@ -3972,6 +4033,28 @@ pub enum InsertMode {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn divergent_planes_stack_like_the_space() {
+        let mut l = Layout::new(atlas_layout::Size { w: 1920, h: 1080 });
+        let (a, b) = (l.insert_window(), l.insert_window());
+        let r = atlas_layout::Rect::new(0, 0, 10, 10);
+        let (c, d) = (l.insert_float(r), l.insert_float(r));
+        let ids =
+            |v: &[(WindowId, atlas_layout::Rect)]| v.iter().map(|(id, _)| *id).collect::<Vec<_>>();
+        let floating = |id| id == c || id == d;
+        // placement order is tiles then floats; drawn front-to-back the
+        // focused window leads, then floats (last-placed on top), then tiles
+        let mut placed = vec![(a, r), (b, r), (c, r), (d, r)];
+        stack_front_to_back(&mut placed, floating, Some(b));
+        assert_eq!(ids(&placed), vec![b, d, c, a]);
+        let mut placed = vec![(a, r), (b, r), (c, r), (d, r)];
+        stack_front_to_back(&mut placed, floating, Some(c));
+        assert_eq!(ids(&placed), vec![c, d, b, a]);
+        let mut placed = vec![(a, r), (b, r), (c, r), (d, r)];
+        stack_front_to_back(&mut placed, floating, None);
+        assert_eq!(ids(&placed), vec![d, c, b, a]);
+    }
 
     #[test]
     fn output_ids_are_unique_and_monotonic() {
