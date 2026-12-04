@@ -322,9 +322,13 @@ submaps {
 // Optional scale=N (integer, default 1) sets HiDPI output scale; the mode is
 // N× the logical size, so a scale-2 4K (3840x2160) monitor occupies 1920x1080
 // logical — a neighbour to its right sits at x=1920, not x=3840.
+// Optional mode="WxH@Hz" picks a display mode, e.g. a 144 Hz panel that
+// advertises 60 Hz as preferred (omit = the preferred mode). An unknown mode
+// logs the available ones and falls back to preferred. Applies live on
+// reload (a modeset). (DRM session only.)
 //
 // outputs {
-//     "DP-1"     x=0    y=0    plane=1
+//     "DP-1"     x=0    y=0    plane=1  mode="1920x1080@144"
 //     "HDMI-A-1" x=1080 y=0    plane=2  transform="90"
 //     "DP-2"     x=1920 y=0    scale=2  // HiDPI: mode is 2× the logical size
 // }
@@ -448,6 +452,41 @@ pub struct OutputCfg {
     /// n× the logical size; `wl_output.scale = n` is advertised so clients draw
     /// n× buffers. Fractional is out of scope (v1).
     pub scale: i32,
+    /// Requested display mode, from `mode="1920x1080@144"` (DRM backend).
+    /// `None` (default) = the connector's preferred mode. Selection and the
+    /// not-found fallback live in `backend::drm::mode`.
+    pub mode: Option<OutputMode>,
+}
+
+/// A display mode requested in config: `<width>x<height>@<refresh Hz>`.
+/// `refresh` is whole Hz, matched against DRM's rounded `vrefresh`, so `@144`
+/// selects a 143.98 Hz mode.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct OutputMode {
+    pub width: u16,
+    pub height: u16,
+    pub refresh: u32,
+}
+
+impl std::fmt::Display for OutputMode {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}x{}@{}", self.width, self.height, self.refresh)
+    }
+}
+
+/// Parse an `outputs { … mode="1920x1080@144" }` value. Dimensions must fit a
+/// DRM mode (u16) and everything must be non-zero.
+fn output_mode_from_str(name: &str, s: &str) -> Result<OutputMode, String> {
+    let err = || format!("output {name:?}: mode must look like \"1920x1080@144\", got {s:?}");
+    let (size, refresh) = s.split_once('@').ok_or_else(err)?;
+    let (width, height) = size.split_once('x').ok_or_else(err)?;
+    let width: u16 = width.parse().map_err(|_| err())?;
+    let height: u16 = height.parse().map_err(|_| err())?;
+    let refresh: u32 = refresh.parse().map_err(|_| err())?;
+    if width == 0 || height == 0 || refresh == 0 {
+        return Err(err());
+    }
+    Ok(OutputMode { width, height, refresh })
 }
 
 impl Default for Config {
@@ -1265,10 +1304,11 @@ fn collect(text: &str) -> Result<CollectResult, String> {
                     let mut plane: Option<usize> = None;
                     let mut transform = smithay::utils::Transform::Normal;
                     let mut scale: i32 = 1;
+                    let mut mode: Option<OutputMode> = None;
                     for entry in out_node.entries() {
                         let Some(key) = entry.name() else {
                             return Err(format!(
-                                "output {name:?}: expected x=/y=/plane=/transform=/scale= properties, not a bare argument"
+                                "output {name:?}: expected x=/y=/plane=/transform=/scale=/mode= properties, not a bare argument"
                             ));
                         };
                         match key.value() {
@@ -1318,6 +1358,15 @@ fn collect(text: &str) -> Result<CollectResult, String> {
                                 }
                                 scale = v;
                             }
+                            "mode" => {
+                                let s = entry.value().as_string().ok_or_else(|| {
+                                    format!(
+                                        "output {name:?}: mode must be a quoted string \
+                                         like \"1920x1080@144\""
+                                    )
+                                })?;
+                                mode = Some(output_mode_from_str(&name, s)?);
+                            }
                             other => return Err(format!("output {name:?}: unknown key {other:?}")),
                         }
                     }
@@ -1329,6 +1378,7 @@ fn collect(text: &str) -> Result<CollectResult, String> {
                         plane,
                         transform,
                         scale,
+                        mode,
                     });
                 }
                 scalars.outputs = Some(out);
@@ -2237,6 +2287,7 @@ mod tests {
                     plane: None,
                     transform: smithay::utils::Transform::Normal,
                     scale: 1,
+                    mode: None,
                 },
                 OutputCfg {
                     name: "HDMI-A-1".to_string(),
@@ -2244,6 +2295,7 @@ mod tests {
                     plane: Some(2),
                     transform: smithay::utils::Transform::Normal,
                     scale: 1,
+                    mode: None,
                 },
             ]
         );
@@ -2300,6 +2352,41 @@ mod tests {
     fn output_scale_rejects_below_one() {
         assert!(Config::parse(r##"outputs { "DP-1" x=0 y=0 scale=0 }"##).is_err());
         assert!(Config::parse(r##"outputs { "DP-1" x=0 y=0 scale=-1 }"##).is_err());
+    }
+
+    #[test]
+    fn output_mode_parses_and_defaults_to_none() {
+        let c = Config::parse(r##"outputs { "DP-1" x=0 y=0 mode="1920x1080@144" }"##).unwrap();
+        assert_eq!(c.outputs[0].mode, Some(OutputMode { width: 1920, height: 1080, refresh: 144 }));
+        let c2 = Config::parse(r##"outputs { "DP-1" x=0 y=0 }"##).unwrap();
+        assert_eq!(c2.outputs[0].mode, None); // default: the connector's preferred mode
+    }
+
+    #[test]
+    fn output_mode_displays_as_written() {
+        let m = OutputMode { width: 2560, height: 1440, refresh: 165 };
+        assert_eq!(m.to_string(), "2560x1440@165");
+    }
+
+    #[test]
+    fn output_mode_rejects_malformed_values() {
+        for bad in [
+            "1920x1080",       // no refresh
+            "1920x1080@",      // empty refresh
+            "1920@144",        // no height
+            "x1080@144",       // empty width
+            "axb@60",          // not numbers
+            "0x1080@60",       // zero width
+            "1920x0@60",       // zero height
+            "1920x1080@0",     // zero refresh
+            "1920x1080@59.94", // integer Hz only
+            "99999x1080@60",   // width out of range for a DRM mode (u16)
+        ] {
+            let src = format!(r##"outputs {{ "DP-1" x=0 y=0 mode="{bad}" }}"##);
+            assert!(Config::parse(&src).is_err(), "{bad:?} must be rejected");
+        }
+        // a bare (non-string) value is an error too
+        assert!(Config::parse(r##"outputs { "DP-1" x=0 y=0 mode=144 }"##).is_err());
     }
 
     #[test]
