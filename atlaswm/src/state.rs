@@ -380,6 +380,11 @@ pub struct AtlasState {
     /// expires (relative to `start_time`). Set by `config_failed`, cleared by
     /// the next good reload or by the 1 Hz tick once expired.
     pub config_banner: Option<(String, std::time::Duration)>,
+    /// The window focused before the current one (`focus-back`, FUNC-12).
+    /// Updated where focus changes are diffed for IPC in `sync_layout`.
+    pub prev_focus: Option<WindowId>,
+    /// The plane active before the last `switch_plane` (`plane-back`).
+    pub prev_plane: Option<PlaneId>,
     /// In-progress overview drag (M4d-2): the hit captured at press, used
     /// to decide click-vs-move at release. `None` = no drag in flight.
     pub overview_drag: Option<OverviewDrag>,
@@ -815,6 +820,8 @@ impl AtlasState {
             cursor: None,
             font,
             config_banner: None,
+            prev_focus: None,
+            prev_plane: None,
             overview_drag: None,
             windows: Vec::new(),
             windows_by_id: std::collections::HashMap::new(),
@@ -1586,6 +1593,7 @@ impl AtlasState {
         if self.active == id || !self.planes.iter().any(|p| p.id == id) {
             return;
         }
+        self.prev_plane = Some(self.active);
         self.active = id;
         // Phase 3d: the plane switch targets the ACTIVE output — that monitor
         // now shows this plane (its `attached`), keeping the invariant
@@ -3486,6 +3494,9 @@ impl AtlasState {
         if !self.locked {
             let focus_now = self.active_layout().focused();
             if self.ipc.last_focus != Some(focus_now) {
+                if let Some(Some(old)) = self.ipc.last_focus {
+                    self.prev_focus = Some(old);
+                }
                 self.ipc.last_focus = Some(focus_now);
                 self.ipc.emit(&atlas_ipc::Event::Focus { id: focus_now.map(|w| w.raw()) });
             }

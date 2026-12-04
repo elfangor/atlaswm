@@ -218,6 +218,10 @@ binds {
     // Per-plane overview: fit the whole current plane to the screen, one key to
     // flip standard <-> fit (or the one-shot "zoom-fit" / "zoom-reset"), e.g.:
     //   "Mod+Tab" "fit-toggle"        // Mod+Tab is tab-next by default
+    // Go back: focus-back jumps to the previously focused window (across
+    // planes; press again to return), plane-back to the previous plane, e.g.:
+    //   "Mod+grave"       "focus-back"
+    //   "Mod+Shift+grave" "plane-back"
     // Select a screen/monitor (the cursor is NOT moved — only the active
     // context, so focus/spawn/pan/zoom act on that screen). The target is a
     // number counted left to right (then top to bottom), a direction
@@ -1916,6 +1920,8 @@ pub(crate) fn parse_action(s: &str, pan_step: i32) -> Result<KeyAction, String> 
         "group-next" => KeyAction::GroupNext,
         "group-prev" => KeyAction::GroupPrev,
         "plane-next" => KeyAction::PlaneNext,
+        "plane-back" => KeyAction::PlaneBack,
+        "focus-back" => KeyAction::FocusBack,
         "plane-prev" => KeyAction::PlanePrev,
         "plane-create" => KeyAction::PlaneCreate,
         "plane-close" => KeyAction::PlaneClose,
@@ -2929,6 +2935,12 @@ mod tests {
         assert_eq!(parse_action("zoom-fit", 200).unwrap(), KeyAction::ZoomFit);
         assert_eq!(parse_action("zoom-reset", 200).unwrap(), KeyAction::ZoomReset);
         assert_eq!(parse_action("fit-toggle", 200).unwrap(), KeyAction::FitToggle);
+    }
+
+    #[test]
+    fn back_verbs_parse() {
+        assert_eq!(parse_action("focus-back", 200).unwrap(), KeyAction::FocusBack);
+        assert_eq!(parse_action("plane-back", 200).unwrap(), KeyAction::PlaneBack);
     }
 
     #[test]

@@ -197,6 +197,10 @@ binds {
     // Per-plane overview: fit the whole current plane to the screen, one key to
     // flip standard <-> fit (or the one-shot "zoom-fit" / "zoom-reset"), e.g.:
     //   "Mod+Tab" "fit-toggle"        // Mod+Tab is tab-next by default
+    // Go back: focus-back jumps to the previously focused window (across
+    // planes; press again to return), plane-back to the previous plane, e.g.:
+    //   "Mod+grave"       "focus-back"
+    //   "Mod+Shift+grave" "plane-back"
     // Select a screen/monitor (the cursor is NOT moved — only the active
     // context, so focus/spawn/pan/zoom act on that screen). The target is a
     // number counted left to right (then top to bottom), a direction
