@@ -14,7 +14,7 @@ then log out and back into the atlaswm session.
 
 ---
 
-## 0. 2026-12-04 batch (local master, not pushed): test on a TTY first
+## 0. 2026-12-04 batch: go/no-go TTY-validated 2026-12-04, the rest in daily use
 
 Everything risky is **opt-in by config line**. If something misbehaves,
 remove that one line rather than rebuilding. Trackers:

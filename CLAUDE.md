@@ -126,8 +126,10 @@ Open / watch:
 - **2026-12-04 improvement reviews** (owner-triaged):
   `docs/reviews/2026-12-04-{technical,functional}-review.md`. Plane mirroring
   across monitors is **intentional**. TECH-01 (the `nix flake check` gate) is
-  pushed. The batch below is on **local master, NOT pushed**, awaiting one TTY
-  test pass (`docs/testing-checklist.md` §0):
+  pushed. The batch below was **TTY-validated 2026-12-04** on the go/no-go
+  items (bring-up, physical keys + marks, F1 help, config-error banner, live
+  144 Hz on DP-1) and pushed; the rest of `docs/testing-checklist.md` §0 rides
+  the daily-use time-box:
   - FUNC-01: `mode=`, 144 Hz.
   - FUNC-11: `vrr=`.
   - FUNC-03: dialogs float.
@@ -142,18 +144,19 @@ Open / watch:
   - BUG-24/40/42: layout focus/float fixes, fuzz-guarded.
   - FUNC-04: activation hand-off + urgency.
   - **Keybind track (breaking):** physical-key binds, `noun-verb` rename
-    (no aliases), prompt mark verbs, which-key, cheatsheet, `query binds`,
-    recent windows, layered defaults. The owner config is migrated in
-    `~/.config/atlaswm/config-next.kdl`, which `test-drm.sh` uses via
-    `ATLASWM_CONFIG`.
+    (no aliases), prompt mark verbs, on-demand help (`help-toggle`: F1 in a
+    submap, the cheatsheet at root; the owner rejected an always-on panel),
+    `query binds`, recent windows, layered defaults. The owner config was
+    migrated as `~/.config/atlaswm/config-next.kdl` (`test-drm.sh` uses it via
+    `ATLASWM_CONFIG`); it becomes `config.kdl` on install.
   - BUG-46: configurable min size. FUNC-09: gestures. FUNC-34: tablet.
     (FUNC-06 minimap + edge hints: built, then removed by owner choice.)
-- **2026-11-30 upgrade batch — merged, NOT yet run on DRM:** cargo update,
-  nixpkgs bump, smithay → upstream master pin (fork dropped), SEC-07 lock fix,
-  Discord explicit-sync release fix (`release_gate`), client-buffer scanout
-  (`NodeFilter::All`). Validate on a TTY (`scripts/test-drm.sh`, then
-  `scripts/test-scanout.sh`) before relogin; see the `deps-upgrade-2026-11`
-  memory for what to watch.
+- **2026-11-30 upgrade batch — merged; bring-up OK on DRM** (the 2026-12-04
+  TTY runs): cargo update, nixpkgs bump, smithay → upstream master pin (fork
+  dropped), SEC-07 lock fix, Discord explicit-sync release fix
+  (`release_gate`), client-buffer scanout (`NodeFilter::All`). Still to run:
+  `scripts/test-scanout.sh` and a native-Wayland Discord typing test; see the
+  `deps-upgrade-2026-11` memory for what to watch.
 - **Animations remaining:** window **close** (needs a buffer snapshot — open
   shipped 2026-06-23), and move/swap/eject **reflow** (each rides the shipped
   animation enabler).
