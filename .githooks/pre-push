@@ -21,7 +21,8 @@ while read -r _local_ref local_sha _remote_ref _remote_sha; do
   [ "$local_sha" = "$zero" ] && continue # deleting a remote branch
   case "$checked" in *" $local_sha "*) continue ;; esac
   echo "pre-push: nix flake check @ ${local_sha:0:12}"
-  nix flake check "git+file://$PWD?rev=$local_sha"
+  # </dev/null: nix must not consume the remaining ref lines on stdin.
+  nix flake check "git+file://$PWD?rev=$local_sha" </dev/null
   checked="$checked$local_sha "
 done
 
