@@ -651,6 +651,9 @@ impl AtlasState {
                     serial,
                     time,
                     |state, modifiers, handle| {
+                        // Binds match the physical key (FUNC-07): the pressed
+                        // keycode plus its raw symbol for the fallback.
+                        let press = |sym| crate::config::KeyPress { code: handle.raw_code(), sym };
                         // While the session is locked the compositor matches NO
                         // binds — every key (press and release) goes straight to
                         // the focused lock surface so the user can type. ONE
@@ -662,9 +665,12 @@ impl AtlasState {
                                 let raw = handle
                                     .raw_latin_sym_or_raw_current_sym()
                                     .unwrap_or_else(|| handle.modified_sym());
-                                if let Some(action) =
-                                    state.config.lookup_bind(modifiers, raw, state.is_session())
-                                {
+                                if let Some(action) = state.config.lookup_bind(
+                                    modifiers,
+                                    press(raw),
+                                    &state.key_table,
+                                    state.is_session(),
+                                ) {
                                     if action.allowed_while_locked() {
                                         return FilterResult::Intercept(SubmapInput::Action(
                                             action,
@@ -684,9 +690,12 @@ impl AtlasState {
                                 let raw = handle
                                     .raw_latin_sym_or_raw_current_sym()
                                     .unwrap_or_else(|| handle.modified_sym());
-                                if let Some(action) =
-                                    state.config.lookup_bind(modifiers, raw, state.is_session())
-                                {
+                                if let Some(action) = state.config.lookup_bind(
+                                    modifiers,
+                                    press(raw),
+                                    &state.key_table,
+                                    state.is_session(),
+                                ) {
                                     if action.allowed_while_locked() {
                                         return FilterResult::Intercept(SubmapInput::Action(
                                             action,
@@ -722,7 +731,8 @@ impl AtlasState {
                                     if let Some(action) = state.config.lookup_in(
                                         &sm.binds,
                                         modifiers,
-                                        raw,
+                                        press(raw),
+                                        &state.key_table,
                                         state.is_session(),
                                     ) {
                                         return FilterResult::Intercept(SubmapInput::Action(
@@ -732,9 +742,12 @@ impl AtlasState {
                                 }
                                 // Toggle-exit: the same shortcut that entered
                                 // this submap also leaves it (on top of Escape).
-                                if let Some(KeyAction::Submap(n)) =
-                                    state.config.lookup_bind(modifiers, raw, state.is_session())
-                                {
+                                if let Some(KeyAction::Submap(n)) = state.config.lookup_bind(
+                                    modifiers,
+                                    press(raw),
+                                    &state.key_table,
+                                    state.is_session(),
+                                ) {
                                     if n == name {
                                         return FilterResult::Intercept(SubmapInput::Exit);
                                     }
@@ -750,9 +763,12 @@ impl AtlasState {
                                 // submap active, it leaves the overview
                                 // (mirrors the submap Escape hatch above).
                                 return FilterResult::Intercept(SubmapInput::OverviewExit);
-                            } else if let Some(action) =
-                                state.config.lookup_bind(modifiers, raw, state.is_session())
-                            {
+                            } else if let Some(action) = state.config.lookup_bind(
+                                modifiers,
+                                press(raw),
+                                &state.key_table,
+                                state.is_session(),
+                            ) {
                                 return FilterResult::Intercept(SubmapInput::Action(action));
                             }
                         }

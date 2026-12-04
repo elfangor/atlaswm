@@ -34,6 +34,77 @@ pub struct Bind {
     pub action: KeyAction,
 }
 
+/// A key press as the bind matcher sees it: the physical key and its raw
+/// (unshifted) symbol.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct KeyPress {
+    pub code: xkb::Keycode,
+    pub sym: Keysym,
+}
+
+/// Which physical key carries each keysym in the configured keymap (FUNC-07,
+/// sway's `--to-code`). A bind's symbol resolves to the key that has it on
+/// any level, so `"Mod+1"` is "the key with 1 on it": the `&/1` key on
+/// azerty, unshifted. Symbols the keymap lacks fall back to keysym matching.
+/// Rebuilt when the xkb layout changes.
+#[derive(Debug, Clone, Default)]
+pub struct KeyTable(std::collections::HashMap<Keysym, xkb::Keycode>);
+
+impl KeyTable {
+    /// Build from the keymap `cfg`'s xkb names compile to, which is the same
+    /// keymap the seat's keyboard uses. An uncompilable layout gives an empty
+    /// table (keysym matching only).
+    pub fn for_config(cfg: &Config) -> Self {
+        let ctx = xkb::Context::new(xkb::CONTEXT_NO_FLAGS);
+        let options = (!cfg.xkb_options.is_empty()).then(|| cfg.xkb_options.clone());
+        match xkb::Keymap::new_from_names(
+            &ctx,
+            "",
+            "",
+            &cfg.xkb_layout,
+            &cfg.xkb_variant,
+            options,
+            xkb::COMPILE_NO_FLAGS,
+        ) {
+            Some(keymap) => Self::from_keymap(&keymap),
+            None => Self::default(),
+        }
+    }
+
+    /// For every keysym, the key that produces it: lowest layout, then lowest
+    /// level, then lowest keycode wins (so `h` and `H` are the `h` key).
+    fn from_keymap(keymap: &xkb::Keymap) -> Self {
+        let mut best: std::collections::HashMap<Keysym, (u32, u32, u32)> =
+            std::collections::HashMap::new();
+        keymap.key_for_each(|km, code| {
+            for layout in 0..km.num_layouts_for_key(code) {
+                for level in 0..km.num_levels_for_key(code, layout) {
+                    for &sym in km.key_get_syms_by_level(code, layout, level) {
+                        let rank = (layout, level, code.raw());
+                        best.entry(sym).and_modify(|r| *r = (*r).min(rank)).or_insert(rank);
+                    }
+                }
+            }
+        });
+        KeyTable(
+            best.into_iter().map(|(sym, (_, _, code))| (sym, xkb::Keycode::new(code))).collect(),
+        )
+    }
+
+    pub fn code_of(&self, sym: Keysym) -> Option<xkb::Keycode> {
+        self.0.get(&sym).copied()
+    }
+
+    /// Does `press` hit a bind on `sym`? By physical key when the keymap
+    /// has the symbol, else by the raw symbol.
+    fn matches(&self, sym: Keysym, press: KeyPress) -> bool {
+        match self.code_of(sym) {
+            Some(code) => code == press.code,
+            None => sym == press.sym,
+        }
+    }
+}
+
 /// One submap: its key→action table + whether it exits after the first bound
 /// action (`oneshot`; default sticky).
 #[derive(Debug, Clone, PartialEq)]
@@ -1553,22 +1624,27 @@ impl Config {
     }
 
     /// Look a key up in a specific bind table (same matching rules as the
-    /// root table). Used for both root binds and submap binds.
+    /// root table). Used for both root binds and submap binds. The key is
+    /// matched physically through `keys` (FUNC-07). **Last match wins**, so a
+    /// user bind beats a default that resolves to the same key and modifiers,
+    /// e.g. a user `Super+h` over the default `Mod+h` in a session (BUG-36).
     pub fn lookup_in(
         &self,
         binds: &[Bind],
         mods: &smithay::input::keyboard::ModifiersState,
-        raw_sym: Keysym,
+        press: KeyPress,
+        keys: &KeyTable,
         session: bool,
     ) -> Option<KeyAction> {
         let m = self.resolved_mod_for(session);
         binds
             .iter()
+            .rev()
             .find(|b| {
                 let p = &b.pattern;
                 let want_alt = p.alt || (p.use_mod && m == ModKey::Alt);
                 let want_super = p.super_ || (p.use_mod && m == ModKey::Super);
-                p.sym == raw_sym
+                keys.matches(p.sym, press)
                     && mods.shift == p.shift
                     && mods.ctrl == p.ctrl
                     && mods.alt == want_alt
@@ -1580,10 +1656,11 @@ impl Config {
     pub fn lookup_bind(
         &self,
         mods: &smithay::input::keyboard::ModifiersState,
-        raw_sym: Keysym,
+        press: KeyPress,
+        keys: &KeyTable,
         session: bool,
     ) -> Option<KeyAction> {
-        self.lookup_in(&self.binds, mods, raw_sym, session)
+        self.lookup_in(&self.binds, mods, press, keys, session)
     }
 
     /// Never fails: a missing file is silently the defaults; a broken
@@ -1871,6 +1948,17 @@ pub(crate) fn parse_key_pattern(s: &str) -> Result<KeyPattern, String> {
     if key.is_empty() {
         return Err(format!("missing key in pattern {s:?}"));
     }
+    // A single uppercase letter means Shift + that letter (BUG-37: "L" used
+    // to collapse silently to "l", shadowing or duplicating its bind).
+    let lowered;
+    let key = match key.as_bytes() {
+        [c] if c.is_ascii_uppercase() => {
+            p.shift = true;
+            lowered = key.to_ascii_lowercase();
+            lowered.as_str()
+        }
+        _ => key,
+    };
     p.sym = xkb::keysym_from_name(key, xkb::KEYSYM_CASE_INSENSITIVE);
     if p.sym == Keysym::NoSymbol {
         return Err(format!("unknown key {key:?} in {s:?}"));
@@ -2761,6 +2849,65 @@ mod tests {
         assert_eq!(c.border_urgent, [1.0, 0.0, 0.0, 1.0]);
         assert_eq!(c.border_float, d.border_float); // merge keeps the rest
         assert!(Config::parse("appearance { border-urgent 3 }").is_err());
+    }
+
+    fn press(code: u32, sym: Keysym) -> KeyPress {
+        KeyPress { code: xkb::Keycode::new(code), sym }
+    }
+
+    fn super_down() -> smithay::input::keyboard::ModifiersState {
+        smithay::input::keyboard::ModifiersState { logo: true, ..Default::default() }
+    }
+
+    #[test]
+    fn key_table_finds_the_physical_key_on_any_level() {
+        // AE01 is evdev 2 = xkb keycode 10: `&` on level 1 and `1` on level 2 on azerty.
+        let fr = KeyTable::for_config(&Config::parse(r#"input { xkb-layout "fr" }"#).unwrap());
+        assert_eq!(fr.code_of(Keysym::_1), Some(xkb::Keycode::new(10)));
+        assert_eq!(fr.code_of(Keysym::ampersand), Some(xkb::Keycode::new(10)));
+        let us = KeyTable::for_config(&Config::parse(r#"input { xkb-layout "us" }"#).unwrap());
+        assert_eq!(us.code_of(Keysym::_1), Some(xkb::Keycode::new(10)));
+        // level 1 wins over level 2: `h` and `H` are the same key
+        assert_eq!(us.code_of(Keysym::h), us.code_of(Keysym::H));
+    }
+
+    #[test]
+    fn binds_match_the_physical_key_on_azerty() {
+        // FUNC-07: "Mod+1" fires on the azerty &/1 key, unshifted.
+        let c = Config::parse(
+            r#"mod "super"; input { xkb-layout "fr" }; binds { "Mod+1" "plane-switch:1" }"#,
+        )
+        .unwrap();
+        let table = KeyTable::for_config(&c);
+        let hit = c.lookup_bind(&super_down(), press(10, Keysym::ampersand), &table, true);
+        assert_eq!(hit, Some(KeyAction::PlaneSwitch(1)));
+    }
+
+    #[test]
+    fn binds_fall_back_to_the_keysym_without_a_table() {
+        let c = Config::parse(r#"mod "super"; binds { "Mod+x" "plane-switch:2" }"#).unwrap();
+        let empty = KeyTable::default();
+        let hit = c.lookup_bind(&super_down(), press(999, Keysym::x), &empty, true);
+        assert_eq!(hit, Some(KeyAction::PlaneSwitch(2)));
+    }
+
+    #[test]
+    fn uppercase_key_names_mean_shift() {
+        // BUG-37: "L" used to collapse to "l".
+        let p = parse_key_pattern("Mod+L").unwrap();
+        assert!(p.shift && p.use_mod);
+        assert_eq!(p.sym, Keysym::l);
+        assert_eq!(parse_key_pattern("Mod+Shift+L").unwrap(), p);
+        assert!(!parse_key_pattern("Mod+l").unwrap().shift);
+    }
+
+    #[test]
+    fn a_user_super_bind_beats_the_default_mod_bind() {
+        // BUG-36: Mod resolves to Super in a session; the user's bind wins.
+        let c = Config::parse(r#"binds { "Super+h" "focus-right" }"#).unwrap();
+        let empty = KeyTable::default();
+        let hit = c.lookup_bind(&super_down(), press(43, Keysym::h), &empty, true);
+        assert_eq!(hit, Some(KeyAction::Focus(Dir::Right)));
     }
 
     #[test]

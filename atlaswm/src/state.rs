@@ -385,6 +385,9 @@ pub struct AtlasState {
     pub prev_focus: Option<WindowId>,
     /// The plane active before the last `switch_plane` (`plane-back`).
     pub prev_plane: Option<PlaneId>,
+    /// keysym -> physical key for the configured layout (FUNC-07); binds
+    /// match through it. Rebuilt when the xkb settings change.
+    pub key_table: crate::config::KeyTable,
     /// Windows that asked for attention (FUNC-04: a bell, a stale or foreign
     /// activation request), oldest first. Cleared on focus or close. Drawn
     /// with `border-urgent`; `focus-urgent` jumps to the oldest.
@@ -751,6 +754,7 @@ impl AtlasState {
         crate::anchors::seed_config_anchors(&mut first.anchors, &config.anchors);
 
         // Label-overlay font: a config path, else the bundled default.
+        let key_table = crate::config::KeyTable::for_config(&config);
         let font = crate::text::FontRenderer::load(
             (!config.font.is_empty()).then(|| std::path::Path::new(&config.font)),
         );
@@ -826,6 +830,7 @@ impl AtlasState {
             config_banner: None,
             prev_focus: None,
             prev_plane: None,
+            key_table,
             urgent: Vec::new(),
             overview_drag: None,
             windows: Vec::new(),
@@ -3620,6 +3625,8 @@ impl AtlasState {
             if let Err(e) = keyboard.set_xkb_config(self, xkb) {
                 tracing::error!("failed to apply xkb config: {e}");
             }
+            // The physical-key bind table follows the layout (FUNC-07).
+            self.key_table = crate::config::KeyTable::for_config(&self.config);
         }
         if repeat_changed {
             keyboard.change_repeat_info(repeat_delay, repeat_rate);
