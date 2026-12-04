@@ -117,6 +117,10 @@ second-row move/eject** (`move` slides the row as a unit, `eject` pops a window
 into its own row).
 
 Open / watch:
+- **2026-12-04 improvement reviews** (owner-triaged):
+  `docs/reviews/2026-12-04-{technical,functional}-review.md`. Order of work is
+  TECH-01 (local `nix flake check` gate), then FUNC-01 (144 Hz mode selection).
+  Plane mirroring across monitors is **intentional**.
 - **2026-11-30 upgrade batch — merged, NOT yet run on DRM:** cargo update,
   nixpkgs bump, smithay → upstream master pin (fork dropped), SEC-07 lock fix,
   Discord explicit-sync release fix (`release_gate`), client-buffer scanout
