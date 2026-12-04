@@ -116,13 +116,32 @@ pub enum Placement {
     NewGroup(atlas_layout::Point),
 }
 
-/// Decide placement from the resolved rule and the per-spawn insert mode.
-/// Precedence: `float #true` wins outright; else an explicit per-spawn
-/// chord (mode ≠ Column) wins over the rule's tab/column choice; else
-/// `open-as-tab`; else a plain column.
-pub fn placement_for(resolved: &ResolvedRule, mode: InsertMode) -> Placement {
-    if resolved.float == Some(true) {
-        return Placement::Float(resolved.size);
+/// What a client's own hints say about its placement (FUNC-03).
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct ClientHints {
+    /// A dialog, transient, splash or fixed-size window: floats unless a
+    /// rule says `float #false`.
+    pub dialog: bool,
+    /// The size the client mapped at. A dialog floats at this size rather
+    /// than the default half-view box.
+    pub natural_size: Option<(i32, i32)>,
+}
+
+/// Decide placement from the resolved rule, the per-spawn insert mode and the
+/// client's own hints.
+///
+/// Precedence:
+/// 1. Float, when a rule says `float #true` or, with no float rule, the client
+///    is dialog-like. The size is the rule's, else a dialog's natural size,
+///    else the default box.
+/// 2. An explicit per-spawn chord (mode ≠ Column), which beats the rule's
+///    tab/column choice.
+/// 3. `open-as-tab`.
+/// 4. A plain column.
+pub fn placement_for(resolved: &ResolvedRule, mode: InsertMode, hints: ClientHints) -> Placement {
+    if resolved.float.unwrap_or(hints.dialog) {
+        let natural = if hints.dialog { hints.natural_size } else { None };
+        return Placement::Float(resolved.size.or(natural));
     }
     match mode {
         InsertMode::NewGroup { origin } => Placement::NewGroup(origin),
@@ -137,6 +156,50 @@ pub fn placement_for(resolved: &ResolvedRule, mode: InsertMode) -> Placement {
             }
         }
     }
+}
+
+/// Whether a window's generic hints mark it as a dialog: it has a parent
+/// (transient), or the client pinned its size (`min == max`, non-zero), which
+/// means it can't fill a tile anyway.
+pub fn is_dialog_like(has_parent: bool, min_size: (i32, i32), max_size: (i32, i32)) -> bool {
+    has_parent || (min_size == max_size && min_size.0 > 0 && min_size.1 > 0)
+}
+
+/// X11 `_NET_WM_WINDOW_TYPE`s that float rather than tile.
+pub fn x11_type_floats(t: smithay::xwayland::xwm::WmWindowType) -> bool {
+    use smithay::xwayland::xwm::WmWindowType as T;
+    matches!(t, T::Dialog | T::Splash | T::Utility | T::Toolbar)
+}
+
+/// Read a mapped window's [`ClientHints`]. For Wayland: the xdg parent and
+/// the committed min/max size. For X11: the window type, `WM_TRANSIENT_FOR`
+/// and the size hints.
+pub fn client_hints(window: &smithay::desktop::Window) -> ClientHints {
+    let dialog = if let Some(toplevel) = window.toplevel() {
+        let (min, max) =
+            smithay::wayland::compositor::with_states(toplevel.wl_surface(), |states| {
+                let mut cached =
+                    states.cached_state.get::<smithay::wayland::shell::xdg::SurfaceCachedState>();
+                let current = cached.current();
+                (current.min_size, current.max_size)
+            });
+        is_dialog_like(toplevel.parent().is_some(), (min.w, min.h), (max.w, max.h))
+    } else if let Some(x11) = window.x11_surface() {
+        let size = |s: Option<smithay::utils::Size<i32, smithay::utils::Logical>>| {
+            s.map(|s| (s.w, s.h)).unwrap_or((0, 0))
+        };
+        x11.window_type().is_some_and(x11_type_floats)
+            || is_dialog_like(
+                x11.is_transient_for().is_some(),
+                size(x11.min_size()),
+                size(x11.max_size()),
+            )
+    } else {
+        false
+    };
+    let geo = window.geometry().size;
+    let natural_size = (geo.w > 0 && geo.h > 0).then_some((geo.w, geo.h));
+    ClientHints { dialog, natural_size }
 }
 
 /// A float rect of `size` (or a default half-view box) centered in the
@@ -245,30 +308,102 @@ mod tests {
             ..Default::default()
         };
         // even an explicit split chord cannot beat float
-        assert_eq!(placement_for(&r, InsertMode::SplitH), Placement::Float(Some((640, 480))));
+        assert_eq!(
+            placement_for(&r, InsertMode::SplitH, ClientHints::default()),
+            Placement::Float(Some((640, 480)))
+        );
     }
 
     #[test]
     fn placement_explicit_chord_beats_open_as_tab() {
         let r = resolved(None, Some(true));
-        assert_eq!(placement_for(&r, InsertMode::SplitV), Placement::SplitV);
-        assert_eq!(placement_for(&r, InsertMode::Below), Placement::Below);
-        assert_eq!(placement_for(&r, InsertMode::SplitH), Placement::SplitH);
+        assert_eq!(
+            placement_for(&r, InsertMode::SplitV, ClientHints::default()),
+            Placement::SplitV
+        );
+        assert_eq!(placement_for(&r, InsertMode::Below, ClientHints::default()), Placement::Below);
+        assert_eq!(
+            placement_for(&r, InsertMode::SplitH, ClientHints::default()),
+            Placement::SplitH
+        );
     }
 
     #[test]
     fn placement_open_as_tab_when_no_chord() {
-        assert_eq!(placement_for(&resolved(None, Some(true)), InsertMode::Column), Placement::Tab);
+        assert_eq!(
+            placement_for(&resolved(None, Some(true)), InsertMode::Column, ClientHints::default()),
+            Placement::Tab
+        );
     }
 
     #[test]
     fn placement_defaults_to_column() {
-        assert_eq!(placement_for(&ResolvedRule::default(), InsertMode::Column), Placement::Column);
-        // float #false is not float
         assert_eq!(
-            placement_for(&resolved(Some(false), None), InsertMode::Column),
+            placement_for(&ResolvedRule::default(), InsertMode::Column, ClientHints::default()),
             Placement::Column
         );
+        // float #false is not float
+        assert_eq!(
+            placement_for(&resolved(Some(false), None), InsertMode::Column, ClientHints::default()),
+            Placement::Column
+        );
+    }
+
+    fn dialog(natural: Option<(i32, i32)>) -> ClientHints {
+        ClientHints { dialog: true, natural_size: natural }
+    }
+
+    #[test]
+    fn dialog_floats_at_its_natural_size() {
+        let p =
+            placement_for(&ResolvedRule::default(), InsertMode::Column, dialog(Some((500, 300))));
+        assert_eq!(p, Placement::Float(Some((500, 300))));
+        // no known size yet: the default centered box
+        let p = placement_for(&ResolvedRule::default(), InsertMode::Column, dialog(None));
+        assert_eq!(p, Placement::Float(None));
+    }
+
+    #[test]
+    fn dialog_float_yields_to_rules() {
+        // `float #false` keeps a dialog tiled
+        let p =
+            placement_for(&resolved(Some(false), None), InsertMode::Column, dialog(Some((1, 1))));
+        assert_eq!(p, Placement::Column);
+        // a rule size beats the natural size
+        let r = ResolvedRule { size: Some((800, 600)), ..Default::default() };
+        let p = placement_for(&r, InsertMode::Column, dialog(Some((500, 300))));
+        assert_eq!(p, Placement::Float(Some((800, 600))));
+    }
+
+    #[test]
+    fn natural_size_is_ignored_for_ordinary_windows() {
+        let hints = ClientHints { dialog: false, natural_size: Some((500, 300)) };
+        assert_eq!(
+            placement_for(&ResolvedRule::default(), InsertMode::Column, hints),
+            Placement::Column
+        );
+        let r = resolved(Some(true), None); // rule float, no size: default box as before
+        assert_eq!(placement_for(&r, InsertMode::Column, hints), Placement::Float(None));
+    }
+
+    #[test]
+    fn dialog_like_from_parent_or_fixed_size() {
+        assert!(is_dialog_like(true, (0, 0), (0, 0))); // transient
+        assert!(is_dialog_like(false, (400, 300), (400, 300))); // fixed size
+        assert!(!is_dialog_like(false, (0, 0), (0, 0))); // unconstrained
+        assert!(!is_dialog_like(false, (400, 300), (0, 0))); // min only
+        assert!(!is_dialog_like(false, (400, 300), (800, 600))); // a range
+    }
+
+    #[test]
+    fn x11_dialog_types_float() {
+        use smithay::xwayland::xwm::WmWindowType as T;
+        for t in [T::Dialog, T::Splash, T::Utility, T::Toolbar] {
+            assert!(x11_type_floats(t), "{t:?}");
+        }
+        for t in [T::Normal, T::Desktop, T::Dock] {
+            assert!(!x11_type_floats(t), "{t:?}");
+        }
     }
 
     #[test]

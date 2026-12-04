@@ -275,7 +275,9 @@ submaps {
 // Window rules: match a window by app-id and/or title (regex) and
 // override where/how it opens. Every matching rule cascades in order
 // (later wins on conflicts; tags from all matches union). Rules apply to
-// windows opened AFTER a (re)load. Uncomment and edit:
+// windows opened AFTER a (re)load. Dialogs, transient windows, splash screens
+// and fixed-size windows float at their own size by default; a rule with
+// `float #false` keeps one tiled. Uncomment and edit:
 //
 // rules {
 //     rule {
