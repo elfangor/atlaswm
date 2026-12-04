@@ -1598,12 +1598,28 @@ impl Config {
     /// The standard config location: $XDG_CONFIG_HOME/atlaswm/config.kdl
     /// (~/.config fallback).
     pub fn path() -> std::path::PathBuf {
-        std::env::var_os("XDG_CONFIG_HOME")
+        Self::path_from(
+            std::env::var_os("ATLASWM_CONFIG"),
+            std::env::var_os("XDG_CONFIG_HOME"),
+            std::env::var_os("HOME"),
+        )
+    }
+
+    /// The config path: `$ATLASWM_CONFIG` when set (an alternate file, e.g.
+    /// `scripts/test-drm.sh` trying a migrated config without touching the
+    /// live one, and without redirecting every app's `XDG_CONFIG_HOME`), else
+    /// `$XDG_CONFIG_HOME/atlaswm/config.kdl`, else `~/.config/atlaswm/config.kdl`.
+    fn path_from(
+        atlaswm_config: Option<std::ffi::OsString>,
+        xdg_config_home: Option<std::ffi::OsString>,
+        home: Option<std::ffi::OsString>,
+    ) -> std::path::PathBuf {
+        if let Some(p) = atlaswm_config.filter(|p| !p.is_empty()) {
+            return std::path::PathBuf::from(p);
+        }
+        xdg_config_home
             .map(std::path::PathBuf::from)
-            .unwrap_or_else(|| {
-                std::path::PathBuf::from(std::env::var_os("HOME").unwrap_or_default())
-                    .join(".config")
-            })
+            .unwrap_or_else(|| std::path::PathBuf::from(home.unwrap_or_default()).join(".config"))
             .join("atlaswm/config.kdl")
     }
 
@@ -2947,6 +2963,17 @@ mod tests {
         let empty = KeyTable::default();
         let hit = c.lookup_bind(&super_down(), press(43, Keysym::h), &empty, true);
         assert_eq!(hit, Some(KeyAction::Focus(Dir::Right)));
+    }
+
+    #[test]
+    fn config_path_prefers_atlaswm_config_then_xdg_then_home() {
+        let os = |s: &str| Some(std::ffi::OsString::from(s));
+        let p = Config::path_from(os("/tmp/next.kdl"), os("/x"), os("/h"));
+        assert_eq!(p, std::path::PathBuf::from("/tmp/next.kdl"));
+        let p = Config::path_from(os(""), os("/x"), os("/h")); // empty = unset
+        assert_eq!(p, std::path::PathBuf::from("/x/atlaswm/config.kdl"));
+        let p = Config::path_from(None, None, os("/h"));
+        assert_eq!(p, std::path::PathBuf::from("/h/.config/atlaswm/config.kdl"));
     }
 
     #[test]
