@@ -399,11 +399,6 @@ pub struct AtlasState {
     pub gesture: Option<crate::gestures::GestureMode>,
     /// Sub-pixel remainder of a gesture pan, so slow swipes don't lose motion.
     pub gesture_rem: (f64, f64),
-    /// The transient minimap is shown until this time since `start_time`
-    /// (set when the view changes; FUNC-06).
-    pub minimap_until: Option<std::time::Duration>,
-    /// `minimap-toggle` pinned the minimap on.
-    pub minimap_pinned: bool,
     /// zwp_pointer_gestures_v1: unclaimed gestures (two-finger pinch, …) are
     /// forwarded to the client under the pointer.
     pub pointer_gestures_state: smithay::wayland::pointer_gestures::PointerGesturesState,
@@ -865,8 +860,6 @@ impl AtlasState {
             recent: Vec::new(),
             gesture: None,
             gesture_rem: (0.0, 0.0),
-            minimap_until: None,
-            minimap_pinned: false,
             pointer_gestures_state,
             tablet_manager_state,
             urgent: Vec::new(),
@@ -3753,7 +3746,6 @@ impl AtlasState {
     /// A broken *or unreadable* file keeps the last good config (and logs why).
     pub fn maybe_reload_config(&mut self) {
         self.expire_config_banner();
-        self.expire_minimap();
         let path = crate::config::Config::path();
         let mtime = std::fs::metadata(&path).and_then(|m| m.modified()).ok();
         if mtime == self.config_mtime {
@@ -3803,139 +3795,6 @@ impl AtlasState {
 
     /// Drop the config-error banner once it has expired (called from the 1 Hz
     /// tick; rendering is on-demand, so the clear needs its own repaint).
-    /// What the minimap shows; a change means the view moved (FUNC-06).
-    pub fn view_signature(&self) -> (PlaneId, atlas_layout::Point, u32) {
-        let (pan, zoom) = self
-            .viewport()
-            .map(|v| (v.pan_point(), v.zoom()))
-            .unwrap_or((atlas_layout::Point { x: 0, y: 0 }, 1.0));
-        (self.active, pan, zoom.to_bits())
-    }
-
-    /// The view moved: show the transient minimap for about a second.
-    pub fn note_view_change(&mut self) {
-        if self.config.minimap {
-            self.minimap_until =
-                Some(self.start_time.elapsed() + std::time::Duration::from_millis(1200));
-            self.schedule_render();
-        }
-    }
-
-    fn expire_minimap(&mut self) {
-        let now = self.start_time.elapsed();
-        if self.minimap_until.is_some_and(|until| now >= until) {
-            self.minimap_until = None;
-            self.schedule_render();
-        }
-    }
-
-    fn minimap_visible(&self) -> bool {
-        self.minimap_pinned
-            || self.minimap_until.is_some_and(|until| self.start_time.elapsed() < until)
-    }
-
-    /// The minimap as screen-space solid rectangles for the `active` output
-    /// (bottom-right corner), or nothing. Sizes are logical; positions are
-    /// physical (FUNC-06).
-    pub fn overlay_solids(
-        &self,
-        logical: (i32, i32),
-        scale: i32,
-        active: bool,
-    ) -> Vec<(smithay::utils::Point<i32, smithay::utils::Physical>, SolidColorBuffer)> {
-        use crate::overlay::MiniKind;
-        if !active
-            || self.locked
-            || self.overview
-            || self.fullscreen.is_some()
-            || !self.minimap_visible()
-        {
-            return Vec::new();
-        }
-        let Some(vp) = self.viewport() else {
-            return Vec::new();
-        };
-        let layout = self.active_layout();
-        let focused = layout.focused();
-        let windows: Vec<(atlas_layout::Rect, MiniKind)> = layout
-            .placements()
-            .into_iter()
-            .map(|(id, r)| {
-                let kind = if Some(id) == focused {
-                    MiniKind::Focused
-                } else if self.urgent.contains(&id) {
-                    MiniKind::Urgent
-                } else {
-                    MiniKind::Window
-                };
-                (r, kind)
-            })
-            .collect();
-        let (pan, vis) = (vp.pan_point(), vp.visible_size());
-        let view = atlas_layout::Rect::new(pan.x, pan.y, vis.w, vis.h);
-        let (box_w, box_h) = (240 * scale, 150 * scale);
-        let margin = 24 * scale;
-        let x0 = logical.0 * scale - box_w - margin;
-        let y0 = logical.1 * scale - box_h - margin;
-        crate::overlay::minimap_rects(&windows, view, (box_w, box_h))
-            .into_iter()
-            .map(|(r, kind)| {
-                let color = match kind {
-                    MiniKind::Background => [0.0, 0.0, 0.0, 0.55],
-                    MiniKind::Window => [0.6, 0.62, 0.7, 0.9],
-                    MiniKind::Focused => self.config.border_focus,
-                    MiniKind::Urgent => self.config.border_urgent,
-                    MiniKind::View => [1.0, 1.0, 1.0, 0.9],
-                };
-                ((x0 + r.x, y0 + r.y).into(), SolidColorBuffer::new((r.w, r.h), color))
-            })
-            .collect()
-    }
-
-    /// Off-screen window counts as text badges at the screen edges (FUNC-06).
-    fn edge_hint_badges(
-        &mut self,
-        logical: (i32, i32),
-        usable_y: i32,
-        scale: i32,
-    ) -> Vec<crate::render::LabelBadge> {
-        if !self.config.edge_hints || self.overview || self.fullscreen.is_some() {
-            return Vec::new();
-        }
-        let Some(vp) = self.viewport() else {
-            return Vec::new();
-        };
-        let (pan, vis) = (vp.pan_point(), vp.visible_size());
-        let view = atlas_layout::Rect::new(pan.x, pan.y, vis.w, vis.h);
-        let rects: Vec<atlas_layout::Rect> =
-            self.active_layout().placements().into_iter().map(|(_, r)| r).collect();
-        let c = crate::overlay::edge_counts(&rects, view);
-        let px = (self.config.label_size as u32).clamp(12, 18);
-        let fg = crate::render::rgba_u8(self.config.label_fg);
-        let bg = crate::render::rgba_u8(self.config.label_bg);
-        let (w, h) = (logical.0 * scale, logical.1 * scale);
-        let m = 8 * scale;
-        let mut out = Vec::new();
-        let mut put = |text: String, place: &dyn Fn(i32, i32) -> (i32, i32)| {
-            let (buf, bw, bh) = self.font.render_label(&text, px, fg, bg);
-            let (x, y) = place(bw, bh);
-            out.push((buf, (x, y).into()));
-        };
-        if c.left > 0 {
-            put(format!("< {}", c.left), &|_, bh| (m, (h - bh) / 2));
-        }
-        if c.right > 0 {
-            put(format!("{} >", c.right), &|bw, bh| (w - bw - m, (h - bh) / 2));
-        }
-        if c.up > 0 {
-            put(format!("^ {}", c.up), &|bw, _| ((w - bw) / 2, usable_y * scale + m));
-        }
-        if c.down > 0 {
-            put(format!("v {}", c.down), &|bw, bh| ((w - bw) / 2, h - bh - m));
-        }
-        out
-    }
-
     fn expire_config_banner(&mut self) {
         let now = self.start_time.elapsed();
         if self.config_banner.as_ref().is_some_and(|(_, until)| now >= *until) {
@@ -3968,10 +3827,8 @@ impl AtlasState {
     }
 
     /// What the on-screen panels depend on; a change means a repaint.
-    pub fn overlay_signature(
-        &self,
-    ) -> (Option<String>, Option<crate::input::PromptVerb>, bool, bool) {
-        (self.active_submap.clone(), self.key_prompt, self.cheatsheet, self.minimap_pinned)
+    pub fn overlay_signature(&self) -> (Option<String>, Option<crate::input::PromptVerb>, bool) {
+        (self.active_submap.clone(), self.key_prompt, self.cheatsheet)
     }
 
     /// Every on-screen text badge for one output (FUNC-02/08):
@@ -3993,7 +3850,6 @@ impl AtlasState {
         if self.locked || !active {
             return out;
         }
-        out.extend(self.edge_hint_badges(logical, usable_y, scale));
         let recent = self.recent_panel_lines();
         let (lines, centred) = if !recent.is_empty() {
             (recent, true)

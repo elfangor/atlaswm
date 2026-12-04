@@ -146,8 +146,8 @@ Open / watch:
     recent windows, layered defaults. The owner config is migrated in
     `~/.config/atlaswm/config-next.kdl`, which `test-drm.sh` uses via
     `ATLASWM_CONFIG`.
-  - BUG-46: configurable min size. FUNC-09: gestures. FUNC-06: minimap +
-    edge hints. FUNC-34: tablet.
+  - BUG-46: configurable min size. FUNC-09: gestures. FUNC-34: tablet.
+    (FUNC-06 minimap + edge hints: built, then removed by owner choice.)
 - **2026-11-30 upgrade batch — merged, NOT yet run on DRM:** cargo update,
   nixpkgs bump, smithay → upstream master pin (fork dropped), SEC-07 lock fix,
   Discord explicit-sync release fix (`release_gate`), client-buffer scanout
