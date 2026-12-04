@@ -65,7 +65,7 @@ Plus a process gap: **nothing enforces the quality gate** (PROC-01).
 | BUG-37 | 🟡 low-med | config/keys | Uppercase key names collapse to lowercase (`"L"` == `"l"`) → dead/overriding binds | ☐ todo |
 | BUG-38 | 🟡 low-med | input/overview | A pointer grab active when overview is entered never ends | ☐ todo |
 | BUG-39 | 🟡 low-med | input/multi-mon | Cursor can enter dead zones of the output bounding box; negative positions unreachable | ☐ todo |
-| BUG-40 | 🟡 low-med | layout/groups | Float re-tile ignores `active_origin` → lands at end of last row in non-origin groups | ☐ todo |
+| BUG-40 | 🟡 low-med | layout/groups | Float re-tile ignores `active_origin` → lands at end of last row in non-origin groups | ✅ fixed 2026-12-04 on local master (scan seeded with active_origin; fuzz-guarded), pending daily use |
 | BUG-41 | 🟡 low-med | xdg popups | Popup unconstrain rect ignores exclusive zone and zoom | ☐ todo |
 | BUG-42 | 🟢 low | layout/state | Focus lost / stolen from a float when the last tiled window closes | ✅ fixed 2026-12-04 on local master (all 3 paths incl. detach; fuzz-guarded), pending daily use |
 | BUG-43 | 🟢 low | state | Windows leaving the Space keep `Activated` (hidden tabs, other-plane windows) | ☐ todo |
