@@ -91,6 +91,25 @@ rebuild, `mv config-next.kdl config.kdl`.
       - Defaults your config overrides: `Mod+Tab` (recent windows),
         `Mod+F1` (cheatsheet), `Mod+m` (mark), `Mod+p` (planes submap),
         `Mod+Shift+1/2` (window-to-plane). To try one, comment out your line.
+- [ ] **Orientation (FUNC-06).**
+      - Pan, zoom or switch plane: a small corner minimap (windows plus a
+        white view outline) shows for about a second.
+      - `"Mod+F2" "minimap-toggle"` pins it.
+      - With windows off-screen, edge badges like `< 2` or `3 >` appear.
+      - Neither shows over a fullscreen game.
+      - To turn either off: `orientation { minimap "off"; edge-hints #false }`.
+- [ ] **Minimum size (BUG-46).** `row-height-set:0.01` now stops at 100 px;
+      `layout { min-size 60 }` changes that.
+- [ ] **Laptop: gestures (FUNC-09, BUG-33).**
+      - 3-finger swipe pans the canvas.
+      - 4-finger left/right switches plane; up/down opens/closes the overview.
+      - 3-finger pinch zooms around the pointer.
+      - 2-finger pinch zooms inside Firefox.
+      - `Mod` + two-finger scroll zooms smoothly instead of racing to the
+        overview.
+- [ ] **Drawing tablet (FUNC-34), if you have one.** Pressure works in
+      Krita/Xournal, the pen follows the active monitor, and a tap focuses
+      the window.
 - [ ] **Go back (FUNC-12).** Bind `"Mod+BackSpace" "window-focus-back"` and
       `"Mod+Shift+BackSpace" "plane-back"`. Switching planes and pressing
       either one returns you; pressing it again toggles.

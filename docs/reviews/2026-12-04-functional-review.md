@@ -102,10 +102,10 @@ These answer the reviewer's "Questions for the owner" section.
 | FUNC-03 | Dialogs, transients, fixed-size windows float | S | ◐ on local master 2026-12-04, awaiting TTY batch test (testing-checklist §0) |
 | FUNC-04 | Honour xdg-activation (token-validated) + urgency model | M | ◐ on HELD branch feat/activation-urgency (bfaaeb4, gate green), merge after the batch TTY test; X11 urgency hint + overview tint todo |
 | FUNC-05 | Output addressing + window-to-output/plane | S–M | ◐ on local master 2026-12-04, awaiting TTY batch test (testing-checklist §0) (mirroring kept) |
-| FUNC-06 | Orientation: minimap OSD, plane names, edge hints | M | ☐ todo |
+| FUNC-06 | Orientation: minimap OSD, plane names, edge hints | M | ◐ on local master 2026-12-04, awaiting TTY batch test (transient minimap + edge hints; no plane names, owner choice) |
 | FUNC-07 | Physical-key (keycode) binds — before the keybind redesign | S–M | ◐ on local master 2026-12-04, awaiting TTY batch test (physical keys; BUG-36/37 fixed in the same pass) |
 | FUNC-08 | Keybind redesign approach + discoverability (which-key, `query binds`) | M | ◐ on local master 2026-12-04, awaiting TTY batch test: verb rename (clean break), prompt verbs, query binds, which-key, cheatsheet, layered defaults; owner config migrated to config-next.kdl |
-| FUNC-09 | Touchpad: libinput options, gestures, pointer-gestures | S + M | ◐ step 1 (tap/natural-scroll/dwt/click-method) on local master; gestures (2–4) todo |
+| FUNC-09 | Touchpad: libinput options, gestures, pointer-gestures | S + M | ◐ on local master 2026-12-04, awaiting TTY batch test (toggles + gestures + client pointer-gestures; pan momentum not done) |
 | FUNC-10 | Per-window screen share (portal side likely ready) | M–L | ☐ todo |
 | FUNC-11 | VRR (adaptive sync), on demand | M | ◐ on local master 2026-12-04, awaiting TTY batch test (testing-checklist §0) (DP-1, opt-in) |
 | FUNC-12 | Focus history: back-and-forth + recent-windows switcher | S / M | ◐ on local master 2026-12-04, awaiting TTY batch test: focus-back/plane-back + window-jump-recent (Mod+Tab labels) |
@@ -120,7 +120,7 @@ These answer the reviewer's "Questions for the owner" section.
 | FUNC-21 | Frame pacing: presentation-time, fifo, commit-timing | M | ☐ todo |
 | FUNC-22 | Session persistence | M / L | ☐ todo |
 | FUNC-23 | Onboarding for a public release | S–M | ☐ todo (docs milestone) |
-| FUNC-24 | Night light (`wlr-gamma-control`) | M | ⏸ deferred 2026-12-04: smithay (840be4e) has NO gamma API; only drm-rs legacy set_gamma ioctl (own atomic commit, can race DrmCompositor; nvidia-drm support unverified) → needs an isolated TTY experiment first |
+| FUNC-24 | Night light (`wlr-gamma-control`) | M | ⏸ later (owner decision 2026-12-04); needs a TTY gamma experiment first — smithay has no gamma API |
 | FUNC-25 | `wlr-output-management` (kanshi, wdisplays) — laptop docking | M | ☐ todo — revisit (laptop daily) |
 | FUNC-26 | `ext-workspace-v1`: planes for generic bars | M | ☐ todo |
 | FUNC-27 | Roadmap animations: reflow before close | S–M / M | ☐ todo |
@@ -130,7 +130,7 @@ These answer the reviewer's "Questions for the owner" section.
 | FUNC-31 | *(bold)* Viewport-pinned windows (PiP that follows you) | M | ☐ idea |
 | FUNC-32 | *(bold)* Virtual "stage" output for presenting a canvas region | M–L | ☐ idea |
 | FUNC-33 | `keyboard-shortcuts-inhibit` (VMs, remote desktop) — added from owner answers | S–M | ◐ on local master 2026-12-04, awaiting TTY batch test (testing-checklist §0) |
-| FUNC-34 | `tablet-v2` (drawing tablet) — added from owner answers | M | ☐ todo — **wanted** |
+| FUNC-34 | `tablet-v2` (drawing tablet) — added from owner answers | M | ◐ on local master 2026-12-04, awaiting TTY batch test (tablet-v2, follows the active output; needs a real tablet) |
 
 ---
 

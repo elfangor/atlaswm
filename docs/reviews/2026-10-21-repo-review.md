@@ -58,7 +58,7 @@ Plus a process gap: **nothing enforces the quality gate** (PROC-01).
 | BUG-30 | 🟡 med | xdg/xwayland | Fullscreen requested before first map is dropped (`mpv --fs` opens tiled) | ☐ todo |
 | BUG-31 | 🟡 med | xwayland | XWayland dying leaves ghost windows and a dead `xwm`; no respawn | ☐ todo |
 | BUG-32 | 🟡 med | input | Pointer confine clamps to the tiled slot and never confines the visible cursor | ☐ todo |
-| BUG-33 | 🟡 med | input | Mod+scroll steps the whole zoom ladder per axis event (touchpad → overview) | ☐ todo |
+| BUG-33 | 🟡 med | input | Mod+scroll steps the whole zoom ladder per axis event (touchpad → overview) | ◐ on local master 2026-12-04, awaiting TTY batch test (Mod+touchpad scroll = smooth zoom around the pointer; wheel keeps the ladder) |
 | BUG-34 | 🟡 med | explicit-sync | Release FIFO drifts on synchronized subsurfaces → withheld releases, unbounded growth | ☐ todo |
 | BUG-35 | 🟡 med | render | Borders/tab strips drawn above every window, incl. popups and floats | ☐ todo |
 | BUG-36 | 🟡 med | config/keys | User `Super+h` silently shadowed by default `Mod+h` in a DRM session | ◐ on local master 2026-12-04, awaiting TTY batch test (last-match-wins lookup) |
