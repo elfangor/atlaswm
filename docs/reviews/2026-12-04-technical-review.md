@@ -31,7 +31,7 @@ global bug sequence as **BUG-60..62** (renamed from the reviewer's NEW-01..03).
 
 | ID | Title | Effort | Status |
 |---|---|---|---|
-| TECH-01 | `nix flake check` as the single gate, hook turned on (completes PROC-01) | S | ☐ todo — **next** (local only) |
+| TECH-01 | `nix flake check` as the single gate, hook turned on (completes PROC-01) | S | ✅ done 2026-12-04 (`3cf00b2`; hook checks the exact pushed commit; 135 s cold, cache hit on re-push) |
 | TECH-02 | Layout invariant checker + committed op-sequence property test | S–M | ☐ todo |
 | TECH-03 | Always-on action flight recorder, build identity, per-frame tracing split | S | ☐ todo |
 | TECH-04 | "What each output displays" as a first-class view; stop special-casing the non-active output | L (steps 1–2: S) | ☐ todo — steps 1–2 fix BUG-60/62 |

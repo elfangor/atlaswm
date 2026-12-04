@@ -89,7 +89,7 @@ Plus a process gap: **nothing enforces the quality gate** (PROC-01).
 | PERF-16 | 🟡 med | screencopy | Sharing one monitor renders every monitor; `copy_with_damage` ignores damage; per-frame alloc | ☐ todo |
 | PERF-17 | 🟡 med | drm | Frame callbacks sent to every window on every output render | ☐ todo |
 | LATENT-01 | ⏸ latent | drm/scanout | Scanned-out buffers released on GL fence while still on screen — **must fix before scanout phase 3** | ☐ todo |
-| PROC-01 | 🟡 med | process | Pre-push gate not active in the main clone; no CI; no flake `checks` | ☐ todo |
+| PROC-01 | 🟡 med | process | Pre-push gate not active in the main clone; no CI; no flake `checks` | ✅ fixed 2026-12-04 (TECH-01: flake `checks`, hook self-enabled from the dev shell; CI declined by owner) |
 | DOC-01 | 🟢 low | docs | README/architecture/CLAUDE.md/Cargo.toml drift (stale binds, line refs, fork description) | ☐ todo |
 | DOC-02 | 🟢 low | scripts | Script hygiene: test-drm sudo timeout, unchecked DM stop, Debian XCURSOR_PATH | ☐ todo |
 

@@ -50,7 +50,7 @@ These answer the reviewer's "Questions for the owner" section.
 
 | ID | Title | Effort | Status |
 |---|---|---|---|
-| FUNC-01 | Run outputs at their real refresh rate (mode selection) | S | ☐ todo — **after TECH-01** |
+| FUNC-01 | Run outputs at their real refresh rate (mode selection) | S | ☐ todo — **next** |
 | FUNC-02 | Visible config errors; validate before applying (closes BUG-20's root) | S–M | ☐ todo |
 | FUNC-03 | Dialogs, transients, fixed-size windows float | S | ☐ todo |
 | FUNC-04 | Honour xdg-activation (token-validated) + urgency model | M | ☐ todo |
