@@ -1463,14 +1463,13 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
     let output = out_state.output.clone();
     let conn_name = output.name();
     let trace_on = state.trace.is_enabled();
-    // One line per render of this connector, so a per-output render count can be
-    // grepped from trace.log — e.g. `grep -c "render DP-1"` vs "render HDMI-A-1"
-    // during an animation confirms a static output isn't driven by another
+    // One line per render of this connector, so a per-output render count can
+    // be grepped, e.g. `grep -c "render DP-1"` vs "render HDMI-A-1" during an
+    // animation. That confirms a static output isn't driven by another
     // output's glide (PERF-01) or by a client on a divergent plane (PERF-03).
-    // trace_on-gated, so it's off unless `debug { trace #true }`.
-    if trace_on {
-        state.trace.log(&format!("render {conn_name}"));
-    }
+    // Per-FRAME, so it is a `tracing` line, not an action-trace line (TECH-03):
+    // enable with `RUST_LOG=atlaswm::render=trace`; it lands in session.log.
+    tracing::trace!(target: "atlaswm::render", "render {conn_name}");
     let now = state.start_time.elapsed();
     let pan = out_state.viewport.animated_pan(now);
     let zoom = out_state.viewport.animated_zoom(now) as f64;
@@ -2241,6 +2240,7 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
              `journalctl -k` for 'Xid'); the GPU needs a reboot.",
             GPU_GIVE_UP.as_secs()
         );
+        crate::trace::dump_recent("GPU watchdog exit");
         // On a GPU-wide wedge every output's surface fails in the same calloop
         // dispatch, so each failing surface reaches this branch before the loop
         // checks the stop flag — `shutdown()` runs more than once. That is

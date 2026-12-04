@@ -29,6 +29,9 @@
           pname = "atlaswm";
           version = "0.1.0";
           src = ./.;
+          # Build identity (TECH-03): logged at startup and returned by
+          # `atlasctl query version`, so a session.log ties to a commit.
+          ATLASWM_GIT_REV = self.rev or self.dirtyRev or "unknown";
           # Vendor from the committed lockfile — no cargoHash to maintain.
           cargoLock.lockFile = ./Cargo.lock;
           # smithay is pinned to an upstream git commit (see [patch.crates-io]

@@ -897,6 +897,7 @@ impl AtlasState {
                         // stays readable), so tear down cleanly rather than
                         // panicking or busy-looping.
                         tracing::error!("fatal Wayland dispatch error, shutting down: {err}");
+                        crate::trace::dump_recent("fatal Wayland dispatch error");
                         state.shutdown();
                         return Ok(PostAction::Remove);
                     }

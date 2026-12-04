@@ -35,6 +35,31 @@ pub use state::AtlasState;
 /// logs/panics survive (the display manager throws stderr away). The previous
 /// session's log is kept as `session.log.old` (a fresh launch truncates the
 /// live one). Best-effort: any failure leaves stderr as-is.
+/// The git revision this binary was built from. The flake passes it in as
+/// `ATLASWM_GIT_REV`; a plain `cargo build` has none, so it reports "dev".
+pub(crate) const GIT_REV: &str = match option_env!("ATLASWM_GIT_REV") {
+    Some(rev) => rev,
+    None => "dev",
+};
+
+/// One startup line tying session.log to a build and a system (TECH-03): the
+/// version + git rev, the kernel, and the NVIDIA driver when present.
+fn log_build_identity() {
+    let first_line = |path: &str| {
+        std::fs::read_to_string(path)
+            .ok()
+            .and_then(|s| s.lines().next().map(|l| l.trim().to_owned()))
+            .unwrap_or_else(|| "-".into())
+    };
+    tracing::info!(
+        version = env!("CARGO_PKG_VERSION"),
+        rev = GIT_REV,
+        kernel = %first_line("/proc/sys/kernel/osrelease"),
+        nvidia = %first_line("/proc/driver/nvidia/version"),
+        "atlaswm starting"
+    );
+}
+
 fn redirect_session_log() {
     use std::os::unix::io::AsRawFd;
     let dir = std::env::var_os("XDG_STATE_HOME")
@@ -128,6 +153,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     } else {
         tracing_subscriber::fmt().with_writer(std::io::stderr).init();
     }
+    // A panic report is followed by the last trace lines (TECH-03).
+    trace::install_panic_hook();
+    log_build_identity();
 
     let mut event_loop: EventLoop<AtlasState> = EventLoop::try_new()?;
 
