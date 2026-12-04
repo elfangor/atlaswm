@@ -33,9 +33,9 @@ seule lettre majuscule signifie Shift (`"Mod+L"` = `Mod+Shift+l`).
 ## Raccourcis par défaut
 
 Trois couches : `Mod` navigue, `Mod+Shift` déplace l'objet, `Mod+Ctrl` déplace
-la caméra. Les verbes structurels plus rares sont dans des sous-modes, dont les
-touches s'affichent en bas de l'écran tant qu'ils sont actifs. `Mod+F1` affiche
-tous les raccourcis.
+la caméra. Les verbes structurels plus rares sont dans des sous-modes ; dans l'un d'eux,
+`F1` affiche ses touches en bas de l'écran (une seconde fois pour les masquer).
+`Mod+F1` affiche tous les raccourcis.
 
 | Touches | Action |
 |---|---|

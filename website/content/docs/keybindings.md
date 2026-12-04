@@ -30,8 +30,9 @@ unshifted. A single uppercase letter means Shift (`"Mod+L"` = `Mod+Shift+l`).
 ## Default binds
 
 Three layers: `Mod` navigates, `Mod+Shift` moves the thing, `Mod+Ctrl` moves
-the camera. Rarer structural verbs live in submaps, whose keys are listed at
-the bottom of the screen while they're active. `Mod+F1` shows every bind.
+the camera. Rarer structural verbs live in submaps; inside one, `F1` lists its keys at
+the bottom of the screen (press it again to hide them). `Mod+F1` shows every
+bind.
 
 | Keys | Action |
 |---|---|

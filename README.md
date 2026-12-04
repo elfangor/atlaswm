@@ -89,7 +89,7 @@ Notes:
   | `Mod+Shift`: move | `h/j/k/l` move window · `1..0` send window to plane · `Return` terminal below |
   | `Mod+Ctrl`: camera | `h/j/k/l` pan · `+` / `-` / `0` zoom · `f` fit plane · (`Mod+z` / `Mod+Shift+z` zoom ladder) |
   | window | `s` / `Shift+s` cycle width · `t` tabs · `space` float · `f` fullscreen · `q` close · `Shift+e` quit |
-  | submaps | `Mod+w` pan · `Mod+r` resize · `Mod+p` planes · `Mod+e` structure (eject, splits, tabs, float, maximize) · `Mod+g` groups. Their keys are listed on screen while active. |
+  | submaps | `Mod+w` pan · `Mod+r` resize · `Mod+p` planes · `Mod+e` structure (eject, splits, tabs, float, maximize) · `Mod+g` groups. In any submap, `F1` shows or hides its keys. |
 
 
 ### Submaps

@@ -23,12 +23,24 @@ const PAD: i32 = 6;
 type LabelKey = (String, u32, [u8; 4], [u8; 4]);
 /// Cache value: the rasterized buffer + its (width, height) px.
 type CachedLabel = (MemoryRenderBuffer, i32, i32);
+/// One panel string: its text, its line box's top-left, its colour.
+pub type PanelItem = (String, (i32, i32), [u8; 4]);
+/// The last panel's inputs: items, size, px, bg, corner radius.
+type PanelKey = (Vec<PanelItem>, (i32, i32), u32, [u8; 4], i32);
 
-/// Rasterizes label strings into cached `MemoryRenderBuffer`s.
+/// `c` (straight alpha) premultiplied, its alpha scaled by `cover` (0..=1).
+fn premultiply(c: [u8; 4], cover: f32) -> [u8; 4] {
+    let a = c[3] as f32 / 255.0 * cover;
+    let ch = |v: u8| (v as f32 * a).round() as u8;
+    [ch(c[0]), ch(c[1]), ch(c[2]), (a * 255.0).round() as u8]
+}
+
+/// Rasterizes label strings and panels into cached `MemoryRenderBuffer`s.
 pub struct FontRenderer {
     font: fontdue::Font,
     source: Option<PathBuf>,
     cache: HashMap<LabelKey, CachedLabel>,
+    panel: Option<(PanelKey, MemoryRenderBuffer)>,
 }
 
 impl FontRenderer {
@@ -51,7 +63,7 @@ impl FontRenderer {
                 fontdue::Font::from_bytes(DEFAULT_FONT, fontdue::FontSettings::default())
                     .expect("bundled font parses")
             });
-        FontRenderer { font, source, cache: HashMap::new() }
+        FontRenderer { font, source, cache: HashMap::new(), panel: None }
     }
 
     /// The path this was loaded from (`None` = bundled default) — for reload diffing.
@@ -59,33 +71,47 @@ impl FontRenderer {
         self.source.as_deref()
     }
 
-    /// Rasterize `text` at `px` with `fg` glyphs over a `bg` chip into raw RGBA
-    /// bytes; returns `(width, height, rgba)`. Pure on the loaded font — the
-    /// testable core of `render_label`. Colours are `[r, g, b, a]`.
-    fn rasterize_label(
+    /// The font's (ascent, descent) at `px`, both positive: the line box
+    /// every glyph sits in, on one baseline.
+    fn line_box(&self, px: u32) -> (i32, i32) {
+        match self.font.horizontal_line_metrics(px as f32) {
+            Some(l) => (l.ascent.ceil() as i32, (-l.descent).ceil() as i32),
+            None => (px as i32 * 4 / 5, px as i32 / 5),
+        }
+    }
+
+    /// Extra space between panel lines, split above and below the text.
+    fn leading(px: u32) -> i32 {
+        px as i32 / 3
+    }
+
+    /// The height of one panel line at `px`.
+    pub fn line_height(&self, px: u32) -> i32 {
+        let (ascent, descent) = self.line_box(px);
+        ascent + descent + Self::leading(px)
+    }
+
+    /// The width of `text` at `px`: its glyph advances.
+    pub fn measure(&self, text: &str, px: u32) -> i32 {
+        text.chars().map(|c| self.font.metrics(c, px as f32).advance_width.ceil() as i32).sum()
+    }
+
+    /// Draw `text` into premultiplied `rgba` (`w` x `h`), its pen starting at
+    /// `x` on the `baseline` row, `fg` (straight alpha) over what's there.
+    #[allow(clippy::too_many_arguments)]
+    fn draw_text(
         &self,
+        rgba: &mut [u8],
+        (w, h): (i32, i32),
+        x: i32,
+        baseline: i32,
         text: &str,
         px: u32,
         fg: [u8; 4],
-        bg: [u8; 4],
-    ) -> (i32, i32, Vec<u8>) {
-        let size = px as f32;
-        let glyphs: Vec<(fontdue::Metrics, Vec<u8>)> =
-            text.chars().map(|c| self.font.rasterize(c, size)).collect();
-        let advance: i32 = glyphs.iter().map(|(m, _)| m.advance_width.ceil() as i32).sum();
-        // The line box from the font's own ascent/descent (descent < 0), so
-        // every glyph sits on one baseline with room for its tail.
-        let (ascent, descent) = match self.font.horizontal_line_metrics(size) {
-            Some(l) => (l.ascent.ceil() as i32, (-l.descent).ceil() as i32),
-            None => (px as i32 * 4 / 5, px as i32 / 5),
-        };
-        let w = (advance + 2 * PAD).max(1);
-        let h = (ascent + descent + 2 * PAD).max(1);
-        let mut rgba = vec![0u8; (w * h * 4) as usize];
-        rgba.as_chunks_mut::<4>().0.fill(bg);
-        let mut pen_x = PAD;
-        let baseline = PAD + ascent;
-        for (m, cov) in &glyphs {
+    ) {
+        let mut pen_x = x;
+        for ch in text.chars() {
+            let (m, cov) = self.font.rasterize(ch, px as f32);
             for gy in 0..m.height as i32 {
                 for gx in 0..m.width as i32 {
                     let a = cov[(gy * m.width as i32 + gx) as usize] as u32;
@@ -100,17 +126,102 @@ impl FontRenderer {
                         continue;
                     }
                     let i = ((y * w + x) * 4) as usize;
+                    let sa = a * fg[3] as u32 / 255;
                     for c in 0..3 {
-                        let src = fg[c] as u32;
                         let dst = rgba[i + c] as u32;
-                        rgba[i + c] = ((src * a + dst * (255 - a)) / 255) as u8;
+                        rgba[i + c] = ((fg[c] as u32 * sa + dst * (255 - sa)) / 255) as u8;
                     }
-                    rgba[i + 3] = 255;
+                    let da = rgba[i + 3] as u32;
+                    rgba[i + 3] = (sa + da * (255 - sa) / 255) as u8;
                 }
             }
             pen_x += m.advance_width.ceil() as i32;
         }
+    }
+
+    /// Rasterize `text` at `px` with `fg` glyphs over a `bg` chip into raw RGBA
+    /// bytes (premultiplied); returns `(width, height, rgba)`. Pure on the
+    /// loaded font — the testable core of `render_label`. Colours are
+    /// `[r, g, b, a]`, straight alpha.
+    fn rasterize_label(
+        &self,
+        text: &str,
+        px: u32,
+        fg: [u8; 4],
+        bg: [u8; 4],
+    ) -> (i32, i32, Vec<u8>) {
+        let (ascent, descent) = self.line_box(px);
+        let w = (self.measure(text, px) + 2 * PAD).max(1);
+        let h = (ascent + descent + 2 * PAD).max(1);
+        let mut rgba = vec![0u8; (w * h * 4) as usize];
+        rgba.as_chunks_mut::<4>().0.fill(premultiply(bg, 1.0));
+        self.draw_text(&mut rgba, (w, h), PAD, PAD + ascent, text, px, fg);
         (w, h, rgba)
+    }
+
+    /// Rasterize a panel: a `size` box of `bg` with corners rounded to
+    /// `radius`, each item's text drawn on its line. Premultiplied RGBA; the
+    /// testable core of `render_panel`.
+    fn rasterize_panel(
+        &self,
+        items: &[PanelItem],
+        size: (i32, i32),
+        px: u32,
+        bg: [u8; 4],
+        radius: i32,
+    ) -> Vec<u8> {
+        let (w, h) = (size.0.max(1), size.1.max(1));
+        let mut rgba = vec![0u8; (w * h * 4) as usize];
+        let r = radius.min(w / 2).min(h / 2) as f32;
+        let (wf, hf) = (w as f32, h as f32);
+        for (i, out) in rgba.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+            let (x, y) = ((i as i32 % w) as f32 + 0.5, (i as i32 / w) as f32 + 0.5);
+            // How far into a corner square this pixel is, per axis.
+            let cx = (r - x).max(x - (wf - r)).max(0.0);
+            let cy = (r - y).max(y - (hf - r)).max(0.0);
+            let cover = if cx > 0.0 && cy > 0.0 {
+                (r - (cx * cx + cy * cy).sqrt() + 0.5).clamp(0.0, 1.0)
+            } else {
+                1.0
+            };
+            *out = premultiply(bg, cover);
+        }
+        let (ascent, _) = self.line_box(px);
+        let top = Self::leading(px) / 2 + ascent;
+        for (text, (x, y), fg) in items {
+            self.draw_text(&mut rgba, (w, h), *x, y + top, text, px, *fg);
+        }
+        rgba
+    }
+
+    /// Rasterize a panel into a `MemoryRenderBuffer` (see `rasterize_panel`).
+    /// Caches the last one: a panel changes only on a toggle or a submap
+    /// switch, while every frame of its output redraws it.
+    pub fn render_panel(
+        &mut self,
+        items: Vec<PanelItem>,
+        size: (i32, i32),
+        px: u32,
+        bg: [u8; 4],
+        radius: i32,
+    ) -> MemoryRenderBuffer {
+        let key = (items, size, px, bg, radius);
+        if let Some((k, buf)) = &self.panel {
+            if *k == key {
+                return buf.clone();
+            }
+        }
+        let rgba = self.rasterize_panel(&key.0, size, px, bg, radius);
+        let buf = MemoryRenderBuffer::from_slice(
+            &rgba,
+            Fourcc::Abgr8888, // rgba bytes = little-endian ABGR8888 (matches cursor.rs)
+            (size.0.max(1), size.1.max(1)),
+            1,
+            Transform::Normal,
+            None,
+        );
+        self.panel = Some((key, buf.clone()));
+        buf
     }
 
     /// Rasterize `text` into a `MemoryRenderBuffer` plus its `(width, height)`
@@ -184,6 +295,26 @@ mod tests {
         let (g_top, g_bottom) = ink_rows(wg, &g, bg);
         assert!((a_top - g_top).abs() <= 1, "x-height tops differ: a {a_top}, g {g_top}");
         assert!(g_bottom > a_bottom, "g's tail ({g_bottom}) is not below a ({a_bottom})");
+    }
+
+    #[test]
+    fn panel_has_round_corners_a_solid_middle_and_its_text() {
+        let fr = FontRenderer::load(None);
+        let (w, h) = (120, 40);
+        let bg = [20, 20, 30, 255];
+        let items = vec![("Hi".to_string(), (10, 8), [255, 255, 255, 255])];
+        let rgba = fr.rasterize_panel(&items, (w, h), 16, bg, 8);
+        let px = |x: i32, y: i32| rgba.as_chunks::<4>().0[(y * w + x) as usize];
+        assert_eq!(px(0, 0)[3], 0, "top-left corner is cut");
+        assert_eq!(px(w - 1, h - 1)[3], 0, "bottom-right corner is cut");
+        assert_eq!(px(w / 2, h - 2), bg, "the bottom middle is solid bg");
+        assert!(rgba.as_chunks::<4>().0.iter().any(|p| p[0] > 200), "the white text was drawn");
+    }
+
+    #[test]
+    fn translucent_bg_is_premultiplied() {
+        assert_eq!(premultiply([200, 100, 50, 128], 1.0), [100, 50, 25, 128]);
+        assert_eq!(premultiply([200, 100, 50, 255], 0.0), [0, 0, 0, 0]);
     }
 
     #[test]

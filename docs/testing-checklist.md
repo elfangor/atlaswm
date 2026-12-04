@@ -85,8 +85,11 @@ rebuild, `mv config-next.kdl config.kdl`.
       - `Mod+1`…`Mod+0` switch planes on azerty, unshifted.
       - `Mod+b` then a letter sets a mark; `Mod+Shift+b` then the letter
         jumps (your 44 submap lines are gone).
-      - Entering a submap (`Mod+r`, `Mod+g`, `Mod+e`) lists its keys at the
-        bottom of the screen.
+      - Entering a submap (`Mod+r`, `Mod+g`, `Mod+e`) draws nothing. `F1`
+        shows its keys in one box at the bottom; `F1` again hides them, and
+        `Escape` leaves the submap. In `Mod+e` / `Mod+g` (one-shot), `F1`
+        must not close the submap.
+      - Text: `g`, `j`, `p`, `y` sit on the same line as the other letters.
       - `atlasctl query binds` prints the table.
       - Defaults your config overrides: `Mod+Tab` (recent windows),
         `Mod+F1` (cheatsheet), `Mod+m` (mark), `Mod+p` (planes submap),
