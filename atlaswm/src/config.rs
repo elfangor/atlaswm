@@ -210,10 +210,17 @@ binds {
     // Per-plane overview: fit the whole current plane to the screen, one key to
     // flip standard <-> fit (or the one-shot "zoom-fit" / "zoom-reset"), e.g.:
     //   "Mod+Tab" "fit-toggle"        // Mod+Tab is tab-next by default
-    // Select a screen/monitor by number (1-based; the cursor is NOT moved —
-    // only the active context, so focus/spawn/pan/zoom act on that screen), e.g.:
+    // Select a screen/monitor (the cursor is NOT moved — only the active
+    // context, so focus/spawn/pan/zoom act on that screen). The target is a
+    // number counted left to right (then top to bottom), a direction
+    // (left/right/up/down) or a connector name (DP-1), e.g.:
     //   "Mod+Shift+1" "focus-output:1"   // NB on azerty the digit row needs the
     //                                    // symbol name, e.g. "Mod+Shift+ampersand"
+    //   "Mod+Ctrl+l"  "focus-output:right"
+    // Send the focused window to the plane another screen shows (and follow
+    // it), or to plane N:
+    //   "Mod+Ctrl+Shift+l" "window-to-output:right"
+    //   "Mod+Shift+F1"     "window-to-plane:1"
     // Window marks (vim-style): a lowercase name is local (per-plane), an
     // UPPERCASE name is global (jumps across planes). No defaults; wire a set
     // submap + a jump submap, e.g.:
@@ -1874,16 +1881,27 @@ pub(crate) fn parse_action(s: &str, pan_step: i32) -> Result<KeyAction, String> 
             }
             KeyAction::PlaneSwitch(n)
         }
-        other if other.starts_with("focus-output:") => {
-            let n: usize = other["focus-output:".len()..]
+        // A spatial number, a direction or a connector name. No max or name
+        // check: outputs are runtime, so the handler no-ops a miss.
+        other if other.starts_with("focus-output:") => KeyAction::FocusOutput(
+            crate::output_target::OutputTarget::parse(&other["focus-output:".len()..])
+                .map_err(|e| format!("focus-output: {e}"))?,
+        ),
+        other if other.starts_with("window-to-output:") => KeyAction::WindowToOutput(
+            crate::output_target::OutputTarget::parse(&other["window-to-output:".len()..])
+                .map_err(|e| format!("window-to-output: {e}"))?,
+        ),
+        other if other.starts_with("window-to-plane:") => {
+            let n: usize = other["window-to-plane:".len()..]
                 .parse()
-                .map_err(|_| format!("focus-output: expected a number, got {other:?}"))?;
-            if n == 0 {
-                return Err("focus-output: screens are 1-based (use focus-output:1 …)".into());
+                .map_err(|_| format!("window-to-plane: expected a number, got {other:?}"))?;
+            if n == 0 || n > crate::state::MAX_PLANES {
+                return Err(format!(
+                    "window-to-plane: planes are 1..={} (got {n})",
+                    crate::state::MAX_PLANES
+                ));
             }
-            // No max here: the output count is runtime; the handler no-ops an
-            // out-of-range screen.
-            KeyAction::FocusOutput(n)
+            KeyAction::WindowToPlane(n)
         }
         other if other.starts_with("submap:") => {
             let name = &other["submap:".len()..];
@@ -2770,9 +2788,30 @@ mod tests {
         assert_eq!(parse_action("zoom-fit", 200).unwrap(), KeyAction::ZoomFit);
         assert_eq!(parse_action("zoom-reset", 200).unwrap(), KeyAction::ZoomReset);
         assert_eq!(parse_action("fit-toggle", 200).unwrap(), KeyAction::FitToggle);
-        assert_eq!(parse_action("focus-output:2", 200).unwrap(), KeyAction::FocusOutput(2));
+    }
+
+    #[test]
+    fn output_and_plane_targets_parse() {
+        use crate::output_target::OutputTarget;
+        assert_eq!(
+            parse_action("focus-output:2", 200).unwrap(),
+            KeyAction::FocusOutput(OutputTarget::Nth(2))
+        );
+        assert_eq!(
+            parse_action("focus-output:left", 200).unwrap(),
+            KeyAction::FocusOutput(OutputTarget::Toward(atlas_layout::Dir::Left))
+        );
+        assert_eq!(
+            parse_action("window-to-output:DP-1", 200).unwrap(),
+            KeyAction::WindowToOutput(OutputTarget::Name("DP-1".into()))
+        );
         assert!(parse_action("focus-output:0", 200).is_err());
-        assert!(parse_action("focus-output:x", 200).is_err());
+        assert!(parse_action("focus-output:", 200).is_err());
+        assert!(parse_action("window-to-output:", 200).is_err());
+        assert_eq!(parse_action("window-to-plane:3", 200).unwrap(), KeyAction::WindowToPlane(3));
+        assert!(parse_action("window-to-plane:0", 200).is_err());
+        assert!(parse_action("window-to-plane:x", 200).is_err());
+        assert!(parse_action("window-to-plane:999", 200).is_err());
     }
 
     #[test]

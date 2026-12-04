@@ -184,10 +184,17 @@ pub enum KeyAction {
     GroupTagClear,
     /// Switch to the n-th plane (1-based), creating planes up to n.
     PlaneSwitch(usize),
-    /// Select the n-th output/screen (1-based) as active, so keyboard verbs
-    /// (focus / spawn / pan / zoom) act on it — like a pointer-cross, but the
-    /// cursor is not moved. No-op for an out-of-range screen.
-    FocusOutput(usize),
+    /// Select an output/screen as active (spatial 1-based number, connector
+    /// name, or direction; see `output_target`), so keyboard verbs (focus /
+    /// spawn / pan / zoom) act on it — like a pointer-cross, but the cursor is
+    /// not moved. No-op when nothing matches.
+    FocusOutput(crate::output_target::OutputTarget),
+    /// Move the focused window to the plane the target output shows and focus
+    /// that output (FUNC-05). No-op when it already shows this plane.
+    WindowToOutput(crate::output_target::OutputTarget),
+    /// Move the focused window to the n-th plane (1-based, autocreated) and
+    /// follow it, like `group-to-plane:<n>` for one window.
+    WindowToPlane(usize),
     /// Toggle / set / unset a free-form tag on the focused window.
     TagToggle(String),
     TagAdd(String),
@@ -1740,8 +1747,14 @@ impl AtlasState {
                 self.switch_plane_n(n);
                 self.trace_plane("switch-n");
             }
-            KeyAction::FocusOutput(n) => {
-                self.focus_output(n);
+            KeyAction::FocusOutput(target) => self.focus_output(&target),
+            KeyAction::WindowToOutput(target) => {
+                self.move_focused_to_output(&target);
+                self.trace_plane("move-to-output");
+            }
+            KeyAction::WindowToPlane(n) => {
+                self.move_focused_to_plane_n(n);
+                self.trace_plane("move-n");
             }
             KeyAction::TagToggle(name) => self.tag_focused(crate::state::TagVerb::Toggle(name)),
             KeyAction::TagAdd(name) => self.tag_focused(crate::state::TagVerb::Add(name)),
