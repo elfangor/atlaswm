@@ -593,12 +593,11 @@ mod open_bugs {
     }
 
     #[test]
-    #[ignore = "BUG-46 (open): row ratios floor at 1 px, so cells get 0 px"]
     fn bug46_eight_cells_in_a_seven_px_row() {
-        // height-set:0.01 on 720 px = a 7-px row; 8 stacked cells -> 0-px cells.
+        // Fixed 2026-12-04: height-set:0.01 used to make a 7-px row whose 8
+        // stacked cells got 0 px; rows now floor at the minimum size.
         let mut ops = vec![Insert, HeightRatio(0.01)];
         ops.extend([Below; 7]);
-        let known = Known { invariants: KnownBugs { bug46: false } };
-        replay(&ops, known);
+        replay(&ops, OPEN);
     }
 }

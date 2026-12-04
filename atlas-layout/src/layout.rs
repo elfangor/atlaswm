@@ -1,6 +1,9 @@
 use crate::geometry::{Point, Rect, Size};
-use crate::node::{mean_w, share_px, visible_leaves, Node, Weighted};
-use crate::resize::{ResizeTarget, MIN_COLUMN_PX};
+use crate::node::{distribute_px, mean_w, visible_leaves, Node, Weighted};
+use crate::resize::{ResizeTarget, MIN_ROW_PX};
+
+/// The smallest `min-size` accepted: a row of N stacked cells needs N px.
+pub const MIN_SIZE_FLOOR: i32 = 20;
 
 /// Opaque handle for a window. Allocated by [`Layout`]; the shell maps it
 /// to its Wayland window object.
@@ -115,6 +118,9 @@ pub struct Layout {
     /// Floating windows above the sheet: plane-coordinate rects. They pan
     /// with the plane and never participate in the tree.
     pub(crate) floating: Vec<(WindowId, Rect)>,
+    /// Smallest row height / column width the resize and ratio verbs leave
+    /// (`layout { min-size N }`, default 100; BUG-46). Never below 1.
+    pub(crate) min_px: i32,
 }
 
 impl Layout {
@@ -134,6 +140,7 @@ impl Layout {
             reference_size,
             next_id: base,
             floating: Vec::new(),
+            min_px: MIN_ROW_PX,
         }
     }
 
@@ -183,6 +190,7 @@ impl Layout {
                 }
                 y += row.height;
             }
+            let min_px = self.min_px;
             let row = &mut self.rows[r];
             let mut idx = row.columns.len();
             let mut x = self.active_origin.x + row.x_offset;
@@ -197,7 +205,7 @@ impl Layout {
                 idx,
                 Column {
                     // a 50-px float retiles into a legal column
-                    width: rect.w.max(MIN_COLUMN_PX),
+                    width: rect.w.max(min_px),
                     cells: vec![Weighted::new(Node::Window(id))],
                 },
             );
@@ -582,14 +590,9 @@ impl Layout {
                 if n == 0 {
                     continue;
                 }
-                let total: f32 = col.cells.iter().map(|c| c.w).sum();
+                let weights: Vec<f32> = col.cells.iter().map(|c| c.w).collect();
                 let mut cy = y;
-                for (i, cell) in col.cells.iter().enumerate() {
-                    let h = if i == n - 1 {
-                        y + row.height - cy
-                    } else {
-                        share_px(row.height, cell.w, total)
-                    };
+                for (cell, h) in col.cells.iter().zip(distribute_px(row.height, &weights)) {
                     cell.node.place(Rect::new(x, cy, col.width, h), out, strips);
                     cy += h;
                 }
@@ -726,6 +729,13 @@ impl Layout {
             .focus
             .filter(|id| self.find(*id).is_some())
             .or_else(|| self.placements().first().map(|(w, _)| *w));
+    }
+
+    /// Set the minimum row height / column width the resize and ratio verbs
+    /// leave (`layout { min-size N }`; BUG-46). Clamped to at least
+    /// [`MIN_SIZE_FLOOR`] px, so cells keep real pixels in practice.
+    pub fn set_min_size(&mut self, px: i32) {
+        self.min_px = px.max(MIN_SIZE_FLOOR);
     }
 
     /// Make the inactive group holding `id` the active one (BUG-24: focusing a
@@ -950,7 +960,7 @@ impl Layout {
         };
         let presets: Vec<i32> = WIDTH_PRESETS
             .iter()
-            .map(|f| ((self.reference_size.w as f32 * f) as i32).max(1))
+            .map(|f| ((self.reference_size.w as f32 * f) as i32).max(self.min_px))
             .collect();
         let col = &mut self.rows[r].columns[c];
         let mut nearest = 0;
@@ -968,7 +978,7 @@ impl Layout {
     }
 
     /// Set the focused window's column width to `ratio` × the reference width,
-    /// floored at `MIN_COLUMN_PX`. No-op when nothing tiled is focused (a float
+    /// floored at the minimum size. No-op when nothing tiled is focused (a float
     /// or empty plane is ignored, like `cycle_column_width`). Later columns
     /// slide over — the plane absorbs the change.
     pub fn set_column_width_ratio(&mut self, ratio: f32) {
@@ -976,7 +986,7 @@ impl Layout {
             return;
         };
         self.rows[r].columns[c].width =
-            ((self.reference_size.w as f32 * ratio) as i32).max(MIN_COLUMN_PX);
+            ((self.reference_size.w as f32 * ratio) as i32).max(self.min_px);
     }
 
     /// Cycle the focused window's column width through `ratios` (each a fraction
@@ -991,7 +1001,7 @@ impl Layout {
         };
         let presets: Vec<i32> = ratios
             .iter()
-            .map(|f| ((self.reference_size.w as f32 * f) as i32).max(MIN_COLUMN_PX))
+            .map(|f| ((self.reference_size.w as f32 * f) as i32).max(self.min_px))
             .collect();
         let col = &mut self.rows[r].columns[c];
         let mut nearest = 0;
@@ -1010,7 +1020,7 @@ impl Layout {
         let Some((r, _, _)) = self.focus.and_then(|f| self.find(f)) else {
             return;
         };
-        self.rows[r].height = ((self.reference_size.h as f32 * ratio) as i32).max(1);
+        self.rows[r].height = ((self.reference_size.h as f32 * ratio) as i32).max(self.min_px);
     }
 
     /// Cycle the focused window's row height through `ratios` (each a fraction
@@ -1023,8 +1033,10 @@ impl Layout {
         let Some((r, _, _)) = self.focus.and_then(|f| self.find(f)) else {
             return;
         };
-        let presets: Vec<i32> =
-            ratios.iter().map(|f| ((self.reference_size.h as f32 * f) as i32).max(1)).collect();
+        let presets: Vec<i32> = ratios
+            .iter()
+            .map(|f| ((self.reference_size.h as f32 * f) as i32).max(self.min_px))
+            .collect();
         let h = self.rows[r].height;
         let mut nearest = 0;
         for (idx, p) in presets.iter().enumerate() {
@@ -1691,6 +1703,7 @@ impl Layout {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::resize::MIN_COLUMN_PX;
 
     #[test]
     fn window_id_from_raw_round_trips() {
@@ -2066,6 +2079,25 @@ mod tests {
         assert_eq!(l.focused(), Some(a));
         assert_eq!(l.placements().len(), 1);
         assert_eq!(l.rect_of(a).map(|r| r.x), Some(0));
+    }
+
+    #[test]
+    fn ratio_verbs_honour_the_configurable_minimum() {
+        // BUG-46: ratios floored at 1 px, so height-set:0.01 made a 7-px row
+        // and stacked cells collapsed to 0 px.
+        let mut l = Layout::new(Size { w: 1000, h: 700 });
+        l.insert_window();
+        l.set_row_height_ratio(0.01);
+        assert_eq!(l.placements()[0].1.h, MIN_ROW_PX, "default minimum");
+        l.set_column_width_ratio(0.01);
+        assert_eq!(l.placements()[0].1.w, MIN_COLUMN_PX);
+        l.set_min_size(40);
+        l.set_row_height_ratio(0.01);
+        l.set_column_width_ratio(0.01);
+        assert_eq!((l.placements()[0].1.w, l.placements()[0].1.h), (40, 40));
+        l.set_min_size(0); // clamped to MIN_SIZE_FLOOR
+        l.set_row_height_ratio(0.0001);
+        assert!(l.placements()[0].1.h >= 1);
     }
 
     #[test]

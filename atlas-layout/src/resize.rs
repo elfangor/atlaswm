@@ -114,6 +114,9 @@ pub enum ResizeTarget {
 /// resize targets are clamped and siblings are floored during
 /// redistribution.
 pub(crate) const MIN_SHARE: f32 = 0.05;
+// The default minimum, named per axis: `Layout.min_px` starts at MIN_ROW_PX
+// and `layout { min-size }` changes it (BUG-46); tests name the column one.
+#[cfg(test)]
 pub(crate) const MIN_COLUMN_PX: i32 = 100;
 pub(crate) const MIN_ROW_PX: i32 = 100;
 /// Floats may not shrink below this (per axis), enforced by the
@@ -226,6 +229,7 @@ impl Layout {
         step_px: i32,
         step_share: f32,
     ) -> Option<ResizeTarget> {
+        let min_px = self.min_px;
         let f = self.focus?;
         let px = if grow { step_px } else { -step_px };
         let share = if grow { step_share } else { -step_share };
@@ -263,7 +267,7 @@ impl Layout {
         let target = match axis {
             Axis::X => {
                 let col = &mut self.rows[r].columns[c];
-                col.width = (col.width + px).max(MIN_COLUMN_PX);
+                col.width = (col.width + px).max(min_px);
                 ResizeTarget::ColumnWidth { r, c, px: col.width }
             }
             Axis::Y => {
@@ -272,7 +276,7 @@ impl Layout {
                     ResizeTarget::CellShare { r, c, i }
                 } else {
                     let row = &mut self.rows[r];
-                    row.height = (row.height + px).max(MIN_ROW_PX);
+                    row.height = (row.height + px).max(min_px);
                     ResizeTarget::RowHeight { r, px: row.height }
                 }
             }
@@ -283,6 +287,7 @@ impl Layout {
     /// Grow/shrink the focused window's whole row (ripple-Y). No-op
     /// (`None`) on floats.
     pub fn resize_row(&mut self, grow: bool, step_px: i32) -> Option<ResizeTarget> {
+        let min_px = self.min_px;
         let f = self.focus?;
         if self.is_floating(f) {
             return None;
@@ -290,7 +295,7 @@ impl Layout {
         let (r, _, _) = self.find(f)?;
         let px = if grow { step_px } else { -step_px };
         let row = &mut self.rows[r];
-        row.height = (row.height + px).max(MIN_ROW_PX);
+        row.height = (row.height + px).max(min_px);
         let height = row.height;
         Some(ResizeTarget::RowHeight { r, px: height })
     }
@@ -522,6 +527,7 @@ impl Layout {
     /// a no-op. Does not scroll the viewport: the pointer anchors the
     /// user's attention, and the viewport must not fight the drag.
     pub fn drag_seam(&mut self, target: &SeamTarget, delta_px: i32) {
+        let min_px = self.min_px;
         match target {
             SeamTarget::ColumnWidth { r, c, start_px, sign, anchor } => {
                 let Some(col) = self.rows.get_mut(*r).and_then(|row| row.columns.get_mut(*c))
@@ -531,7 +537,7 @@ impl Layout {
                 if !col.cells.iter().any(|cell| cell.node.contains(*anchor)) {
                     return;
                 }
-                col.width = (start_px + sign * delta_px).max(MIN_COLUMN_PX);
+                col.width = (start_px + sign * delta_px).max(min_px);
             }
             SeamTarget::RowHeight { r, start_px, sign, anchor } => {
                 let Some(row) = self.rows.get_mut(*r) else { return };
@@ -542,7 +548,7 @@ impl Layout {
                 {
                     return;
                 }
-                row.height = (start_px + sign * delta_px).max(MIN_ROW_PX);
+                row.height = (start_px + sign * delta_px).max(min_px);
             }
             SeamTarget::CellBoundary { r, c, idx, extent_px, start_a, start_b, a, b } => {
                 let Some(col) = self.rows.get_mut(*r).and_then(|row| row.columns.get_mut(*c))
