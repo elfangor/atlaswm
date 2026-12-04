@@ -1541,22 +1541,52 @@ impl AtlasState {
         self.switch_plane(target);
     }
 
-    /// Keyboard "select screen N" (`focus-output:N`, 1-based): make the N-th
+    /// Resolve a keyboard output target (spatial number / name / direction,
+    /// see `output_target`) to an index into `self.outputs`.
+    pub fn resolve_output(&self, target: &crate::output_target::OutputTarget) -> Option<usize> {
+        let names: Vec<String> = self.outputs.iter().map(|o| o.output.name()).collect();
+        let places: Vec<crate::output_target::OutputPlace> = self
+            .outputs
+            .iter()
+            .enumerate()
+            .map(|(i, o)| {
+                let size = self.output_size(i);
+                crate::output_target::OutputPlace {
+                    name: &names[i],
+                    x: o.global_pos.x,
+                    y: o.global_pos.y,
+                    w: size.w,
+                    h: size.h,
+                }
+            })
+            .collect();
+        let active = self.index_of_output(self.active_output).unwrap_or(0);
+        crate::output_target::resolve(&places, active, target)
+    }
+
+    /// Keyboard "select screen" (`focus-output:<target>`): make the target
     /// output active so subsequent keyboard verbs (focus / spawn / pan / zoom)
     /// act on it — mirrors a pointer-cross (the active plane follows the
-    /// monitor it shows), but the cursor is NOT warped. No-op for an
-    /// out-of-range N. Kept as a small separate block rather than refactoring
-    /// the pointer-cross hot path in `pointer_moved` (a shared
-    /// `activate_output` would be a possible future DRY).
-    pub fn focus_output(&mut self, n: usize) {
-        let Some(idx) = n.checked_sub(1) else { return };
+    /// monitor it shows), but the cursor is NOT warped. No-op when nothing
+    /// matches.
+    pub fn focus_output(&mut self, target: &crate::output_target::OutputTarget) {
+        if let Some(idx) = self.resolve_output(target) {
+            self.focus_output_idx(idx);
+        }
+    }
+
+    /// Make `self.outputs[idx]` the active output. Kept as a small separate
+    /// block rather than refactoring the pointer-cross hot path in
+    /// `pointer_moved` (a shared `activate_output` would be a possible future
+    /// DRY — TECH-05).
+    fn focus_output_idx(&mut self, idx: usize) {
         if idx >= self.outputs.len() {
             return;
         }
         let prev = self.active_output;
         self.active_output = self.outputs[idx].id;
         if self.trace.is_enabled() {
-            self.trace.log(&format!("focus-output {n} -> output {idx}"));
+            self.trace.log(&format!("focus-output -> output {idx}"));
         }
         // Crossing to a monitor showing a DIFFERENT plane makes that plane
         // active (keyboard verbs act on it) and re-maps the Space. No-op when
@@ -1607,9 +1637,9 @@ impl AtlasState {
     /// to move to. No-op when nothing is focused.
     pub fn move_focused_to_plane(&mut self, forward: bool) {
         self.dismiss_scratchpads();
-        let Some(id) = self.active_layout().focused() else {
+        if self.active_layout().focused().is_none() {
             return;
-        };
+        }
         // Create a neighbor if there is only one plane, so there's
         // somewhere to move to (this mutates `planes`, so re-read idx/n
         // afterwards).
@@ -1620,15 +1650,60 @@ impl AtlasState {
         let idx = self.plane_index(self.active);
         let target_idx = if forward { (idx + 1) % n } else { (idx + n - 1) % n };
         let target = self.planes[target_idx].id;
-        // Pull from source, adopt on target (id unchanged — disjoint
-        // bases keep it globally unique, so self.windows/window_plane stay
-        // valid), re-home, then follow.
+        if self.move_focused_window_to(target) {
+            self.switch_plane(target);
+        }
+    }
+
+    /// `window-to-plane:<n>`: move the focused window to the n-th plane
+    /// (1-based, autocreated) and follow it.
+    pub fn move_focused_to_plane_n(&mut self, n: usize) {
+        self.dismiss_scratchpads();
+        if self.active_layout().focused().is_none() {
+            return;
+        }
+        let target = self.ensure_plane(n);
+        if self.move_focused_window_to(target) {
+            self.switch_plane(target);
+        }
+    }
+
+    /// `window-to-output:<target>`: move the focused window to the plane the
+    /// target output shows, then make that output active (its plane becomes
+    /// the active one, the moved window focused). No-op when the target shows
+    /// this same plane — monitors mirroring one plane already share it.
+    pub fn move_focused_to_output(&mut self, target: &crate::output_target::OutputTarget) {
+        let Some(idx) = self.resolve_output(target) else {
+            return;
+        };
+        let dest = self.outputs[idx].attached;
+        if dest == self.active {
+            return;
+        }
+        self.dismiss_scratchpads();
+        if self.move_focused_window_to(dest) {
+            self.focus_output_idx(idx);
+            self.sync_layout();
+        }
+    }
+
+    /// Pull the focused window off the active plane and adopt it (focused) on
+    /// `target`, without following. The id is unchanged — disjoint id bases
+    /// keep it globally unique, so `windows`/`window_plane` stay valid. Returns
+    /// false when there was nothing to move.
+    fn move_focused_window_to(&mut self, target: PlaneId) -> bool {
+        let Some(id) = self.active_layout().focused() else {
+            return false;
+        };
+        if target == self.active {
+            return false;
+        }
         self.active_layout_mut().remove_window(id);
         if let Some(p) = self.planes.iter_mut().find(|p| p.id == target) {
             p.layout.adopt_window(id);
         }
         self.window_plane.insert(id, target);
-        self.switch_plane(target);
+        true
     }
 
     /// Bulk-move the focused (active) group to the next/previous plane and
