@@ -50,17 +50,17 @@ These answer the reviewer's "Questions for the owner" section.
 
 | ID | Title | Effort | Status |
 |---|---|---|---|
-| FUNC-01 | Run outputs at their real refresh rate (mode selection) | S | ◐ code-complete on `feat/output-mode` (live reload + bring-up fallback), **awaiting TTY validation** |
-| FUNC-02 | Visible config errors; validate before applying (closes BUG-20's root) | S–M | ☐ todo |
-| FUNC-03 | Dialogs, transients, fixed-size windows float | S | ☐ todo |
+| FUNC-01 | Run outputs at their real refresh rate (mode selection) | S | ◐ on local master 2026-12-04, awaiting TTY batch test (testing-checklist §0) |
+| FUNC-02 | Visible config errors; validate before applying (closes BUG-20's root) | S–M | ◐ on local master 2026-12-04, awaiting TTY batch test (testing-checklist §0) |
+| FUNC-03 | Dialogs, transients, fixed-size windows float | S | ◐ on local master 2026-12-04, awaiting TTY batch test (testing-checklist §0) |
 | FUNC-04 | Honour xdg-activation (token-validated) + urgency model | M | ☐ todo |
-| FUNC-05 | Output addressing + window-to-output/plane | S–M | ☐ todo — rescoped: mirroring kept; spatial + names/dirs decided |
+| FUNC-05 | Output addressing + window-to-output/plane | S–M | ◐ on local master 2026-12-04, awaiting TTY batch test (testing-checklist §0) (mirroring kept) |
 | FUNC-06 | Orientation: minimap OSD, plane names, edge hints | M | ☐ todo |
 | FUNC-07 | Physical-key (keycode) binds — before the keybind redesign | S–M | ☐ todo |
 | FUNC-08 | Keybind redesign approach + discoverability (which-key, `query binds`) | M | ☐ todo |
-| FUNC-09 | Touchpad: libinput options, gestures, pointer-gestures | S + M | ☐ todo — **priority up** (laptop daily) |
+| FUNC-09 | Touchpad: libinput options, gestures, pointer-gestures | S + M | ◐ step 1 (tap/natural-scroll/dwt/click-method) on local master; gestures (2–4) todo |
 | FUNC-10 | Per-window screen share (portal side likely ready) | M–L | ☐ todo |
-| FUNC-11 | VRR (adaptive sync), on demand | M | ☐ todo — wanted on DP-1, after FUNC-01 |
+| FUNC-11 | VRR (adaptive sync), on demand | M | ◐ on local master 2026-12-04, awaiting TTY batch test (testing-checklist §0) (DP-1, opt-in) |
 | FUNC-12 | Focus history: back-and-forth + recent-windows switcher | S / M | ☐ todo |
 | FUNC-13 | Idle & power: monitors off, lock before sleep | S / M | ☐ todo |
 | FUNC-14 | Mouse direct manipulation: grab-pan, zoom at cursor | S / L | ☐ todo |
@@ -82,7 +82,7 @@ These answer the reviewer's "Questions for the owner" section.
 | FUNC-30 | *(bold)* Semantic zoom labels | S–M | ☐ idea |
 | FUNC-31 | *(bold)* Viewport-pinned windows (PiP that follows you) | M | ☐ idea |
 | FUNC-32 | *(bold)* Virtual "stage" output for presenting a canvas region | M–L | ☐ idea |
-| FUNC-33 | `keyboard-shortcuts-inhibit` (VMs, remote desktop) — added from owner answers | S–M | ☐ todo — **wanted** |
+| FUNC-33 | `keyboard-shortcuts-inhibit` (VMs, remote desktop) — added from owner answers | S–M | ◐ on local master 2026-12-04, awaiting TTY batch test (testing-checklist §0) |
 | FUNC-34 | `tablet-v2` (drawing tablet) — added from owner answers | M | ☐ todo — **wanted** |
 
 ---

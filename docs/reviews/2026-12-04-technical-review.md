@@ -34,7 +34,7 @@ global bug sequence as **BUG-60..62** (renamed from the reviewer's NEW-01..03).
 | TECH-01 | `nix flake check` as the single gate, hook turned on (completes PROC-01) | S | ✅ done 2026-12-04 (`3cf00b2`; hook checks the exact pushed commit; 135 s cold, cache hit on re-push) |
 | TECH-02 | Layout invariant checker + committed op-sequence property test | S–M | ☐ todo |
 | TECH-03 | Always-on action flight recorder, build identity, per-frame tracing split | S | ☐ todo |
-| TECH-04 | "What each output displays" as a first-class view; stop special-casing the non-active output | L (steps 1–2: S) | ☐ todo — steps 1–2 fix BUG-60/62 |
+| TECH-04 | "What each output displays" as a first-class view; stop special-casing the non-active output | L (steps 1–2: S) | ◐ steps 1–2 on local master (BUG-60/62); steps 3–4 todo |
 | TECH-05 | Backend-agnostic camera lifecycle, one `activate_output`, derived active plane | S–M | ☐ todo |
 | TECH-06 | Headless shell test harness (issue #6) | M / L | ☐ todo |
 | TECH-07 | One frame-composition pipeline for both backends (extends SMELL-G) | M–L | ☐ todo |
@@ -42,7 +42,7 @@ global bug sequence as **BUG-60..62** (renamed from the reviewer's NEW-01..03).
 | TECH-09 | Never mutate the process env; route child env through the spawn helper | S | ☐ todo |
 | TECH-10 | IPC: diff a view model once per loop; typed `change` fields | M | ☐ todo |
 | TECH-11 | One per-window state record | M | ☐ todo |
-| TECH-12 | Config: declare each knob once; one bind-merge; spans in errors | S–M | ☐ todo |
+| TECH-12 | Config: declare each knob once; one bind-merge; spans in errors | S–M | ◐ pointer section consolidated (PointerOverrides); rest todo |
 | TECH-13 | Verb registry: `KeyAction` ↔ verb string, round-trip test, generated list | M | ☐ todo |
 | TECH-14 | Backlog/doc hygiene: one backlog, stale issues, time-box holds, architecture.md | S | ◐ policy decided (time-box), backlog pass pending |
 | TECH-15 | Nix packaging simplifications | S | ☐ todo |
@@ -50,9 +50,9 @@ global bug sequence as **BUG-60..62** (renamed from the reviewer's NEW-01..03).
 | TECH-17 | Shell mints `WindowId`s instead of the layout | S–M | ☐ todo |
 | TECH-18 | Reuse decoration buffers instead of per-sync `SolidColorBuffer`s | S | ☐ todo |
 | TECH-19 | Small cleanups | S | ☐ todo |
-| BUG-60 | Wayland windows on the non-active monitor's plane never get their slot-size configure | — | ☐ todo (code-read, unreproduced) |
+| BUG-60 | Wayland windows on the non-active monitor's plane never get their slot-size configure | — | ◐ on local master 2026-12-04, awaiting TTY batch test (testing-checklist §0) |
 | BUG-61 | Inactive outputs stay mapped in the `Space` at a stale pan → wrong enter/leave | — | ☐ todo (impact unmeasured) |
-| BUG-62 | Non-active monitor draws floats beneath tiles | — | ☐ todo (code-read, unreproduced) |
+| BUG-62 | Non-active monitor draws floats beneath tiles | — | ◐ on local master 2026-12-04, awaiting TTY batch test (testing-checklist §0) |
 
 ---
 

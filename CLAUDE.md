@@ -119,9 +119,18 @@ into its own row).
 
 Open / watch:
 - **2026-12-04 improvement reviews** (owner-triaged):
-  `docs/reviews/2026-12-04-{technical,functional}-review.md`. Order of work is
-  TECH-01 (local `nix flake check` gate), then FUNC-01 (144 Hz mode selection).
-  Plane mirroring across monitors is **intentional**.
+  `docs/reviews/2026-12-04-{technical,functional}-review.md`. Plane mirroring
+  across monitors is **intentional**. TECH-01 (the `nix flake check` gate) is
+  pushed. The batch below is on **local master, NOT pushed**, awaiting one TTY
+  test pass (`docs/testing-checklist.md` §0):
+  - FUNC-01: `mode=`, 144 Hz.
+  - FUNC-11: `vrr=`.
+  - FUNC-03: dialogs float.
+  - FUNC-05: spatial `focus-output`, `window-to-output`.
+  - BUG-60/62: the other monitor's plane.
+  - FUNC-09 step 1: touchpad toggles.
+  - FUNC-02 + BUG-20: config-error banner, xkb validation.
+  - FUNC-33: shortcuts-inhibit.
 - **2026-11-30 upgrade batch — merged, NOT yet run on DRM:** cargo update,
   nixpkgs bump, smithay → upstream master pin (fork dropped), SEC-07 lock fix,
   Discord explicit-sync release fix (`release_gate`), client-buffer scanout

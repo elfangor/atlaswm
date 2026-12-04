@@ -14,6 +14,72 @@ then log out and back into the atlaswm session.
 
 ---
 
+## 0. 2026-12-04 batch (local master, not pushed): test on a TTY first
+
+Everything risky is **opt-in by config line**. If something misbehaves,
+remove that one line rather than rebuilding. Trackers:
+`docs/reviews/2026-12-04-{technical,functional}-review.md`.
+
+**Run it:**
+1. Press `Ctrl+Alt+F3`, log in, then run:
+   ```sh
+   cd ~/src/repo/atlaswm && git switch master && scripts/test-drm.sh 600
+   ```
+2. Open a terminal inside the session with `Mod+Return`. The log is in
+   `/tmp/atlas-drm-state/atlaswm/session.log`.
+
+⚠️ The **installed** build doesn't know the new keys. Remove every line you
+add below before logging back into your normal session. Once the batch is
+pushed and rebuilt, you can keep them.
+
+- [ ] **Baseline, config untouched.** Both monitors light (`@60` in the log),
+      kitty renders, and there are no EGL errors. This also covers the
+      unvalidated 2026-11-30 upgrade batch.
+- [ ] **Config errors (FUNC-02).** Add a typo bind such as
+      `"Mod+x" "frobnicate"`. A red banner should appear at the top of every
+      screen for 10 s, and your previous config should keep working. Fix the
+      typo and the banner clears. `target/debug/atlaswm --check-config`
+      prints `ok` or the error.
+- [ ] **144 Hz (FUNC-01).** On `"DP-1"`, add `mode="1920x1080@144"`. The
+      monitor should switch live (`DRM: switching mode … @144` in the log;
+      the monitor's own menu shows 144 Hz). Then do the same on `"HDMI-A-1"`.
+      Next, go back to `@60` and then to `@144` again. Then try a bogus
+      `@75`: the log should warn and list the available modes, and the
+      monitor stays on its preferred mode. Finally, restart `test-drm.sh` with
+      `@144` already in the config to test the bring-up path.
+- [ ] **VRR (FUNC-11).** On `"DP-1"`, add `vrr="on-demand"`. Fullscreen a
+      game, or `mpv --fs` a video. Expect `DRM: VRR vrr=true` in the log, and
+      the monitor's menu should show adaptive sync or a varying refresh rate.
+      Leaving fullscreen should log `vrr=false`. If the log says "doesn't
+      support it", the driver doesn't expose `VRR_ENABLED`; note that.
+      `vrr="always"` is the blunt test.
+- [ ] **Dialogs float (FUNC-03).** Try Firefox `Ctrl+O` and Save As, and a
+      Steam dialog (X11). Each should float, centred at its own size, rather
+      than tiling as a new column.
+- [ ] **Other monitor (BUG-60/62).** On the plane shown by the monitor
+      without the pointer:
+      - close a tiled window; its siblings should resize without you moving
+        the pointer there;
+      - a float on that plane should be drawn above the tiles.
+- [ ] **Output addressing (FUNC-05) ⚠️ breaking.** Numbers now count from the
+      left, so `focus-output:1` is DP-1. Flip your two azerty binds:
+      `"Mod+Shift+ampersand" "focus-output:1"` and
+      `"Mod+Shift+eacute" "focus-output:2"`. Also try `focus-output:right`,
+      `window-to-output:right` and `window-to-plane:3`.
+- [ ] **VM / remote desktop (FUNC-33).** Focus virt-viewer, virt-manager or
+      Remmina. Mod+keys should reach the guest. Click another window to get
+      your binds back. `Ctrl+Alt+F3` must still work.
+- [ ] **comms (config only, already live).** Open Discord, Telegram or kChat;
+      `Mod+F3` summons it.
+- [ ] **Laptop: touchpad (FUNC-09).** Add
+      `input { touchpad { tap #true; natural-scroll #true } }`. Tap-to-click
+      and reversed scrolling should both work.
+
+All good? Tell Claude, and it will push master. Then, in `/etc/nixos`, run
+`nix flake update atlaswm`, rebuild, and keep the config lines.
+
+---
+
 ## A. Session basics
 
 - [ ] **Super is the mod key.** `Super+Return` opens a terminal, `Super+h/j/k/l`
