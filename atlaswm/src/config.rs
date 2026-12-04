@@ -326,9 +326,13 @@ submaps {
 // advertises 60 Hz as preferred (omit = the preferred mode). An unknown mode
 // logs the available ones and falls back to preferred. Applies live on
 // reload (a modeset). (DRM session only.)
+// Optional vrr="off"/"on-demand"/"always" (default off) sets variable refresh
+// rate (adaptive sync): "on-demand" only while a fullscreen window is shown
+// on that monitor (games/video), "always" whenever it is lit. On NVIDIA,
+// DisplayPort only. (DRM session only.)
 //
 // outputs {
-//     "DP-1"     x=0    y=0    plane=1  mode="1920x1080@144"
+//     "DP-1"     x=0    y=0    plane=1  mode="1920x1080@144" vrr="on-demand"
 //     "HDMI-A-1" x=1080 y=0    plane=2  transform="90"
 //     "DP-2"     x=1920 y=0    scale=2  // HiDPI: mode is 2× the logical size
 // }
@@ -456,6 +460,22 @@ pub struct OutputCfg {
     /// `None` (default) = the connector's preferred mode. Selection and the
     /// not-found fallback live in `backend::drm::mode`.
     pub mode: Option<OutputMode>,
+    /// Variable refresh rate policy (`vrr="off"|"on-demand"|"always"`, DRM
+    /// backend). Default `Off`.
+    pub vrr: VrrMode,
+}
+
+/// When an output runs with variable refresh rate (adaptive sync).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum VrrMode {
+    /// Never (default).
+    #[default]
+    Off,
+    /// Only while a fullscreen window is shown on the output (games, video),
+    /// so the desktop keeps a fixed refresh (no cursor judder).
+    OnDemand,
+    /// Whenever the output is lit.
+    Always,
 }
 
 /// A display mode requested in config: `<width>x<height>@<refresh Hz>`.
@@ -1305,10 +1325,11 @@ fn collect(text: &str) -> Result<CollectResult, String> {
                     let mut transform = smithay::utils::Transform::Normal;
                     let mut scale: i32 = 1;
                     let mut mode: Option<OutputMode> = None;
+                    let mut vrr = VrrMode::Off;
                     for entry in out_node.entries() {
                         let Some(key) = entry.name() else {
                             return Err(format!(
-                                "output {name:?}: expected x=/y=/plane=/transform=/scale=/mode= properties, not a bare argument"
+                                "output {name:?}: expected x=/y=/plane=/transform=/scale=/mode=/vrr= properties, not a bare argument"
                             ));
                         };
                         match key.value() {
@@ -1367,6 +1388,20 @@ fn collect(text: &str) -> Result<CollectResult, String> {
                                 })?;
                                 mode = Some(output_mode_from_str(&name, s)?);
                             }
+                            "vrr" => {
+                                vrr = match entry.value().as_string() {
+                                    Some("off") => VrrMode::Off,
+                                    Some("on-demand") => VrrMode::OnDemand,
+                                    Some("always") => VrrMode::Always,
+                                    _ => {
+                                        return Err(format!(
+                                            "output {name:?}: vrr must be \"off\", \"on-demand\" \
+                                             or \"always\", got {}",
+                                            entry.value()
+                                        ))
+                                    }
+                                };
+                            }
                             other => return Err(format!("output {name:?}: unknown key {other:?}")),
                         }
                     }
@@ -1379,6 +1414,7 @@ fn collect(text: &str) -> Result<CollectResult, String> {
                         transform,
                         scale,
                         mode,
+                        vrr,
                     });
                 }
                 scalars.outputs = Some(out);
@@ -2288,6 +2324,7 @@ mod tests {
                     transform: smithay::utils::Transform::Normal,
                     scale: 1,
                     mode: None,
+                    vrr: VrrMode::Off,
                 },
                 OutputCfg {
                     name: "HDMI-A-1".to_string(),
@@ -2296,6 +2333,7 @@ mod tests {
                     transform: smithay::utils::Transform::Normal,
                     scale: 1,
                     mode: None,
+                    vrr: VrrMode::Off,
                 },
             ]
         );
@@ -2360,6 +2398,21 @@ mod tests {
         assert_eq!(c.outputs[0].mode, Some(OutputMode { width: 1920, height: 1080, refresh: 144 }));
         let c2 = Config::parse(r##"outputs { "DP-1" x=0 y=0 }"##).unwrap();
         assert_eq!(c2.outputs[0].mode, None); // default: the connector's preferred mode
+    }
+
+    #[test]
+    fn output_vrr_parses_and_defaults_to_off() {
+        let parse = |v: &str| {
+            Config::parse(&format!(r##"outputs {{ "DP-1" x=0 y=0 vrr="{v}" }}"##))
+                .map(|c| c.outputs[0].vrr)
+        };
+        assert_eq!(parse("off"), Ok(VrrMode::Off));
+        assert_eq!(parse("on-demand"), Ok(VrrMode::OnDemand));
+        assert_eq!(parse("always"), Ok(VrrMode::Always));
+        assert!(parse("sometimes").is_err());
+        assert!(Config::parse(r##"outputs { "DP-1" x=0 y=0 vrr=#true }"##).is_err());
+        let c = Config::parse(r##"outputs { "DP-1" x=0 y=0 }"##).unwrap();
+        assert_eq!(c.outputs[0].vrr, VrrMode::Off); // default
     }
 
     #[test]

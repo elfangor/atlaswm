@@ -301,9 +301,13 @@ submaps {
 // advertises 60 Hz as preferred (omit = the preferred mode). An unknown mode
 // logs the available ones and falls back to preferred. Applies live on
 // reload (a modeset). (DRM session only.)
+// Optional vrr="off"/"on-demand"/"always" (default off) sets variable refresh
+// rate (adaptive sync): "on-demand" only while a fullscreen window is shown
+// on that monitor (games/video), "always" whenever it is lit. On NVIDIA,
+// DisplayPort only. (DRM session only.)
 //
 // outputs {
-//     "DP-1"     x=0    y=0    plane=1  mode="1920x1080@144"
+//     "DP-1"     x=0    y=0    plane=1  mode="1920x1080@144" vrr="on-demand"
 //     "HDMI-A-1" x=1080 y=0    plane=2  transform="90"
 //     "DP-2"     x=1920 y=0    scale=2  // HiDPI: mode is 2× the logical size
 // }

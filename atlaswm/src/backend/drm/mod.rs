@@ -39,7 +39,7 @@ use smithay::backend::{
     drm::{
         compositor::{DrmCompositor, FrameFlags, PrimaryPlaneElement},
         exporter::gbm::{GbmFramebufferExporter, NodeFilter},
-        DrmDevice, DrmDeviceFd, DrmEvent, DrmNode, DrmSurface,
+        DrmDevice, DrmDeviceFd, DrmEvent, DrmNode, DrmSurface, VrrSupport,
     },
     egl::{EGLContext, EGLDevice, EGLDisplay},
     libinput::{LibinputInputBackend, LibinputSessionInterface},
@@ -181,6 +181,9 @@ pub struct SurfaceData {
     /// see `state.pending_lock_ack`). Set at queue time, consumed at vblank,
     /// so a pre-lock frame's vblank can never count.
     pub(crate) lock_frame_queued: bool,
+    /// The driver said this connector can't do VRR (or refused a toggle):
+    /// stop asking every frame. Reset only by relighting the connector.
+    pub(crate) vrr_unsupported: bool,
 }
 
 /// Errors that can abort opening a single DRM device. Logged and skipped
@@ -950,6 +953,7 @@ fn connector_connected(
                     render_state: RenderState::Idle,
                     last_scanout: None,
                     lock_frame_queued: false,
+                    vrr_unsupported: false,
                 },
             );
         }
@@ -1008,6 +1012,51 @@ fn light_crtc(
         cursor_size,
         Some(device.gbm.clone()),
     )?)
+}
+
+/// Bring this crtc's VRR state to `want` (FUNC-11), applied by the next
+/// queued frame. A no-op when it already matches, because `vrr_enabled`
+/// reads the *pending* state, so calling this every frame is cheap. The
+/// first time VRR is wanted, the driver is asked whether the connector
+/// supports it. `NotSupported`, or a refused toggle, is logged once, and the
+/// connector is left alone until it is relit. `RequiresModeset` still
+/// toggles, but each switch costs a brief blank.
+fn sync_vrr(surface: &mut SurfaceData, connector: &str, want: bool) {
+    if surface.vrr_unsupported || surface.compositor.vrr_enabled() == want {
+        return;
+    }
+    if want {
+        let Some(conn) = surface.compositor.surface().current_connectors().into_iter().next()
+        else {
+            return;
+        };
+        match surface.compositor.vrr_supported(conn) {
+            Ok(VrrSupport::Supported) => {}
+            Ok(VrrSupport::RequiresModeset) => {
+                tracing::info!(connector, "DRM: VRR toggles need a modeset here (brief blank)");
+            }
+            Ok(VrrSupport::NotSupported) => {
+                tracing::warn!(
+                    connector,
+                    "DRM: VRR requested but the connector doesn't support it"
+                );
+                surface.vrr_unsupported = true;
+                return;
+            }
+            // e.g. DeviceInactive while on another VT: not a verdict, retry later.
+            Err(e) => {
+                tracing::debug!(connector, "DRM: can't query VRR support yet: {e}");
+                return;
+            }
+        }
+    }
+    match surface.compositor.use_vrr(want) {
+        Ok(()) => tracing::info!(connector, vrr = want, "DRM: VRR"),
+        Err(e) => {
+            tracing::warn!(connector, vrr = want, "DRM: VRR toggle refused, leaving it alone: {e}");
+            surface.vrr_unsupported = true;
+        }
+    }
 }
 
 /// Re-apply `outputs { "<name>" mode= }` on config reload (FUNC-01, live).
@@ -1626,6 +1675,14 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
         None
     };
 
+    // VRR for this frame (FUNC-11), decided before the &mut backend borrow. A
+    // fullscreen window only counts when it is what this output actually
+    // shows, so not under the lock screen or the overview.
+    let vrr = mode::vrr_wanted(
+        state.configured_output_vrr(&conn_name),
+        fs_window.is_some() && lock.is_none() && overview_prep.is_none(),
+    );
+
     // Field-disjoint borrows: the renderer/surface live under
     // `state.backend`; `state.space`/`state.tab_strips` are sibling fields.
     let Some(crate::backend::Backend::Drm(backend)) = state.backend.as_mut() else {
@@ -1637,6 +1694,7 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
     let Some(surface) = device.surfaces.get_mut(&crtc) else {
         return;
     };
+    sync_vrr(surface, &conn_name, vrr);
 
     let content_offset = crate::render::logical_to_physical((usable_loc.x, usable_loc.y), scale);
     let elements: Vec<LayerElement> = if let Some(lock) = lock {

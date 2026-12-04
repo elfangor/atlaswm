@@ -8,7 +8,7 @@
 
 use smithay::reexports::drm::control::{Mode, ModeFlags, ModeTypeFlags};
 
-use crate::config::OutputMode;
+use crate::config::{OutputMode, VrrMode};
 
 /// The facts about one connector mode that selection needs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -116,6 +116,17 @@ pub fn describe_modes(modes: &[ModeInfo]) -> String {
     seen.iter().map(ToString::to_string).collect::<Vec<_>>().join(", ")
 }
 
+/// Whether an output should run with VRR this frame (FUNC-11): `on-demand` only
+/// while a fullscreen window is actually shown on it (not under the lock
+/// screen or the overview), so the desktop keeps a fixed refresh.
+pub fn vrr_wanted(policy: VrrMode, fullscreen_shown: bool) -> bool {
+    match policy {
+        VrrMode::Off => false,
+        VrrMode::OnDemand => fullscreen_shown,
+        VrrMode::Always => true,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -197,5 +208,15 @@ mod tests {
             describe_modes(&aoc()),
             "1920x1080@144, 1920x1080@120, 1920x1080@60, 1280x720@60"
         );
+    }
+
+    #[test]
+    fn vrr_follows_the_policy() {
+        for fullscreen in [false, true] {
+            assert!(!vrr_wanted(VrrMode::Off, fullscreen));
+            assert!(vrr_wanted(VrrMode::Always, fullscreen));
+        }
+        assert!(vrr_wanted(VrrMode::OnDemand, true));
+        assert!(!vrr_wanted(VrrMode::OnDemand, false));
     }
 }

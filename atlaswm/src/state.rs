@@ -1043,6 +1043,12 @@ impl AtlasState {
         self.config.outputs.iter().find(|o| o.name == name).and_then(|o| o.mode)
     }
 
+    /// The configured VRR policy for output `name` (`outputs { "<name>"
+    /// vrr=".." }`); `Off` when unset. DRM only (FUNC-11).
+    pub fn configured_output_vrr(&self, name: &str) -> crate::config::VrrMode {
+        self.config.outputs.iter().find(|o| o.name == name).map(|o| o.vrr).unwrap_or_default()
+    }
+
     // ── Plane pool ────────────────────────────────────────────────────
 
     /// The layout currently VIEWED/interacted-with: the gather layout
