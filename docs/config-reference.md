@@ -175,7 +175,7 @@ binds {
     "Mod+o" "overview-toggle"
     "Mod+m" "mark-set"
     "Mod+Shift+m" "mark-jump"
-    "Mod+F1" "cheatsheet-toggle"
+    "Mod+F1" "help-toggle"
     //
     // --- Mod+Shift: move the thing ---
     "Mod+Shift+Return" "terminal-spawn:below"
@@ -282,11 +282,11 @@ binds {
     // anchor-set / anchor-jump work the same way. e.g.:
     //   (defaults: Mod+m "mark-set", Mod+Shift+m "mark-jump")
     // (mark-clear:<name> drops a mark.)
-    // Discoverability: while a submap (or a bare mark-set / mark-jump prompt)
-    // is active, its keys are listed at the bottom of the screen.
-    // cheatsheet-toggle lists every bind (Escape closes it); `atlasctl query
-    // binds` prints the same table as JSON. e.g.:
-    //   (default: Mod+F1 "cheatsheet-toggle")
+    // Discoverability: help-toggle shows or hides help: inside a submap, its
+    // keys (F1 in every default submap); at root, every bind (Mod+F1; Escape
+    // closes it). Help hides again on each submap switch. A bare mark-set /
+    // mark-jump prompt always shows its one-line hint. `atlasctl query binds`
+    // prints the bind table as JSON.
     // Jump-to-window: badge every on-screen window, press the letter to focus.
     //   "Mod+slash" "window-jump"
     // Disconnected groups: terminal-spawn:group starts a fresh tiled cluster at the
@@ -312,6 +312,7 @@ submaps {
         "k" "view-pan:up"
         "l" "view-pan:right"
         "Escape" "submap-exit"
+        "F1" "help-toggle"
         "Return" "submap-exit"
     }
     resize {
@@ -323,6 +324,7 @@ submaps {
         "Shift+k" "row-height:grow"
         "s" "column-width-cycle"
         "Escape" "submap-exit"
+        "F1" "help-toggle"
         "Return" "submap-exit"
     }
     planes {
@@ -333,6 +335,7 @@ submaps {
         "Shift+l" "window-to-plane-next"
         "Shift+h" "window-to-plane-prev"
         "Escape" "submap-exit"
+        "F1" "help-toggle"
         "Return" "submap-exit"
     }
     // Structure (Mod+e, one-shot): eject the focused window out of its
@@ -349,6 +352,7 @@ submaps {
         "f" "window-float-toggle"
         "m" "window-maximize"
         "Escape" "submap-exit"
+        "F1" "help-toggle"
         "Return" "submap-exit"
     }
     // Groups (Mod+g, one-shot): disconnected tiled clusters on one plane.
@@ -359,6 +363,7 @@ submaps {
         "Shift+l" "group-to-plane-next"
         "Shift+h" "group-to-plane-prev"
         "Escape" "submap-exit"
+        "F1" "help-toggle"
         "Return" "submap-exit"
     }
 }

@@ -390,8 +390,9 @@ pub struct AtlasState {
     pub key_table: crate::config::KeyTable,
     /// A bare `mark-set`/`mark-jump`/`anchor-*` waiting for its name key.
     pub key_prompt: Option<crate::input::PromptVerb>,
-    /// The root-bind cheatsheet overlay is shown (`cheatsheet-toggle`).
-    pub cheatsheet: bool,
+    /// Help is shown (`help-toggle`): the active submap's keys, or the
+    /// cheatsheet at root. Reset on every submap switch.
+    pub help: bool,
     /// Recently focused windows, most recent first (`window-jump-recent`).
     pub recent: Vec<WindowId>,
     /// The touchpad gesture in progress and what it does (FUNC-09), decided at
@@ -856,7 +857,7 @@ impl AtlasState {
             prev_plane: None,
             key_table,
             key_prompt: None,
-            cheatsheet: false,
+            help: false,
             recent: Vec::new(),
             gesture: None,
             gesture_rem: (0.0, 0.0),
@@ -2585,12 +2586,10 @@ impl AtlasState {
         self.sync_layout();
     }
 
-    /// The recent-windows panel lines: `letter  title (app) — plane N`.
-    fn recent_panel_lines(&self) -> Vec<String> {
-        let Some(mode) = self.labels.as_ref().filter(|m| m.list) else {
-            return Vec::new();
-        };
-        let mut lines = vec!["recent windows (letter jumps, Escape cancels)".to_string()];
+    /// The recent-windows panel: `letter  title (app) — plane N` rows.
+    fn recent_panel(&self) -> Option<crate::overlay::Panel> {
+        let mode = self.labels.as_ref().filter(|m| m.list)?;
+        let mut rows = Vec::new();
         for e in &mode.entries {
             let Some(window) = self.window_for(e.window) else {
                 continue;
@@ -2608,9 +2607,12 @@ impl AtlasState {
                 .map(|p| self.plane_index(*p) + 1)
                 .map(|n| format!(" — plane {n}"))
                 .unwrap_or_default();
-            lines.push(format!("{}  {name}{plane}", e.label));
+            rows.push((e.label.to_string(), crate::overlay::clip(&format!("{name}{plane}"))));
         }
-        lines
+        Some(crate::overlay::Panel {
+            title: "recent windows  ·  press a letter  ·  Escape cancels".into(),
+            rows,
+        })
     }
 
     /// Leave label mode (redraws without the badges).
@@ -3707,7 +3709,7 @@ impl AtlasState {
             self.trace.log("submap exit (config reload)");
             self.ipc.emit(&atlas_ipc::Event::Submap { state: "exit".into(), name: None });
         }
-        self.active_submap = None;
+        self.set_active_submap(None);
         let keyboard = self.seat.get_keyboard().unwrap();
         if input_changed {
             let xkb = smithay::input::keyboard::XkbConfig {
@@ -3828,14 +3830,43 @@ impl AtlasState {
 
     /// What the on-screen panels depend on; a change means a repaint.
     pub fn overlay_signature(&self) -> (Option<String>, Option<crate::input::PromptVerb>, bool) {
-        (self.active_submap.clone(), self.key_prompt, self.cheatsheet)
+        (self.active_submap.clone(), self.key_prompt, self.help)
+    }
+
+    /// Enter (`Some`) or leave (`None`) a submap. Help is hidden on every
+    /// switch: it shows only once asked for in the submap at hand.
+    pub fn set_active_submap(&mut self, name: Option<String>) {
+        self.active_submap = name;
+        self.help = false;
+    }
+
+    /// The panel to show on the active output, and whether it is centred
+    /// (else bottom-centred): the recent-windows list, a waiting prompt
+    /// verb's hint, or, when help is toggled on, the active submap's keys
+    /// or (at root) the cheatsheet.
+    fn current_panel(&self) -> Option<(crate::overlay::Panel, bool)> {
+        if let Some(p) = self.recent_panel() {
+            return Some((p, true));
+        }
+        if let Some(verb) = self.key_prompt {
+            return Some((crate::overlay::prompt_panel(verb), false));
+        }
+        if !self.help {
+            return None;
+        }
+        match self.active_submap.as_deref() {
+            Some(name) => self
+                .config
+                .submap(name)
+                .map(|s| (crate::overlay::submap_panel(name, &s.binds), false)),
+            None => Some((crate::overlay::cheatsheet_panel(&self.config, self.is_session()), true)),
+        }
     }
 
     /// Every on-screen text badge for one output (FUNC-02/08):
     /// - the config-error banner, on every output;
-    /// - on the `active` output only: the cheatsheet (centred), or else the
-    ///   which-key panel for a waiting prompt verb or the active submap
-    ///   (bottom-centred).
+    /// - on the `active` output only, the current panel (`current_panel`) as
+    ///   one box.
     ///
     /// Nothing while locked. Sizes are logical; positions are physical.
     pub fn overlay_badges(
@@ -3850,43 +3881,30 @@ impl AtlasState {
         if self.locked || !active {
             return out;
         }
-        let recent = self.recent_panel_lines();
-        let (lines, centred) = if !recent.is_empty() {
-            (recent, true)
-        } else if self.cheatsheet {
-            (crate::overlay::cheatsheet_lines(&self.config, self.is_session()), true)
-        } else if let Some(verb) = self.key_prompt {
-            (vec![crate::overlay::prompt_line(verb)], false)
-        } else if let Some(name) = self.active_submap.clone() {
-            match self.config.submap(&name) {
-                Some(s) => (crate::overlay::which_key_lines(&name, &s.binds), false),
-                None => return out,
-            }
-        } else {
+        let Some((panel, centred)) = self.current_panel() else {
             return out;
         };
         let px = (self.config.label_size as u32).clamp(12, 20);
-        let fg = crate::render::rgba_u8(self.config.label_fg);
-        let bg = crate::render::rgba_u8(self.config.label_bg);
-        let rendered: Vec<_> =
-            lines.iter().map(|l| self.font.render_label(l, px, fg, bg)).collect();
-        let sizes: Vec<(i32, i32)> = rendered.iter().map(|(_, w, h)| (*w, *h)).collect();
+        let colors = crate::overlay::panel_colors(
+            crate::render::rgba_u8(self.config.label_fg),
+            crate::render::rgba_u8(self.config.label_bg),
+        );
         let (screen_w, screen_h) = (logical.0 * scale, logical.1 * scale);
         let margin = 24 * scale;
-        let (offsets, (block_w, block_h)) =
-            crate::overlay::column_layout(&sizes, screen_h - 2 * margin, margin);
-        let x0 = ((screen_w - block_w) / 2).max(0);
-        let y0 = if centred {
-            ((screen_h - block_h) / 2).max(0)
-        } else {
-            (screen_h - block_h - 2 * margin).max(0)
-        };
-        out.extend(
-            rendered
-                .into_iter()
-                .zip(offsets)
-                .map(|((buf, _, _), (dx, dy))| (buf, (x0 + dx, y0 + dy).into())),
+        let line_h = self.font.line_height(px);
+        let layout = crate::overlay::layout_panel(
+            &panel,
+            |s| self.font.measure(s, px),
+            line_h,
+            screen_h - 2 * margin,
         );
+        let items =
+            layout.items.into_iter().map(|(text, pos, ink)| (text, pos, colors.ink(ink))).collect();
+        let (w, h) = layout.size;
+        let buf = self.font.render_panel(items, (w, h), px, colors.bg, line_h / 2);
+        let x = ((screen_w - w) / 2).max(0);
+        let y = if centred { ((screen_h - h) / 2).max(0) } else { (screen_h - h - margin).max(0) };
+        out.push((buf, (x, y).into()));
         out
     }
 

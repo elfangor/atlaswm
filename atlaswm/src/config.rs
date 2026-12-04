@@ -33,7 +33,7 @@ pub struct Bind {
     pub pattern: KeyPattern,
     pub action: KeyAction,
     /// The key and verb as written in the config, for display (`atlasctl
-    /// query binds`, the which-key panel, the cheatsheet).
+    /// query binds`, the help panels).
     pub key: String,
     pub verb: String,
 }
@@ -271,7 +271,7 @@ binds {
     "Mod+o" "overview-toggle"
     "Mod+m" "mark-set"
     "Mod+Shift+m" "mark-jump"
-    "Mod+F1" "cheatsheet-toggle"
+    "Mod+F1" "help-toggle"
     //
     // --- Mod+Shift: move the thing ---
     "Mod+Shift+Return" "terminal-spawn:below"
@@ -378,11 +378,11 @@ binds {
     // anchor-set / anchor-jump work the same way. e.g.:
     //   (defaults: Mod+m "mark-set", Mod+Shift+m "mark-jump")
     // (mark-clear:<name> drops a mark.)
-    // Discoverability: while a submap (or a bare mark-set / mark-jump prompt)
-    // is active, its keys are listed at the bottom of the screen.
-    // cheatsheet-toggle lists every bind (Escape closes it); `atlasctl query
-    // binds` prints the same table as JSON. e.g.:
-    //   (default: Mod+F1 "cheatsheet-toggle")
+    // Discoverability: help-toggle shows or hides help: inside a submap, its
+    // keys (F1 in every default submap); at root, every bind (Mod+F1; Escape
+    // closes it). Help hides again on each submap switch. A bare mark-set /
+    // mark-jump prompt always shows its one-line hint. `atlasctl query binds`
+    // prints the bind table as JSON.
     // Jump-to-window: badge every on-screen window, press the letter to focus.
     //   "Mod+slash" "window-jump"
     // Disconnected groups: terminal-spawn:group starts a fresh tiled cluster at the
@@ -408,6 +408,7 @@ submaps {
         "k" "view-pan:up"
         "l" "view-pan:right"
         "Escape" "submap-exit"
+        "F1" "help-toggle"
         "Return" "submap-exit"
     }
     resize {
@@ -419,6 +420,7 @@ submaps {
         "Shift+k" "row-height:grow"
         "s" "column-width-cycle"
         "Escape" "submap-exit"
+        "F1" "help-toggle"
         "Return" "submap-exit"
     }
     planes {
@@ -429,6 +431,7 @@ submaps {
         "Shift+l" "window-to-plane-next"
         "Shift+h" "window-to-plane-prev"
         "Escape" "submap-exit"
+        "F1" "help-toggle"
         "Return" "submap-exit"
     }
     // Structure (Mod+e, one-shot): eject the focused window out of its
@@ -445,6 +448,7 @@ submaps {
         "f" "window-float-toggle"
         "m" "window-maximize"
         "Escape" "submap-exit"
+        "F1" "help-toggle"
         "Return" "submap-exit"
     }
     // Groups (Mod+g, one-shot): disconnected tiled clusters on one plane.
@@ -455,6 +459,7 @@ submaps {
         "Shift+l" "group-to-plane-next"
         "Shift+h" "group-to-plane-prev"
         "Escape" "submap-exit"
+        "F1" "help-toggle"
         "Return" "submap-exit"
     }
 }
@@ -2353,7 +2358,7 @@ pub(crate) fn parse_action(s: &str, pan_step: i32) -> Result<KeyAction, String> 
             KeyAction::SummonToggle(verb_arg(other, "summon-toggle:")?)
         }
         "overview-toggle" => KeyAction::OverviewToggle,
-        "cheatsheet-toggle" => KeyAction::CheatsheetToggle,
+        "help-toggle" => KeyAction::HelpToggle,
         "window-jump" => KeyAction::JumpToWindow,
         "window-jump-recent" => KeyAction::JumpRecent,
         "pointer-unlock" => KeyAction::UnlockPointer,
@@ -2743,10 +2748,10 @@ mod tests {
 
     #[test]
     fn none_unbinds_a_submap_bind() {
-        // The pan submap binds h/j/k/l + Escape/Return (6). "none" drops one.
+        // The pan submap binds h/j/k/l + Escape/Return + F1 (7). "none" drops one.
         let c = Config::parse(r##"submaps { pan { "h" "none" } }"##).unwrap();
         let pan = c.submap("pan").expect("pan submap exists");
-        assert_eq!(pan.binds.len(), 5, "one submap bind removed");
+        assert_eq!(pan.binds.len(), 6, "one submap bind removed");
         assert!(!pan.binds.iter().any(|b| b.pattern.sym == Keysym::h), "pan `h` must be unbound");
     }
 
@@ -3331,7 +3336,7 @@ mod tests {
     fn submaps_parse_and_default_pan_exists() {
         let c = Config::default();
         let pan = c.submap("pan").expect("default pan submap");
-        assert_eq!(pan.binds.len(), 6);
+        assert_eq!(pan.binds.len(), 7);
         assert!(c.binds.iter().any(|b| b.action == KeyAction::Submap("pan".into())));
     }
 
@@ -3352,8 +3357,8 @@ mod tests {
             "##,
         )
         .unwrap();
-        // pan: default 6 binds, Escape overridden (same), g added -> 7
-        assert_eq!(c.submap("pan").unwrap().binds.len(), 7);
+        // pan: default 7 binds, Escape overridden (same), g added -> 8
+        assert_eq!(c.submap("pan").unwrap().binds.len(), 8);
         assert_eq!(c.submap("widths").unwrap().binds.len(), 2);
         assert!(c.submap("nope").is_none());
     }

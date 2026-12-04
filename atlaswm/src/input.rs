@@ -256,8 +256,9 @@ pub enum KeyAction {
     /// Toggle the global overview: every plane as a scaled mini-canvas in
     /// a grid. Also reachable by zooming out past fit-plane.
     OverviewToggle,
-    /// Show / hide the on-screen cheatsheet of root binds (FUNC-08).
-    CheatsheetToggle,
+    /// Show / hide help (FUNC-08): the active submap's keys, or the
+    /// cheatsheet of root binds when no submap is active.
+    HelpToggle,
     /// Enter the jump-to-window label overlay (badge each on-screen window;
     /// press its letter to focus it).
     JumpToWindow,
@@ -773,7 +774,7 @@ impl AtlasState {
         self.autolock_fired = false;
         match event {
             InputEvent::Keyboard { event, .. } => {
-                // On-screen panels (which-key, prompt, cheatsheet) follow this
+                // On-screen panels (help, prompt, recent windows) follow this
                 // state; rendering is on-demand, so repaint when it changes.
                 let overlay_before = self.overlay_signature();
                 let serial = SERIAL_COUNTER.next_serial();
@@ -848,10 +849,12 @@ impl AtlasState {
                             let raw = handle
                                 .raw_latin_sym_or_raw_current_sym()
                                 .unwrap_or_else(|| handle.modified_sym());
-                            // Escape closes the cheatsheet (FUNC-08).
-                            if state.cheatsheet && raw == Keysym::Escape {
+                            // Escape closes the root cheatsheet (FUNC-08). In a
+                            // submap, Escape exits it (help goes with it).
+                            if state.help && state.active_submap.is_none() && raw == Keysym::Escape
+                            {
                                 return FilterResult::Intercept(SubmapInput::Action(
-                                    KeyAction::CheatsheetToggle,
+                                    KeyAction::HelpToggle,
                                 ));
                             }
                             // A prompt verb is waiting for its name key (FUNC-08):
@@ -942,8 +945,11 @@ impl AtlasState {
                             // action (unless the action itself switched/exited
                             // the submap). Root actions run with no submap
                             // active, so `oneshot` is None for them — no-op.
+                            // Showing help is not that action: F1 in a
+                            // one-shot submap keeps it open.
+                            let keeps = matches!(a, KeyAction::HelpToggle);
                             let oneshot = self.active_submap.clone().filter(|n| {
-                                self.config.submap(n).map(|s| s.oneshot).unwrap_or(false)
+                                !keeps && self.config.submap(n).map(|s| s.oneshot).unwrap_or(false)
                             });
                             self.handle_action(a, ActionSource::Key);
                             if let Some(name) = oneshot {
@@ -953,7 +959,7 @@ impl AtlasState {
                                         state: "exit".into(),
                                         name: None,
                                     });
-                                    self.active_submap = None;
+                                    self.set_active_submap(None);
                                 }
                             }
                         }
@@ -963,7 +969,7 @@ impl AtlasState {
                                 state: "exit".into(),
                                 name: None,
                             });
-                            self.active_submap = None;
+                            self.set_active_submap(None);
                         }
                         SubmapInput::OverviewExit => self.overview_set(false),
                         SubmapInput::LabelJump(id) => {
@@ -1960,7 +1966,7 @@ impl AtlasState {
                     state: "enter".into(),
                     name: Some(name.clone()),
                 });
-                self.active_submap = Some(name);
+                self.set_active_submap(Some(name));
                 // Entering a (resize) submap resets the highlight to the focused
                 // window; the first resize press sets it to the actual target.
                 self.resize_highlight = None;
@@ -1972,7 +1978,7 @@ impl AtlasState {
                     self.trace.log("submap exit");
                     self.ipc.emit(&atlas_ipc::Event::Submap { state: "exit".into(), name: None });
                 }
-                self.active_submap = None;
+                self.set_active_submap(None);
             }
             KeyAction::ResizeX(grow) => {
                 // active_layout_mut borrows all of self, so the step
@@ -2231,7 +2237,7 @@ impl AtlasState {
             KeyAction::SummonToggle(tag) => self.summon_toggle(tag),
             KeyAction::SummonDismiss => self.summon_dismiss(),
             KeyAction::OverviewToggle => self.overview_toggle(),
-            KeyAction::CheatsheetToggle => self.cheatsheet = !self.cheatsheet,
+            KeyAction::HelpToggle => self.help = !self.help,
             KeyAction::JumpToWindow => self.enter_labels(),
             KeyAction::JumpRecent => self.enter_recent_labels(),
             KeyAction::UnlockPointer => self.unlock_pointer(),

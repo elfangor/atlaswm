@@ -32,9 +32,9 @@ mayúscula significa Shift (`"Mod+L"` = `Mod+Shift+l`).
 ## Atajos por defecto
 
 Tres capas: `Mod` navega, `Mod+Shift` mueve el objeto, `Mod+Ctrl` mueve la
-cámara. Los verbos estructurales menos frecuentes viven en submodos, cuyas
-teclas se muestran en la parte inferior de la pantalla mientras están activos.
-`Mod+F1` muestra todos los atajos.
+cámara. Los verbos estructurales menos frecuentes viven en submodos; dentro de uno,
+`F1` muestra sus teclas en la parte inferior de la pantalla (otra vez para
+ocultarlas). `Mod+F1` muestra todos los atajos.
 
 | Teclas | Acción |
 |---|---|
