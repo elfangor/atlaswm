@@ -1725,8 +1725,11 @@ impl AtlasState {
         app_id: Option<&str>,
         title: Option<&str>,
     ) {
-        use crate::rules::{centered_float_rect, evaluate, placement_for, Placement};
+        use crate::rules::{centered_float_rect, client_hints, evaluate, placement_for, Placement};
         let resolved = evaluate(&self.config.rules, app_id, title);
+        // Dialogs, transients and fixed-size windows float at their own size
+        // unless a rule says otherwise (FUNC-03).
+        let hints = client_hints(&window);
 
         // Target plane: a rule's absolute 1-based plane (autocreated, no
         // switch), else the plane that was active when the window was
@@ -1745,7 +1748,7 @@ impl AtlasState {
         // Place into the target plane's layout, minting the id there.
         // A rule-floated window centers in the output's visible region;
         // read the (output-owned) viewport before the &mut layout borrow.
-        let placement = placement_for(&resolved, mode);
+        let placement = placement_for(&resolved, mode, hints);
         let (float_vp, float_visible) = self
             .viewport()
             .map(|vp| (vp.pan_point(), vp.visible_size()))
