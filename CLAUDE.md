@@ -138,6 +138,7 @@ Open / watch:
   - FUNC-33: shortcuts-inhibit.
   - TECH-03: flight recorder, build identity.
   - FUNC-12: focus-back / plane-back.
+  - TECH-02: layout invariants + fuzz.
 - **2026-11-30 upgrade batch — merged, NOT yet run on DRM:** cargo update,
   nixpkgs bump, smithay → upstream master pin (fork dropped), SEC-07 lock fix,
   Discord explicit-sync release fix (`release_gate`), client-buffer scanout

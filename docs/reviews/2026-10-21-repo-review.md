@@ -506,6 +506,10 @@ Plus a process gap: **nothing enforces the quality gate** (PROC-01).
 - `layout.rs:676-690`; shell close path `state.rs:1880-1924` doesn't repair.
   (a) `[a]` + float b, remove a → `focused() == None`. (b) focused float, last
   tiled window of the active group closes → `load_group` overwrites focus.
+  (c) **found 2026-12-04 by the TECH-02 fuzzer:** `detach_active_group`
+  (`layout.rs:298`, group-to-plane) leaves the source plane's floats with no
+  focus. Repro: `[Insert, InsertFloat, SetFocus(0), GroupToPlane]`. All three
+  paths have `#[ignore]`d regression tests in `atlas-layout/src/fuzz.rs`.
 - **Fix:** fall back to the topmost float; only re-point focus on promote if it
   was on the removed window or `None`.
 
