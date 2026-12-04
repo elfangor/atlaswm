@@ -92,6 +92,16 @@ pushed and rebuilt, you can keep them.
       `input { touchpad { tap #true; natural-scroll #true } }`. Tap-to-click
       and reversed scrolling should both work.
 
+- [ ] **Activation + urgency (FUNC-04; branch `feat/activation-urgency`, merged
+      after the items above pass).** Put Firefox on plane 2 and Discord on
+      plane 1.
+      - Click a link in Discord: you land on Firefox, on its plane or on the
+        monitor showing it.
+      - `printf '\a'` in an unfocused kitty, or a message arriving in a
+        background app: that window gets the **red `border-urgent`**.
+      - `"Mod+u" "focus-urgent"` jumps to it, and the red clears on focus.
+      - `atlasctl subscribe` shows `urgent-on` / `urgent-off`.
+
 All good? Tell Claude, and it will push master. Then, in `/etc/nixos`, run
 `nix flake update atlaswm`, rebuild, and keep the config lines.
 
