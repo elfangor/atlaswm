@@ -85,6 +85,24 @@ pub fn select_mode(modes: &[ModeInfo], want: Option<OutputMode>) -> Option<ModeC
     })
 }
 
+/// Resolve `want` against a connector's DRM `modes` with [`select_mode`] and
+/// return the mode to light. When a configured mode isn't offered, warns with
+/// the available list and falls back to the preferred mode. `None` when the
+/// connector lists no modes.
+pub fn pick_mode(connector: &str, modes: &[Mode], want: Option<OutputMode>) -> Option<Mode> {
+    let infos: Vec<ModeInfo> = modes.iter().map(ModeInfo::from).collect();
+    let choice = select_mode(&infos, want)?;
+    if let (ModeChoice::NotFound(_), Some(want)) = (choice, want) {
+        tracing::warn!(
+            connector,
+            %want,
+            available = %describe_modes(&infos),
+            "configured mode not offered by the connector; using its preferred mode"
+        );
+    }
+    modes.get(choice.index()).copied()
+}
+
 /// The distinct `WxH@Hz` modes a connector offers (progressive only), in list
 /// order, for the not-found warning.
 pub fn describe_modes(modes: &[ModeInfo]) -> String {

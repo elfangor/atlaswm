@@ -27,6 +27,7 @@ use std::path::Path;
 
 mod gpu_health;
 mod mode;
+use mode::pick_mode;
 mod render_state;
 mod scanout;
 pub(crate) use gpu_health::GpuHealth;
@@ -68,7 +69,7 @@ use smithay::reexports::{
         timer::{TimeoutAction, Timer},
         EventLoop, LoopHandle,
     },
-    drm::control::{connector, crtc, Device as _, ModeTypeFlags},
+    drm::control::{connector, crtc, Device as _},
     rustix::fs::OFlags,
 };
 use smithay::utils::DeviceFd;
@@ -803,13 +804,11 @@ fn connector_connected(
 ) -> Result<(), Box<dyn std::error::Error>> {
     let name = format!("{}-{}", connector.interface().as_str(), connector.interface_id());
 
-    // Preferred mode, else the first listed.
-    let mode_id = connector
-        .modes()
-        .iter()
-        .position(|m| m.mode_type().contains(ModeTypeFlags::PREFERRED))
-        .unwrap_or(0);
-    let drm_mode = connector.modes()[mode_id];
+    // The configured `mode=` if the connector offers it, else its preferred
+    // mode (else the first listed). Same selection as the live reload path
+    // (`apply_output_modes`), so startup and reload always agree.
+    let drm_mode = pick_mode(&name, connector.modes(), state.configured_output_mode(&name))
+        .ok_or_else(|| format!("connector {name} lists no modes"))?;
     let wl_mode = WlMode::from(drm_mode);
     let (w, h) = drm_mode.size();
     tracing::info!(connector = %name, ?crtc, mode = %format!("{w}x{h}@{}", drm_mode.vrefresh()), "DRM: bringing up connector");
@@ -983,6 +982,84 @@ fn connector_connected(
     state.scroll_to_focus();
 
     Ok(())
+}
+
+/// Re-apply `outputs { "<name>" mode= }` on config reload (FUNC-01, live).
+///
+/// For each lit surface, the configured mode is resolved against its
+/// connector's mode list with the same [`pick_mode`] bring-up uses. Only
+/// when that differs from the compositor's pending mode does this call
+/// `DrmCompositor::use_mode`. smithay validates and stores the mode and
+/// resizes the swapchain, and the next queued frame performs the modeset.
+/// The `wl_output` current mode is then re-advertised. Removing `mode=`
+/// reverts to the preferred mode, the same as at startup. A refused mode
+/// keeps the current one.
+///
+/// Returns whether any output's mode *size* changed, so the caller
+/// re-derives output geometry. Does nothing outside the DRM backend.
+pub(crate) fn apply_output_modes(state: &mut crate::AtlasState) -> bool {
+    let wants: Vec<(crate::state::OutputId, String, Option<crate::config::OutputMode>)> = state
+        .outputs
+        .iter()
+        .map(|o| {
+            let name = o.output.name();
+            let want = state.configured_output_mode(&name);
+            (o.id, name, want)
+        })
+        .collect();
+    let mut switched = Vec::new();
+    let Some(crate::backend::Backend::Drm(backend)) = state.backend.as_mut() else {
+        return false;
+    };
+    for device in backend.devices.values_mut() {
+        let DeviceData { drm, surfaces, .. } = device;
+        for surface in surfaces.values_mut() {
+            let Some((_, name, want)) = wants.iter().find(|(id, ..)| *id == surface.output_id)
+            else {
+                continue;
+            };
+            let Some(conn) = surface.compositor.surface().current_connectors().into_iter().next()
+            else {
+                continue;
+            };
+            let info = match drm.get_connector(conn, false) {
+                Ok(info) => info,
+                Err(e) => {
+                    tracing::warn!(connector = %name, "mode reload: can't read the connector: {e}");
+                    continue;
+                }
+            };
+            let Some(target) = pick_mode(name, info.modes(), *want) else {
+                continue;
+            };
+            if target == surface.compositor.pending_mode() {
+                continue;
+            }
+            let (w, h) = target.size();
+            let mode = format!("{w}x{h}@{}", target.vrefresh());
+            match surface.compositor.use_mode(target) {
+                Ok(()) => {
+                    tracing::info!(connector = %name, %mode, "DRM: switching mode");
+                    switched.push((surface.output_id, target));
+                }
+                Err(e) => {
+                    tracing::warn!(connector = %name, %mode, "DRM: mode refused, keeping the current one: {e}");
+                }
+            }
+        }
+    }
+    let mut resized = false;
+    for (id, target) in switched {
+        let Some(o) = state.outputs.iter().find(|o| o.id == id) else {
+            continue;
+        };
+        let new = WlMode::from(target);
+        if o.output.current_mode().map(|m| m.size) != Some(new.size) {
+            resized = true;
+        }
+        o.output.change_current_state(Some(new), None, None, None);
+    }
+    resized
 }
 
 /// Which `input {}` pointer section applies to a device. Classified once at

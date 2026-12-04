@@ -1036,6 +1036,13 @@ impl AtlasState {
         self.config.outputs.iter().find(|o| o.name == name).map(|o| o.scale).unwrap_or(1)
     }
 
+    /// The configured display mode for output `name` (`outputs { "<name>"
+    /// mode="WxH@Hz" }`), or `None` = the connector's preferred mode. DRM
+    /// only; resolved against the connector's list by `backend::drm::mode`.
+    pub fn configured_output_mode(&self, name: &str) -> Option<crate::config::OutputMode> {
+        self.config.outputs.iter().find(|o| o.name == name).and_then(|o| o.mode)
+    }
+
     // ── Plane pool ────────────────────────────────────────────────────
 
     /// The layout currently VIEWED/interacted-with: the gather layout
@@ -2360,7 +2367,9 @@ impl AtlasState {
         // doesn't fight the &mut self.outputs writes below.
         let names: Vec<(usize, String)> =
             self.outputs.iter().enumerate().map(|(i, o)| (i, o.output.name())).collect();
-        let mut geometry_changed = false;
+        // Mode first (DRM only; FUNC-01): a resolution change resizes the
+        // output, which the geometry re-derive below must see.
+        let mut geometry_changed = crate::backend::drm::apply_output_modes(self);
         for (idx, name) in names {
             let want_transform = self.configured_output_transform(&name);
             let cur_transform = self.outputs[idx].output.current_transform();

@@ -322,9 +322,13 @@ submaps {
 // Optional scale=N (integer, default 1) sets HiDPI output scale; the mode is
 // N× the logical size, so a scale-2 4K (3840x2160) monitor occupies 1920x1080
 // logical — a neighbour to its right sits at x=1920, not x=3840.
+// Optional mode="WxH@Hz" picks a display mode, e.g. a 144 Hz panel that
+// advertises 60 Hz as preferred (omit = the preferred mode). An unknown mode
+// logs the available ones and falls back to preferred. Applies live on
+// reload (a modeset). (DRM session only.)
 //
 // outputs {
-//     "DP-1"     x=0    y=0    plane=1
+//     "DP-1"     x=0    y=0    plane=1  mode="1920x1080@144"
 //     "HDMI-A-1" x=1080 y=0    plane=2  transform="90"
 //     "DP-2"     x=1920 y=0    scale=2  // HiDPI: mode is 2× the logical size
 // }
