@@ -32,6 +32,10 @@ pub struct KeyPattern {
 pub struct Bind {
     pub pattern: KeyPattern,
     pub action: KeyAction,
+    /// The key and verb as written in the config, for display (`atlasctl
+    /// query binds`, the which-key panel, the cheatsheet).
+    pub key: String,
+    pub verb: String,
 }
 
 /// A key press as the bind matcher sees it: the physical key and its raw
@@ -1741,11 +1745,17 @@ impl Config {
                 binds.retain(|b| b.pattern != pattern);
                 continue;
             }
-            let action = parse_action(action, pan_step)?;
+            let parsed = parse_action(action, pan_step)?;
             if let Some(existing) = binds.iter_mut().find(|b| b.pattern == pattern) {
-                existing.action = action; // user override
+                existing.action = parsed; // user override
+                existing.verb = action.clone();
             } else {
-                binds.push(Bind { pattern, action });
+                binds.push(Bind {
+                    pattern,
+                    action: parsed,
+                    key: key.clone(),
+                    verb: action.clone(),
+                });
             }
         }
 
@@ -1761,8 +1771,13 @@ impl Config {
                     submap_binds.retain(|b| b.pattern != pattern);
                     continue;
                 }
-                let action = parse_action(action, pan_step)?;
-                submap_binds.push(Bind { pattern, action });
+                let parsed = parse_action(action, pan_step)?;
+                submap_binds.push(Bind {
+                    pattern,
+                    action: parsed,
+                    key: key.clone(),
+                    verb: action.clone(),
+                });
             }
             submaps.push((name.clone(), Submap { binds: submap_binds, oneshot: *oneshot }));
         }
@@ -1776,11 +1791,17 @@ impl Config {
                         existing.binds.retain(|b| b.pattern != pattern);
                         continue;
                     }
-                    let action = parse_action(action, pan_step)?;
+                    let parsed = parse_action(action, pan_step)?;
                     if let Some(b) = existing.binds.iter_mut().find(|b| b.pattern == pattern) {
-                        b.action = action;
+                        b.action = parsed;
+                        b.verb = action.clone();
                     } else {
-                        existing.binds.push(Bind { pattern, action });
+                        existing.binds.push(Bind {
+                            pattern,
+                            action: parsed,
+                            key: key.clone(),
+                            verb: action.clone(),
+                        });
                     }
                 }
             } else {
@@ -1792,8 +1813,13 @@ impl Config {
                         submap_binds.retain(|b| b.pattern != pattern);
                         continue;
                     }
-                    let action = parse_action(action, pan_step)?;
-                    submap_binds.push(Bind { pattern, action });
+                    let parsed = parse_action(action, pan_step)?;
+                    submap_binds.push(Bind {
+                        pattern,
+                        action: parsed,
+                        key: key.clone(),
+                        verb: action.clone(),
+                    });
                 }
                 submaps.push((name.clone(), Submap { binds: submap_binds, oneshot: *oneshot }));
             }
@@ -2215,6 +2241,31 @@ pub(crate) fn parse_action(s: &str, pan_step: i32) -> Result<KeyAction, String> 
 }
 
 /// The trimmed, non-empty argument from a `<verb>:<name>` action string.
+/// The resolved bind table as JSON (`atlasctl query binds`; FUNC-08):
+/// `{ "mod": "super"|"alt", "binds": [{key, verb}], "submaps": {name:
+/// {oneshot, binds: [{key, verb}]}} }`. Keys and verbs as written in the
+/// config, after the user config is merged over the defaults.
+pub fn binds_json(cfg: &Config, session: bool) -> serde_json::Value {
+    let list = |binds: &[Bind]| {
+        binds
+            .iter()
+            .map(|b| serde_json::json!({ "key": b.key, "verb": b.verb }))
+            .collect::<Vec<_>>()
+    };
+    let submaps: serde_json::Map<String, serde_json::Value> = cfg
+        .submaps
+        .iter()
+        .map(|(name, s)| {
+            (name.clone(), serde_json::json!({ "oneshot": s.oneshot, "binds": list(&s.binds) }))
+        })
+        .collect();
+    let m = match cfg.resolved_mod_for(session) {
+        ModKey::Super => "super",
+        _ => "alt",
+    };
+    serde_json::json!({ "mod": m, "binds": list(&cfg.binds), "submaps": submaps })
+}
+
 fn verb_arg(action: &str, prefix: &str) -> Result<String, String> {
     let name = action[prefix.len()..].trim();
     if name.is_empty() {
@@ -2980,6 +3031,22 @@ mod tests {
         assert_eq!(p, std::path::PathBuf::from("/x/atlaswm/config.kdl"));
         let p = Config::path_from(None, None, os("/h"));
         assert_eq!(p, std::path::PathBuf::from("/h/.config/atlaswm/config.kdl"));
+    }
+
+    #[test]
+    fn binds_json_lists_root_and_submap_binds_as_written() {
+        let c = Config::parse(
+            r#"mod "super"; binds { "Mod+x" "plane-switch:2" }; submaps { demo { "a" "submap-exit" } }"#,
+        )
+        .unwrap();
+        let j = binds_json(&c, true);
+        assert_eq!(j["mod"], "super");
+        let root = j["binds"].as_array().unwrap();
+        assert!(root.iter().any(|b| b["key"] == "Mod+x" && b["verb"] == "plane-switch:2"));
+        assert_eq!(j["submaps"]["demo"]["binds"][0]["verb"], "submap-exit");
+        assert_eq!(j["submaps"]["demo"]["oneshot"], false);
+        // nested, Mod means Alt
+        assert_eq!(binds_json(&Config::default(), false)["mod"], "alt");
     }
 
     #[test]

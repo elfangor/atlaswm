@@ -6,7 +6,7 @@ use std::os::unix::net::UnixStream;
 
 const USAGE: &str = "usage:
   atlasctl action <bindable-action>   dispatch an action (e.g. window-width:grow, submap-enter:resize)
-  atlasctl query <what>               windows|focused|viewport|submap|mod|version
+  atlasctl query <what>               windows|focused|viewport|submap|mod|version|binds
   atlasctl subscribe                  stream events (one JSON object per line)
   atlasctl default-config             print the annotated default config
 
