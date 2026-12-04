@@ -46,6 +46,53 @@ These answer the reviewer's "Questions for the owner" section.
   for Discord, Signal, Slack, Element, Telegram, WhatsApp and kChat. Verify the
   real app-ids first.
 
+## Owner decisions, round 2 (2026-12-04)
+
+- **Keys (FUNC-07).** Binds match the **physical key** by default (sway
+  `--to-code`). A keysym resolves to the keycode that carries it on any level
+  of the active layout; keysyms not on the keyboard fall back to keysym
+  matching. Fix BUG-36/37 in the same pass.
+- **Bind shape (FUNC-08).** The proposed layers:
+  - `Mod` = navigate (focus hjkl, planes 1..0, recent windows on Tab);
+  - `Mod+Shift` = move the thing;
+  - `Mod+Ctrl` = camera (pan, zoom);
+  - structural and rare operations (eject, splits, groups, marks) go in
+    submaps with which-key.
+- **Verb names.** Rename to one `noun-verb[:arg]` scheme, **no aliases**: a
+  clean break. Migrate the owner's config **and every in-repo caller** in the
+  same change (contrib bar scripts send verbs over IPC).
+- **Bind extras, all wanted:**
+  - prompt verbs (`mark-set`/`mark-jump`/anchors with no argument capture the
+    next key);
+  - a which-key panel for submaps;
+  - `atlasctl query binds`;
+  - a `cheatsheet-toggle` overlay.
+- **No app defaults.** Launcher, lock and screenshot binds stay in user
+  config.
+- **Lock.** The owner's `Mod+Shift+x` pointed at a missing `swaylock`. It now
+  points at `hyprlock`, applied live. Auto-lock stays off (owner's choice).
+- **Mod+Tab (FUNC-12).** A **labels overlay** on recent windows: press a letter
+  to jump. Not hold-to-cycle.
+- **Orientation (FUNC-06).** The **transient minimap** and **edge hints**.
+  **No plane names.**
+- **Gestures (FUNC-09).** The proposed mapping:
+  - 3-finger swipe pans 1:1, with momentum;
+  - 4-finger left/right = plane prev/next;
+  - 4-finger up/down = overview;
+  - 3-finger pinch = zoom around the cursor;
+  - 2-finger pinch is forwarded to clients;
+  - Mod+scroll becomes a smooth zoom (BUG-33);
+  - finger counts are configurable.
+- **Activation (FUNC-04).** Hand-off + urgency, as proposed.
+- **Tablet (FUNC-34).** Drawing apps with pressure; the tablet maps to the
+  **active** monitor (follows focus).
+- **BUG-46.** A **configurable** minimum (`layout { min-size 100 }`) that the
+  ratio and preset verbs honour like interactive resize. Cells stay ≥ 1 px and
+  tab strips never go negative.
+- **Night light (FUNC-24).** Later.
+- **Order.** FUNC-04 next, on a branch held (unmerged) until the TTY test of
+  the current batch passes.
+
 ## Status
 
 | ID | Title | Effort | Status |
