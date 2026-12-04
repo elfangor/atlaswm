@@ -125,8 +125,7 @@ rebuild, `mv config-next.kdl config.kdl`.
       `input { touchpad { tap #true; natural-scroll #true } }`. Tap-to-click
       and reversed scrolling should both work.
 
-- [ ] **Activation + urgency (FUNC-04; branch `feat/activation-urgency`, merged
-      after the items above pass).** Put Firefox on plane 2 and Discord on
+- [ ] **Activation + urgency (FUNC-04).** Put Firefox on plane 2 and Discord on
       plane 1.
       - Click a link in Discord: you land on Firefox, on its plane or on the
         monitor showing it.
