@@ -41,7 +41,13 @@ pub struct FontRenderer {
     source: Option<PathBuf>,
     cache: HashMap<LabelKey, CachedLabel>,
     panel: Option<(PanelKey, MemoryRenderBuffer)>,
+    fitted: Option<(FitKey, FitResult)>,
 }
+
+/// A `fit_panel` request: the panel, its largest font size, the room.
+type FitKey = (crate::overlay::Panel, u32, (i32, i32));
+/// A `fit_panel` answer: the layout, the font size, the line height.
+type FitResult = (crate::overlay::PanelLayout, u32, i32);
 
 impl FontRenderer {
     /// Load the font at `path` (TTF/OTF); fall back to the bundled default when
@@ -63,7 +69,34 @@ impl FontRenderer {
                 fontdue::Font::from_bytes(DEFAULT_FONT, fontdue::FontSettings::default())
                     .expect("bundled font parses")
             });
-        FontRenderer { font, source, cache: HashMap::new(), panel: None }
+        FontRenderer { font, source, cache: HashMap::new(), panel: None, fitted: None }
+    }
+
+    /// Lay `panel` out at the largest font size up to `max_px` that fits
+    /// `room` (`overlay::fit_panel`); returns the layout, the font size and
+    /// its line height. Caches the last answer: the search measures every
+    /// string at each size, and a panel's output redraws it every frame.
+    pub fn fit_panel(
+        &mut self,
+        panel: &crate::overlay::Panel,
+        max_px: u32,
+        room: (i32, i32),
+    ) -> FitResult {
+        if let Some(((p, m, r), result)) = &self.fitted {
+            if p == panel && *m == max_px && *r == room {
+                return result.clone();
+            }
+        }
+        let (layout, px) = crate::overlay::fit_panel(
+            panel,
+            max_px,
+            room,
+            |px| self.line_height(px),
+            |s, px| self.measure(s, px),
+        );
+        let result = (layout, px, self.line_height(px));
+        self.fitted = Some(((panel.clone(), max_px, room), result.clone()));
+        result
     }
 
     /// The path this was loaded from (`None` = bundled default) — for reload diffing.
