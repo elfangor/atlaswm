@@ -83,7 +83,7 @@ del conjunto como un mini-lienzo en vivo. Más sobre eso en
 
 ```text
 Mod+t                 pestaña / quitar pestaña de la columna enfocada
-Mod+Tab               cicla pestañas
+Mod+Tab               ventanas recientes (una letra)
 Mod+space             flota / vuelve a tilar la ventana enfocada
 Mod+f                 alternar pantalla completa
 Mod+s / Mod+Shift+s   cicla los presets de ancho de columna

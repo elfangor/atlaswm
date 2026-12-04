@@ -79,7 +79,7 @@ as a live mini-canvas. More on that in [Concepts](@/docs/concepts.md#overview).
 
 ```text
 Mod+t                 tab / untab the focused column
-Mod+Tab               cycle tabs
+Mod+Tab               recent windows (press a letter)
 Mod+space             float / re-tile the focused window
 Mod+f                 fullscreen toggle
 Mod+s / Mod+Shift+s   cycle column-width presets

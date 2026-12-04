@@ -126,10 +126,13 @@ appearance {
 binds {
     // Bind a key to "none" to UNBIND it: the default (or an earlier) bind for
     // that key is dropped and the key does nothing (works in submaps too).
+    // Layers (2026-12-04): Mod = navigate, Mod+Shift = move the thing,
+    // Mod+Ctrl = camera; rarer structural verbs live in submaps, whose keys
+    // are listed on screen while they are active. Binds match the PHYSICAL
+    // key, so Mod+1 is the key with 1 on it on any layout (azerty: &).
+    //
+    // --- Mod: navigate ---
     "Mod+Return" "terminal-spawn"
-    "Mod+Shift+Return" "terminal-spawn:below"
-    "Mod+Ctrl+Return" "terminal-spawn:split-h"
-    "Mod+Ctrl+Shift+Return" "terminal-spawn:split-v"
     "Mod+h" "window-focus:left"
     "Mod+j" "window-focus:down"
     "Mod+k" "window-focus:up"
@@ -137,25 +140,59 @@ binds {
     // Jump focus to the first / last column of the row (no default bind):
     // "Mod+Home" "window-focus:row-first"
     // "Mod+End" "window-focus:row-last"
+    "Mod+1" "plane-switch:1"
+    "Mod+2" "plane-switch:2"
+    "Mod+3" "plane-switch:3"
+    "Mod+4" "plane-switch:4"
+    "Mod+5" "plane-switch:5"
+    "Mod+6" "plane-switch:6"
+    "Mod+7" "plane-switch:7"
+    "Mod+8" "plane-switch:8"
+    "Mod+9" "plane-switch:9"
+    "Mod+0" "plane-switch:10"
+    "Mod+semicolon" "plane-next"
+    "Mod+comma" "plane-prev"
+    "Mod+Tab" "window-jump-recent"
+    "Mod+n" "tab-next"
+    "Mod+Shift+n" "tab-prev"
+    "Mod+o" "overview-toggle"
+    "Mod+m" "mark-set"
+    "Mod+Shift+m" "mark-jump"
+    "Mod+F1" "cheatsheet-toggle"
+    //
+    // --- Mod+Shift: move the thing ---
+    "Mod+Shift+Return" "terminal-spawn:below"
     "Mod+Shift+h" "window-move:left"
     "Mod+Shift+j" "window-move:down"
     "Mod+Shift+k" "window-move:up"
     "Mod+Shift+l" "window-move:right"
+    "Mod+Shift+1" "window-to-plane:1"
+    "Mod+Shift+2" "window-to-plane:2"
+    "Mod+Shift+3" "window-to-plane:3"
+    "Mod+Shift+4" "window-to-plane:4"
+    "Mod+Shift+5" "window-to-plane:5"
+    "Mod+Shift+6" "window-to-plane:6"
+    "Mod+Shift+7" "window-to-plane:7"
+    "Mod+Shift+8" "window-to-plane:8"
+    "Mod+Shift+9" "window-to-plane:9"
+    "Mod+Shift+0" "window-to-plane:10"
+    //
+    // --- Mod+Ctrl: camera ---
     "Mod+Ctrl+h" "view-pan:left"
     "Mod+Ctrl+j" "view-pan:down"
     "Mod+Ctrl+k" "view-pan:up"
     "Mod+Ctrl+l" "view-pan:right"
-    "Mod+Ctrl+Shift+h" "window-eject:left"
-    "Mod+Ctrl+Shift+j" "window-eject:down"
-    "Mod+Ctrl+Shift+k" "window-eject:up"
-    "Mod+Ctrl+Shift+l" "window-eject:right"
+    "Mod+Ctrl+plus" "view-zoom:in"
+    "Mod+Ctrl+minus" "view-zoom:out"
+    "Mod+Ctrl+0" "view-zoom:reset"
+    "Mod+Ctrl+f" "view-fit-toggle"
+    "Mod+z" "view-zoom:out"
+    "Mod+Shift+z" "view-zoom:in"
+    //
+    // --- the focused window ---
     "Mod+s" "column-width-cycle"
     "Mod+Shift+s" "column-width-cycle-back"
     "Mod+t" "tabs-toggle"
-    "Mod+Tab" "tab-next"
-    "Mod+Shift+Tab" "tab-prev"
-    "Mod+z" "view-zoom:out"
-    "Mod+Shift+z" "view-zoom:in"
     "Mod+space" "window-float-toggle"
     "Mod+f" "window-fullscreen-toggle"
     "Mod+q" "window-close"
@@ -167,11 +204,13 @@ binds {
     "Ctrl+Alt+F4" "vt-switch:4"
     "Ctrl+Alt+F5" "vt-switch:5"
     "Ctrl+Alt+F6" "vt-switch:6"
+    //
+    // --- submaps ---
     "Mod+w" "submap-enter:pan"
     "Mod+r" "submap-enter:resize"
-    "Mod+semicolon" "plane-next"
-    "Mod+comma" "plane-prev"
-    "Mod+o" "submap-enter:planes"
+    "Mod+p" "submap-enter:planes"
+    "Mod+e" "submap-enter:structure"
+    "Mod+g" "submap-enter:groups"
     // Launch an arbitrary command with "spawn:<command>" (run via sh -c, so
     // args/quoting/pipes work). App launcher, screenshot, lock, etc. — e.g.:
     //   "Mod+d" "spawn:wofi --show drun"
@@ -183,12 +222,12 @@ binds {
     // overlay). column-width-cycle/row-height-cycle step a sequence (nearest -> next):
     //   "Mod+u" "column-width-set:1/3"
     //   "Mod+i" "column-width-set:2/3"
-    //   "Mod+p" "column-width-set:1"
-    //   "Mod+g" "column-width-cycle:1/3,2/3,1"
-    //   "Mod+Shift+g" "column-width-cycle:1/4,2/4,3/4,1"
-    //   "Mod+y" "row-height-cycle:1/2,1"
+    //   "Mod+y" "column-width-set:1"
+    //   "Mod+c" "column-width-cycle:1/3,2/3,1"
+    //   "Mod+Shift+c" "column-width-cycle:1/4,2/4,3/4,1"
+    //   "Mod+Shift+y" "row-height-cycle:1/2,1"
     // Tags are free-form labels on windows. Bind whatever you use, e.g.:
-    //   "Mod+F1" "window-tag-toggle:work"
+    //   "Mod+F4" "window-tag-toggle:work"
     // (atlasctl action window-tag-toggle:work works too.)
     // Gather all windows with a tag into a temporary tiled view, e.g.:
     //   "Mod+F2" "gather-toggle:work"
@@ -196,10 +235,10 @@ binds {
     //   "Mod+F3" "summon-toggle:comms"
     // Global overview (all planes as a grid). Also reachable by zooming out
     // past fit-plane (Mod+z). e.g.:
-    //   "Mod+Shift+Tab" "overview-toggle"   // Mod+Shift+Tab is tab-prev by default
+    //   (default: Mod+o "overview-toggle")
     // Per-plane overview: fit the whole current plane to the screen, one key to
     // flip standard <-> fit (or the one-shot "view-zoom:fit" / "view-zoom:reset"), e.g.:
-    //   "Mod+Tab" "view-fit-toggle"        // Mod+Tab is tab-next by default
+    //   (default: Mod+Ctrl+f "view-fit-toggle")
     // Go back: window-focus-back jumps to the previously focused window (across
     // planes; press again to return), plane-back to the previous plane, e.g.:
     //   "Mod+BackSpace"       "window-focus-back"
@@ -224,14 +263,13 @@ binds {
     // take the name from the NEXT key you press (Shift+letter = global;
     // Escape cancels); mark-set:<name> / mark-jump:<name> name it directly.
     // anchor-set / anchor-jump work the same way. e.g.:
-    //   "Mod+m" "mark-set"
-    //   "Mod+apostrophe" "mark-jump"
+    //   (defaults: Mod+m "mark-set", Mod+Shift+m "mark-jump")
     // (mark-clear:<name> drops a mark.)
     // Discoverability: while a submap (or a bare mark-set / mark-jump prompt)
     // is active, its keys are listed at the bottom of the screen.
     // cheatsheet-toggle lists every bind (Escape closes it); `atlasctl query
     // binds` prints the same table as JSON. e.g.:
-    //   "Mod+F1" "cheatsheet-toggle"
+    //   (default: Mod+F1 "cheatsheet-toggle")
     // Jump-to-window: badge every on-screen window, press the letter to focus.
     //   "Mod+slash" "window-jump"
     // Disconnected groups: terminal-spawn:group starts a fresh tiled cluster at the
@@ -239,10 +277,9 @@ binds {
     // whole focused group to another plane with group-to-plane-next /
     // group-to-plane-prev / group-to-plane:<n> (follows it), or tag every window
     // in the group at once with group-tag-toggle:<name> / group-tag-add:<name> /
-    // group-tag-remove:<name> / group-tag-clear. Pairs well with a one-shot
-    // submap, e.g.:
-    //   "Mod+g" "submap-enter:groups"
-    // with: submaps { groups oneshot=#true { "n" "terminal-spawn:group"; "l" "group-next"; "h" "group-prev"; "L" "group-to-plane-next"; "H" "group-to-plane-prev"; "t" "group-tag-toggle:work" } }
+    // group-tag-remove:<name> / group-tag-clear. The default Mod+g "groups"
+    // submap (below) binds the common ones; add e.g. "t" "group-tag-toggle:work"
+    // to it in your own submaps { groups { … } } (user binds merge in).
 }
 
 // Modal keybind tables. Enter with the "submap-enter:<name>" action; Escape
@@ -278,6 +315,32 @@ submaps {
         "q" "plane-close"
         "Shift+l" "window-to-plane-next"
         "Shift+h" "window-to-plane-prev"
+        "Escape" "submap-exit"
+        "Return" "submap-exit"
+    }
+    // Structure (Mod+e, one-shot): eject the focused window out of its
+    // column, spawn into a split, toggle tabs / float / maximize.
+    structure oneshot=#true {
+        "h" "window-eject:left"
+        "j" "window-eject:down"
+        "k" "window-eject:up"
+        "l" "window-eject:right"
+        "b" "terminal-spawn:below"
+        "s" "terminal-spawn:split-h"
+        "v" "terminal-spawn:split-v"
+        "t" "tabs-toggle"
+        "f" "window-float-toggle"
+        "m" "window-maximize"
+        "Escape" "submap-exit"
+        "Return" "submap-exit"
+    }
+    // Groups (Mod+g, one-shot): disconnected tiled clusters on one plane.
+    groups oneshot=#true {
+        "n" "terminal-spawn:group"
+        "l" "group-next"
+        "h" "group-prev"
+        "Shift+l" "group-to-plane-next"
+        "Shift+h" "group-to-plane-prev"
         "Escape" "submap-exit"
         "Return" "submap-exit"
     }

@@ -23,36 +23,45 @@ resolves to.
 
 Key patterns combine modifiers with `+`: `Mod`, `Shift`, `Ctrl`, `Alt`, `Super`,
 then the key (`Return`, `space`, `Tab`, `period`, a letter, …). Binds follow the
-**letter the key types**, not the physical position — `Mod+q` on azerty is the
-key that types `q`.
+**physical key that carries the symbol** (on any level of your layout) —
+`Mod+q` on azerty is the key that types `q`, and `Mod+1` is the `&`/`1` key,
+unshifted. A single uppercase letter means Shift (`"Mod+L"` = `Mod+Shift+l`).
 
 ## Default binds
 
+Three layers: `Mod` navigates, `Mod+Shift` moves the thing, `Mod+Ctrl` moves
+the camera. Rarer structural verbs live in submaps, whose keys are listed at
+the bottom of the screen while they're active. `Mod+F1` shows every bind.
+
 | Keys | Action |
 |---|---|
-| `Mod+Return` | new terminal in a new column |
-| `Mod+Shift+Return` | new terminal stacked below |
-| `Mod+Ctrl+Return` | split the focused window in place (horizontal) |
-| `Mod+Ctrl+Shift+Return` | split in place (vertical) |
+| `Mod+Return` / `Mod+Shift+Return` | new terminal in a new column / stacked below |
 | `Mod+h/j/k/l` | move focus |
+| `Mod+1` … `Mod+0` | switch to plane 1 … 10 |
+| `Mod+semicolon` / `Mod+comma` | next / previous plane |
+| `Mod+Tab` | recent windows: press the letter shown to jump there |
+| `Mod+n` / `Mod+Shift+n` | next / previous tab |
+| `Mod+o` | overview (every plane) |
+| `Mod+m` / `Mod+Shift+m` | set / jump to a mark (the next key names it; Shift+letter = global) |
+| `Mod+F1` | cheatsheet of every bind |
 | `Mod+Shift+h/j/k/l` | move the window (creates a new row at the top/bottom edge) |
+| `Mod+Shift+1` … `Mod+Shift+0` | send the window to plane 1 … 10 |
 | `Mod+Ctrl+h/j/k/l` | pan the viewport |
-| `Mod+Ctrl+Shift+h/j/k/l` | force: eject a tab out of its group, or push a window into an adjacent group |
-| `Mod+s` / `Mod+Shift+s` | cycle column-width presets |
+| `Mod+Ctrl+plus` / `minus` / `0` | zoom in / out / reset |
+| `Mod+Ctrl+f` | fit the whole plane on screen (toggle) |
 | `Mod+z` / `Mod+Shift+z` | zoom out / in along the ladder |
 | `Mod+scroll` | the same ladder by mouse wheel (down = out, up = in) |
+| `Mod+s` / `Mod+Shift+s` | cycle column-width presets |
 | `Mod+t` | tab / untab the focused column |
-| `Mod+Tab` / `Mod+Shift+Tab` | cycle tabs |
 | `Mod+space` | float / re-tile the focused window |
 | `Mod+f` | fullscreen toggle |
-| `Mod+period` / `Mod+comma` | switch to the next / previous plane |
-| `Mod+r` | enter the resize submap |
-| `Mod+w` | enter the pan submap |
-| `Mod+o` | enter the planes submap |
-| `Mod+LeftClick` drag | move a floating window (left button only) |
-| `Mod+RightClick` drag | resize: drag tiled seams, or a float's corner |
 | `Mod+q` | close the focused window |
 | `Mod+Shift+e` | quit |
+| `Mod+w` / `Mod+r` / `Mod+p` | pan / resize / planes submap |
+| `Mod+e` | structure submap: eject (`h/j/k/l`), split (`s`/`v`), stack below (`b`), tabs, float, maximize |
+| `Mod+g` | groups submap: new group (`n`), next / previous (`l`/`h`), send the group to a plane (`Shift+l/h`) |
+| `Mod+LeftClick` drag | move a floating window (left button only) |
+| `Mod+RightClick` drag | resize: drag tiled seams, or a float's corner |
 
 ## Rebinding
 
@@ -110,7 +119,7 @@ While the resize submap is active, the region a resize will affect is **outlined
 on screen** (the `resize-highlight` colour), so the innermost-first target is
 never a surprise. Steps come from `resize { step-px step-share }`.
 
-### The planes submap (`Mod+o`)
+### The planes submap (`Mod+p`)
 
 | Key (in the submap) | Action |
 |---|---|
@@ -141,10 +150,8 @@ submaps {
 }
 ```
 
-## A note on azerty defaults
+## A note on azerty
 
-The default `plane-next` / `plane-prev` binds use `Mod+period` / `Mod+comma`.
-On azerty/fr, `,` is unshifted (so `Mod+comma` works) but `.` needs Shift (so
-the bare `Mod+period` keysym never matches). Punctuation keysyms aren't
-layout-normalized the way letters are. If you're on azerty, rebind these to
-something that fits your layout — they're one-line changes.
+Binds match the physical key that carries a symbol, so the defaults work on
+any layout: `Mod+1` is the `&`/`1` key on azerty, unshifted, and punctuation
+binds follow the key that types the character. Nothing to rebind.

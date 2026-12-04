@@ -19,10 +19,11 @@ plane remembers where you left it, so you return to the same windows at the same
 pan and zoom. Think i3/sway workspaces or niri's named workspaces, except each
 one is a full 2D atlas rather than a screenful.
 
-The everyday entry point is the **`planes` submap** (`Mod+o`): `l`/`h` switch,
-`n` creates, `q` closes an empty plane, `Shift+l`/`Shift+h` move the focused
-window to the next/previous plane and follow it. Plus quick binds outside the
-submap: `Mod+period` / `Mod+comma`.
+The everyday keys: `Mod+1`…`Mod+0` switch to plane 1…10, `Mod+Shift+1`…`0`
+send the focused window there, `Mod+semicolon` / `Mod+comma` step next /
+previous. The **`planes` submap** (`Mod+p`) has the rest: `l`/`h` switch, `n`
+creates, `q` closes an empty plane, `Shift+l`/`Shift+h` move the focused window
+to the next/previous plane and follow it.
 
 Two more actions, for binds or `atlasctl action`:
 

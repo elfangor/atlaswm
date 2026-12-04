@@ -70,9 +70,8 @@ submaps {
 fit-plane (toutes les grappes à la fois) et un cran de plus vers l'aperçu ;
 `Mod+o` saute directement à l'aperçu.
 
-> Le `Mod+o` par défaut est le sous-mode *planes* — cette recette le réassigne à
-> l'aperçu, ce qui est le geste le plus typique de driftwm. Si vous voulez les
-> deux, choisissez une autre touche pour l'un d'eux.
+> `Mod+o` est l'aperçu par défaut, le geste typique de driftwm ; le sous-mode
+> planes est sur `Mod+p`.
 
 <figure class="viewport-frame" style="margin:1.5rem 0">
   <figcaption class="viewport-frame__tab">GIF</figcaption>

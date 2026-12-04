@@ -78,8 +78,9 @@ A **cell** isn't limited to one window — it holds a small tree:
    └─────────────────┘
 ```
 
-Split in place with `Mod+Ctrl+Return` (horizontal) / `Mod+Ctrl+Shift+Return`
-(vertical). Tab/untab a column with `Mod+t`, cycle tabs with `Mod+Tab`.
+Split in place from the structure submap: `Mod+e` then `s` (horizontal) / `v`
+(vertical). Tab/untab a column with `Mod+t`, cycle tabs with `Mod+n` /
+`Mod+Shift+n`.
 
 When you move focus *into* a split cell from a neighbour, you land on the pane
 nearest where you came from — move Right from a low window into a top/bottom
@@ -94,7 +95,7 @@ the focused window cover the viewport.
 ## Multiple planes
 
 There's a *pool* of planes, one active per viewport. Switch between them
-(`Mod+o` opens the planes submap; or `plane-switch:N`) to keep separate
+(`Mod+1`…`Mod+0`, the `Mod+p` planes submap, or `plane-switch:N`) to keep separate
 working sets — a "work" plane, a "comms" plane, etc. Closing the last window
 on a plane leaves you on it (empty), matching how workspaces behave elsewhere.
 
