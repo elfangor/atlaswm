@@ -2,6 +2,8 @@
 
 pub mod anim;
 pub mod geometry;
+#[cfg(any(test, debug_assertions))]
+mod invariants;
 pub mod layout;
 mod node;
 mod resize;

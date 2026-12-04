@@ -114,7 +114,7 @@ pub struct Layout {
     next_id: u64,
     /// Floating windows above the sheet: plane-coordinate rects. They pan
     /// with the plane and never participate in the tree.
-    floating: Vec<(WindowId, Rect)>,
+    pub(crate) floating: Vec<(WindowId, Rect)>,
 }
 
 impl Layout {
