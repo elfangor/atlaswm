@@ -390,6 +390,8 @@ pub struct AtlasState {
     pub key_table: crate::config::KeyTable,
     /// A bare `mark-set`/`mark-jump`/`anchor-*` waiting for its name key.
     pub key_prompt: Option<crate::input::PromptVerb>,
+    /// The root-bind cheatsheet overlay is shown (`cheatsheet-toggle`).
+    pub cheatsheet: bool,
     /// Windows that asked for attention (FUNC-04: a bell, a stale or foreign
     /// activation request), oldest first. Cleared on focus or close. Drawn
     /// with `border-urgent`; `focus-urgent` jumps to the oldest.
@@ -834,6 +836,7 @@ impl AtlasState {
             prev_plane: None,
             key_table,
             key_prompt: None,
+            cheatsheet: false,
             urgent: Vec::new(),
             overview_drag: None,
             windows: Vec::new(),
@@ -3733,6 +3736,67 @@ impl AtlasState {
         let x = ((logical_w * scale - w) / 2).max(0);
         let y = (usable_y + 8) * scale;
         Some((buf, (x, y).into()))
+    }
+
+    /// What the on-screen panels depend on; a change means a repaint.
+    pub fn overlay_signature(&self) -> (Option<String>, Option<crate::input::PromptVerb>, bool) {
+        (self.active_submap.clone(), self.key_prompt, self.cheatsheet)
+    }
+
+    /// Every on-screen text badge for one output (FUNC-02/08):
+    /// - the config-error banner, on every output;
+    /// - on the `active` output only: the cheatsheet (centred), or else the
+    ///   which-key panel for a waiting prompt verb or the active submap
+    ///   (bottom-centred).
+    ///
+    /// Nothing while locked. Sizes are logical; positions are physical.
+    pub fn overlay_badges(
+        &mut self,
+        logical: (i32, i32),
+        usable_y: i32,
+        scale: i32,
+        active: bool,
+    ) -> Vec<crate::render::LabelBadge> {
+        let mut out: Vec<crate::render::LabelBadge> =
+            self.config_banner_badge(logical.0, usable_y, scale).into_iter().collect();
+        if self.locked || !active {
+            return out;
+        }
+        let (lines, centred) = if self.cheatsheet {
+            (crate::overlay::cheatsheet_lines(&self.config, self.is_session()), true)
+        } else if let Some(verb) = self.key_prompt {
+            (vec![crate::overlay::prompt_line(verb)], false)
+        } else if let Some(name) = self.active_submap.clone() {
+            match self.config.submap(&name) {
+                Some(s) => (crate::overlay::which_key_lines(&name, &s.binds), false),
+                None => return out,
+            }
+        } else {
+            return out;
+        };
+        let px = (self.config.label_size as u32).clamp(12, 20);
+        let fg = crate::render::rgba_u8(self.config.label_fg);
+        let bg = crate::render::rgba_u8(self.config.label_bg);
+        let rendered: Vec<_> =
+            lines.iter().map(|l| self.font.render_label(l, px, fg, bg)).collect();
+        let sizes: Vec<(i32, i32)> = rendered.iter().map(|(_, w, h)| (*w, *h)).collect();
+        let (screen_w, screen_h) = (logical.0 * scale, logical.1 * scale);
+        let margin = 24 * scale;
+        let (offsets, (block_w, block_h)) =
+            crate::overlay::column_layout(&sizes, screen_h - 2 * margin, margin);
+        let x0 = ((screen_w - block_w) / 2).max(0);
+        let y0 = if centred {
+            ((screen_h - block_h) / 2).max(0)
+        } else {
+            (screen_h - block_h - 2 * margin).max(0)
+        };
+        out.extend(
+            rendered
+                .into_iter()
+                .zip(offsets)
+                .map(|((buf, _, _), (dx, dy))| (buf, (x0 + dx, y0 + dy).into())),
+        );
+        out
     }
 
     /// 1 Hz tick: drop idle-inhibitor surfaces whose owning client has died.

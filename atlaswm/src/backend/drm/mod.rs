@@ -1605,9 +1605,16 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
     } else {
         Vec::new()
     };
-    // Config-error banner (FUNC-02), on every output; rides the label layer.
+    // Config-error banner (every output) + which-key / cheatsheet panels
+    // (active output only; FUNC-02/08). They ride the label layer.
     let mut label_bufs = label_bufs;
-    label_bufs.extend(state.config_banner_badge(logical_size.w, usable_loc.y, scale));
+    let is_active_output = state.active_output == output_id;
+    label_bufs.extend(state.overlay_badges(
+        (logical_size.w, logical_size.h),
+        usable_loc.y,
+        scale,
+        is_active_output,
+    ));
 
     // Resize-target highlight (active output only): owned Vec computed before
     // the &mut backend borrow. Never shown on a divergent output.

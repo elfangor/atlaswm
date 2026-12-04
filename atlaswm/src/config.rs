@@ -323,6 +323,11 @@ binds {
     //   "Mod+m" "mark-set"
     //   "Mod+apostrophe" "mark-jump"
     // (mark-clear:<name> drops a mark.)
+    // Discoverability: while a submap (or a bare mark-set / mark-jump prompt)
+    // is active, its keys are listed at the bottom of the screen.
+    // cheatsheet-toggle lists every bind (Escape closes it); `atlasctl query
+    // binds` prints the same table as JSON. e.g.:
+    //   "Mod+F1" "cheatsheet-toggle"
     // Jump-to-window: badge every on-screen window, press the letter to focus.
     //   "Mod+slash" "window-jump"
     // Disconnected groups: terminal-spawn:group starts a fresh tiled cluster at the
@@ -2201,6 +2206,7 @@ pub(crate) fn parse_action(s: &str, pan_step: i32) -> Result<KeyAction, String> 
             KeyAction::SummonToggle(verb_arg(other, "summon-toggle:")?)
         }
         "overview-toggle" => KeyAction::OverviewToggle,
+        "cheatsheet-toggle" => KeyAction::CheatsheetToggle,
         "window-jump" => KeyAction::JumpToWindow,
         "pointer-unlock" => KeyAction::UnlockPointer,
         other if other.starts_with("column-width-set:") => {

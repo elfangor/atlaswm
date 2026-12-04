@@ -15,6 +15,7 @@ mod labels;
 mod lockack;
 mod marks;
 mod output_target;
+mod overlay;
 mod overview;
 mod release_gate;
 mod render;
