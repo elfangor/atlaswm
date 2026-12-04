@@ -1313,6 +1313,36 @@ impl AtlasState {
     }
 
     pub(crate) fn handle_action(&mut self, action: KeyAction, source: ActionSource) {
+        self.dispatch_action(action, source);
+        // Debug builds (nested dev + scripts/test-drm.sh) re-check every plane's
+        // layout after each action (TECH-02). Report, don't panic: a debug_assert
+        // would take a TTY test session down on the first corruption.
+        #[cfg(debug_assertions)]
+        self.report_layout_invariants();
+    }
+
+    /// The first layout-invariant violation of the session, logged with the
+    /// flight recorder (the action that caused it is its last line). Later
+    /// ones are suppressed so a corrupt tree can't spam the log. Known open
+    /// bugs are tolerated by `check_invariants` itself.
+    #[cfg(debug_assertions)]
+    fn report_layout_invariants(&self) {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        static REPORTED: AtomicBool = AtomicBool::new(false);
+        if REPORTED.load(Ordering::Relaxed) {
+            return;
+        }
+        for plane in &self.planes {
+            if let Err(e) = plane.layout.check_invariants() {
+                REPORTED.store(true, Ordering::Relaxed);
+                tracing::error!(plane = plane.id.0, "layout invariant violated: {e}");
+                crate::trace::dump_recent("layout invariant violated");
+                return;
+            }
+        }
+    }
+
+    fn dispatch_action(&mut self, action: KeyAction, source: ActionSource) {
         if self.trace.is_enabled() {
             let src = match source {
                 ActionSource::Key => "key",
