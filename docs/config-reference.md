@@ -40,6 +40,11 @@ input {
     // 0.0 = default. accel-profile is "adaptive" (speed-dependent, libinput's
     // default) or "flat" (constant — no acceleration curve). Real (DRM)
     // session only: nested input arrives pre-accelerated from the host.
+    // Also (unset = the device's own default): tap #true/#false (tap-to-click),
+    // natural-scroll #true/#false, dwt #true/#false (disable-while-typing),
+    // click-method "clickfinger" (1/2/3 fingers = left/right/middle) or
+    // "button-areas" (bottom corners). e.g. for a laptop:
+    //   touchpad { tap #true; natural-scroll #true; click-method "clickfinger" }
     mouse {
         accel-speed 0.0
         accel-profile "adaptive"

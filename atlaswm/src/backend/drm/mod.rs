@@ -61,7 +61,8 @@ use smithay::backend::{
 use smithay::input::pointer::{CursorImageStatus, CursorImageSurfaceData};
 use smithay::output::{Mode as WlMode, Output, PhysicalProperties, Subpixel};
 use smithay::reexports::input::{
-    AccelProfile as LibinputAccelProfile, Device, DeviceCapability, Led, Libinput,
+    AccelProfile as LibinputAccelProfile, ClickMethod as LibinputClickMethod, Device,
+    DeviceCapability, Led, Libinput,
 };
 use smithay::reexports::{
     calloop::{
@@ -1161,23 +1162,58 @@ fn pointer_kind(tap_finger_count: u32) -> PointerKind {
 /// legitimately refuse — so an unsupported device is skipped with a debug
 /// log, never an error.
 pub(crate) fn apply_pointer_config(device: &mut Device, cfg: &crate::config::PointerConfig) {
-    if !device.config_accel_is_available() {
-        tracing::debug!("pointer {}: accel config unsupported, skipping", device.name());
-        return;
-    }
-    if let Err(e) = device.config_accel_set_speed(cfg.accel_speed) {
-        tracing::debug!("pointer {}: accel-speed rejected: {e:?}", device.name());
-    }
-    let profile = match cfg.accel_profile {
-        crate::config::AccelProfile::Adaptive => LibinputAccelProfile::Adaptive,
-        crate::config::AccelProfile::Flat => LibinputAccelProfile::Flat,
-    };
-    if device.config_accel_profiles().contains(&profile) {
-        if let Err(e) = device.config_accel_set_profile(profile) {
-            tracing::debug!("pointer {}: accel-profile rejected: {e:?}", device.name());
+    if device.config_accel_is_available() {
+        if let Err(e) = device.config_accel_set_speed(cfg.accel_speed) {
+            tracing::debug!("pointer {}: accel-speed rejected: {e:?}", device.name());
+        }
+        let profile = match cfg.accel_profile {
+            crate::config::AccelProfile::Adaptive => LibinputAccelProfile::Adaptive,
+            crate::config::AccelProfile::Flat => LibinputAccelProfile::Flat,
+        };
+        if device.config_accel_profiles().contains(&profile) {
+            if let Err(e) = device.config_accel_set_profile(profile) {
+                tracing::debug!("pointer {}: accel-profile rejected: {e:?}", device.name());
+            }
+        } else {
+            tracing::debug!("pointer {}: profile {profile:?} unsupported, skipping", device.name());
         }
     } else {
-        tracing::debug!("pointer {}: profile {profile:?} unsupported, skipping", device.name());
+        tracing::debug!("pointer {}: accel config unsupported, skipping", device.name());
+    }
+
+    // Touchpad toggles (FUNC-09). `None` leaves the device default; each one
+    // is applied only where the device supports it.
+    if let Some(on) = cfg.tap {
+        if device.config_tap_finger_count() > 0 {
+            if let Err(e) = device.config_tap_set_enabled(on) {
+                tracing::debug!("pointer {}: tap rejected: {e:?}", device.name());
+            }
+        }
+    }
+    if let Some(on) = cfg.natural_scroll {
+        if device.config_scroll_has_natural_scroll() {
+            if let Err(e) = device.config_scroll_set_natural_scroll_enabled(on) {
+                tracing::debug!("pointer {}: natural-scroll rejected: {e:?}", device.name());
+            }
+        }
+    }
+    if let Some(on) = cfg.dwt {
+        if device.config_dwt_is_available() {
+            if let Err(e) = device.config_dwt_set_enabled(on) {
+                tracing::debug!("pointer {}: dwt rejected: {e:?}", device.name());
+            }
+        }
+    }
+    if let Some(method) = cfg.click_method {
+        let method = match method {
+            crate::config::ClickMethod::Clickfinger => LibinputClickMethod::Clickfinger,
+            crate::config::ClickMethod::ButtonAreas => LibinputClickMethod::ButtonAreas,
+        };
+        if device.config_click_methods().contains(&method) {
+            if let Err(e) = device.config_click_set_method(method) {
+                tracing::debug!("pointer {}: click-method rejected: {e:?}", device.name());
+            }
+        }
     }
 }
 

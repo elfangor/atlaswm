@@ -65,6 +65,11 @@ input {
     // 0.0 = default. accel-profile is "adaptive" (speed-dependent, libinput's
     // default) or "flat" (constant — no acceleration curve). Real (DRM)
     // session only: nested input arrives pre-accelerated from the host.
+    // Also (unset = the device's own default): tap #true/#false (tap-to-click),
+    // natural-scroll #true/#false, dwt #true/#false (disable-while-typing),
+    // click-method "clickfinger" (1/2/3 fingers = left/right/middle) or
+    // "button-areas" (bottom corners). e.g. for a laptop:
+    //   touchpad { tap #true; natural-scroll #true; click-method "clickfinger" }
     mouse {
         accel-speed 0.0
         accel-profile "adaptive"
@@ -370,11 +375,66 @@ pub enum AccelProfile {
 /// Pointer acceleration for one device type (`input { mouse {} touchpad {} }`).
 /// Defaults match libinput's own (speed 0.0, adaptive), so applying the
 /// compiled-in defaults to a device is a behavioural no-op.
+/// The toggles below are `None` unless set, which leaves libinput's own
+/// per-device default alone. Tap, for example, defaults off and dwt on.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct PointerConfig {
     /// libinput normalized speed: -1.0 (slowest) ..= 1.0 (fastest), 0.0 = default.
     pub accel_speed: f64,
     pub accel_profile: AccelProfile,
+    /// Tap-to-click (touchpads).
+    pub tap: Option<bool>,
+    /// Natural (reversed, "content follows fingers") scrolling.
+    pub natural_scroll: Option<bool>,
+    /// Disable-while-typing (touchpads).
+    pub dwt: Option<bool>,
+    /// How a physical click becomes a left/right/middle button (touchpads).
+    pub click_method: Option<ClickMethod>,
+}
+
+/// libinput click method: `clickfinger` (1/2/3 fingers = left/right/middle)
+/// or `button-areas` (the pad's bottom corners are the right/middle buttons).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ClickMethod {
+    Clickfinger,
+    ButtonAreas,
+}
+
+/// One `mouse {}` / `touchpad {}` block's overrides; `None` = not set here,
+/// so a later block (the user config over the defaults) only replaces what
+/// it names.
+#[derive(Debug, Clone, Copy, Default)]
+struct PointerOverrides {
+    accel_speed: Option<f64>,
+    accel_profile: Option<AccelProfile>,
+    tap: Option<bool>,
+    natural_scroll: Option<bool>,
+    dwt: Option<bool>,
+    click_method: Option<ClickMethod>,
+}
+
+impl PointerOverrides {
+    fn merged_with(self, other: Self) -> Self {
+        PointerOverrides {
+            accel_speed: other.accel_speed.or(self.accel_speed),
+            accel_profile: other.accel_profile.or(self.accel_profile),
+            tap: other.tap.or(self.tap),
+            natural_scroll: other.natural_scroll.or(self.natural_scroll),
+            dwt: other.dwt.or(self.dwt),
+            click_method: other.click_method.or(self.click_method),
+        }
+    }
+
+    fn resolve(self) -> PointerConfig {
+        PointerConfig {
+            accel_speed: self.accel_speed.unwrap_or(0.0),
+            accel_profile: self.accel_profile.unwrap_or(AccelProfile::Adaptive),
+            tap: self.tap,
+            natural_scroll: self.natural_scroll,
+            dwt: self.dwt,
+            click_method: self.click_method,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -532,10 +592,8 @@ struct ScalarOverrides {
     xkb_options: Option<String>,
     repeat_delay: Option<i32>,
     repeat_rate: Option<i32>,
-    mouse_accel_speed: Option<f64>,
-    mouse_accel_profile: Option<AccelProfile>,
-    touchpad_accel_speed: Option<f64>,
-    touchpad_accel_profile: Option<AccelProfile>,
+    mouse: PointerOverrides,
+    touchpad: PointerOverrides,
     pan_step: Option<i32>,
     gaps: Option<i32>,
     zoom_steps: Option<Vec<f32>>,
@@ -573,10 +631,8 @@ impl ScalarOverrides {
             xkb_options: None,
             repeat_delay: None,
             repeat_rate: None,
-            mouse_accel_speed: None,
-            mouse_accel_profile: None,
-            touchpad_accel_speed: None,
-            touchpad_accel_profile: None,
+            mouse: PointerOverrides::default(),
+            touchpad: PointerOverrides::default(),
             pan_step: None,
             gaps: None,
             zoom_steps: None,
@@ -615,10 +671,8 @@ impl ScalarOverrides {
             xkb_options: other.xkb_options.or(self.xkb_options),
             repeat_delay: other.repeat_delay.or(self.repeat_delay),
             repeat_rate: other.repeat_rate.or(self.repeat_rate),
-            mouse_accel_speed: other.mouse_accel_speed.or(self.mouse_accel_speed),
-            mouse_accel_profile: other.mouse_accel_profile.or(self.mouse_accel_profile),
-            touchpad_accel_speed: other.touchpad_accel_speed.or(self.touchpad_accel_speed),
-            touchpad_accel_profile: other.touchpad_accel_profile.or(self.touchpad_accel_profile),
+            mouse: self.mouse.merged_with(other.mouse),
+            touchpad: self.touchpad.merged_with(other.touchpad),
             pan_step: other.pan_step.or(self.pan_step),
             gaps: other.gaps.or(self.gaps),
             zoom_steps: other.zoom_steps.or(self.zoom_steps),
@@ -657,14 +711,8 @@ impl ScalarOverrides {
             xkb_options: self.xkb_options.unwrap_or_default(),
             repeat_delay: self.repeat_delay.unwrap_or(200),
             repeat_rate: self.repeat_rate.unwrap_or(25),
-            mouse: PointerConfig {
-                accel_speed: self.mouse_accel_speed.unwrap_or(0.0),
-                accel_profile: self.mouse_accel_profile.unwrap_or(AccelProfile::Adaptive),
-            },
-            touchpad: PointerConfig {
-                accel_speed: self.touchpad_accel_speed.unwrap_or(0.0),
-                accel_profile: self.touchpad_accel_profile.unwrap_or(AccelProfile::Adaptive),
-            },
+            mouse: self.mouse.resolve(),
+            touchpad: self.touchpad.resolve(),
             pan_step: self.pan_step.unwrap_or(200),
             gaps: self.gaps.unwrap_or(0),
             zoom_steps: self.zoom_steps.unwrap_or_else(|| vec![1.0, 0.5]),
@@ -795,16 +843,23 @@ fn no_entries(node: &kdl::KdlNode, label: &str) -> Result<(), String> {
 }
 
 /// Parse a `mouse { … }` / `touchpad { … }` pointer section inside `input`.
-/// Returns the (accel-speed, accel-profile) overrides present in the block;
-/// keys absent from the block stay `None` so merge keeps earlier values.
-fn parse_pointer_section(
-    node: &kdl::KdlNode,
-    label: &str,
-) -> Result<(Option<f64>, Option<AccelProfile>), String> {
+/// Returns the overrides present in the block; keys absent from the block
+/// stay `None` so merge keeps earlier values. Every key is accepted in both
+/// sections: libinput ignores what a device can't do (tap on a mouse), and
+/// `apply_pointer_config` checks availability per device.
+fn parse_pointer_section(node: &kdl::KdlNode, label: &str) -> Result<PointerOverrides, String> {
     no_entries(node, label)?;
     let children = node.children().ok_or_else(|| format!("{label}: expected a children block"))?;
     let mut speed = None;
     let mut profile = None;
+    let mut out = PointerOverrides::default();
+    let flag = |child: &kdl::KdlNode, key: &str| -> Result<Option<bool>, String> {
+        let key = format!("{label} {key}");
+        single_arg(child, &key)?
+            .as_bool()
+            .map(Some)
+            .ok_or_else(|| format!("{key}: expected #true or #false"))
+    };
     for child in children.nodes() {
         match child.name().value() {
             "accel-speed" => {
@@ -836,10 +891,25 @@ fn parse_pointer_section(
                     }
                 });
             }
+            "tap" => out.tap = flag(child, "tap")?,
+            "natural-scroll" => out.natural_scroll = flag(child, "natural-scroll")?,
+            "dwt" => out.dwt = flag(child, "dwt")?,
+            "click-method" => {
+                let key = format!("{label} click-method");
+                out.click_method = Some(match single_arg(child, &key)?.as_string() {
+                    Some("clickfinger") => ClickMethod::Clickfinger,
+                    Some("button-areas") => ClickMethod::ButtonAreas,
+                    _ => {
+                        return Err(format!("{key}: expected \"clickfinger\" or \"button-areas\""))
+                    }
+                });
+            }
             other => return Err(format!("{label}: unknown key {other:?}")),
         }
     }
-    Ok((speed, profile))
+    out.accel_speed = speed;
+    out.accel_profile = profile;
+    Ok(out)
 }
 
 /// Raw (pattern, action) string pairs collected from one KDL document.
@@ -921,22 +991,12 @@ fn collect(text: &str) -> Result<CollectResult, String> {
                             scalars.repeat_rate = Some(parse_non_negative("repeat-rate", val)?);
                         }
                         "mouse" => {
-                            let (speed, profile) = parse_pointer_section(child, "input mouse")?;
-                            if let Some(s) = speed {
-                                scalars.mouse_accel_speed = Some(s);
-                            }
-                            if let Some(p) = profile {
-                                scalars.mouse_accel_profile = Some(p);
-                            }
+                            let block = parse_pointer_section(child, "input mouse")?;
+                            scalars.mouse = scalars.mouse.merged_with(block);
                         }
                         "touchpad" => {
-                            let (speed, profile) = parse_pointer_section(child, "input touchpad")?;
-                            if let Some(s) = speed {
-                                scalars.touchpad_accel_speed = Some(s);
-                            }
-                            if let Some(p) = profile {
-                                scalars.touchpad_accel_profile = Some(p);
-                            }
+                            let block = parse_pointer_section(child, "input touchpad")?;
+                            scalars.touchpad = scalars.touchpad.merged_with(block);
                         }
                         other => {
                             return Err(format!("input: unknown key {other:?}"));
@@ -2621,6 +2681,43 @@ mod tests {
         // The inclusive lower bound is accepted too.
         let c = Config::parse("input { mouse { accel-speed -1 } }").unwrap();
         assert_eq!(c.mouse.accel_speed, -1.0);
+    }
+
+    #[test]
+    fn touchpad_options_parse_and_default_to_device() {
+        let c = Config::parse(
+            r#"input { touchpad { tap #true; natural-scroll #true; dwt #false; click-method "clickfinger" } }"#,
+        )
+        .unwrap();
+        assert_eq!(c.touchpad.tap, Some(true));
+        assert_eq!(c.touchpad.natural_scroll, Some(true));
+        assert_eq!(c.touchpad.dwt, Some(false));
+        assert_eq!(c.touchpad.click_method, Some(ClickMethod::Clickfinger));
+        // untouched keys keep their defaults (merge, not replace)
+        assert_eq!(c.touchpad.accel_profile, AccelProfile::Adaptive);
+        // unset = leave the libinput device default alone
+        let d = Config::default();
+        assert_eq!((d.touchpad.tap, d.touchpad.natural_scroll, d.touchpad.dwt), (None, None, None));
+        assert_eq!(d.touchpad.click_method, None);
+        assert_eq!(d.mouse.natural_scroll, None);
+        // natural-scroll is valid on a mouse too
+        let m = Config::parse("input { mouse { natural-scroll #true } }").unwrap();
+        assert_eq!(m.mouse.natural_scroll, Some(true));
+        assert_eq!(
+            Config::parse(r#"input { touchpad { click-method "button-areas" } }"#)
+                .unwrap()
+                .touchpad
+                .click_method,
+            Some(ClickMethod::ButtonAreas)
+        );
+    }
+
+    #[test]
+    fn touchpad_options_reject_bad_values() {
+        assert!(Config::parse(r#"input { touchpad { tap "yes" } }"#).is_err());
+        assert!(Config::parse("input { touchpad { natural-scroll 1 } }").is_err());
+        assert!(Config::parse(r#"input { touchpad { click-method "magic" } }"#).is_err());
+        assert!(Config::parse("input { touchpad { dwt } }").is_err()); // missing value
     }
 
     #[test]
