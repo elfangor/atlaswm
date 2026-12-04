@@ -80,9 +80,12 @@ pub enum Event {
         output: String,
         plane: u64,
     },
-    /// change: "reloaded"
+    /// change: "reloaded" | "error". On "error", `message` says why; the
+    /// previous (last-good) config stays in effect. Absent on "reloaded".
     Config {
         change: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        message: Option<String>,
     },
     /// A tag was added to or removed from a window. change: "added" |
     /// "removed" — one event per tag changed (`tag-clear` emits one
@@ -296,8 +299,12 @@ mod tests {
             r#"{"event":"window","id":3,"change":"float-on"}"#,
         );
         rt(
-            &Event::Config { change: "reloaded".into() },
+            &Event::Config { change: "reloaded".into(), message: None },
             r#"{"event":"config","change":"reloaded"}"#,
+        );
+        rt(
+            &Event::Config { change: "error".into(), message: Some("line 3: oops".into()) },
+            r#"{"event":"config","change":"error","message":"line 3: oops"}"#,
         );
         rt(
             &Event::OutputPlane { output: "HDMI-A-1".into(), plane: 2 },

@@ -224,6 +224,13 @@ pub fn init_winit(
                     } else {
                         Vec::new()
                     };
+                    // Config-error banner (FUNC-02); rides the label layer.
+                    let mut label_bufs = label_bufs;
+                    label_bufs.extend(state.config_banner_badge(
+                        size.w / scale,
+                        usable_loc.y,
+                        scale,
+                    ));
 
                     // Split the borrow: the renderer lives inside
                     // `state.backend`, the element sources (`space`,

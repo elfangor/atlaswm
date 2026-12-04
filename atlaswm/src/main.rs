@@ -87,6 +87,29 @@ fn update_activation_environment() {
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
+    // `atlaswm --check-config [path]`: validate a config (parse + XKB keymap)
+    // and exit 0/1 without starting a compositor (FUNC-02). Default path is the
+    // live config. Handy from an editor hook, or before relogging in.
+    let args: Vec<String> = std::env::args().collect();
+    if let Some(i) = args.iter().position(|a| a == "--check-config") {
+        let path =
+            args.get(i + 1).map(std::path::PathBuf::from).unwrap_or_else(config::Config::path);
+        let result = std::fs::read_to_string(&path)
+            .map_err(|e| e.to_string())
+            .and_then(|text| config::Config::parse(&text))
+            .and_then(|cfg| cfg.check_xkb());
+        return match result {
+            Ok(()) => {
+                println!("{}: ok", path.display());
+                Ok(())
+            }
+            Err(e) => {
+                eprintln!("{}: {e}", path.display());
+                std::process::exit(1);
+            }
+        };
+    }
+
     // In a real session (DRM) the display manager discards our stderr, so any
     // warning/error/panic is lost. Redirect stderr to a log file FIRST, before
     // tracing init, so it captures everything (including panics — the default
@@ -111,14 +134,21 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let display: Display<AtlasState> = Display::new()?;
 
     let (config, config_error) = config::Config::load_from(&config::Config::path());
-    if let Some(e) = &config_error {
-        tracing::error!("config error, using defaults: {e}");
-    }
+    // At startup there is no last-good config: a parse error means defaults,
+    // and a layout that won't compile means the default keymap (see the
+    // add_keyboard fallback). Either way, say so on screen (FUNC-02).
+    let startup_error = match config_error {
+        Some(e) => Some(format!("{e} (using the built-in defaults)")),
+        None => config.check_xkb().err().map(|e| format!("{e} (using the default layout)")),
+    };
 
     let mut state = AtlasState::new(&mut event_loop, display, config);
 
     let handle = event_loop.handle();
     ipc::init(&mut state, &handle);
+    if let Some(e) = startup_error {
+        state.config_failed(e);
+    }
 
     // DRM (real session) when launched from a TTY (no nesting host) or
     // forced with `--session`; winit (nested dev) otherwise.

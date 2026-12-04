@@ -1563,6 +1563,34 @@ impl Config {
     /// Never fails: a missing file is silently the defaults; a broken
     /// file is the defaults plus the error to log. The session must
     /// always come up.
+    /// Compile the configured XKB keymap (BUG-20). A misspelled layout or
+    /// variant parses fine as a string, but `add_keyboard` can't build a
+    /// keymap from it. Reload runs this so such a config is rejected
+    /// (last-good kept) instead of being accepted and then breaking the
+    /// keyboard at the next login. Kept out of `parse` because compiling a
+    /// keymap costs milliseconds and `parse` runs hundreds of times in tests.
+    pub fn check_xkb(&self) -> Result<(), String> {
+        use smithay::input::keyboard::xkb;
+        let ctx = xkb::Context::new(xkb::CONTEXT_NO_FLAGS);
+        let options = (!self.xkb_options.is_empty()).then(|| self.xkb_options.clone());
+        xkb::Keymap::new_from_names(
+            &ctx,
+            "",
+            "",
+            &self.xkb_layout,
+            &self.xkb_variant,
+            options,
+            xkb::COMPILE_NO_FLAGS,
+        )
+        .map(|_| ())
+        .ok_or_else(|| {
+            format!(
+                "input: xkb-layout {:?} / xkb-variant {:?} doesn't compile to a keymap",
+                self.xkb_layout, self.xkb_variant
+            )
+        })
+    }
+
     pub fn load_from(path: &std::path::Path) -> (Config, Option<String>) {
         match std::fs::read_to_string(path) {
             Err(_) => (Config::default(), None),
@@ -2681,6 +2709,19 @@ mod tests {
         // The inclusive lower bound is accepted too.
         let c = Config::parse("input { mouse { accel-speed -1 } }").unwrap();
         assert_eq!(c.mouse.accel_speed, -1.0);
+    }
+
+    #[test]
+    fn xkb_check_catches_layouts_that_dont_compile() {
+        // BUG-20: these parse fine but would panic add_keyboard at login.
+        assert!(Config::default().check_xkb().is_ok());
+        let ok = Config::parse(r#"input { xkb-layout "fr"; xkb-variant "azerty" }"#).unwrap();
+        assert!(ok.check_xkb().is_ok());
+        let bad_layout = Config::parse(r#"input { xkb-layout "frr" }"#).unwrap();
+        assert!(bad_layout.check_xkb().is_err());
+        let bad_variant =
+            Config::parse(r#"input { xkb-layout "fr"; xkb-variant "bogus" }"#).unwrap();
+        assert!(bad_variant.check_xkb().is_err());
     }
 
     #[test]
