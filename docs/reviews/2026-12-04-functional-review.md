@@ -100,7 +100,7 @@ These answer the reviewer's "Questions for the owner" section.
 | FUNC-01 | Run outputs at their real refresh rate (mode selection) | S | ◐ on local master 2026-12-04, awaiting TTY batch test (testing-checklist §0) |
 | FUNC-02 | Visible config errors; validate before applying (closes BUG-20's root) | S–M | ◐ on local master 2026-12-04, awaiting TTY batch test (testing-checklist §0) |
 | FUNC-03 | Dialogs, transients, fixed-size windows float | S | ◐ on local master 2026-12-04, awaiting TTY batch test (testing-checklist §0) |
-| FUNC-04 | Honour xdg-activation (token-validated) + urgency model | M | ☐ todo |
+| FUNC-04 | Honour xdg-activation (token-validated) + urgency model | M | ◐ on HELD branch feat/activation-urgency (bfaaeb4, gate green), merge after the batch TTY test; X11 urgency hint + overview tint todo |
 | FUNC-05 | Output addressing + window-to-output/plane | S–M | ◐ on local master 2026-12-04, awaiting TTY batch test (testing-checklist §0) (mirroring kept) |
 | FUNC-06 | Orientation: minimap OSD, plane names, edge hints | M | ☐ todo |
 | FUNC-07 | Physical-key (keycode) binds — before the keybind redesign | S–M | ☐ todo |
