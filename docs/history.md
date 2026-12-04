@@ -8,6 +8,46 @@ Status note: items are recorded here once shipped. atlaswm is **validated
 through daily use**, not per-item checklists — so "shipped" here does not imply
 a formal acceptance pass.
 
+## 2026-12-04 — held items promoted by the daily-use time-box
+Shipped June–July and held as "pending validation". They were promoted under the
+time-box rule (about 2 weeks of daily use with no regression reported). Ship dates
+are in brackets.
+- **XWayland input positioning** [06-24] — X11 windows are configured at their
+  output-local position, not their unbounded plane position, so the fixed
+  1920×1080 X screen can reach them. Includes the fullscreen screen-space
+  hit-test. `52b9a77..262a79c`, `5e65447`. `…/2026-06-24-xwayland-input-positioning*`
+- **XWayland globally-active keyboard focus** [07-01] — keyboard focus is now a
+  `KeyboardFocusTarget` enum, so X11 windows are focused as an `X11Surface` and
+  get `WM_TAKE_FOCUS`. Before this, PoE2 got the mouse but no keyboard. `d6621a0`
+- **Output logical position** [07-01] — each output advertises its `global_pos`
+  as its xdg-output logical position, which fixes `grim -g "$(slurp)"` across
+  two monitors. `Space` mapping is untouched. `f3c41f6`
+- **Tiled states honor slot size** [07-01] — tiled toplevels get
+  `Tiled{Left,Right,Top,Bottom}`, so self-sizing clients such as Firefox
+  restoring a session fill their slot. `eeeb7a0`
+- **Review fixes 07-02** — client connect/dispatch failures no longer panic;
+  the last good config is kept on any read error; zombies are reaped; `DISPLAY`
+  is passed via `Command::env`; IPC logs why it drops a client; docs for the
+  trust model and the panic policy; `none` unbind verb. `3e946e2..a3f334b`
+- **Critical review fixes 07-04** — BUG-01..08 from
+  `docs/reviews/2026-07-04-repo-review.md`:
+  - lock focus escape;
+  - stale-`PlaneId` crash;
+  - hotplug global leak and atomic bring-up;
+  - scratchpads dismissed on output cross (design choice: dismiss on cross,
+    not home-plane tracking);
+  - lock surface sized logically.
+
+  `99a6ddc`, `14c0794`, `96c7b16`
+- **Review + perf batch 07-15** — SMELL-A refactor, PERF-01/02/03/05/06/14,
+  BUG-09/11..19. See `docs/reviews/2026-07-15-*`. `df0b7ed..0b672b3`
+- **Pointer acceleration config** [07-06] — `input { mouse {} touchpad {} }`
+  `accel-speed`/`accel-profile`, applied at device add and on live reload.
+  `1f4c183..c4c4a8e`. `…/2026-07-06-pointer-accel-config*`
+
+Still held: HiDPI output scale (never exercised), the Quickshell bar (not in
+use), and the 2026-11-30 upgrade batch (less than 2 weeks old).
+
 ## 2026-07-10
 - **Lock × popup-grab fix** — popup grabs introduced a lock regression:
   smithay's `PopupKeyboardGrab` ignores `set_focus` while active, so locking

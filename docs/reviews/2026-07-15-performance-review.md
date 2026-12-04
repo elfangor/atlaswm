@@ -31,9 +31,9 @@ regimes**, not the idle baseline:
 
 | ID | Sev | Area | Item | Status |
 |----|-----|------|------|--------|
-| PERF-01 | 🟡 med | scheduling | Any animation re-renders **every** output every frame, not just the animating one | ✅ fixed 2026-07-15 (pending live check) |
+| PERF-01 | 🟡 med | scheduling | Any animation re-renders **every** output every frame, not just the animating one | ✅ fixed 2026-07-15 (validated by daily-use time-box 2026-12-04) |
 | PERF-02 | 🟡 low | render/frame | O(on-screen × total-windows) window→id lookup in the size/open-anim render path | ✅ fixed 2026-07-15 |
-| PERF-03 | 🟡 med | render/frame | Divergent-output decoration + window clones recomputed every frame (no cache) | ✅ fixed 2026-07-16 (pending live check) |
+| PERF-03 | 🟡 med | render/frame | Divergent-output decoration + window clones recomputed every frame (no cache) | ✅ fixed 2026-07-16 (validated by daily-use time-box 2026-12-04) |
 | PERF-04 | 🟡 low | render/frame | Linear `window_for()` scans in per-frame animation helpers | ✅ fixed 2026-07-16 |
 | PERF-05 | 🟡 low | sync_layout | Float z-order pass re-walks the whole layout instead of reusing placements | ✅ fixed 2026-07-15 |
 | PERF-06 | 🟡 low | sync_layout | `reconfigure_x11_positions` recomputes full placements once per X11 window (O(x·n)) | ✅ fixed 2026-07-15 |
