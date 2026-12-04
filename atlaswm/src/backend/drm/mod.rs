@@ -1606,6 +1606,9 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
     } else {
         Vec::new()
     };
+    // Config-error banner (FUNC-02), on every output; rides the label layer.
+    let mut label_bufs = label_bufs;
+    label_bufs.extend(state.config_banner_badge(logical_size.w, usable_loc.y, scale));
 
     // Resize-target highlight (active output only): owned Vec computed before
     // the &mut backend borrow. Never shown on a divergent output.

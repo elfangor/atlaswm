@@ -3,9 +3,13 @@
 atlaswm reads `$XDG_CONFIG_HOME/atlaswm/config.kdl` (i.e.
 `~/.config/atlaswm/config.kdl`). The file is [KDL](https://kdl.dev); it is
 **live-reloaded** within a second of saving, and a parse error never takes
-the session down — the last good config keeps running and the error is
-logged. Your file only needs the keys you want to change; everything else
-falls back to the compiled-in defaults.
+the session down — the last good config keeps running, and the error shows
+for 10 s in a red banner at the top of the screen (plus the log and an IPC
+`config`/`error` event). A misspelled `xkb-layout`/`xkb-variant` counts as an
+error. Check a file without applying it: `atlaswm --check-config [path]`.
+
+Your file only needs the keys you want to change; everything else falls back
+to the compiled-in defaults.
 
 The block below **is** the compiled-in default (`DEFAULT_CONFIG`), reproduced
 verbatim. A unit test (`config_reference_doc_matches_default_config`) asserts

@@ -372,6 +372,10 @@ pub struct AtlasState {
     /// Loaded label font (jump-to-window overlay), built from `config.font` at
     /// startup and rebuilt on live reload when the configured path changes.
     pub font: crate::text::FontRenderer,
+    /// A config error to show on screen (FUNC-02): the message and when it
+    /// expires (relative to `start_time`). Set by `config_failed`, cleared by
+    /// the next good reload or by the 1 Hz tick once expired.
+    pub config_banner: Option<(String, std::time::Duration)>,
     /// In-progress overview drag (M4d-2): the hit captured at press, used
     /// to decide click-vs-move at release. `None` = no drag in flight.
     pub overview_drag: Option<OverviewDrag>,
@@ -492,6 +496,22 @@ pub struct AtlasState {
 
 /// A plane's placed windows (gap-inset) plus the decoration strip buffers
 /// (gapped tab strips + border rects), as returned by [`decorate`].
+/// How long a config-error banner stays up (unless a good reload clears it).
+const CONFIG_BANNER_SECS: u64 = 10;
+/// The banner is one line; longer messages are cut with an ellipsis.
+const BANNER_MAX_CHARS: usize = 140;
+
+/// The banner's single line of text for a config error message.
+fn banner_text(message: &str) -> String {
+    let line = format!("config error: {}", message.replace('\n', " / "));
+    if line.chars().count() <= BANNER_MAX_CHARS {
+        return line;
+    }
+    let mut cut: String = line.chars().take(BANNER_MAX_CHARS - 1).collect();
+    cut.push('…');
+    cut
+}
+
 /// Reorder a plane's placements into front-to-back draw order for the
 /// divergent-output render (BUG-62, TECH-04 step 2), matching the stacking
 /// the active output's Space path ends up with:
@@ -672,7 +692,14 @@ impl AtlasState {
             },
             ..Default::default()
         };
-        seat.add_keyboard(xkb, config.repeat_delay, config.repeat_rate).unwrap();
+        // A layout that doesn't compile must not take the login down (BUG-20):
+        // fall back to the default keymap. `main` reports it on screen via
+        // `Config::check_xkb` / `config_failed`.
+        if let Err(e) = seat.add_keyboard(xkb, config.repeat_delay, config.repeat_rate) {
+            tracing::error!("configured xkb keymap failed ({e:?}); using the default layout");
+            seat.add_keyboard(Default::default(), config.repeat_delay, config.repeat_rate)
+                .expect("the default xkb keymap must compile");
+        }
         seat.add_pointer();
         // Touchscreen: advertise wl_touch so clients see the capability and
         // touch events route (Phase 1: touch acts as a first-class pointer).
@@ -776,6 +803,7 @@ impl AtlasState {
             cursor_status: smithay::input::pointer::CursorImageStatus::default_named(),
             cursor: None,
             font,
+            config_banner: None,
             overview_drag: None,
             windows: Vec::new(),
             windows_by_id: std::collections::HashMap::new(),
@@ -3494,7 +3522,7 @@ impl AtlasState {
             }
         }
         self.trace.log("config reloaded");
-        self.ipc.emit(&atlas_ipc::Event::Config { change: "reloaded".into() });
+        self.ipc.emit(&atlas_ipc::Event::Config { change: "reloaded".into(), message: None });
         if self.active_submap.is_some() {
             self.trace.log("submap exit (config reload)");
             self.ipc.emit(&atlas_ipc::Event::Submap { state: "exit".into(), name: None });
@@ -3535,6 +3563,7 @@ impl AtlasState {
     /// 1 Hz poll: reload the config when the file's mtime changes.
     /// A broken *or unreadable* file keeps the last good config (and logs why).
     pub fn maybe_reload_config(&mut self) {
+        self.expire_config_banner();
         let path = crate::config::Config::path();
         let mtime = std::fs::metadata(&path).and_then(|m| m.modified()).ok();
         if mtime == self.config_mtime {
@@ -3548,18 +3577,71 @@ impl AtlasState {
             // genuine delete land here too. A user who wants defaults truncates
             // the file to empty (which reads fine and parses to defaults), so
             // there's no behaviour worth the extra "missing => defaults" branch.
+            // Logged only (no banner): the transient rename case is routine.
             Err(e) => {
                 tracing::error!("config unreadable, keeping the previous one: {e}");
                 self.trace.log(&format!("config unreadable, kept last-good: {e}"));
             }
-            Ok(text) => match crate::config::Config::parse(&text) {
-                Ok(cfg) => self.apply_config(cfg),
-                Err(e) => {
-                    tracing::error!("config error, keeping the previous one: {e}");
-                    self.trace.log(&format!("config error, kept last-good: {e}"));
+            Ok(text) => match crate::config::Config::parse(&text)
+                .and_then(|cfg| cfg.check_xkb().map(|()| cfg))
+            {
+                Ok(cfg) => {
+                    if self.config_banner.take().is_some() {
+                        self.schedule_render();
+                    }
+                    self.apply_config(cfg);
                 }
+                Err(e) => self.config_failed(format!("{e} (keeping the previous config)")),
             },
         }
+    }
+
+    /// Report a config error everywhere the user might look (FUNC-02): the
+    /// log, the action trace, an IPC `config`/`error` event (for the bar) and
+    /// a banner on screen for `CONFIG_BANNER_SECS`.
+    pub fn config_failed(&mut self, message: String) {
+        tracing::error!("config error: {message}");
+        self.trace.log(&format!("config error: {message}"));
+        self.ipc.emit(&atlas_ipc::Event::Config {
+            change: "error".into(),
+            message: Some(message.clone()),
+        });
+        let until = self.start_time.elapsed() + std::time::Duration::from_secs(CONFIG_BANNER_SECS);
+        self.config_banner = Some((message, until));
+        self.schedule_render();
+    }
+
+    /// Drop the config-error banner once it has expired (called from the 1 Hz
+    /// tick; rendering is on-demand, so the clear needs its own repaint).
+    fn expire_config_banner(&mut self) {
+        let now = self.start_time.elapsed();
+        if self.config_banner.as_ref().is_some_and(|(_, until)| now >= *until) {
+            self.config_banner = None;
+            self.schedule_render();
+        }
+    }
+
+    /// The config-error banner as a screen-space badge for one output, or
+    /// `None` when there is nothing to show (or the session is locked). Centred
+    /// at the top of the usable area. `logical_w` / `usable_y` are logical
+    /// px; the badge position is physical.
+    pub fn config_banner_badge(
+        &mut self,
+        logical_w: i32,
+        usable_y: i32,
+        scale: i32,
+    ) -> Option<crate::render::LabelBadge> {
+        if self.locked {
+            return None;
+        }
+        let (message, _) = self.config_banner.as_ref()?;
+        let text = banner_text(message);
+        let px = (self.config.label_size as u32).clamp(12, 20);
+        let (buf, w, _) =
+            self.font.render_label(&text, px, [255, 255, 255, 255], [160, 24, 24, 235]);
+        let x = ((logical_w * scale - w) / 2).max(0);
+        let y = (usable_y + 8) * scale;
+        Some((buf, (x, y).into()))
     }
 
     /// 1 Hz tick: drop idle-inhibitor surfaces whose owning client has died.
@@ -4033,6 +4115,15 @@ pub enum InsertMode {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn banner_text_is_one_bounded_line() {
+        assert_eq!(banner_text("bad key"), "config error: bad key");
+        assert_eq!(banner_text("a\nb"), "config error: a / b");
+        let long = banner_text(&"é".repeat(500));
+        assert_eq!(long.chars().count(), BANNER_MAX_CHARS);
+        assert!(long.ends_with('…'));
+    }
 
     #[test]
     fn divergent_planes_stack_like_the_space() {
