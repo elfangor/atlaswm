@@ -303,14 +303,9 @@ impl World {
             }
             Op::Remove(k) => {
                 let Some(x) = pick(&live[c], k) else { return Ok(()) };
-                // BUG-42 (b): closing the active group's last tiled window
-                // promotes the next group, whose focus overwrites a float's.
-                let bug42b = known.invariants.bug42
-                    && before.is_some_and(|f| l.is_floating(f))
-                    && l.active_group_window_ids() == [x];
                 l.remove_window(x);
                 live[c].remove(&x);
-                if before.is_some() && before != Some(x) && l.focused() != before && !bug42b {
+                if before.is_some() && before != Some(x) && l.focused() != before {
                     return Err(format!(
                         "removing unfocused window {} moved focus {before:?} -> {:?}",
                         x.raw(),
@@ -564,10 +559,6 @@ mod open_bugs {
     const FLOAT: Rect = Rect { x: 0, y: 0, w: 300, h: 200 };
     const FAR: Point = Point { x: 5000, y: 0 };
 
-    fn strict_42() -> Known {
-        Known { invariants: KnownBugs { bug42: false, ..KnownBugs::OPEN }, ..OPEN }
-    }
-
     #[test]
     fn bug24_set_focus_into_an_inactive_group() {
         // Fixed 2026-12-04: a; a new group b makes a's group inactive;
@@ -587,27 +578,24 @@ mod open_bugs {
     }
 
     #[test]
-    #[ignore = "BUG-42 (open): focus lost when the last tiled window closes"]
     fn bug42_closing_the_last_tiled_window_leaves_no_focus() {
         // [a] + float f, focus a, close a: focus is None, not f.
-        replay(&[Insert, InsertFloat(FLOAT), SetFocus(0), Remove(0)], strict_42());
+        replay(&[Insert, InsertFloat(FLOAT), SetFocus(0), Remove(0)], OPEN);
     }
 
     #[test]
-    #[ignore = "BUG-42 (open): detach_active_group leaves floats unfocused"]
     fn bug42_moving_the_group_away_leaves_no_focus() {
         // Same symptom through `detach_active_group` (layout.rs sets focus
         // to None): [a] + float f, focus a, group-to-plane: plane 0 keeps f
         // with focus None.
-        replay(&[Insert, InsertFloat(FLOAT), SetFocus(0), GroupToPlane], strict_42());
+        replay(&[Insert, InsertFloat(FLOAT), SetFocus(0), GroupToPlane], OPEN);
     }
 
     #[test]
-    #[ignore = "BUG-42 (open): promoting a group steals focus from a float"]
     fn bug42_closing_a_groups_last_window_steals_float_focus() {
         // a; new group b; float f (focused); close b: a's group is promoted
         // and its remembered focus overwrites f.
-        replay(&[Insert, AddGroup(FAR), InsertFloat(FLOAT), Remove(1)], strict_42());
+        replay(&[Insert, AddGroup(FAR), InsertFloat(FLOAT), Remove(1)], OPEN);
     }
 
     #[test]
@@ -616,7 +604,7 @@ mod open_bugs {
         // height-set:0.01 on 720 px = a 7-px row; 8 stacked cells -> 0-px cells.
         let mut ops = vec![Insert, HeightRatio(0.01)];
         ops.extend([Below; 7]);
-        let known = Known { invariants: KnownBugs { bug46: false, ..KnownBugs::OPEN }, ..OPEN };
+        let known = Known { invariants: KnownBugs { bug46: false }, ..OPEN };
         replay(&ops, known);
     }
 }

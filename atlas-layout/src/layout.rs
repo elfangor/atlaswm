@@ -291,12 +291,16 @@ impl Layout {
             rows: std::mem::take(&mut self.rows),
             focus: self.focus,
         };
+        // Focus stays on a focused float; otherwise it goes to the promoted
+        // group's, or to the topmost float when no group remains (BUG-42).
+        let float_focus = self.float_focus();
         if !self.others.is_empty() {
             let g = self.others.remove(0);
             self.load_group(g);
         } else {
             self.focus = None;
         }
+        self.focus = float_focus.or(self.focus).or_else(|| self.topmost_float());
         Some(DetachedGroup(leaving))
     }
 
@@ -683,14 +687,30 @@ impl Layout {
                 .and_then(|row| row.columns.get(c.min(row.columns.len().saturating_sub(1))))
                 .and_then(|col| col.cells.get(i.min(col.cells.len().saturating_sub(1))))
                 .map(|c| c.node.visible())
-                .or_else(|| self.window_at_clamped(r, c, i));
+                .or_else(|| self.window_at_clamped(r, c, i))
+                // The last tiled window closed under a float (BUG-42).
+                .or_else(|| self.topmost_float());
         }
         // If the active group just emptied but other groups remain, promote one
-        // so the plane isn't "empty" while a group still exists.
+        // so the plane isn't "empty" while a group still exists. A focused float
+        // keeps focus (BUG-42): the promoted group's remembered focus mustn't
+        // steal it.
         if self.rows.is_empty() && !self.others.is_empty() {
+            let float_focus = self.float_focus();
             let g = self.others.remove(0);
             self.load_group(g);
+            self.focus = float_focus.or(self.focus);
         }
+    }
+
+    /// The focused window if it is a float.
+    fn float_focus(&self) -> Option<WindowId> {
+        self.focus.filter(|f| self.is_floating(*f))
+    }
+
+    /// The float drawn on top (last in stacking order), if any.
+    fn topmost_float(&self) -> Option<WindowId> {
+        self.floating.last().map(|(w, _)| *w)
     }
 
     /// Make `g` the active group, restoring its remembered focus (or the first
