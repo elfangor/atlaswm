@@ -49,7 +49,7 @@ Plus a process gap: **nothing enforces the quality gate** (PROC-01).
 | BUG-21 | 🟡 med | xwayland/grabs | X11 CSD move/resize grab **never ends** (X11 button no. vs evdev code) + no lock/grab guards | ☐ todo |
 | BUG-22 | 🟡 med | input/layer-shell | Layer surfaces lose keyboard focus: clicks focus window below; `sync_layout` steals Exclusive focus; OnDemand never focusable | ☐ todo |
 | BUG-23 | 🟡 med | input | Pointer focus never re-hit-tested after pan/zoom/plane switch → stationary click hits invisible window | ☐ todo |
-| BUG-24 | 🟡 med | layout/groups | Click / `focus-window` on a window in an inactive group doesn't focus it | ☐ todo |
+| BUG-24 | 🟡 med | layout/groups | Click / `focus-window` on a window in an inactive group doesn't focus it | ✅ fixed 2026-12-04 on local master (set_focus promotes the group; fuzz-guarded), pending daily use |
 | BUG-25 | 🟡 med | overview | Overview hit-test grid ≠ drawn grid whenever a bar reserves an exclusive zone | ☐ todo |
 | BUG-26 | 🟡 med | drm/hotplug | Unplugging the active monitor changes plane without dismissing summon (BUG-06 third path) | ☐ todo |
 | BUG-27 | 🟡 med | state | Summoned/gathered windows treated as on their home plane → broken fullscreen + X11 input | ☐ todo |
@@ -67,7 +67,7 @@ Plus a process gap: **nothing enforces the quality gate** (PROC-01).
 | BUG-39 | 🟡 low-med | input/multi-mon | Cursor can enter dead zones of the output bounding box; negative positions unreachable | ☐ todo |
 | BUG-40 | 🟡 low-med | layout/groups | Float re-tile ignores `active_origin` → lands at end of last row in non-origin groups | ☐ todo |
 | BUG-41 | 🟡 low-med | xdg popups | Popup unconstrain rect ignores exclusive zone and zoom | ☐ todo |
-| BUG-42 | 🟢 low | layout/state | Focus lost / stolen from a float when the last tiled window closes | ☐ todo |
+| BUG-42 | 🟢 low | layout/state | Focus lost / stolen from a float when the last tiled window closes | ✅ fixed 2026-12-04 on local master (all 3 paths incl. detach; fuzz-guarded), pending daily use |
 | BUG-43 | 🟢 low | state | Windows leaving the Space keep `Activated` (hidden tabs, other-plane windows) | ☐ todo |
 | BUG-44 | 🟢 low | contrib/session | Session restore uses `PlaneId` as pool index; window order is map order | ☐ todo |
 | BUG-45 | 🟢 low | contrib/session | Auto-save can overwrite a good snapshot with empty/partial one | ☐ todo |
