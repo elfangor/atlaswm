@@ -1,6 +1,8 @@
 //! Pure layout core for atlaswm. No Wayland or Smithay dependencies.
 
 pub mod anim;
+#[cfg(test)]
+mod fuzz;
 pub mod geometry;
 #[cfg(any(test, debug_assertions))]
 mod invariants;
