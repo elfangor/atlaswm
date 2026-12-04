@@ -86,6 +86,17 @@ animations {
     curve "ease-out-cubic"
 }
 
+// Touchpad gestures (DRM session): finger counts, 0 disables one. A swipe
+// with pan-fingers pans the canvas (content follows the fingers); with
+// switch-fingers, left/right switches plane and up/down opens/closes the
+// overview; a pinch with zoom-fingers zooms around the pointer. Two-finger
+// scroll and pinch always go to the app. Mod + two-finger scroll zooms too.
+gestures {
+    pan-fingers 3
+    switch-fingers 4
+    zoom-fingers 3
+}
+
 // Layout: the smallest row height / column width (px) that resizing and the
 // ratio verbs (column-width-set, row-height-set, …) will leave. At least 20.
 layout {

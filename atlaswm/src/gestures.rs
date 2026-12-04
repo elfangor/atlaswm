@@ -1,0 +1,149 @@
+//! Touchpad gestures (FUNC-09): which multi-finger swipes and pinches the
+//! compositor keeps, and what they do. Pure; the input path feeds libinput
+//! gesture events through it and applies the result to the viewport.
+//!
+//! Defaults (owner decision 2026-12-04): 3-finger swipe pans the canvas 1:1,
+//! 4-finger swipe left/right switches plane and up/down toggles the
+//! overview, 3-finger pinch zooms around the pointer. Two fingers always
+//! belong to the client (scroll, pinch-zoom in Firefox, …), as does any
+//! gesture the config doesn't claim.
+
+/// Finger counts per gesture (`gestures { … }`); 0 disables that gesture.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct GestureConfig {
+    pub pan_fingers: u32,
+    pub switch_fingers: u32,
+    pub zoom_fingers: u32,
+}
+
+impl Default for GestureConfig {
+    fn default() -> Self {
+        GestureConfig { pan_fingers: 3, switch_fingers: 4, zoom_fingers: 3 }
+    }
+}
+
+/// What an in-progress gesture is doing, decided when it begins.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum GestureMode {
+    /// Pan the viewport by each update's delta (content follows fingers).
+    Pan,
+    /// Accumulate the swipe; decide plane/overview on release.
+    Switch { dx: f64, dy: f64 },
+    /// Zoom: `start` is the zoom when the pinch began (updates carry a
+    /// cumulative scale).
+    Zoom { start: f32 },
+    /// Not ours: forward to the client under the pointer.
+    Forward,
+}
+
+/// Classify a swipe by its finger count.
+pub fn classify_swipe(fingers: u32, cfg: GestureConfig) -> GestureMode {
+    if fingers < 3 {
+        GestureMode::Forward
+    } else if fingers == cfg.pan_fingers {
+        GestureMode::Pan
+    } else if fingers == cfg.switch_fingers {
+        GestureMode::Switch { dx: 0.0, dy: 0.0 }
+    } else {
+        GestureMode::Forward
+    }
+}
+
+/// Classify a pinch by its finger count. `zoom` is the current zoom.
+pub fn classify_pinch(fingers: u32, cfg: GestureConfig, zoom: f32) -> GestureMode {
+    if fingers >= 3 && fingers == cfg.zoom_fingers {
+        GestureMode::Zoom { start: zoom }
+    } else {
+        GestureMode::Forward
+    }
+}
+
+/// What a finished switch swipe does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SwitchOutcome {
+    PlaneNext,
+    PlanePrev,
+    OverviewOn,
+    OverviewOff,
+    /// Too short, or cancelled: nothing.
+    Nothing,
+}
+
+/// The swipe must travel this far (touchpad units ≈ px) to count.
+pub const SWITCH_THRESHOLD: f64 = 100.0;
+
+/// Decide a switch swipe from its accumulated delta. Swiping left brings the
+/// next plane in from the right (like scrolling content); up opens the
+/// overview, down closes it.
+pub fn switch_outcome(dx: f64, dy: f64, cancelled: bool) -> SwitchOutcome {
+    if cancelled || dx.abs().max(dy.abs()) < SWITCH_THRESHOLD {
+        return SwitchOutcome::Nothing;
+    }
+    match (dx.abs() >= dy.abs(), dx < 0.0, dy < 0.0) {
+        (true, true, _) => SwitchOutcome::PlaneNext,
+        (true, false, _) => SwitchOutcome::PlanePrev,
+        (false, _, true) => SwitchOutcome::OverviewOn,
+        (false, _, false) => SwitchOutcome::OverviewOff,
+    }
+}
+
+/// Continuous zoom for Mod + touchpad scroll (BUG-33: each scroll event used
+/// to step the whole zoom ladder). Scrolling down (positive) zooms out.
+pub fn smooth_zoom(current: f32, scroll: f64) -> f32 {
+    /// Zoom change per scroll unit (exponential, so in and out are symmetric).
+    const RATE: f64 = 0.004;
+    ((current as f64) * (-scroll * RATE).exp()).clamp(0.01, 1.0) as f32
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn swipes_are_claimed_by_finger_count() {
+        let cfg = GestureConfig::default();
+        assert_eq!(classify_swipe(3, cfg), GestureMode::Pan);
+        assert_eq!(classify_swipe(4, cfg), GestureMode::Switch { dx: 0.0, dy: 0.0 });
+        assert_eq!(classify_swipe(2, cfg), GestureMode::Forward); // two fingers: the client's
+        assert_eq!(classify_swipe(5, cfg), GestureMode::Forward);
+    }
+
+    #[test]
+    fn pinches_zoom_only_with_the_zoom_finger_count() {
+        let cfg = GestureConfig::default();
+        assert_eq!(classify_pinch(3, cfg, 0.5), GestureMode::Zoom { start: 0.5 });
+        assert_eq!(classify_pinch(2, cfg, 0.5), GestureMode::Forward); // Firefox pinch
+        assert_eq!(classify_pinch(4, cfg, 0.5), GestureMode::Forward);
+    }
+
+    #[test]
+    fn zero_disables_a_gesture_and_two_fingers_stay_with_the_client() {
+        let cfg = GestureConfig { pan_fingers: 0, switch_fingers: 4, zoom_fingers: 0 };
+        assert_eq!(classify_swipe(3, cfg), GestureMode::Forward);
+        assert_eq!(classify_pinch(3, cfg, 1.0), GestureMode::Forward);
+        // even if configured to 2, two-finger gestures are never taken
+        let cfg = GestureConfig { pan_fingers: 2, switch_fingers: 2, zoom_fingers: 2 };
+        assert_eq!(classify_swipe(2, cfg), GestureMode::Forward);
+        assert_eq!(classify_pinch(2, cfg, 1.0), GestureMode::Forward);
+    }
+
+    #[test]
+    fn switch_swipes_decide_on_release() {
+        assert_eq!(switch_outcome(-150.0, 10.0, false), SwitchOutcome::PlaneNext);
+        assert_eq!(switch_outcome(150.0, -10.0, false), SwitchOutcome::PlanePrev);
+        assert_eq!(switch_outcome(5.0, -150.0, false), SwitchOutcome::OverviewOn);
+        assert_eq!(switch_outcome(5.0, 150.0, false), SwitchOutcome::OverviewOff);
+        assert_eq!(switch_outcome(-50.0, 20.0, false), SwitchOutcome::Nothing); // too short
+        assert_eq!(switch_outcome(-150.0, 0.0, true), SwitchOutcome::Nothing); // cancelled
+    }
+
+    #[test]
+    fn smooth_zoom_is_continuous_and_clamped() {
+        let out = smooth_zoom(1.0, 10.0);
+        assert!(out < 1.0 && out > 0.9, "a little scroll zooms out a little: {out}");
+        let back = smooth_zoom(out, -10.0);
+        assert!((back - 1.0).abs() < 1e-4, "symmetric: {back}");
+        assert_eq!(smooth_zoom(1.0, -500.0), 1.0); // never past 100%
+        assert!(smooth_zoom(0.02, 5000.0) >= 0.01);
+    }
+}

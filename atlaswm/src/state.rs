@@ -394,6 +394,14 @@ pub struct AtlasState {
     pub cheatsheet: bool,
     /// Recently focused windows, most recent first (`window-jump-recent`).
     pub recent: Vec<WindowId>,
+    /// The touchpad gesture in progress and what it does (FUNC-09), decided at
+    /// its begin event; `None` between gestures.
+    pub gesture: Option<crate::gestures::GestureMode>,
+    /// Sub-pixel remainder of a gesture pan, so slow swipes don't lose motion.
+    pub gesture_rem: (f64, f64),
+    /// zwp_pointer_gestures_v1: unclaimed gestures (two-finger pinch, …) are
+    /// forwarded to the client under the pointer.
+    pub pointer_gestures_state: smithay::wayland::pointer_gestures::PointerGesturesState,
     /// Windows that asked for attention (FUNC-04: a bell, a stale or foreign
     /// activation request), oldest first. Cleared on focus or close. Drawn
     /// with `border-urgent`; `focus-urgent` jumps to the oldest.
@@ -684,6 +692,10 @@ impl AtlasState {
         let relative_pointer_state = RelativePointerManagerState::new::<Self>(&dh);
         // zwp_pointer_constraints_v1: pointer-lock (mouse-look) + confine for games.
         let pointer_constraints = PointerConstraintsState::new::<Self>(&dh);
+        // zwp_pointer_gestures_v1: lets clients receive the touchpad gestures
+        // the compositor doesn't claim (FUNC-09).
+        let pointer_gestures_state =
+            smithay::wayland::pointer_gestures::PointerGesturesState::new::<Self>(&dh);
         // ext-session-lock-v1: secure screen lock (swaylock/hyprlock/gtklock).
         // No client filter for now (matches wlroots); a security-context filter
         // can restrict it later.
@@ -841,6 +853,9 @@ impl AtlasState {
             key_prompt: None,
             cheatsheet: false,
             recent: Vec::new(),
+            gesture: None,
+            gesture_rem: (0.0, 0.0),
+            pointer_gestures_state,
             urgent: Vec::new(),
             overview_drag: None,
             windows: Vec::new(),
