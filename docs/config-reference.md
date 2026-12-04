@@ -86,6 +86,15 @@ animations {
     curve "ease-out-cubic"
 }
 
+// Orientation on the infinite plane: a small corner minimap (windows + your
+// view) appears for a second whenever the view moves ("off" disables it;
+// minimap-toggle pins it), and edge hints count windows off-screen in each
+// direction ("< 3"). Neither shows over a fullscreen window.
+orientation {
+    minimap "transient"
+    edge-hints #true
+}
+
 // Touchpad gestures (DRM session): finger counts, 0 disables one. A swipe
 // with pan-fingers pans the canvas (content follows the fingers); with
 // switch-fingers, left/right switches plane and up/down opens/closes the
