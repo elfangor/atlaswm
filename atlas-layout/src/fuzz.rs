@@ -182,13 +182,11 @@ fn gen_ops(seed: u64, n: usize) -> Vec<Op> {
 #[derive(Debug, Clone, Copy)]
 struct Known {
     invariants: KnownBugs,
-    /// BUG-24: `set_focus` ignores a window in an inactive group.
-    bug24: bool,
     /// BUG-40: a re-tiled float ignores the active group's origin.
     bug40: bool,
 }
 
-const OPEN: Known = Known { invariants: KnownBugs::OPEN, bug24: true, bug40: true };
+const OPEN: Known = Known { invariants: KnownBugs::OPEN, bug40: true };
 
 /// The planes plus the shell's view of them.
 struct World {
@@ -329,9 +327,8 @@ impl World {
             Op::SetFocus(k) => {
                 let Some(x) = pick(&live[c], k) else { return Ok(()) };
                 // BUG-24: set_focus only searches the active group.
-                let bug24 = known.bug24 && !l.is_floating(x) && l.find(x).is_none();
                 l.set_focus(x);
-                if l.focused() != Some(x) && !bug24 {
+                if l.focused() != Some(x) {
                     return Err(format!("set_focus({}) left focus at {:?}", x.raw(), l.focused()));
                 }
             }
@@ -572,10 +569,10 @@ mod open_bugs {
     }
 
     #[test]
-    #[ignore = "BUG-24 (open): set_focus ignores windows in inactive groups"]
     fn bug24_set_focus_into_an_inactive_group() {
-        // a; a new group b makes a's group inactive; set_focus(a) is a no-op.
-        replay(&[Insert, AddGroup(FAR), SetFocus(0)], Known { bug24: false, ..OPEN });
+        // Fixed 2026-12-04: a; a new group b makes a's group inactive;
+        // set_focus(a) now promotes a's group.
+        replay(&[Insert, AddGroup(FAR), SetFocus(0)], OPEN);
     }
 
     #[test]
