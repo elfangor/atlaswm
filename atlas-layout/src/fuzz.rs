@@ -182,11 +182,9 @@ fn gen_ops(seed: u64, n: usize) -> Vec<Op> {
 #[derive(Debug, Clone, Copy)]
 struct Known {
     invariants: KnownBugs,
-    /// BUG-40: a re-tiled float ignores the active group's origin.
-    bug40: bool,
 }
 
-const OPEN: Known = Known { invariants: KnownBugs::OPEN, bug40: true };
+const OPEN: Known = Known { invariants: KnownBugs::OPEN };
 
 /// The planes plus the shell's view of them.
 struct World {
@@ -257,7 +255,7 @@ impl World {
 
     /// Apply one op and check its postconditions.
     fn apply(&mut self, op: Op) -> Result<(), String> {
-        let World { planes, live, cur, next_foreign, grab, known } = self;
+        let World { planes, live, cur, next_foreign, grab, .. } = self;
         let (c, o) = (*cur, 1 - *cur);
         let l = &mut planes[c];
         let before = l.focused();
@@ -357,8 +355,8 @@ impl World {
                         return Err(format!("toggle_floating didn't flip {} in place", f.raw()));
                     }
                 }
-                // BUG-40: the re-tile scan ignores `active_origin`.
-                if let (Some(f), Some(p), false) = (before, aimed, known.bug40) {
+                // A float re-tiles under its centre, in any group (BUG-40, fixed).
+                if let (Some(f), Some(p)) = (before, aimed) {
                     let r = l.rect_of(f).unwrap_or(Rect::new(0, 0, 0, 0));
                     if !(r.x <= p.x && r.y <= p.y && p.y < r.bottom()) {
                         return Err(format!(
@@ -567,14 +565,10 @@ mod open_bugs {
     }
 
     #[test]
-    #[ignore = "BUG-40 (open): float re-tile ignores the active group's origin"]
     fn bug40_float_retiles_away_from_its_position() {
         // A group at (5000, 0): [a / b]; float b, then re-tile it where it
         // floats. It should land in a's column slot; it lands right of it.
-        replay(
-            &[AddGroup(FAR), Split(false), ToggleFloating, ToggleFloating],
-            Known { bug40: false, ..OPEN },
-        );
+        replay(&[AddGroup(FAR), Split(false), ToggleFloating, ToggleFloating], OPEN);
     }
 
     #[test]
@@ -604,7 +598,7 @@ mod open_bugs {
         // height-set:0.01 on 720 px = a 7-px row; 8 stacked cells -> 0-px cells.
         let mut ops = vec![Insert, HeightRatio(0.01)];
         ops.extend([Below; 7]);
-        let known = Known { invariants: KnownBugs { bug46: false }, ..OPEN };
+        let known = Known { invariants: KnownBugs { bug46: false } };
         replay(&ops, known);
     }
 }

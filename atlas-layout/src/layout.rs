@@ -170,9 +170,12 @@ impl Layout {
                     columns: Vec::new(),
                 });
             }
-            // row whose y-range contains the center (clamped to the sheet)
+            // row whose y-range contains the center (clamped to the sheet).
+            // The scan starts at the active group's origin, as `place_grid`
+            // does (BUG-40: it assumed (0,0), so in a group elsewhere on the
+            // plane a re-tiled float always landed at the end of the last row).
             let mut r = self.rows.len() - 1;
-            let mut y = 0;
+            let mut y = self.active_origin.y;
             for (ri, row) in self.rows.iter().enumerate() {
                 if cy < y + row.height {
                     r = ri;
@@ -182,7 +185,7 @@ impl Layout {
             }
             let row = &mut self.rows[r];
             let mut idx = row.columns.len();
-            let mut x = row.x_offset;
+            let mut x = self.active_origin.x + row.x_offset;
             for (ci, col) in row.columns.iter().enumerate() {
                 if cx < x + col.width {
                     idx = ci;
