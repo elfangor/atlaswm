@@ -243,6 +243,9 @@ pub enum KeyAction {
     /// Enter the jump-to-window label overlay (badge each on-screen window;
     /// press its letter to focus it).
     JumpToWindow,
+    /// Label the recently focused windows (across planes) and list them;
+    /// press a letter to jump there (FUNC-12, Mod+Tab).
+    JumpRecent,
     /// Force-release any active pointer lock/confine (escape hatch).
     UnlockPointer,
 }
@@ -1942,6 +1945,7 @@ impl AtlasState {
             KeyAction::OverviewToggle => self.overview_toggle(),
             KeyAction::CheatsheetToggle => self.cheatsheet = !self.cheatsheet,
             KeyAction::JumpToWindow => self.enter_labels(),
+            KeyAction::JumpRecent => self.enter_recent_labels(),
             KeyAction::UnlockPointer => self.unlock_pointer(),
         }
 

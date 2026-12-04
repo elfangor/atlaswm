@@ -2208,6 +2208,7 @@ pub(crate) fn parse_action(s: &str, pan_step: i32) -> Result<KeyAction, String> 
         "overview-toggle" => KeyAction::OverviewToggle,
         "cheatsheet-toggle" => KeyAction::CheatsheetToggle,
         "window-jump" => KeyAction::JumpToWindow,
+        "window-jump-recent" => KeyAction::JumpRecent,
         "pointer-unlock" => KeyAction::UnlockPointer,
         other if other.starts_with("column-width-set:") => {
             KeyAction::WidthSet(parse_ratio(&verb_arg(other, "column-width-set:")?)?)
@@ -3263,6 +3264,7 @@ mod tests {
     fn back_verbs_parse() {
         assert_eq!(parse_action("window-focus-back", 200).unwrap(), KeyAction::FocusBack);
         assert_eq!(parse_action("plane-back", 200).unwrap(), KeyAction::PlaneBack);
+        assert_eq!(parse_action("window-jump-recent", 200).unwrap(), KeyAction::JumpRecent);
         assert_eq!(parse_action("window-focus-urgent", 200).unwrap(), KeyAction::FocusUrgent);
     }
 

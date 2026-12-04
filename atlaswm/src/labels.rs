@@ -36,9 +36,51 @@ pub fn label_hit(entries: &[LabelEntry], pressed: Keysym) -> Option<WindowId> {
     entries.iter().find(|e| e.key == pressed).map(|e| e.window)
 }
 
+/// How many recently focused windows the MRU list keeps (FUNC-12).
+pub const RECENT_CAP: usize = 20;
+
+/// Record `id` as the most recently focused window: move it to the front,
+/// dropping the oldest past [`RECENT_CAP`].
+pub fn touch_recent(mru: &mut Vec<WindowId>, id: WindowId) {
+    mru.retain(|w| *w != id);
+    mru.insert(0, id);
+    mru.truncate(RECENT_CAP);
+}
+
+/// The windows `window-jump-recent` offers, most recent first: everything in
+/// the MRU list except the window that already has focus.
+pub fn recent_candidates(mru: &[WindowId], focused: Option<WindowId>) -> Vec<WindowId> {
+    mru.iter().copied().filter(|w| Some(*w) != focused).collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn w(n: u64) -> WindowId {
+        WindowId::from_raw(n)
+    }
+
+    #[test]
+    fn touching_a_window_moves_it_to_the_front_capped() {
+        let mut mru = vec![w(1), w(2), w(3)];
+        touch_recent(&mut mru, w(3));
+        assert_eq!(mru, vec![w(3), w(1), w(2)]);
+        touch_recent(&mut mru, w(9));
+        assert_eq!(mru[0], w(9));
+        for n in 10..40 {
+            touch_recent(&mut mru, w(n));
+        }
+        assert_eq!(mru.len(), RECENT_CAP);
+        assert_eq!(mru[0], w(39));
+    }
+
+    #[test]
+    fn recent_candidates_skip_the_focused_window() {
+        let mru = vec![w(3), w(1), w(2)];
+        assert_eq!(recent_candidates(&mru, Some(w(3))), vec![w(1), w(2)]);
+        assert_eq!(recent_candidates(&mru, None), vec![w(3), w(1), w(2)]);
+    }
 
     #[test]
     fn assigns_in_order_and_drops_surplus() {

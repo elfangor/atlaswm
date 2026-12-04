@@ -392,6 +392,8 @@ pub struct AtlasState {
     pub key_prompt: Option<crate::input::PromptVerb>,
     /// The root-bind cheatsheet overlay is shown (`cheatsheet-toggle`).
     pub cheatsheet: bool,
+    /// Recently focused windows, most recent first (`window-jump-recent`).
+    pub recent: Vec<WindowId>,
     /// Windows that asked for attention (FUNC-04: a bell, a stale or foreign
     /// activation request), oldest first. Cleared on focus or close. Drawn
     /// with `border-urgent`; `focus-urgent` jumps to the oldest.
@@ -837,6 +839,7 @@ impl AtlasState {
             key_table,
             key_prompt: None,
             cheatsheet: false,
+            recent: Vec::new(),
             urgent: Vec::new(),
             overview_drag: None,
             windows: Vec::new(),
@@ -2114,6 +2117,7 @@ impl AtlasState {
         }
         self.ipc.emit(&atlas_ipc::Event::Window { id: id.raw(), change: "closed".into() });
         self.urgent.retain(|w| *w != id);
+        self.recent.retain(|w| *w != id);
         if let Some(pos) = self.windows.iter().position(|(w, _)| *w == id) {
             let (_, window) = self.windows.remove(pos);
             self.windows_by_id.remove(&id);
@@ -2533,8 +2537,55 @@ impl AtlasState {
         if entries.is_empty() {
             return;
         }
-        self.labels = Some(LabelMode { entries });
+        self.labels = Some(LabelMode { entries, list: false });
         self.sync_layout();
+    }
+
+    /// `window-jump-recent` (FUNC-12): label the recently focused windows,
+    /// most recent first and across planes, and list them in a panel. Their
+    /// letter jumps there (the same `LabelJump` → `focus_window` path as
+    /// jump-to-window).
+    pub fn enter_recent_labels(&mut self) {
+        let keys: Vec<char> = self.config.label_keys.chars().collect();
+        let focused = self.active_layout().focused();
+        let ids: Vec<WindowId> = crate::labels::recent_candidates(&self.recent, focused)
+            .into_iter()
+            .filter(|id| self.window_for(*id).is_some())
+            .collect();
+        let entries = crate::labels::assign_labels(&ids, &keys);
+        if entries.is_empty() {
+            return;
+        }
+        self.labels = Some(LabelMode { entries, list: true });
+        self.sync_layout();
+    }
+
+    /// The recent-windows panel lines: `letter  title (app) — plane N`.
+    fn recent_panel_lines(&self) -> Vec<String> {
+        let Some(mode) = self.labels.as_ref().filter(|m| m.list) else {
+            return Vec::new();
+        };
+        let mut lines = vec!["recent windows (letter jumps, Escape cancels)".to_string()];
+        for e in &mode.entries {
+            let Some(window) = self.window_for(e.window) else {
+                continue;
+            };
+            let (title, app_id) = crate::ipc::toplevel_meta(window);
+            let name = match (title, app_id) {
+                (Some(t), Some(a)) => format!("{t} ({a})"),
+                (Some(t), None) => t,
+                (None, Some(a)) => a,
+                (None, None) => format!("window {}", e.window.raw()),
+            };
+            let plane = self
+                .window_plane
+                .get(&e.window)
+                .map(|p| self.plane_index(*p) + 1)
+                .map(|n| format!(" — plane {n}"))
+                .unwrap_or_default();
+            lines.push(format!("{}  {name}{plane}", e.label));
+        }
+        lines
     }
 
     /// Leave label mode (redraws without the badges).
@@ -3551,6 +3602,9 @@ impl AtlasState {
                 if let Some(Some(old)) = self.ipc.last_focus {
                     self.prev_focus = Some(old);
                 }
+                if let Some(f) = focus_now {
+                    crate::labels::touch_recent(&mut self.recent, f);
+                }
                 self.ipc.last_focus = Some(focus_now);
                 self.ipc.emit(&atlas_ipc::Event::Focus { id: focus_now.map(|w| w.raw()) });
             }
@@ -3762,7 +3816,10 @@ impl AtlasState {
         if self.locked || !active {
             return out;
         }
-        let (lines, centred) = if self.cheatsheet {
+        let recent = self.recent_panel_lines();
+        let (lines, centred) = if !recent.is_empty() {
+            (recent, true)
+        } else if self.cheatsheet {
             (crate::overlay::cheatsheet_lines(&self.config, self.is_session()), true)
         } else if let Some(verb) = self.key_prompt {
             (vec![crate::overlay::prompt_line(verb)], false)
@@ -4213,6 +4270,9 @@ impl AtlasState {
 /// and the input path matches a press against.
 pub struct LabelMode {
     pub entries: Vec<crate::labels::LabelEntry>,
+    /// Recent-windows mode (`window-jump-recent`): also list every labelled
+    /// window in a panel, since most of them aren't on screen.
+    pub list: bool,
 }
 
 /// Axis-aligned rectangle overlap (touching edges don't count as overlap).
