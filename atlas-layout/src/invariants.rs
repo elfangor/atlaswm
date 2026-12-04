@@ -17,7 +17,7 @@
 //! - **Geometry.** Each cell's windows and tab strips tile the cell's slot
 //!   exactly: inside it, non-overlapping, areas summing to the slot. Windows
 //!   (tiled and floating) are at least 1x1 px; tab strips are at least 0 px.
-//!   `placements()` (and `rect_of` for the focus) agree with that walk.
+//!   `placements()` agrees with that walk, one entry per placed window.
 //! - **Focus.** `None` only when the active group is empty. Otherwise it is a
 //!   float or a *placed* window of the *active* group: never a hidden tab,
 //!   never a member of an inactive group (each `Group` remembers its own
@@ -32,6 +32,10 @@
 //! - "Every id appears exactly once": a layout alone can only show "at most
 //!   once". "No window was lost" needs the shell's list of live windows, so
 //!   the fuzzer keeps that model and compares it after every op.
+//! - "`rect_of(x)` agrees with `placements()`": `rect_of` *is*
+//!   `placements().find(x)`, so calling it adds nothing. What `rect_of` and
+//!   `placement_map` rely on is that `placements()` names each window at
+//!   most once, and the cross-check enforces that.
 //! - "Focus is `Some` when any window exists" splits in two: tiled windows
 //!   without focus is a hard error; floats without focus is BUG-42.
 //! - "Placed rects ≥ 1 px" covers windows only. A tab group narrower than
@@ -41,8 +45,6 @@
 //!   `MIN_COLUMN_PX`: the ratio and preset verbs floor at 1 px today.
 //! - A group's remembered focus may be stale or name a float; `load_group`
 //!   filters it, so it is not checked.
-
-use std::collections::{HashMap, HashSet};
 
 use crate::geometry::{Point, Rect};
 use crate::layout::{Layout, Row, WindowId};
@@ -76,71 +78,65 @@ impl Layout {
     }
 
     /// [`Layout::check_invariants`] with an explicit set of tolerated bugs.
+    ///
+    /// Written to stay cheap in debug builds (the fuzzer runs it ~10^5
+    /// times): sorted `Vec`s instead of hashing, and error strings built
+    /// only on failure.
     pub(crate) fn check_invariants_with(&self, known: KnownBugs) -> Result<(), String> {
         // Structure and uniqueness first: the geometry walk relies on them.
         if self.rows.is_empty() && !self.others.is_empty() {
             return Err(format!("{} inactive group(s) but no active group", self.others.len()));
         }
-        let mut seen = HashSet::new();
-        check_grid(&self.rows, "active group", &mut seen)?;
-        for (g, group) in self.others.iter().enumerate() {
-            if group.rows.is_empty() {
+        // (group index, None = active; its rows; its origin)
+        let grids = std::iter::once((None, &self.rows, self.active_origin))
+            .chain(self.others.iter().enumerate().map(|(g, grp)| (Some(g), &grp.rows, grp.origin)));
+        let mut ids = Vec::new();
+        for (g, rows, _) in grids.clone() {
+            if let (Some(g), true) = (g, rows.is_empty()) {
                 return Err(format!("inactive group {g} has no rows"));
             }
-            check_grid(&group.rows, &format!("inactive group {g}"), &mut seen)?;
+            check_grid(rows, &mut ids).map_err(|e| format!("{}{e}", group_name(g)))?;
         }
-        for (id, _) in &self.floating {
-            unique(*id, &mut seen)?;
+        ids.extend(self.floating.iter().map(|(id, _)| *id));
+        ids.sort_unstable();
+        if let Some(pair) = ids.windows(2).find(|pair| pair[0] == pair[1]) {
+            return Err(format!("window {} appears more than once", pair[0].raw()));
         }
 
-        // Geometry.
-        let mut expected = HashMap::new();
-        tile_grid(&self.rows, self.active_origin, "active group", known, &mut expected)?;
-        let active_placed: HashSet<WindowId> = expected.keys().copied().collect();
-        for (g, group) in self.others.iter().enumerate() {
-            let ctx = format!("inactive group {g}");
-            tile_grid(&group.rows, group.origin, &ctx, known, &mut expected)?;
+        // Geometry: every cell tiles its slot, and `placements()` agrees.
+        let mut expected = Vec::new();
+        let mut active_placed = 0; // expected[..active_placed] = active group
+        for (g, rows, origin) in grids {
+            tile_grid(rows, origin, known, &mut expected)
+                .map_err(|e| format!("{}{e}", group_name(g)))?;
+            if g.is_none() {
+                active_placed = expected.len();
+            }
         }
         for (id, rect) in &self.floating {
             check_window_size(*rect, known).map_err(|e| format!("float {}: {e}", id.raw()))?;
-            expected.insert(*id, *rect);
         }
-        let placed = self.placements();
-        let distinct: HashSet<WindowId> = placed.iter().map(|(id, _)| *id).collect();
-        if distinct.len() != placed.len() || placed.len() != expected.len() {
-            return Err(format!(
-                "placements() has {} entries ({} distinct), expected {}",
-                placed.len(),
-                distinct.len(),
-                expected.len()
-            ));
-        }
-        for (id, rect) in &placed {
-            if expected.get(id) != Some(rect) {
-                return Err(format!(
-                    "placements() puts window {} at {rect:?}, expected {:?}",
-                    id.raw(),
-                    expected.get(id)
-                ));
-            }
+        let focus_placed =
+            self.focus.filter(|f| expected[..active_placed].iter().any(|e| e.0 == *f));
+        expected.extend(self.floating.iter().copied());
+        expected.sort_unstable_by_key(|(id, _)| *id);
+        let mut placed = self.placements();
+        placed.sort_unstable_by_key(|(id, _)| *id);
+        if placed != expected {
+            return Err(format!("placements() is {placed:?}, expected {expected:?}"));
         }
 
         // Focus.
         match self.focus {
             Some(f) => {
-                if !self.is_floating(f) {
-                    if self.find(f).is_some() {
-                        if !active_placed.contains(&f) {
-                            return Err(format!("focus {} is a hidden tab", f.raw()));
-                        }
-                    } else if seen.contains(&f) {
-                        return Err(format!("focus {} is in an inactive group", f.raw()));
+                if !self.is_floating(f) && focus_placed.is_none() {
+                    return Err(if self.find(f).is_some() {
+                        format!("focus {} is a hidden tab", f.raw())
+                    } else if ids.binary_search(&f).is_ok() {
+                        format!("focus {} is in an inactive group", f.raw())
                     } else {
-                        return Err(format!("focus {} is not in this layout", f.raw()));
-                    }
-                }
-                if self.rect_of(f) != expected.get(&f).copied() {
-                    return Err(format!("rect_of(focus {}) disagrees with placements()", f.raw()));
+                        format!("focus {} is not in this layout", f.raw())
+                    });
                 }
             }
             None => {
@@ -159,12 +155,8 @@ impl Layout {
     }
 }
 
-fn unique(id: WindowId, seen: &mut HashSet<WindowId>) -> Result<(), String> {
-    if seen.insert(id) {
-        Ok(())
-    } else {
-        Err(format!("window {} appears more than once", id.raw()))
-    }
+fn group_name(g: Option<usize>) -> String {
+    g.map_or("active group ".into(), |g| format!("inactive group {g} "))
 }
 
 fn check_weight(w: f32) -> Result<(), String> {
@@ -175,35 +167,35 @@ fn check_weight(w: f32) -> Result<(), String> {
     }
 }
 
-/// Structure of one group's grid; records every window id in `seen`.
-fn check_grid(rows: &[Row], ctx: &str, seen: &mut HashSet<WindowId>) -> Result<(), String> {
+/// Structure of one group's grid; pushes every window id onto `ids`.
+fn check_grid(rows: &[Row], ids: &mut Vec<WindowId>) -> Result<(), String> {
     for (r, row) in rows.iter().enumerate() {
         if row.columns.is_empty() {
-            return Err(format!("{ctx} row {r} has no columns"));
+            return Err(format!("row {r} has no columns"));
         }
         if row.height < 1 {
-            return Err(format!("{ctx} row {r}: row height {} < 1", row.height));
+            return Err(format!("row {r}: row height {} < 1", row.height));
         }
         for (c, col) in row.columns.iter().enumerate() {
             if col.cells.is_empty() {
-                return Err(format!("{ctx} row {r} col {c} has no cells"));
+                return Err(format!("row {r} col {c} has no cells"));
             }
             if col.width < 1 {
-                return Err(format!("{ctx} row {r} col {c}: column width {} < 1", col.width));
+                return Err(format!("row {r} col {c}: column width {} < 1", col.width));
             }
             for (i, cell) in col.cells.iter().enumerate() {
                 check_weight(cell.w)
-                    .and_then(|()| check_node(&cell.node, seen))
-                    .map_err(|e| format!("{ctx} row {r} col {c} cell {i}: {e}"))?;
+                    .and_then(|()| check_node(&cell.node, ids))
+                    .map_err(|e| format!("row {r} col {c} cell {i}: {e}"))?;
             }
         }
     }
     Ok(())
 }
 
-fn check_node(node: &Node, seen: &mut HashSet<WindowId>) -> Result<(), String> {
+fn check_node(node: &Node, ids: &mut Vec<WindowId>) -> Result<(), String> {
     match node {
-        Node::Window(w) => unique(*w, seen),
+        Node::Window(w) => ids.push(*w),
         Node::Tabs { windows, active } => {
             if windows.len() < 2 {
                 return Err(format!("tab group with {} window(s)", windows.len()));
@@ -211,7 +203,7 @@ fn check_node(node: &Node, seen: &mut HashSet<WindowId>) -> Result<(), String> {
             if *active >= windows.len() {
                 return Err(format!("active tab {active} out of range (len {})", windows.len()));
             }
-            windows.iter().try_for_each(|w| unique(*w, seen))
+            ids.extend_from_slice(windows);
         }
         Node::Split { horizontal, children } => {
             if children.len() < 2 {
@@ -222,16 +214,16 @@ fn check_node(node: &Node, seen: &mut HashSet<WindowId>) -> Result<(), String> {
                     return Err(format!("split child {k} is a split of the same orientation"));
                 }
                 check_weight(ch.w)
-                    .and_then(|()| check_node(&ch.node, seen))
+                    .and_then(|()| check_node(&ch.node, ids))
                     .map_err(|e| format!("split child {k}: {e}"))?;
             }
-            Ok(())
         }
     }
+    Ok(())
 }
 
 /// Walk one group's grid from `origin`, check that each cell's contents
-/// tile its slot, and collect the window rects into `expected`.
+/// tile its slot, and push the window rects onto `expected`.
 ///
 /// Deliberately restates the grid rule of `Layout::place_grid` instead of
 /// calling it (rows stack down from the origin, columns run right from
@@ -241,10 +233,10 @@ fn check_node(node: &Node, seen: &mut HashSet<WindowId>) -> Result<(), String> {
 fn tile_grid(
     rows: &[Row],
     origin: Point,
-    ctx: &str,
     known: KnownBugs,
-    expected: &mut HashMap<WindowId, Rect>,
+    expected: &mut Vec<(WindowId, Rect)>,
 ) -> Result<(), String> {
+    let (mut windows, mut strips) = (Vec::new(), Vec::new());
     let mut y = origin.y;
     for (r, row) in rows.iter().enumerate() {
         let mut x = origin.x + row.x_offset;
@@ -258,11 +250,12 @@ fn tile_grid(
                     share_px(row.height, cell.w, total)
                 };
                 let slot = Rect::new(x, cy, col.width, h);
-                let (mut windows, mut strips) = (Vec::new(), Vec::new());
+                windows.clear();
+                strips.clear();
                 cell.node.place(slot, &mut windows, &mut strips);
                 check_tiling(slot, &windows, &strips, known)
-                    .map_err(|e| format!("{ctx} row {r} col {c} cell {i}: {e}"))?;
-                expected.extend(windows);
+                    .map_err(|e| format!("row {r} col {c} cell {i}: {e}"))?;
+                expected.append(&mut windows);
                 cy += h;
             }
             x += col.width;
@@ -307,26 +300,31 @@ fn check_tiling(
             Err(format!("BUG-46: 0-px slot {slot:?}: {windows:?}, strips {strips:?}"))
         };
     }
-    let pieces: Vec<Rect> =
-        windows.iter().map(|(_, r)| *r).chain(strips.iter().map(|(r, _)| *r)).collect();
-    if let Some(p) = pieces.iter().find(|p| !slot.contains_rect(p)) {
+    let pieces = || windows.iter().map(|(_, r)| *r).chain(strips.iter().map(|(r, _)| *r));
+    if let Some(p) = pieces().find(|p| !slot.contains_rect(p)) {
         return Err(format!("{p:?} pokes out of its slot {slot:?}"));
     }
-    let solid: Vec<&Rect> = pieces.iter().filter(|p| p.w > 0 && p.h > 0).collect();
-    for (k, a) in solid.iter().enumerate() {
-        if let Some(b) = solid[k + 1..].iter().find(|b| overlap(a, b)) {
+    for (k, a) in pieces().enumerate() {
+        if let Some(b) = pieces().skip(k + 1).find(|b| overlap(&a, b)) {
             return Err(format!("{a:?} overlaps {b:?} in slot {slot:?}"));
         }
     }
-    let area: i64 = pieces.iter().map(|p| i64::from(p.w) * i64::from(p.h)).sum();
+    let area: i64 = pieces().map(|p| i64::from(p.w) * i64::from(p.h)).sum();
     if area != i64::from(slot.w) * i64::from(slot.h) {
         return Err(format!("pieces cover {area} px² of slot {slot:?}"));
     }
     Ok(())
 }
 
+/// Positive-area intersection (0-px strips touch nothing).
 fn overlap(a: &Rect, b: &Rect) -> bool {
-    a.x < b.right() && b.x < a.right() && a.y < b.bottom() && b.y < a.bottom()
+    let solid = |r: &Rect| r.w > 0 && r.h > 0;
+    solid(a)
+        && solid(b)
+        && a.x < b.right()
+        && b.x < a.right()
+        && a.y < b.bottom()
+        && b.y < a.bottom()
 }
 
 #[cfg(test)]
