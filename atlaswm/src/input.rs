@@ -238,9 +238,14 @@ pub enum KeyAction {
     /// Toggle the global overview: every plane as a scaled mini-canvas in
     /// a grid. Also reachable by zooming out past fit-plane.
     OverviewToggle,
+    /// Show / hide the on-screen cheatsheet of root binds (FUNC-08).
+    CheatsheetToggle,
     /// Enter the jump-to-window label overlay (badge each on-screen window;
     /// press its letter to focus it).
     JumpToWindow,
+    /// Label the recently focused windows (across planes) and list them;
+    /// press a letter to jump there (FUNC-12, Mod+Tab).
+    JumpRecent,
     /// Force-release any active pointer lock/confine (escape hatch).
     UnlockPointer,
 }
@@ -671,6 +676,9 @@ impl AtlasState {
         self.autolock_fired = false;
         match event {
             InputEvent::Keyboard { event, .. } => {
+                // On-screen panels (which-key, prompt, cheatsheet) follow this
+                // state; rendering is on-demand, so repaint when it changes.
+                let overlay_before = self.overlay_signature();
                 let serial = SERIAL_COUNTER.next_serial();
                 let time = Event::time(&event);
                 let key_state = event.state();
@@ -743,6 +751,12 @@ impl AtlasState {
                             let raw = handle
                                 .raw_latin_sym_or_raw_current_sym()
                                 .unwrap_or_else(|| handle.modified_sym());
+                            // Escape closes the cheatsheet (FUNC-08).
+                            if state.cheatsheet && raw == Keysym::Escape {
+                                return FilterResult::Intercept(SubmapInput::Action(
+                                    KeyAction::CheatsheetToggle,
+                                ));
+                            }
                             // A prompt verb is waiting for its name key (FUNC-08):
                             // one letter/digit names it, anything else cancels.
                             // Bare modifiers pass so Shift can pick a global mark.
@@ -870,6 +884,9 @@ impl AtlasState {
                         }
                         SubmapInput::Swallow => {}
                     }
+                }
+                if self.overlay_signature() != overlay_before {
+                    self.schedule_render();
                 }
             }
             InputEvent::PointerMotion { event, .. } => {
@@ -1387,7 +1404,11 @@ impl AtlasState {
     }
 
     pub(crate) fn handle_action(&mut self, action: KeyAction, source: ActionSource) {
+        let overlay_before = self.overlay_signature();
         self.dispatch_action(action, source);
+        if self.overlay_signature() != overlay_before {
+            self.schedule_render();
+        }
         // Debug builds (nested dev + scripts/test-drm.sh) re-check every plane's
         // layout after each action (TECH-02). Report, don't panic: a debug_assert
         // would take a TTY test session down on the first corruption.
@@ -1922,7 +1943,9 @@ impl AtlasState {
             KeyAction::SummonToggle(tag) => self.summon_toggle(tag),
             KeyAction::SummonDismiss => self.summon_dismiss(),
             KeyAction::OverviewToggle => self.overview_toggle(),
+            KeyAction::CheatsheetToggle => self.cheatsheet = !self.cheatsheet,
             KeyAction::JumpToWindow => self.enter_labels(),
+            KeyAction::JumpRecent => self.enter_recent_labels(),
             KeyAction::UnlockPointer => self.unlock_pointer(),
         }
 

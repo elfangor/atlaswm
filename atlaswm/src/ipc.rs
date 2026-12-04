@@ -612,6 +612,10 @@ fn run_query(state: &mut AtlasState, query: &str) -> Response {
             "rev": crate::GIT_REV,
         }),
         "default-config" => serde_json::json!(crate::config::DEFAULT_CONFIG),
+        // The resolved bind table (FUNC-08 discoverability): what a bar, rofi
+        // or wofi needs to render a cheatsheet. Keys and verbs as written in
+        // the config; `mod` says what `Mod` means on this backend.
+        "binds" => crate::config::binds_json(&state.config, state.is_session()),
         "scanout" => {
             // Per-output direct-scanout state (DRM only; empty nested/winit).
             // `rendered=false` means no frame observed yet for that output.

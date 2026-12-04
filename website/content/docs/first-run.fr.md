@@ -82,7 +82,7 @@ comme mini-toile en direct. Plus de détails dans
 
 ```text
 Mod+t                 onglet / dégroupe la colonne focalisée
-Mod+Tab               parcourt les onglets
+Mod+Tab               fenêtres récentes (une lettre)
 Mod+space             flotter / re-tuiler la fenêtre focalisée
 Mod+f                 bascule plein écran
 Mod+s / Mod+Shift+s   parcourt les préréglages de largeur de colonne

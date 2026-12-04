@@ -67,9 +67,8 @@ cycle between the clusters on the plane. `Mod+z` repeatedly pulls back to
 fit-plane (every cluster at once) and one more step to the overview; `Mod+o`
 jumps straight to the overview.
 
-> The default `Mod+o` is the *planes* submap — this recipe rebinds it to the
-> overview, which is the more driftwm-shaped move. If you want both, pick another
-> key for one of them.
+> `Mod+o` is the overview by default, the driftwm-shaped move; the planes
+> submap is on `Mod+p`.
 
 <figure class="viewport-frame" style="margin:1.5rem 0">
   <figcaption class="viewport-frame__tab">GIF</figcaption>

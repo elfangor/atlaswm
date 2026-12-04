@@ -25,36 +25,47 @@ en quoi il se résout.
 
 Les motifs de touche combinent des modificateurs avec `+` : `Mod`, `Shift`,
 `Ctrl`, `Alt`, `Super`, puis la touche (`Return`, `space`, `Tab`, `period`, une
-lettre, …). Les raccourcis suivent la **lettre que la touche tape**, pas la
-position physique — `Mod+q` sur azerty est la touche qui tape `q`.
+lettre, …). Les raccourcis suivent la **touche physique qui porte le
+symbole** (à n'importe quel niveau de votre disposition) — `Mod+q` sur azerty
+est la touche qui tape `q`, et `Mod+1` est la touche `&`/`1`, sans Shift. Une
+seule lettre majuscule signifie Shift (`"Mod+L"` = `Mod+Shift+l`).
 
 ## Raccourcis par défaut
 
+Trois couches : `Mod` navigue, `Mod+Shift` déplace l'objet, `Mod+Ctrl` déplace
+la caméra. Les verbes structurels plus rares sont dans des sous-modes, dont les
+touches s'affichent en bas de l'écran tant qu'ils sont actifs. `Mod+F1` affiche
+tous les raccourcis.
+
 | Touches | Action |
 |---|---|
-| `Mod+Return` | nouveau terminal dans une nouvelle colonne |
-| `Mod+Shift+Return` | nouveau terminal empilé en dessous |
-| `Mod+Ctrl+Return` | diviser la fenêtre ciblée sur place (horizontal) |
-| `Mod+Ctrl+Shift+Return` | diviser sur place (vertical) |
+| `Mod+Return` / `Mod+Shift+Return` | nouveau terminal dans une nouvelle colonne / empilé dessous |
 | `Mod+h/j/k/l` | déplacer le focus |
+| `Mod+1` … `Mod+0` | aller au plan 1 … 10 |
+| `Mod+semicolon` / `Mod+comma` | plan suivant / précédent |
+| `Mod+Tab` | fenêtres récentes : la lettre affichée y saute |
+| `Mod+n` / `Mod+Shift+n` | onglet suivant / précédent |
+| `Mod+o` | vue d'ensemble (tous les plans) |
+| `Mod+m` / `Mod+Shift+m` | poser / rejoindre une marque (la touche suivante la nomme ; Shift+lettre = globale) |
+| `Mod+F1` | aide-mémoire de tous les raccourcis |
 | `Mod+Shift+h/j/k/l` | déplacer la fenêtre (crée une nouvelle rangée au bord haut/bas) |
-| `Mod+Ctrl+h/j/k/l` | faire un panoramique de la vue |
-| `Mod+Ctrl+Shift+h/j/k/l` | force : éjecter un onglet hors de son groupe, ou pousser une fenêtre dans un groupe adjacent |
-| `Mod+s` / `Mod+Shift+s` | faire défiler les préréglages de largeur de colonne |
+| `Mod+Shift+1` … `Mod+Shift+0` | envoyer la fenêtre au plan 1 … 10 |
+| `Mod+Ctrl+h/j/k/l` | faire défiler la vue |
+| `Mod+Ctrl+plus` / `minus` / `0` | zoomer / dézoomer / réinitialiser |
+| `Mod+Ctrl+f` | ajuster tout le plan à l'écran (bascule) |
 | `Mod+z` / `Mod+Shift+z` | dézoomer / zoomer le long de l'échelle |
 | `Mod+scroll` | la même échelle à la molette (bas = dézoom, haut = zoom) |
-| `Mod+t` | mettre / enlever les onglets de la colonne ciblée |
-| `Mod+Tab` / `Mod+Shift+Tab` | faire défiler les onglets |
-| `Mod+space` | rendre flottante / re-tuiler la fenêtre ciblée |
-| `Mod+f` | bascule plein écran |
-| `Mod+period` / `Mod+comma` | passer au plan suivant / précédent |
-| `Mod+r` | entrer dans le sous-mode resize |
-| `Mod+w` | entrer dans le sous-mode pan |
-| `Mod+o` | entrer dans le sous-mode planes |
-| glisser `Mod+LeftClick` | déplacer une fenêtre flottante (bouton gauche uniquement) |
-| glisser `Mod+RightClick` | redimensionner : glisser les séparations tuilées, ou le coin d'un flottant |
-| `Mod+q` | fermer la fenêtre ciblée |
+| `Mod+s` / `Mod+Shift+s` | parcourir les largeurs de colonne prédéfinies |
+| `Mod+t` | mettre / retirer la colonne en onglets |
+| `Mod+space` | rendre flottante / réintégrer la fenêtre |
+| `Mod+f` | plein écran |
+| `Mod+q` | fermer la fenêtre |
 | `Mod+Shift+e` | quitter |
+| `Mod+w` / `Mod+r` / `Mod+p` | sous-mode défilement / redimensionnement / plans |
+| `Mod+e` | sous-mode structure : éjecter (`h/j/k/l`), scinder (`s`/`v`), empiler dessous (`b`), onglets, flottant, maximiser |
+| `Mod+g` | sous-mode groupes : nouveau groupe (`n`), suivant / précédent (`l`/`h`), envoyer le groupe vers un plan (`Shift+l/h`) |
+| `Mod+LeftClick` glisser | déplacer une fenêtre flottante (bouton gauche seulement) |
+| `Mod+RightClick` glisser | redimensionner : jointures en mosaïque, ou coin d'une flottante |
 
 ## Réassignation
 
@@ -116,7 +127,7 @@ affectera est **surlignée à l'écran** (la couleur `resize-highlight`), pour q
 cible « du plus interne vers l'extérieur » ne soit jamais une surprise. Les pas
 proviennent de `resize { step-px step-share }`.
 
-### Le sous-mode planes (`Mod+o`)
+### Le sous-mode planes (`Mod+p`)
 
 | Touche (dans le sous-mode) | Action |
 |---|---|
@@ -147,11 +158,9 @@ submaps {
 }
 ```
 
-## Une note sur les valeurs par défaut azerty
+## Une note sur azerty
 
-Les raccourcis par défaut `plane-next` / `plane-prev` utilisent `Mod+period` /
-`Mod+comma`. Sur azerty/fr, `,` est sans Shift (donc `Mod+comma` fonctionne) mais
-`.` nécessite Shift (donc le keysym nu `Mod+period` ne correspond jamais). Les
-keysyms de ponctuation ne sont pas normalisés selon la disposition comme le sont
-les lettres. Si vous êtes en azerty, réassignez-les à quelque chose qui convient à
-votre disposition — ce sont des changements d'une ligne.
+Les raccourcis correspondent à la touche physique qui porte un symbole, donc
+les valeurs par défaut fonctionnent sur toute disposition : `Mod+1` est la
+touche `&`/`1` en azerty, sans Shift, et les raccourcis de ponctuation suivent
+la touche qui tape le caractère. Rien à réassigner.

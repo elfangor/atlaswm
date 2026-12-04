@@ -70,9 +70,8 @@ submaps {
 repetidamente hasta el plano ajustado (todos los clústeres a la vez) y un paso más
 hasta la vista general; `Mod+o` salta directo a la vista general.
 
-> El `Mod+o` por defecto es el submodo *planes* — esta receta lo reasigna a la
-> vista general, que es el gesto más propio de driftwm. Si quieres ambos, elige
-> otra tecla para uno de ellos.
+> `Mod+o` es la vista general por defecto, el gesto propio de driftwm; el submodo
+> planes está en `Mod+p`.
 
 <figure class="viewport-frame" style="margin:1.5rem 0">
   <figcaption class="viewport-frame__tab">GIF</figcaption>

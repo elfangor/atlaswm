@@ -24,36 +24,47 @@ A lo largo de la documentación, `Mod` significa lo que esto resuelva.
 
 Los patrones de tecla combinan modificadores con `+`: `Mod`, `Shift`, `Ctrl`,
 `Alt`, `Super`, y luego la tecla (`Return`, `space`, `Tab`, `period`, una letra,
-…). Los atajos siguen la **letra que escribe la tecla**, no la posición física —
-`Mod+q` en azerty es la tecla que escribe `q`.
+…). Los atajos siguen la **tecla física que lleva el
+símbolo** (en cualquier nivel de tu distribución) — `Mod+q` en azerty es la
+tecla que escribe `q`, y `Mod+1` es la tecla `&`/`1`, sin Shift. Una sola letra
+mayúscula significa Shift (`"Mod+L"` = `Mod+Shift+l`).
 
 ## Atajos por defecto
 
+Tres capas: `Mod` navega, `Mod+Shift` mueve el objeto, `Mod+Ctrl` mueve la
+cámara. Los verbos estructurales menos frecuentes viven en submodos, cuyas
+teclas se muestran en la parte inferior de la pantalla mientras están activos.
+`Mod+F1` muestra todos los atajos.
+
 | Teclas | Acción |
 |---|---|
-| `Mod+Return` | nuevo terminal en una columna nueva |
-| `Mod+Shift+Return` | nuevo terminal apilado debajo |
-| `Mod+Ctrl+Return` | divide la ventana enfocada en su sitio (horizontal) |
-| `Mod+Ctrl+Shift+Return` | divide en su sitio (vertical) |
-| `Mod+h/j/k/l` | mueve el foco |
-| `Mod+Shift+h/j/k/l` | mueve la ventana (crea una fila nueva en el borde superior/inferior) |
-| `Mod+Ctrl+h/j/k/l` | panea la vista |
-| `Mod+Ctrl+Shift+h/j/k/l` | force: expulsa una pestaña de su grupo, o empuja una ventana a un grupo adyacente |
-| `Mod+s` / `Mod+Shift+s` | recorre los presets de ancho de columna |
-| `Mod+z` / `Mod+Shift+z` | aleja / acerca el zoom por la escalera |
-| `Mod+scroll` | la misma escalera con la rueda del ratón (abajo = alejar, arriba = acercar) |
-| `Mod+t` | agrupa en pestañas / deshace las pestañas de la columna enfocada |
-| `Mod+Tab` / `Mod+Shift+Tab` | recorre las pestañas |
-| `Mod+space` | hace flotante / vuelve a tilar la ventana enfocada |
-| `Mod+f` | alterna pantalla completa |
-| `Mod+period` / `Mod+comma` | cambia al plano siguiente / anterior |
-| `Mod+r` | entra en el submodo resize |
-| `Mod+w` | entra en el submodo pan |
-| `Mod+o` | entra en el submodo planes |
-| arrastrar con `Mod+LeftClick` | mueve una ventana flotante (solo botón izquierdo) |
-| arrastrar con `Mod+RightClick` | redimensiona: arrastra las junturas tiladas, o la esquina de un flotante |
-| `Mod+q` | cierra la ventana enfocada |
+| `Mod+Return` / `Mod+Shift+Return` | nueva terminal en una columna nueva / apilada debajo |
+| `Mod+h/j/k/l` | mover el foco |
+| `Mod+1` … `Mod+0` | ir al plano 1 … 10 |
+| `Mod+semicolon` / `Mod+comma` | plano siguiente / anterior |
+| `Mod+Tab` | ventanas recientes: la letra mostrada salta allí |
+| `Mod+n` / `Mod+Shift+n` | pestaña siguiente / anterior |
+| `Mod+o` | vista general (todos los planos) |
+| `Mod+m` / `Mod+Shift+m` | poner / ir a una marca (la siguiente tecla la nombra; Shift+letra = global) |
+| `Mod+F1` | chuleta con todos los atajos |
+| `Mod+Shift+h/j/k/l` | mover la ventana (crea una fila nueva en el borde superior/inferior) |
+| `Mod+Shift+1` … `Mod+Shift+0` | enviar la ventana al plano 1 … 10 |
+| `Mod+Ctrl+h/j/k/l` | desplazar la vista |
+| `Mod+Ctrl+plus` / `minus` / `0` | acercar / alejar / restablecer el zoom |
+| `Mod+Ctrl+f` | ajustar todo el plano a la pantalla (alterna) |
+| `Mod+z` / `Mod+Shift+z` | alejar / acercar a lo largo de la escala |
+| `Mod+scroll` | la misma escala con la rueda (abajo = alejar, arriba = acercar) |
+| `Mod+s` / `Mod+Shift+s` | recorrer los anchos de columna predefinidos |
+| `Mod+t` | poner / quitar la columna en pestañas |
+| `Mod+space` | hacer flotante / volver a mosaico |
+| `Mod+f` | pantalla completa |
+| `Mod+q` | cerrar la ventana |
 | `Mod+Shift+e` | salir |
+| `Mod+w` / `Mod+r` / `Mod+p` | submodo desplazamiento / redimensionado / planos |
+| `Mod+e` | submodo estructura: expulsar (`h/j/k/l`), dividir (`s`/`v`), apilar debajo (`b`), pestañas, flotante, maximizar |
+| `Mod+g` | submodo grupos: grupo nuevo (`n`), siguiente / anterior (`l`/`h`), enviar el grupo a un plano (`Shift+l/h`) |
+| `Mod+LeftClick` arrastrar | mover una ventana flotante (solo botón izquierdo) |
+| `Mod+RightClick` arrastrar | redimensionar: uniones en mosaico, o la esquina de una flotante |
 
 ## Reasignar
 
@@ -115,7 +126,7 @@ queda **delineada en pantalla** (el color `resize-highlight`), de modo que el
 objetivo de-dentro-hacia-fuera nunca es una sorpresa. Los pasos provienen de
 `resize { step-px step-share }`.
 
-### El submodo planes (`Mod+o`)
+### El submodo planes (`Mod+p`)
 
 | Tecla (en el submodo) | Acción |
 |---|---|
@@ -146,11 +157,9 @@ submaps {
 }
 ```
 
-## Una nota sobre los valores por defecto en azerty
+## Una nota sobre azerty
 
-Los atajos por defecto `plane-next` / `plane-prev` usan `Mod+period` /
-`Mod+comma`. En azerty/fr, `,` no requiere Shift (así que `Mod+comma` funciona)
-pero `.` sí lo necesita (así que el keysym `Mod+period` a secas nunca coincide).
-Los keysyms de puntuación no se normalizan por distribución como sí las letras.
-Si usas azerty, reasigna estos a algo que encaje con tu distribución — son
-cambios de una línea.
+Los atajos coinciden con la tecla física que lleva un símbolo, así que los
+valores por defecto funcionan en cualquier distribución: `Mod+1` es la tecla
+`&`/`1` en azerty, sin Shift, y los atajos de puntuación siguen a la tecla que
+escribe el carácter. Nada que reasignar.

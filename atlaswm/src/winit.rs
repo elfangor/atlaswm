@@ -224,12 +224,14 @@ pub fn init_winit(
                     } else {
                         Vec::new()
                     };
-                    // Config-error banner (FUNC-02); rides the label layer.
+                    // Config-error banner + which-key / cheatsheet panels
+                    // (FUNC-02/08); ride the label layer. winit = one output.
                     let mut label_bufs = label_bufs;
-                    label_bufs.extend(state.config_banner_badge(
-                        size.w / scale,
+                    label_bufs.extend(state.overlay_badges(
+                        (size.w / scale, size.h / scale),
                         usable_loc.y,
                         scale,
+                        true,
                     ));
 
                     // Split the borrow: the renderer lives inside

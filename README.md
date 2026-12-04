@@ -66,8 +66,10 @@ sections override, binds merge (same key pattern = override, new pattern =
 added).
 
 Notes:
-- Binds follow the **letter**, not the physical key: `Mod+q` on azerty is
-  the key that types `q`. Caps Lock and Num Lock never affect binds.
+- Binds follow the **physical key that carries the symbol** (on any level of
+  your layout): `Mod+q` on azerty is the key that types `q`, and `Mod+1` is
+  the `&`/`1` key, unshifted. A single uppercase letter means Shift
+  (`"Mod+L"` = `Mod+Shift+l`). Caps Lock and Num Lock never affect binds.
 - `xkb-layout "fr"` is how azerty works without `XKB_DEFAULT_*` env vars.
 - `debug { trace #true }` writes a per-session action trace (every bind,
   resize outcome, grab, and window map/close) to
@@ -76,126 +78,19 @@ Notes:
 - `spawn-at-startup "waybar"` launches a program once when the session
   starts (a bar, wallpaper, …); repeat the node per command, first word is
   the program. Not re-run on live reload.
-- The full default config (kept in sync with `DEFAULT_CONFIG` in
-  `atlaswm/src/config.rs`):
+- The default binds, by layer. The complete, always-current default config is
+  [`docs/config-reference.md`](docs/config-reference.md) (it is
+  `DEFAULT_CONFIG` verbatim, test-guarded). `Mod+F1` shows every bind on
+  screen, and `atlasctl query binds` prints them as JSON.
 
-```kdl
-mod "auto"
+  | Layer | Binds |
+  |---|---|
+  | `Mod`: navigate | `h/j/k/l` focus · `1..0` plane · `;` / `,` next/prev plane · `Tab` recent windows · `n` / `Shift+n` next/prev tab · `o` overview · `m` / `Shift+m` set/jump mark (next key names it) · `F1` cheatsheet · `Return` terminal |
+  | `Mod+Shift`: move | `h/j/k/l` move window · `1..0` send window to plane · `Return` terminal below |
+  | `Mod+Ctrl`: camera | `h/j/k/l` pan · `+` / `-` / `0` zoom · `f` fit plane · (`Mod+z` / `Mod+Shift+z` zoom ladder) |
+  | window | `s` / `Shift+s` cycle width · `t` tabs · `space` float · `f` fullscreen · `q` close · `Shift+e` quit |
+  | submaps | `Mod+w` pan · `Mod+r` resize · `Mod+p` planes · `Mod+e` structure (eject, splits, tabs, float, maximize) · `Mod+g` groups. Their keys are listed on screen while active. |
 
-input {
-    xkb-layout ""
-    xkb-variant ""
-    xkb-options ""
-    repeat-delay 200
-    repeat-rate 25
-}
-
-pan-step 200
-
-// Zoom ladder factors: descending, each in (0, 1]. Mod+z / view-zoom:out
-// steps down the list; fit-plane is always the last rung after these.
-zoom-steps 1.0 0.5
-
-// Keyboard resize steps: px for absolute targets (column width, row
-// height, floats), share fraction for weighted ones (splits, cells).
-// step-px must be > 0; step-share strictly between 0 and 0.5.
-resize {
-    step-px 50
-    step-share 0.05
-}
-
-// Diagnostics: when on, every action and its resolved target is
-// appended to $XDG_STATE_HOME/atlaswm/trace.log (fresh per session).
-debug {
-    trace #false
-}
-
-appearance {
-    tab-active "#7aa1f7"
-    tab-inactive "#545c75"
-}
-
-binds {
-    "Mod+Return" "terminal-spawn"
-    "Mod+Shift+Return" "terminal-spawn:below"
-    "Mod+Ctrl+Return" "terminal-spawn:split-h"
-    "Mod+Ctrl+Shift+Return" "terminal-spawn:split-v"
-    "Mod+h" "window-focus:left"
-    "Mod+j" "window-focus:down"
-    "Mod+k" "window-focus:up"
-    "Mod+l" "window-focus:right"
-    "Mod+Shift+h" "window-move:left"
-    "Mod+Shift+j" "window-move:down"
-    "Mod+Shift+k" "window-move:up"
-    "Mod+Shift+l" "window-move:right"
-    "Mod+Ctrl+h" "view-pan:left"
-    "Mod+Ctrl+j" "view-pan:down"
-    "Mod+Ctrl+k" "view-pan:up"
-    "Mod+Ctrl+l" "view-pan:right"
-    "Mod+Ctrl+Shift+h" "window-eject:left"
-    "Mod+Ctrl+Shift+j" "window-eject:down"
-    "Mod+Ctrl+Shift+k" "window-eject:up"
-    "Mod+Ctrl+Shift+l" "window-eject:right"
-    "Mod+s" "column-width-cycle"
-    "Mod+Shift+s" "column-width-cycle-back"
-    "Mod+t" "tabs-toggle"
-    "Mod+Tab" "tab-next"
-    "Mod+Shift+Tab" "tab-prev"
-    "Mod+z" "view-zoom:out"
-    "Mod+Shift+z" "view-zoom:in"
-    "Mod+space" "window-float-toggle"
-    "Mod+f" "window-fullscreen-toggle"
-    "Mod+q" "window-close"
-    "Mod+Shift+e" "session-quit"
-    "Mod+period" "plane-next"
-    "Mod+comma" "plane-prev"
-    "Mod+w" "submap-enter:pan"
-    "Mod+r" "submap-enter:resize"
-    "Mod+o" "submap-enter:planes"
-    // Tags are free-form labels on windows. Bind whatever you use, e.g.:
-    //   "Mod+F1" "window-tag-toggle:work"
-    // (atlasctl action tag-toggle:work works too.)
-    // Gather all windows with a tag into a temporary tiled view, e.g.:
-    //   "Mod+F2" "gather-toggle:work"
-    // Summon a tag's windows as a floating overlay, e.g.:
-    //   "Mod+F3" "summon-toggle:comms"
-    // Global overview (all planes as a grid). Also reachable by zooming out
-    // past fit-plane (Mod+z). e.g.:
-    //   "Mod+Tab" "overview-toggle"   // Mod+Tab is tab-next by default
-}
-
-submaps {
-    pan {
-        "h" "view-pan:left"
-        "j" "view-pan:down"
-        "k" "view-pan:up"
-        "l" "view-pan:right"
-        "Escape" "submap-exit"
-        "Return" "submap-exit"
-    }
-    resize {
-        "h" "window-width:shrink"
-        "l" "window-width:grow"
-        "j" "window-height:shrink"
-        "k" "window-height:grow"
-        "Shift+j" "row-height:shrink"
-        "Shift+k" "row-height:grow"
-        "s" "column-width-cycle"
-        "Escape" "submap-exit"
-        "Return" "submap-exit"
-    }
-    planes {
-        "l" "plane-next"
-        "h" "plane-prev"
-        "n" "plane-create"
-        "q" "plane-close"
-        "Shift+l" "window-to-plane-next"
-        "Shift+h" "window-to-plane-prev"
-        "Escape" "submap-exit"
-        "Return" "submap-exit"
-    }
-}
-```
 
 ### Submaps
 
@@ -285,8 +180,9 @@ Spawns land on the active plane. Window ids stay globally unique across
 planes (so the IPC and trace never confuse two windows), and moving a
 window between planes keeps its id — same client, same content, new home.
 
-The everyday entry point is the **`planes` submap** (`Mod+o`, the same
-modal pattern as `pan` and `resize`):
+The quickest way is `Mod+1..0` (plane 1..10) and `Mod+Shift+1..0` (send the
+focused window there). The **`planes` submap** (`Mod+p`, the same modal
+pattern as `pan` and `resize`) covers the rest:
 
 | Key (in the submap) | Action |
 |---|---|
@@ -296,8 +192,8 @@ modal pattern as `pan` and `resize`):
 | `Shift+l` / `Shift+h` | move the focused window to the next / previous plane (and follow it) |
 | `Escape` / `Return` | leave the submap |
 
-Plus two quick binds outside the submap, for muscle memory:
-`Mod+period` / `Mod+comma` switch next / previous directly.
+Plus two quick binds outside the submap: `Mod+semicolon` / `Mod+comma`
+switch next / previous directly.
 
 Beyond the binds, two actions are available to `atlasctl action` (and any
 bind):
@@ -335,9 +231,9 @@ the neighbor for you, so `Shift+l` always has somewhere to go.
 > zoom and switching restores them (the WM-intuitive "return where you left
 > off"); the core spec frames the viewport as owned by the output, which
 > will matter once multiple outputs land. *(2)* the default bind keys
-> (`Mod+o`, `Mod+period`, `Mod+comma`) were picked azerty-aware — the
-> top-row digits are shifted on azerty/fr, so `Mod+1..9` was avoided. Both
-> are one-line config changes.
+> used to avoid the digit row (shifted on azerty). Since binds match the
+> physical key (2026-12-04), `Mod+1..0` works on every layout and is the
+> default. Both are one-line config changes.
 
 ## Overview
 
@@ -359,10 +255,8 @@ the exits act. **Leave** with Escape, zoom-in (`Mod+Shift+z`, back to the
 active plane at fit), or `overview-toggle` again. Leaving without a jump
 changes nothing — the planes are exactly as you left them.
 
-There's **no default bind**: zooming out past fit-plane is the discoverable
-path, so no extra key is spent. The default config ships only a commented
-example (`// "Mod+Tab" "overview-toggle"`); `atlasctl action
-overview-toggle` works too.
+The default bind is `Mod+o`; zooming out past fit-plane (`Mod+z`) gets there
+too, and `atlasctl action overview-toggle` works over IPC.
 
 Over IPC: `atlasctl query overview` reports `true`/`false`; the `subscribe`
 snapshot carries an `overview` field so a bar starts in the right state;

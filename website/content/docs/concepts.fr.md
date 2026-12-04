@@ -21,10 +21,11 @@ laissé, vous retrouvez donc les mêmes fenêtres au même panoramique et au mê
 Pensez aux espaces de travail i3/sway ou aux espaces nommés de niri, sauf que
 chacun est un atlas 2D complet plutôt qu'un plein écran.
 
-Le point d'entrée quotidien est le **sous-mode `planes`** (`Mod+o`) : `l`/`h`
-changent, `n` crée, `q` ferme un plan vide, `Shift+l`/`Shift+h` déplacent la fenêtre
-ciblée vers le plan suivant/précédent et la suivent. Plus des raccourcis rapides en
-dehors du sous-mode : `Mod+period` / `Mod+comma`.
+Les touches du quotidien : `Mod+1`…`Mod+0` vont au plan 1…10, `Mod+Shift+1`…`0`
+y envoient la fenêtre ciblée, `Mod+semicolon` / `Mod+comma` passent au suivant /
+précédent. Le **sous-mode `planes`** (`Mod+p`) fait le reste : `l`/`h` changent,
+`n` crée, `q` ferme un plan vide, `Shift+l`/`Shift+h` déplacent la fenêtre ciblée
+vers le plan suivant/précédent et la suivent.
 
 Deux autres actions, pour des raccourcis ou `atlasctl action` :
 

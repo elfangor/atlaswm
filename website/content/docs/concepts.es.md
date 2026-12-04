@@ -21,10 +21,11 @@ que vuelves a las mismas ventanas con el mismo paneo y zoom. Piensa en los
 workspaces de i3/sway o en los workspaces con nombre de niri, salvo que cada uno
 es un atlas 2D completo en lugar de una pantalla.
 
-El punto de entrada cotidiano es el **submodo `planes`** (`Mod+o`): `l`/`h`
+Las teclas de cada día: `Mod+1`…`Mod+0` van al plano 1…10, `Mod+Shift+1`…`0`
+envían allí la ventana enfocada, `Mod+semicolon` / `Mod+comma` pasan al
+siguiente / anterior. El **submodo `planes`** (`Mod+p`) cubre el resto: `l`/`h`
 cambian, `n` crea, `q` cierra un plano vacío, `Shift+l`/`Shift+h` mueven la
-ventana enfocada al plano siguiente/anterior y la siguen. Más atajos rápidos
-fuera del submodo: `Mod+period` / `Mod+comma`.
+ventana enfocada al plano siguiente/anterior y la siguen.
 
 Dos acciones más, para atajos o `atlasctl action`:
 
