@@ -87,7 +87,10 @@ animations {
 }
 
 // Diagnostics: when on, every action and its resolved target is
-// appended to $XDG_STATE_HOME/atlaswm/trace.log (fresh per session).
+// appended to $XDG_STATE_HOME/atlaswm/trace.log (fresh per session). It is
+// action-rate (per-frame lines need RUST_LOG=atlaswm::render=trace), so it is
+// fine to leave on. Either way the last 256 lines are kept in memory and
+// written to session.log if atlaswm crashes.
 debug {
     trace #false
 }

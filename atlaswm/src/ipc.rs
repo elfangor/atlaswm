@@ -607,7 +607,10 @@ fn run_query(state: &mut AtlasState, query: &str) -> Response {
         "gather" => serde_json::json!(state.gather.as_ref().map(|g| g.tag.clone())),
         "summon" => serde_json::json!(state.summon.as_ref().map(|s| s.tag.clone())),
         "overview" => serde_json::json!(state.overview),
-        "version" => serde_json::json!(env!("CARGO_PKG_VERSION")),
+        "version" => serde_json::json!({
+            "version": env!("CARGO_PKG_VERSION"),
+            "rev": crate::GIT_REV,
+        }),
         "default-config" => serde_json::json!(crate::config::DEFAULT_CONFIG),
         "scanout" => {
             // Per-output direct-scanout state (DRM only; empty nested/winit).

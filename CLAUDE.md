@@ -91,9 +91,14 @@ nix flake check   # the gate: shipped package + tests, fmt, clippy -D warnings (
   requires its companion `wp_linux_drm_syncobj`; and after a peer GL client
   crashes uncleanly, new GL clients can fail to create fence contexts until a
   relogin (compositor renders fine; only new clients break).
-- **Logs:** session stderr → `$XDG_STATE_HOME/atlaswm/session.log`; `debug {
-  trace #true }` → `trace.log` (logs *every frame* — leave it off unless
-  actively debugging, it grows fast).
+- **Logs:**
+  - Session stderr goes to `$XDG_STATE_HOME/atlaswm/session.log`. It starts
+    with an `atlaswm starting rev=… nvidia=…` identity line.
+  - `debug { trace #true }` writes `trace.log`. It is action-rate, safe to
+    leave on.
+  - Per-frame lines need `RUST_LOG=atlaswm::render=trace`.
+  - The last 256 trace lines are always kept in memory and dumped to
+    session.log on a panic or fatal exit (TECH-03 flight recorder).
 - **Validation:** the user accepts work through **daily use, not checklists**
   (see the `validate-via-daily-use` memory). Display/feel/session behaviour is
   gated on the user's eyes; don't block progress on formal acceptance passes.
