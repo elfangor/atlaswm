@@ -108,6 +108,37 @@
         };
       });
 
+      # `nix flake check` is the single quality gate (TECH-01, PROC-01).
+      #  - `package`: the derivation that actually ships. A stale smithay
+      #    `outputHashes` or a build-only divergence (see the fortify note in
+      #    the dev shell) fails here rather than during nixos-rebuild. Its
+      #    checkPhase runs the workspace tests (release profile).
+      #  - `lint`: rustfmt + clippy (warnings are errors), reusing the
+      #    package's vendored dependencies, so there is no network access and
+      #    no extra tooling.
+      checks = forAllSystems (pkgs:
+        let
+          atlaswm = self.packages.${pkgs.stdenv.hostPlatform.system}.atlaswm;
+        in
+        {
+          package = atlaswm;
+          lint = atlaswm.overrideAttrs (old: {
+            pname = "atlaswm-lint";
+            nativeBuildInputs = old.nativeBuildInputs ++ [ pkgs.clippy pkgs.rustfmt ];
+            # Lint the same cfg the dev shell compiles (see its fortify note).
+            hardeningDisable = [ "fortify" ];
+            buildPhase = ''
+              runHook preBuild
+              cargo fmt --all -- --check
+              cargo clippy --workspace --all-targets -- -D warnings
+              runHook postBuild
+            '';
+            doCheck = false;
+            installPhase = "touch $out";
+            dontFixup = true;
+          });
+        });
+
       devShells = forAllSystems (pkgs: {
         default = pkgs.mkShell {
           nativeBuildInputs = with pkgs; [
@@ -156,8 +187,15 @@
           # terminals spawned inside a nested atlaswm inherit it and end up
           # with no line editing (no arrow-key history) and a mangled
           # prompt. Restore the user's login shell.
+          #
+          # Also turn on the committed pre-push gate for every clone that
+          # enters the dev shell. It is idempotent and does nothing outside a
+          # git checkout.
           shellHook = ''
             export SHELL="$(getent passwd "$USER" | cut -d: -f7)"
+            if command -v git >/dev/null && git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+              git config core.hooksPath .githooks
+            fi
           '';
         };
       });

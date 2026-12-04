@@ -21,8 +21,15 @@ nix develop -c cargo fmt --all -- --check               # rustfmt.toml is checke
 
 All three must pass. Clippy is treated as a hard gate, not advice.
 
-The same gate runs automatically on push via the committed hook — enable it
-once per clone:
+**`nix flake check` is the authoritative gate.** It builds the package that
+actually ships, which runs every test (release profile). It also runs the
+`lint` check: rustfmt, and clippy with `-D warnings`. Building the shipped
+package catches what the dev-shell commands above can't, such as a stale
+smithay `outputHashes` after a bump. About 2–3 minutes cold.
+
+The committed `.githooks/pre-push` runs `nix flake check` on the exact commit
+being pushed. Entering the dev shell (`nix develop`) turns the hook on
+automatically. Without the dev shell, enable it by hand once per clone:
 
 ```sh
 git config core.hooksPath .githooks

@@ -1,25 +1,28 @@
 #!/usr/bin/env bash
-# pre-push: the repo's quality gate — tests, clippy (warnings are errors),
-# and formatting, all via the flake so the toolchain matches CI-less reality.
-# Enable once per clone:   git config core.hooksPath .githooks
-# Emergency bypass:        git push --no-verify
+# pre-push: the repo's quality gate is `nix flake check` (see `checks` in
+# flake.nix). It builds the package that actually ships, which runs every
+# workspace test, plus the `lint` check (rustfmt, and clippy with warnings
+# as errors).
+#
+# It checks the exact commit being pushed, not the working tree, so
+# uncommitted edits can't make it pass or fail wrongly. A commit that was
+# already checked is a Nix cache hit.
+#
+# The dev shell (`nix develop`) turns this hook on automatically.
+# To enable it by hand:  git config core.hooksPath .githooks
+# Emergency bypass:      git push --no-verify
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
-# On non-NixOS hosts (e.g. the Debian laptop) target/ belongs to the native
-# toolchain; the flake's rustc must not share it or crate metadata collides
-# (E0460 "found possibly newer version of crate `core`").
-if [ ! -e /etc/NIXOS ]; then
-  export CARGO_TARGET_DIR="$PWD/target/nix-hook"
-fi
-
-echo "pre-push: cargo test --workspace"
-nix develop -c cargo test --workspace --quiet
-
-echo "pre-push: cargo clippy --workspace --all-targets (-D warnings)"
-nix develop -c cargo clippy --workspace --all-targets --quiet -- -D warnings
-
-echo "pre-push: cargo fmt --check"
-nix develop -c cargo fmt --all -- --check
+zero=0000000000000000000000000000000000000000
+checked=" "
+# stdin: one "<local ref> <local sha> <remote ref> <remote sha>" line per ref.
+while read -r _local_ref local_sha _remote_ref _remote_sha; do
+  [ "$local_sha" = "$zero" ] && continue # deleting a remote branch
+  case "$checked" in *" $local_sha "*) continue ;; esac
+  echo "pre-push: nix flake check @ ${local_sha:0:12}"
+  nix flake check "git+file://$PWD?rev=$local_sha"
+  checked="$checked$local_sha "
+done
 
 echo "pre-push: all gates passed"

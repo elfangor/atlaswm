@@ -63,6 +63,7 @@ Build/test (always via the flake):
 nix develop -c cargo check
 nix develop -c cargo test --workspace
 nix develop -c cargo clippy --workspace
+nix flake check   # the gate: shipped package + tests, fmt, clippy -D warnings (pre-push runs it)
 ```
 
 ## Environment & constraints (read before touching the GPU path)
