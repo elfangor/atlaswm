@@ -758,6 +758,7 @@ impl AtlasState {
             marks: crate::marks::MarkMap::new(),
         };
         crate::anchors::seed_config_anchors(&mut first.anchors, &config.anchors);
+        first.layout.set_min_size(config.min_size);
 
         // Label-overlay font: a config path, else the bundled default.
         let key_table = crate::config::KeyTable::for_config(&config);
@@ -1639,9 +1640,11 @@ impl AtlasState {
         self.next_plane_ordinal += 1;
         let id = PlaneId(ordinal);
         let size = self.active_layout().reference_size();
+        let mut layout = Layout::with_id_base(size, ordinal << ID_STRIDE_SHIFT);
+        layout.set_min_size(self.config.min_size);
         self.planes.push(Plane {
             id,
-            layout: Layout::with_id_base(size, ordinal << ID_STRIDE_SHIFT),
+            layout,
             name: None,
             anchors: crate::anchors::AnchorMap::new(),
             marks: crate::marks::MarkMap::new(),
@@ -2351,6 +2354,7 @@ impl AtlasState {
         // only adopts existing ids, never allocates.
         let size = self.active_plane_layout().reference_size();
         let mut layout = Layout::with_id_base(size, 0);
+        layout.set_min_size(self.config.min_size);
         for id in &ids {
             layout.adopt_window(*id);
         }
@@ -3652,6 +3656,15 @@ impl AtlasState {
             let path =
                 (!self.config.font.is_empty()).then(|| std::path::PathBuf::from(&self.config.font));
             self.font = crate::text::FontRenderer::load(path.as_deref());
+        }
+        // The minimum row/column size (`layout { min-size }`, BUG-46) applies
+        // to every plane and a live gather; it takes effect at the next resize.
+        let min_size = self.config.min_size;
+        for p in &mut self.planes {
+            p.layout.set_min_size(min_size);
+        }
+        if let Some(g) = self.gather.as_mut() {
+            g.layout.set_min_size(min_size);
         }
         // Re-seed plane 1's config anchors (additive; see anchors.rs).
         // Clone out first so the &self.config borrow doesn't fight the
