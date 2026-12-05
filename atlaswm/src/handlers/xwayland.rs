@@ -280,24 +280,9 @@ impl XwmHandlerImpl for AtlasState {
             // tiled X11 window on a NON-active plane misses the lookup and gets
             // its client-requested geometry honoured, desyncing it from its
             // slot (worse now that non-active planes can be rendered per-output).
-            let slot = self
-                .active_layout()
-                .placements()
-                .into_iter()
-                .find(|(p, _)| *p == id)
-                .map(|(_, r)| r)
-                .or_else(|| {
-                    self.window_plane
-                        .get(&id)
-                        .and_then(|pl| self.planes.iter().find(|p| p.id == *pl))
-                        .and_then(|p| {
-                            p.layout
-                                .placements()
-                                .into_iter()
-                                .find(|(pp, _)| *pp == id)
-                                .map(|(_, r)| r)
-                        })
-                });
+            // The slot as drawn (gap-inset when tiled), the same rect
+            // sync_layout configures (BUG-63).
+            let slot = self.drawn_slot(id);
             if let Some(rect) = slot {
                 // Reply with the OUTPUT-LOCAL position (matching sync_layout) so
                 // the client lands inside the X screen, not at plane coords.

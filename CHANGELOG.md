@@ -19,6 +19,9 @@ The development log from before the first release is in
   shadows the native `atlaswm` and `atlasctl`.
 
 ### Fixed
+- X11 windows (Steam, games) respect the gaps again: with `gaps` above 0 they
+  were sized to the full slot, so they covered their border and their menus
+  opened a few pixels off.
 - Resizing a floating window, with the mouse or the keyboard, no longer snaps
   back to an earlier size, and dragging its left or top edge keeps the
   opposite edge in place after the release.
