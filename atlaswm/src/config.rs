@@ -2161,16 +2161,17 @@ pub(crate) fn parse_key_pattern(s: &str) -> Result<KeyPattern, String> {
         }
         _ => key,
     };
-    p.sym = xkb::keysym_from_name(key, xkb::KEYSYM_CASE_INSENSITIVE);
-    if p.sym == Keysym::NoSymbol {
-        return Err(format!("unknown key {key:?} in {s:?}"));
-    }
-    // reject modifiers appearing after the key ("h+Mod")
+    // A modifier name in key position ("Shift+Mod"): checked before the keysym
+    // lookup, which would otherwise report a less helpful "unknown key".
     if matches!(
         key.to_ascii_lowercase().as_str(),
         "mod" | "shift" | "ctrl" | "control" | "alt" | "super" | "logo"
     ) {
         return Err(format!("the key must come last in {s:?}"));
+    }
+    p.sym = xkb::keysym_from_name(key, xkb::KEYSYM_CASE_INSENSITIVE);
+    if p.sym == Keysym::NoSymbol {
+        return Err(format!("unknown key {key:?} in {s:?}"));
     }
     Ok(p)
 }
@@ -2652,6 +2653,12 @@ mod tests {
         assert!(parse_key_pattern("Mod+").is_err());
         assert!(parse_key_pattern("Mod+NoSuchKey").is_err());
         assert!(parse_key_pattern("h+Mod").is_err()); // key must be last
+    }
+
+    #[test]
+    fn a_modifier_in_key_position_says_the_key_must_come_last() {
+        let err = parse_key_pattern("Shift+Mod").unwrap_err();
+        assert!(err.contains("the key must come last"), "{err}");
     }
 
     #[test]
