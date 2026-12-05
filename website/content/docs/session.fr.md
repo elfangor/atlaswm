@@ -29,11 +29,13 @@ le même.
 
 `Mod+Shift+e` (`session-quit`) met fin à la session sans confirmation. atlaswm
 demande d'abord à chaque fenêtre de se fermer et leur laisse jusqu'à 5 secondes,
-pour que les applications enregistrent leur état ; appuyez une seconde fois pour
-quitter tout de suite. Les programmes lancés par atlaswm reçoivent SIGTERM, puis
-SIGKILL une seconde plus tard. En sortant, atlaswm arrête
-`atlaswm-session.target`, ce qui arrête les services liés à la session
-graphique.
+pour que les applications enregistrent leur état. S'il en reste d'ouvertes (une
+application qui demande s'il faut enregistrer, par exemple), la sortie est
+annulée et un bandeau les nomme ; quittez à nouveau tant qu'il est affiché pour
+sortir quand même. Quitter à nouveau pendant l'attente sort aussi tout de suite.
+Les programmes lancés par atlaswm reçoivent SIGTERM, puis SIGKILL une seconde
+plus tard. En sortant, atlaswm arrête `atlaswm-session.target`, ce qui arrête
+les services liés à la session graphique.
 
 ## Verrouiller l'écran
 
