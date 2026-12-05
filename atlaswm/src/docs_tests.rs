@@ -303,7 +303,10 @@ fn ui_strings_match_across_languages() {
         let other = ui_string_keys(lang);
         let missing: Vec<_> = en.difference(&other).collect();
         let extra: Vec<_> = other.difference(&en).collect();
-        assert!(missing.is_empty() && extra.is_empty(), "{lang}: missing {missing:?}, extra {extra:?}");
+        assert!(
+            missing.is_empty() && extra.is_empty(),
+            "{lang}: missing {missing:?}, extra {extra:?}"
+        );
     }
 }
 
@@ -327,7 +330,8 @@ fn every_ui_string_is_used() {
         .into_iter()
         .filter(|k| !k.starts_with("docs_family_"))
         .filter(|k| {
-            !templates.contains(&format!("key=\"{k}\"")) && !templates.contains(&format!("key='{k}'"))
+            !templates.contains(&format!("key=\"{k}\""))
+                && !templates.contains(&format!("key='{k}'"))
         })
         .collect();
     assert!(unused.is_empty(), "UI strings no template uses: {unused:?}");
@@ -339,8 +343,14 @@ fn page_sections_stay_visible_without_javascript() {
     // so a visitor without JavaScript saw the hero and nothing else. Only a
     // page where main.js ran (it marks <html class="js">) may hide them.
     let css = repo_text("website/sass/_components.scss");
-    assert!(!css.contains("\n.reveal {\n  opacity: 0;"), "`.reveal` is hidden even without JavaScript");
-    assert!(css.contains("\n.js .reveal {\n  opacity: 0;"), "the reveal rule should be scoped to `.js`");
+    assert!(
+        !css.contains("\n.reveal {\n  opacity: 0;"),
+        "`.reveal` is hidden even without JavaScript"
+    );
+    assert!(
+        css.contains("\n.js .reveal {\n  opacity: 0;"),
+        "the reveal rule should be scoped to `.js`"
+    );
     let js = repo_text("website/static/js/main.js");
     assert!(js.contains(r#"document.documentElement.classList.add("js")"#));
 }
