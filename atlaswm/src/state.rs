@@ -468,6 +468,8 @@ pub struct AtlasState {
     >,
     pub next_insert: InsertMode,
     pub children: Vec<std::process::Child>,
+    /// Set while a `quit` waits for the windows to close: when it gives up.
+    pub quit_deadline: Option<std::time::Instant>,
     /// Compositor-drawn solids (tab strips, borders) in plane coordinates,
     /// each stacked with its window (`render::stack_strips`), rebuilt by
     /// sync_layout.
@@ -914,6 +916,7 @@ impl AtlasState {
             release_gate: crate::release_gate::ReleaseGate::new(),
             next_insert: InsertMode::default(),
             children: Vec::new(),
+            quit_deadline: None,
             tab_strips: Vec::new(),
             plane_decorations: std::collections::HashMap::new(),
             output_rects_cache: Vec::new(),
@@ -4288,11 +4291,43 @@ impl AtlasState {
         self.children.extend(child);
     }
 
-    /// Politely ask every client to close, then kill and reap the
-    /// processes we spawned, and stop the event loop. Without this,
-    /// spawned terminals outlive the compositor and spam connection
-    /// errors against the dead socket.
-    pub fn shutdown(&mut self) {
+    /// The `quit` action: ask every window to close, and end the session
+    /// once they all have, or after [`QUIT_GRACE`], so applications can save
+    /// their state first. Quitting again while waiting ends it at once.
+    pub fn quit(&mut self) {
+        use smithay::reexports::calloop::timer::{TimeoutAction, Timer};
+        const POLL: std::time::Duration = std::time::Duration::from_millis(100);
+
+        if self.quit_deadline.is_some() || self.windows.is_empty() {
+            self.shutdown();
+            return;
+        }
+        self.close_all_windows();
+        let deadline = std::time::Instant::now() + QUIT_GRACE;
+        self.quit_deadline = Some(deadline);
+        tracing::info!(windows = self.windows.len(), "quit: waiting for the windows to close");
+        let timer =
+            self.loop_handle.insert_source(Timer::from_duration(POLL), move |_, _, state| {
+                if quit_can_finish(state.windows.len(), std::time::Instant::now(), deadline) {
+                    if !state.windows.is_empty() {
+                        tracing::warn!(
+                            left = state.windows.len(),
+                            "quit: windows still open, ending anyway"
+                        );
+                    }
+                    state.shutdown();
+                    TimeoutAction::Drop
+                } else {
+                    TimeoutAction::ToDuration(POLL)
+                }
+            });
+        if timer.is_err() {
+            self.shutdown();
+        }
+    }
+
+    /// Ask every window to close (xdg `close`, X11 `WM_DELETE_WINDOW`).
+    fn close_all_windows(&mut self) {
         for (_, window) in &self.windows {
             match window.underlying_surface() {
                 smithay::desktop::WindowSurface::Wayland(toplevel) => toplevel.send_close(),
@@ -4302,10 +4337,17 @@ impl AtlasState {
             }
         }
         let _ = self.display_handle.flush_clients();
-        for mut child in self.children.drain(..) {
-            let _ = child.kill();
-            let _ = child.wait();
-        }
+    }
+
+    /// End the session now: ask every window to close, stop the processes we
+    /// spawned (SIGTERM, then SIGKILL after [`CHILD_GRACE`]), and stop the
+    /// event loop. Without this, spawned terminals outlive the compositor and
+    /// spam connection errors against the dead socket. The `quit` action
+    /// first gives the windows time to close (`quit`); fatal paths come here
+    /// directly.
+    pub fn shutdown(&mut self) {
+        self.close_all_windows();
+        stop_children(std::mem::take(&mut self.children), CHILD_GRACE);
         if let Some(path) = self.ipc.path.take() {
             let _ = std::fs::remove_file(path);
         }
@@ -4388,6 +4430,47 @@ pub struct LabelMode {
 /// Axis-aligned rectangle overlap (touching edges don't count as overlap).
 fn rects_intersect(a: atlas_layout::Rect, b: atlas_layout::Rect) -> bool {
     a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
+}
+
+/// How long `quit` waits for the windows to close before ending the session.
+const QUIT_GRACE: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// How long `shutdown` gives the processes we spawned to exit after SIGTERM.
+const CHILD_GRACE: std::time::Duration = std::time::Duration::from_secs(1);
+
+/// Whether a `quit` can end the session: every window has closed, or the
+/// grace period is over.
+fn quit_can_finish(
+    windows_left: usize,
+    now: std::time::Instant,
+    deadline: std::time::Instant,
+) -> bool {
+    windows_left == 0 || now >= deadline
+}
+
+/// Stop the processes we spawned: SIGTERM, up to `grace` to exit, then
+/// SIGKILL. Every child is reaped. A child that already exited is a zombie
+/// until reaped, so its pid can't have been reused when we signal it.
+fn stop_children(mut children: Vec<std::process::Child>, grace: std::time::Duration) {
+    for child in &children {
+        if let Ok(pid) = i32::try_from(child.id()) {
+            // SAFETY: kill only sends a signal, to a pid we spawned and have
+            // not reaped.
+            unsafe { libc::kill(pid, libc::SIGTERM) };
+        }
+    }
+    let deadline = std::time::Instant::now() + grace;
+    loop {
+        reap_exited(&mut children);
+        if children.is_empty() || std::time::Instant::now() >= deadline {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    for mut child in children {
+        let _ = child.kill();
+        let _ = child.wait();
+    }
 }
 
 /// Drop handles for children that have already exited (non-blocking).
@@ -4524,6 +4607,44 @@ mod tests {
         assert_eq!(repoint_plane(PlaneId(5), dead, live), PlaneId(5));
         // The replacement itself is stable (idempotent re-point).
         assert_eq!(repoint_plane(live, dead, live), live);
+    }
+
+    #[test]
+    fn a_quit_finishes_once_every_window_closed_or_the_grace_ran_out() {
+        let now = std::time::Instant::now();
+        let later = now + std::time::Duration::from_secs(5);
+        assert!(!quit_can_finish(2, now, later), "windows left and time left: wait");
+        assert!(quit_can_finish(0, now, later), "every window closed: done");
+        assert!(quit_can_finish(2, later, later), "grace over: done");
+    }
+
+    #[test]
+    fn stopping_children_terminates_politely_then_kills() {
+        use std::io::BufRead;
+        use std::time::{Duration, Instant};
+        let grace = Duration::from_millis(400);
+
+        let polite = std::process::Command::new("sleep").arg("30").spawn().expect("spawn sleep");
+        let start = Instant::now();
+        stop_children(vec![polite], grace);
+        assert!(start.elapsed() < grace, "a child that exits on SIGTERM is not waited for");
+
+        let mut stubborn = std::process::Command::new("sh")
+            .args(["-c", "trap '' TERM; echo ready; exec sleep 30"])
+            .stdout(std::process::Stdio::piped())
+            .spawn()
+            .expect("spawn sh");
+        // Wait for the trap, or SIGTERM could arrive before it.
+        let mut line = String::new();
+        std::io::BufReader::new(stubborn.stdout.take().expect("piped"))
+            .read_line(&mut line)
+            .expect("ready line");
+        let pid = i32::try_from(stubborn.id()).expect("pid fits");
+        let start = Instant::now();
+        stop_children(vec![stubborn], grace);
+        assert!(start.elapsed() >= grace, "a child that ignores SIGTERM gets the whole grace");
+        // SAFETY: signal 0 only checks whether the pid exists.
+        assert_eq!(unsafe { libc::kill(pid, 0) }, -1, "and is then killed and reaped");
     }
 
     #[test]

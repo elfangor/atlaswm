@@ -26,9 +26,12 @@ The terminal is `$ATLASWM_TERM` if you set it, otherwise the first of foot,
 alacritty, kitty and weston-terminal found on your `PATH`. `Mod+Return` opens
 the same one.
 
-`Mod+Shift+e` (`session-quit`) ends the session at once, without asking.
-atlaswm stops `atlaswm-session.target` on the way out, which stops the
-services tied to the graphical session.
+`Mod+Shift+e` (`session-quit`) ends the session without asking. atlaswm first
+asks every window to close and waits up to 5 seconds for them, so applications
+can save their state; press it again to quit at once. The programs atlaswm
+started get SIGTERM, then SIGKILL a second later. atlaswm stops
+`atlaswm-session.target` on the way out, which stops the services tied to the
+graphical session.
 
 ## Locking the screen
 
