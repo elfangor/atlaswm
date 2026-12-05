@@ -124,9 +124,11 @@ into its own row).
 
 Open / watch:
 - **Website redesign (2026-12-05):** try path, home page, four doc families,
-  Compatibility page, Troubleshooting by symptom; merged on master, step 1
-  pushed, the rest awaits the owner's push go-ahead; the site deploy waits for
-  0.2.2 (`docs/superpowers/{specs,plans}/2026-12-05-website-redesign*`).
+  Compatibility page, Troubleshooting by symptom; pushed (878fc1b) and
+  deployed the same day, ahead of 0.2.2 (owner's call). Open: the owner's
+  checks on a few Compatibility cells, and the deferred minors in the
+  `website-redesign-2026-12` memory
+  (`docs/superpowers/{specs,plans}/2026-12-05-website-redesign*`).
 - **0.2.0 and 0.2.1 released (2026-12-05).** User-facing changes go under
   `## [Unreleased]` in `CHANGELOG.md`; release steps are in `CONTRIBUTING.md`;
   `scripts/sync-website-changelog.sh` copies it to the website without the
