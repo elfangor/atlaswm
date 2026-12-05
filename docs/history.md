@@ -19,6 +19,12 @@ a formal acceptance pass.
   in en/fr/es; French and Spanish links stay in their language; stale pages
   and the landing snippets fixed, and `website_config_snippets_parse` keeps
   every config example on the site loadable. Branch `chore/public-release`.
+- **Website revision** — clips re-recorded in a nested atlaswm driven over
+  IPC, six docs screenshots (`shot`/`clip` shortcodes), neutral copy on the
+  landing page and in the docs (en/fr/es), facts that had drifted from the
+  code corrected (mark defaults, examples overriding default binds, the IPC
+  event table, the GPU-freeze note), and a Debian install section (cargo
+  build + `start-atlaswm-debian`). Deployed the same day.
 - **Code-quality pass (TECH-20)** — unused xdg-activation tokens are pruned;
   one tested lock/inhibitor escape filter; doc comments back on their items;
   five small consolidations (plane args, keymap compile, view glide capture,
