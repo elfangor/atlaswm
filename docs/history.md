@@ -9,6 +9,16 @@ through daily use**, not per-item checklists — so "shipped" here does not impl
 a formal acceptance pass.
 
 ## 2026-12-05
+- **Website redesign, step 3: four doc families and a Compatibility page.**
+  Every docs page has `[extra] family` (Start, Learn, Reference, Resolve) and
+  a new weight; the sidebar groups them under translated headings, and the
+  docs index opens on the Start path. New Compatibility page (owner's answers:
+  no "not verified" cells; unused input rows left off; both machines on
+  v0.2.1), linked from the nav, the home card, the index and Features.
+  Troubleshooting by symptom, with linked anchors kept (test) and a shared
+  logs-and-reporting section; Installation's "Going back to your previous
+  session" (`#going-back`). Same URLs plus the three Compatibility pages.
+  Docs tables scroll inside their box on phones.
 - **Website redesign, step 2: the home page.** "Your desktop, without
   edges": the spatial recipe's clip with a poster (started by `main.js` only
   without reduced motion), the model in three lines, a spatial use case, two
