@@ -62,9 +62,9 @@ nix develop -c cargo build || { echo "✗ build failed — DM left running."; ex
 sudo -v || { echo "✗ need sudo to stop/start the display-manager."; exit 1; }
 
 # 3. Temp XDG env: trace on + spawn an "exercise" script at startup that launches
-#    the client, WAITS for its window to map (it can take ~10s+, after the
-#    auto-terminal), then FORCES fullscreen via atlasctl (clients don't reliably
-#    self-fullscreen here). Polling beats a fixed sleep given the slow map.
+#    the client, WAITS for its window to map (it can take ~10s+), then FORCES
+#    fullscreen via atlasctl (clients don't reliably self-fullscreen here).
+#    Polling beats a fixed sleep given the slow map.
 mkdir -p "$CFG/atlaswm" "$STATE/atlaswm"
 EXERCISE="$TMP/exercise.sh"
 cat > "$EXERCISE" <<EOF

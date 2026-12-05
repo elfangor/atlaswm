@@ -12,6 +12,8 @@ The development log from before the first release is in
 ## [Unreleased]
 
 ### Changed
+- atlaswm no longer opens a terminal when it starts. To keep one, add
+  `spawn-at-startup "kitty"` (or your terminal) to the config.
 - `contrib/session/start-atlaswm-debian` appends `~/.nix-profile/bin` to `PATH`
   instead of prepending it, so a Nix build left in the profile no longer
   shadows the native `atlaswm` and `atlasctl`.

@@ -256,15 +256,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         })
         .map_err(|e| format!("failed to set up the config reload timer: {e}"))?;
 
-    // xdisplay is still None here (XWayland's Ready fires inside the loop
-    // below), so these startup children don't get DISPLAY — pre-existing and
-    // fine, they're Wayland-native. Passing it keeps the call honest if the
-    // ordering ever changes.
-    let child = input::spawn_terminal(state.xdisplay.as_deref());
-    state.adopt_child(child);
-
     // `spawn-at-startup` commands (a bar, wallpaper, …) — once, after init.
     // NOT re-run on live reload (the timer above only reloads config values).
+    // xdisplay is still None here (XWayland's Ready fires inside the loop
+    // below), so these children don't get DISPLAY; they're Wayland-native.
     let startup = state.config.startup.clone();
     for argv in &startup {
         let child = input::spawn_command(argv, state.xdisplay.as_deref());

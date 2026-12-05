@@ -495,10 +495,8 @@ pub fn init_drm(
         );
     }
 
-    // Export the wayland socket so children (the terminal spawned by main
-    // after this returns) connect to us; winit does the same. There is no
-    // input yet (Task 6) — the spawned terminal is purely to prove the
-    // modeset shows live client pixels.
+    // Export the wayland socket so the children we spawn connect to us;
+    // winit does the same.
     std::env::set_var("WAYLAND_DISPLAY", &data.socket_name);
 
     // Advertise linux-dmabuf now that the primary renderer is up (#8). Without

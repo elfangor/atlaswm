@@ -107,7 +107,7 @@ sleep 1
 # 6. Run it. timeout guarantees you get the desktop back even if it hangs;
 #    -k 5 SIGKILLs 5s later if it ignores SIGTERM. Output → screen + log.
 echo "▶ Launching atlaswm --session for ${TIMEOUT}s  (Ctrl+C to stop sooner)"
-echo "  Expect: both monitors → dark slate, then a kitty terminal tiled in."
+echo "  Expect: both monitors → dark slate (no window until you open one)."
 echo "  Input works: Mod+Return spawns, Mod+hjkl focus, Mod+Ctrl+hjkl pan,"
 echo "  Mod+z zoom, typing goes to the focused kitty; the mouse moves a"
 echo "  cursor, click-to-focus + Mod+drag move/resize work (Task 6/6b)."
