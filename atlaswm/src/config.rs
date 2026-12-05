@@ -59,20 +59,7 @@ impl KeyTable {
     /// keymap the seat's keyboard uses. An uncompilable layout gives an empty
     /// table (keysym matching only).
     pub fn for_config(cfg: &Config) -> Self {
-        let ctx = xkb::Context::new(xkb::CONTEXT_NO_FLAGS);
-        let options = (!cfg.xkb_options.is_empty()).then(|| cfg.xkb_options.clone());
-        match xkb::Keymap::new_from_names(
-            &ctx,
-            "",
-            "",
-            &cfg.xkb_layout,
-            &cfg.xkb_variant,
-            options,
-            xkb::COMPILE_NO_FLAGS,
-        ) {
-            Some(keymap) => Self::from_keymap(&keymap),
-            None => Self::default(),
-        }
+        cfg.compile_keymap().map(|keymap| Self::from_keymap(&keymap)).unwrap_or_default()
     }
 
     /// For every keysym, the key that produces it: lowest layout, then lowest
@@ -1862,7 +1849,18 @@ impl Config {
     /// keyboard at the next login. Kept out of `parse` because compiling a
     /// keymap costs milliseconds and `parse` runs hundreds of times in tests.
     pub fn check_xkb(&self) -> Result<(), String> {
-        use smithay::input::keyboard::xkb;
+        self.compile_keymap().map(|_| ()).ok_or_else(|| {
+            format!(
+                "input: xkb-layout {:?} / xkb-variant {:?} doesn't compile to a keymap",
+                self.xkb_layout, self.xkb_variant
+            )
+        })
+    }
+
+    /// The keymap the configured xkb names compile to: the one `check_xkb`
+    /// validates and the physical-key table is built from. `None` if the
+    /// names don't compile.
+    fn compile_keymap(&self) -> Option<xkb::Keymap> {
         let ctx = xkb::Context::new(xkb::CONTEXT_NO_FLAGS);
         let options = (!self.xkb_options.is_empty()).then(|| self.xkb_options.clone());
         xkb::Keymap::new_from_names(
@@ -1874,13 +1872,6 @@ impl Config {
             options,
             xkb::COMPILE_NO_FLAGS,
         )
-        .map(|_| ())
-        .ok_or_else(|| {
-            format!(
-                "input: xkb-layout {:?} / xkb-variant {:?} doesn't compile to a keymap",
-                self.xkb_layout, self.xkb_variant
-            )
-        })
     }
 
     /// Never fails: a missing file is silently the defaults; a broken
