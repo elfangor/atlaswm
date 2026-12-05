@@ -134,53 +134,82 @@ example) in your session environment.
 
 ## Debian and other distributions
 
-atlaswm also runs as a GDM session on an Intel laptop under Debian (forky/sid),
-built with cargo against the distribution's own libraries. A Nix-built atlaswm
-doesn't work as a login session there: it looks for the GPU's GBM backend
-under `/run/opengl-driver`, which exists only on NixOS, so the login screen
-comes straight back.
+atlaswm runs as a GDM session on an Intel laptop under Debian testing
+(forky/sid), built with cargo against the distribution's own libraries. No Nix
+is involved. On that machine the current release builds with Debian's own
+`rustc` (1.98) and the packages below.
 
-The package names below are Debian's. They come from the flake's dependency
-list. Install the build dependencies, a terminal, and Xwayland for X11 apps:
+Install the toolchain and the build dependencies:
 
 ```sh
-sudo apt install build-essential pkg-config libxkbcommon-dev libinput-dev \
-  libudev-dev libseat-dev libgbm-dev libegl-dev libgles-dev libdrm-dev \
-  libwayland-dev libpixman-1-dev libdisplay-info-dev xwayland foot
+sudo apt install rustc cargo pkg-config git \
+  libxkbcommon-dev libinput-dev libudev-dev libseat-dev libgbm-dev \
+  libegl-dev libgles-dev libdrm-dev libwayland-dev libpixman-1-dev \
+  libdisplay-info-dev
 ```
 
-You also need a recent stable Rust. If the distribution's `rustc` is too old
-for the dependencies, install the current one with [rustup](https://rustup.rs).
-Build outside `nix develop`, so that the binary links the system libraries:
+On an older release whose `rustc` is too old for the dependencies, install the
+current toolchain with [rustup](https://rustup.rs) instead of the `rustc` and
+`cargo` packages.
+
+At runtime, atlaswm needs Xwayland for X11 apps and a terminal: it opens
+`$ATLASWM_TERM`, or else the first of foot, alacritty, kitty and
+weston-terminal that is installed.
 
 ```sh
-cargo build --release
+sudo apt install xwayland foot
+```
+
+Build and install:
+
+```sh
+git clone https://github.com/elfangor/atlaswm && cd atlaswm
+ATLASWM_GIT_REV=$(git rev-parse --short HEAD) cargo build --release
 sudo install -m755 target/release/atlaswm target/release/atlasctl /usr/local/bin/
 ```
 
-If `target/` holds an earlier Nix build, run `cargo clean` first: mixing the
-two toolchains fails with `E0460 found possibly newer crate`.
+`ATLASWM_GIT_REV` records the commit in `atlaswm --version` and in the first
+line of `session.log`; without it, both say `dev`. If Nix is also installed,
+build outside `nix develop`, so that the binary links the system libraries. If
+`target/` holds an earlier Nix build, run `cargo clean` first: mixing the two
+toolchains fails with `E0460 found possibly newer crate`.
 
 Then install the session launcher, the session entry and the systemd target
 that lets xdg-desktop-portal start (needed for screen sharing):
 
 ```sh
 sudo install -m755 contrib/session/start-atlaswm-debian /usr/local/bin/
+sudo mkdir -p /usr/local/share/wayland-sessions
 sed 's|^Exec=.*|Exec=/usr/local/bin/start-atlaswm-debian|' \
   wayland-sessions/atlaswm.desktop \
-  | sudo tee /usr/share/wayland-sessions/atlaswm.desktop > /dev/null
+  | sudo tee /usr/local/share/wayland-sessions/atlaswm.desktop > /dev/null
 sudo install -Dm644 systemd/atlaswm-session.target \
   /usr/local/lib/systemd/user/atlaswm-session.target
 ```
 
 Log out and pick **atlaswm** at the login screen. `start-atlaswm-debian` sets
-the same session identity and cursor defaults as `start-atlaswm`, and adds
-`~/.nix-profile/bin` to `PATH`. On the laptop, Nix only provides helper
-programs (waybar, mako, swaybg) that the config starts with
-`spawn-at-startup`, while atlaswm itself is the cargo build.
+the same session identity and cursor defaults as `start-atlaswm`. Delete any
+older `atlaswm.desktop` left in `/usr/share/wayland-sessions`: the new entry
+hides it, but a stale copy is easy to edit by mistake. After logging in,
+`atlaswm --version` shows the commit, and
+`systemctl --user is-active atlaswm-session.target` says `active`.
 
-For screen sharing, install `xdg-desktop-portal-wlr` as well; see
+The default config starts nothing besides atlaswm. The usual companions are all
+packaged in Debian: a bar, notifications, a wallpaper, a launcher, screenshots
+and a screen locker.
+
+```sh
+sudo apt install waybar mako-notifier swaybg fuzzel grim slurp swaylock
+```
+
+Start them with `spawn-at-startup` or bind them with `spawn:` (see
+[Configuration](@/docs/configuration.md)). For screen sharing, Debian also
+needs `xdg-desktop-portal-wlr` and a small portal config file; see
 [Troubleshooting](@/docs/troubleshooting.md#screen-sharing).
+
+A Nix-built atlaswm doesn't work as a login session outside NixOS: it looks
+for the GPU's GBM backend under `/run/opengl-driver`, which exists only on
+NixOS, so the login screen comes straight back.
 
 ## What you get either way
 

@@ -14,6 +14,11 @@ update. This page mirrors
 
 ## [Unreleased]
 
+### Changed
+- `contrib/session/start-atlaswm-debian` appends `~/.nix-profile/bin` to `PATH`
+  instead of prepending it, so a Nix build left in the profile no longer
+  shadows the native `atlaswm` and `atlasctl`.
+
 ### Fixed
 - Resizing a floating window, with the mouse or the keyboard, no longer snaps
   back to an earlier size, and dragging its left or top edge keeps the

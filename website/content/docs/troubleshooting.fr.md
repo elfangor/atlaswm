@@ -92,6 +92,22 @@ xdg.portal.wlr.enable = true;
 xdg.portal.config.atlaswm."org.freedesktop.impl.portal.ScreenCast" = [ "wlr" ];
 ```
 
+**Installer et router xdpw (Debian et autres distributions) :**
+
+```sh
+sudo apt install xdg-desktop-portal-wlr xdg-desktop-portal-gtk slurp
+mkdir -p ~/.config/xdg-desktop-portal
+cat > ~/.config/xdg-desktop-portal/atlaswm-portals.conf <<'EOF'
+[preferred]
+default=gtk
+org.freedesktop.impl.portal.ScreenCast=wlr
+EOF
+```
+
+Le nom du fichier correspond à `XDG_CURRENT_DESKTOP=atlaswm`, que définit le
+lanceur de session. C'est le même routage que les lignes NixOS ci-dessus, mais
+il n'a pas encore été testé sous Debian.
+
 **L'environnement d'activation.** D-Bus/systemd démarre xdg-desktop-portal avec
 son propre environnement. Pour que le portail achemine ScreenCast vers le
 backend wlr, cet environnement doit contenir `XDG_CURRENT_DESKTOP=atlaswm`. Sur

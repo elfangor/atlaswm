@@ -136,34 +136,45 @@ cursor catppuccin, por ejemplo) en el entorno de tu sesión.
 
 ## Debian y otras distribuciones
 
-atlaswm también funciona como sesión de GDM en un portátil Intel con Debian
-(forky/sid), compilado con cargo contra las bibliotecas de la distribución. Un
-atlaswm compilado con Nix no funciona allí como sesión de inicio: busca el
-backend GBM de la GPU en `/run/opengl-driver`, que solo existe en NixOS, y la
-pantalla de inicio de sesión vuelve enseguida.
+atlaswm funciona como sesión de GDM en un portátil Intel con Debian testing
+(forky/sid), compilado con cargo contra las bibliotecas de la distribución. Nix
+no interviene. En esa máquina, la versión actual se compila con el `rustc` de
+Debian (1.98) y los paquetes de abajo.
 
-Los nombres de paquete de abajo son los de Debian; salen de la lista de
-dependencias del flake. Instala las dependencias de compilación, una terminal y
-Xwayland para las aplicaciones X11:
+Instala la cadena de herramientas y las dependencias de compilación:
 
 ```sh
-sudo apt install build-essential pkg-config libxkbcommon-dev libinput-dev \
-  libudev-dev libseat-dev libgbm-dev libegl-dev libgles-dev libdrm-dev \
-  libwayland-dev libpixman-1-dev libdisplay-info-dev xwayland foot
+sudo apt install rustc cargo pkg-config git \
+  libxkbcommon-dev libinput-dev libudev-dev libseat-dev libgbm-dev \
+  libegl-dev libgles-dev libdrm-dev libwayland-dev libpixman-1-dev \
+  libdisplay-info-dev
 ```
 
-También necesitas un Rust estable reciente. Si el `rustc` de la distribución es
-demasiado antiguo para las dependencias, instala la versión actual con
-[rustup](https://rustup.rs). Compila fuera de `nix develop`, para que el binario
-use las bibliotecas del sistema:
+En una versión más antigua cuyo `rustc` sea demasiado viejo para las
+dependencias, instala la cadena de herramientas actual con
+[rustup](https://rustup.rs) en lugar de los paquetes `rustc` y `cargo`.
+
+En ejecución, atlaswm necesita Xwayland para las aplicaciones X11 y una
+terminal: abre `$ATLASWM_TERM` o, si no está definida, la primera terminal
+instalada entre foot, alacritty, kitty y weston-terminal.
 
 ```sh
-cargo build --release
+sudo apt install xwayland foot
+```
+
+Compila e instala:
+
+```sh
+git clone https://github.com/elfangor/atlaswm && cd atlaswm
+ATLASWM_GIT_REV=$(git rev-parse --short HEAD) cargo build --release
 sudo install -m755 target/release/atlaswm target/release/atlasctl /usr/local/bin/
 ```
 
-Si `target/` contiene una compilación anterior de Nix, ejecuta antes
-`cargo clean`: mezclar las dos cadenas de herramientas falla con
+`ATLASWM_GIT_REV` guarda el commit en `atlaswm --version` y en la primera línea
+de `session.log`; sin él, los dos muestran `dev`. Si Nix también está
+instalado, compila fuera de `nix develop`, para que el binario use las
+bibliotecas del sistema. Si `target/` contiene una compilación anterior de Nix,
+ejecuta antes `cargo clean`: mezclar las dos cadenas de herramientas falla con
 `E0460 found possibly newer crate`.
 
 Después instala el lanzador de sesión, la entrada de sesión y el target de
@@ -172,21 +183,40 @@ pantalla):
 
 ```sh
 sudo install -m755 contrib/session/start-atlaswm-debian /usr/local/bin/
+sudo mkdir -p /usr/local/share/wayland-sessions
 sed 's|^Exec=.*|Exec=/usr/local/bin/start-atlaswm-debian|' \
   wayland-sessions/atlaswm.desktop \
-  | sudo tee /usr/share/wayland-sessions/atlaswm.desktop > /dev/null
+  | sudo tee /usr/local/share/wayland-sessions/atlaswm.desktop > /dev/null
 sudo install -Dm644 systemd/atlaswm-session.target \
   /usr/local/lib/systemd/user/atlaswm-session.target
 ```
 
 Cierra la sesión y elige **atlaswm** en la pantalla de inicio.
 `start-atlaswm-debian` define la misma identidad de sesión y los mismos valores
-de cursor que `start-atlaswm`, y añade `~/.nix-profile/bin` al `PATH`. En el
-portátil, Nix solo aporta programas auxiliares (waybar, mako, swaybg) que la
-config arranca con `spawn-at-startup`; atlaswm en sí es la compilación de cargo.
+de cursor que `start-atlaswm`. Borra cualquier `atlaswm.desktop` antiguo que
+quede en `/usr/share/wayland-sessions`: la entrada nueva lo oculta, pero una
+copia obsoleta es fácil de editar por error. Al iniciar sesión,
+`atlaswm --version` muestra el commit y
+`systemctl --user is-active atlaswm-session.target` responde `active`.
 
-Para compartir pantalla, instala también `xdg-desktop-portal-wlr`; consulta
+La config por defecto no arranca nada aparte de atlaswm. Los complementos
+habituales están todos empaquetados en Debian: una barra, las notificaciones, un
+fondo de pantalla, un lanzador, las capturas de pantalla y un bloqueador de
+pantalla.
+
+```sh
+sudo apt install waybar mako-notifier swaybg fuzzel grim slurp swaylock
+```
+
+Arráncalos con `spawn-at-startup` o asígnalos a una tecla con `spawn:` (consulta
+[Configuración](@/docs/configuration.es.md)). Para compartir pantalla, Debian
+también necesita `xdg-desktop-portal-wlr` y un pequeño archivo de configuración
+del portal; consulta
 [Solución de problemas](@/docs/troubleshooting.es.md#compartir-pantalla).
+
+Un atlaswm compilado con Nix no funciona como sesión de inicio fuera de NixOS:
+busca el backend GBM de la GPU en `/run/opengl-driver`, que solo existe en
+NixOS, y la pantalla de inicio de sesión vuelve enseguida.
 
 ## Lo que obtienes en cualquier caso
 
