@@ -1,220 +1,98 @@
 {% extends "base.html" %}
-{% import "macros/icons.html" as icons %}
 
 {%- set lang = section.lang | default(value="en") -%}
 
-{% block title %}{{ config.title }} — {{ trans(key="hero_title_pre", lang=lang) }} {{ trans(key="hero_title_accent", lang=lang) }}{% endblock title %}
+{% block title %}{{ config.title }} — {{ trans(key="home_title", lang=lang) }}{% endblock title %}
 {% block description %}{{ section.description | default(value=config.description) }}{% endblock description %}
 
 {% block content %}
-{# ===================== HERO ===================== #}
+{# Docs pages in the page's language: @/docs/x.md, or @/docs/x.<lang>.md. #}
+{%- if lang == config.default_language -%}{%- set sfx = "" -%}{%- else -%}{%- set sfx = "." ~ lang -%}{%- endif -%}
+{%- set first_run = get_url(path="@/docs/first-run" ~ sfx ~ ".md") -%}
+
+{# ===================== 1. MESSAGE AND DEMO ===================== #}
 <section class="hero">
   <div class="wrap">
-    <h1>{{ trans(key="hero_title_pre", lang=lang) }} <span class="accent nowrap">{{ trans(key="hero_title_accent", lang=lang) }}</span>.</h1>
-    <p class="hero__lede">{{ trans(key="hero_lede", lang=lang) }}</p>
+    <h1>{{ trans(key="home_title", lang=lang) }}</h1>
+    <p class="hero__lede">{{ trans(key="home_lede", lang=lang) }}</p>
+    <p class="hero__line">{{ trans(key="home_line", lang=lang) }}</p>
     <div class="hero__cta">
-      <a class="btn" href="{% if lang == config.default_language %}{{ get_url(path='@/docs/first-run.md') }}{% else %}{{ get_url(path='@/docs/first-run.md', lang=lang) }}{% endif %}">{{ trans(key="hero_cta_start", lang=lang) }}</a>
-      <a class="btn btn--ghost" href="{{ config.extra.github_url }}">{{ trans(key="hero_cta_github", lang=lang) }}</a>
-    </div>
-    <div class="pills">
-      <span class="pill"><b>✓</b> {{ trans(key="hero_pill_session", lang=lang) }}</span>
-      <span class="pill"><b>✓</b> {{ trans(key="hero_pill_stack", lang=lang) }}</span>
-      <span class="pill"><b>✓</b> {{ trans(key="hero_pill_nvidia", lang=lang) }}</span>
-      <span class="pill"><b>✓</b> {{ trans(key="hero_pill_license", lang=lang) }}</span>
+      <a class="btn" href="{{ first_run }}">{{ trans(key="home_cta_try", lang=lang) }}</a>
+      <a class="btn btn--ghost hero__demo-link" href="#demo">{{ trans(key="home_cta_demo", lang=lang) }}</a>
     </div>
 
-    <figure class="viewport-frame hero__media">
+    <figure class="viewport-frame hero__media" id="demo">
       <figcaption class="viewport-frame__tab">atlaswm</figcaption>
       <div class="viewport-frame__inner">
-        <video class="media-vid" autoplay loop muted playsinline preload="metadata">
-          <source src="{{ get_url(path='video/hero.webm') }}" type="video/webm">
-          <source src="{{ get_url(path='video/hero.mp4') }}" type="video/mp4">
+        {# No autoplay attribute: main.js starts it unless motion is reduced,
+           so without JavaScript or with reduced motion the poster stays. #}
+        <video class="media-vid" data-autoplay loop muted playsinline preload="metadata"
+               poster="{{ get_url(path='img/spatial-poster.webp') }}"
+               aria-label="{{ trans(key='home_video_alt', lang=lang) }}">
+          <source src="{{ get_url(path='video/recipe-spatial.mp4') }}" type="video/mp4">
         </video>
       </div>
     </figure>
+    <p class="hero__caption">{{ trans(key="home_video_caption", lang=lang) }}</p>
   </div>
 </section>
 
-{# ===================== THE IDEA ===================== #}
-<section class="section" id="idea">
+{# ===================== 2. THE MODEL IN THREE LINES ===================== #}
+<section class="section" id="model">
   <div class="wrap">
-    <h2 class="reveal">{{ trans(key="idea_title_pre", lang=lang) }} <span class="accent">{{ trans(key="idea_title_accent", lang=lang) }}</span>.</h2>
-    <p class="section__sub reveal">{{ trans(key="idea_sub", lang=lang) }}</p>
-    <div class="reveal">
-      {% include "partials/compare_svg.html" %}
-    </div>
+    <h2 class="reveal">{{ trans(key="home_model_title", lang=lang) }}</h2>
+    <ul class="model reveal">
+      <li>{{ trans(key="home_model_plane", lang=lang) | safe }}</li>
+      <li>{{ trans(key="home_model_view", lang=lang) | safe }}</li>
+      <li>{{ trans(key="home_model_zoom", lang=lang) | safe }}</li>
+    </ul>
+    <p class="reveal"><a href="{{ get_url(path='@/docs/mental-model' ~ sfx ~ '.md') }}">{{ trans(key="home_model_link", lang=lang) }}</a></p>
   </div>
 </section>
 
-{# ===================== WORKFLOWS (FLAGSHIP) ===================== #}
-<section class="section" id="workflows">
+{# ===================== 3. A SPATIAL USE CASE ===================== #}
+<section class="section" id="use-case">
   <div class="wrap">
-    <h2 class="reveal">{{ trans(key="wf_title", lang=lang) }}</h2>
-    <p class="section__sub reveal">{{ trans(key="wf_sub", lang=lang) }}</p>
+    <h2 class="reveal">{{ trans(key="home_case_title", lang=lang) }}</h2>
+    <p class="section__sub reveal">{{ trans(key="home_case_body", lang=lang) }}</p>
+    <p class="reveal"><a href="{{ get_url(path='@/docs/recipe-spatial-hub' ~ sfx ~ '.md') }}">{{ trans(key="home_case_link", lang=lang) }}</a></p>
+  </div>
+</section>
 
+{# ===================== 4. TRY, THEN MAYBE INSTALL ===================== #}
+<section class="section" id="try">
+  <div class="wrap">
+    <h2 class="reveal">{{ trans(key="home_try_title", lang=lang) }}</h2>
     <div class="recipes">
-      {# --- niri-like --- #}
       <article class="recipe reveal">
-        <h3 class="recipe__name"><span>{{ trans(key="wf_niri_name", lang=lang) }}</span> <span class="tag">niri</span></h3>
-        <p class="recipe__one">{{ trans(key="wf_niri_one", lang=lang) }}</p>
-        <p class="recipe__uses">{{ trans(key="wf_uses", lang=lang) }} <span class="mono">planes · columns · pan-x</span></p>
-        <pre data-lang="kdl"><code><span class="tok-c">// One row, scroll columns along X.</span>
-<span class="tok-k">mod</span> <span class="tok-s">&quot;super&quot;</span>
-<span class="tok-k">binds</span> {
-  <span class="tok-s">&quot;Mod+h&quot;</span> <span class="tok-s">&quot;window-focus:left&quot;</span>
-  <span class="tok-s">&quot;Mod+l&quot;</span> <span class="tok-s">&quot;window-focus:right&quot;</span>
-  <span class="tok-s">&quot;Mod+Shift+h&quot;</span> <span class="tok-s">&quot;window-move:left&quot;</span>
-}</code></pre>
-        <div class="recipe__media">
-          <figure class="viewport-frame" style="margin:0">
-            <figcaption class="viewport-frame__tab">{{ trans(key="wf_gif", lang=lang) }}</figcaption>
-            <div class="viewport-frame__inner">
-              <video class="media-vid" autoplay loop muted playsinline preload="metadata" aria-label="{{ trans(key='wf_niri_gif_alt', lang=lang) }}"><source src="{{ get_url(path='video/recipe-niri.mp4') }}" type="video/mp4"></video>
-            </div>
-          </figure>
-        </div>
+        <h3 class="recipe__name">{{ trans(key="home_try_nested_t", lang=lang) }}</h3>
+        <p class="recipe__one">{{ trans(key="home_try_nested_d", lang=lang) }}</p>
+        <pre><code><span class="tok-k">nix</span> run github:elfangor/atlaswm/v0.2.1</code></pre>
+        <p class="recipe__one">{{ trans(key="home_try_nested_note", lang=lang) }}</p>
+        <a class="recipe__link" href="{{ first_run }}">{{ trans(key="home_try_nested_link", lang=lang) }}</a>
       </article>
-
-      {# --- driftwm-like --- #}
       <article class="recipe reveal">
-        <h3 class="recipe__name"><span>{{ trans(key="wf_drift_name", lang=lang) }}</span> <span class="tag">driftwm</span></h3>
-        <p class="recipe__one">{{ trans(key="wf_drift_one", lang=lang) }}</p>
-        <p class="recipe__uses">{{ trans(key="wf_uses", lang=lang) }} <span class="mono">groups · overview · zoom</span></p>
-        <pre data-lang="kdl"><code><span class="tok-c">// Disconnected clusters; zoom out to roam.</span>
-<span class="tok-k">binds</span> {
-  <span class="tok-s">&quot;Mod+Shift+g&quot;</span> <span class="tok-s">&quot;terminal-spawn:group&quot;</span>
-  <span class="tok-s">&quot;Mod+Shift+Tab&quot;</span> <span class="tok-s">&quot;group-next&quot;</span>
-  <span class="tok-s">&quot;Mod+z&quot;</span> <span class="tok-s">&quot;view-zoom:out&quot;</span>
-  <span class="tok-s">&quot;Mod+o&quot;</span> <span class="tok-s">&quot;overview-toggle&quot;</span>
-}</code></pre>
-        <div class="recipe__media">
-          <figure class="viewport-frame" style="margin:0">
-            <figcaption class="viewport-frame__tab">{{ trans(key="wf_gif", lang=lang) }}</figcaption>
-            <div class="viewport-frame__inner">
-              <video class="media-vid" autoplay loop muted playsinline preload="metadata" aria-label="{{ trans(key='wf_drift_gif_alt', lang=lang) }}"><source src="{{ get_url(path='video/recipe-driftwm.mp4') }}" type="video/mp4"></video>
-            </div>
-          </figure>
-        </div>
+        <h3 class="recipe__name">{{ trans(key="home_try_session_t", lang=lang) }}</h3>
+        <p class="recipe__one">{{ trans(key="home_try_session_d", lang=lang) }}</p>
+        <a class="recipe__link" href="{{ get_url(path='@/docs/installation' ~ sfx ~ '.md') }}">{{ trans(key="home_try_session_link", lang=lang) }}</a>
       </article>
-
-      {# --- i3 / sway-like --- #}
-      <article class="recipe reveal">
-        <h3 class="recipe__name"><span>{{ trans(key="wf_i3_name", lang=lang) }}</span> <span class="tag">i3 / sway</span></h3>
-        <p class="recipe__one">{{ trans(key="wf_i3_one", lang=lang) }}</p>
-        <p class="recipe__uses">{{ trans(key="wf_uses", lang=lang) }} <span class="mono">planes · splits · tabs</span></p>
-        <pre data-lang="kdl"><code><span class="tok-c">// Planes as workspaces, splits + tabs.</span>
-<span class="tok-k">binds</span> {
-  <span class="tok-s">&quot;Mod+1&quot;</span> <span class="tok-s">&quot;plane-switch:1&quot;</span>
-  <span class="tok-s">&quot;Mod+2&quot;</span> <span class="tok-s">&quot;plane-switch:2&quot;</span>
-  <span class="tok-s">&quot;Mod+v&quot;</span> <span class="tok-s">&quot;terminal-spawn:split-v&quot;</span>
-  <span class="tok-s">&quot;Mod+t&quot;</span> <span class="tok-s">&quot;tabs-toggle&quot;</span>
-}</code></pre>
-        <div class="recipe__media">
-          <figure class="viewport-frame" style="margin:0">
-            <figcaption class="viewport-frame__tab">{{ trans(key="wf_gif", lang=lang) }}</figcaption>
-            <div class="viewport-frame__inner">
-              <video class="media-vid" autoplay loop muted playsinline preload="metadata" aria-label="{{ trans(key='wf_i3_gif_alt', lang=lang) }}"><source src="{{ get_url(path='video/recipe-i3.mp4') }}" type="video/mp4"></video>
-            </div>
-          </figure>
-        </div>
-      </article>
-
-      {# --- spatial hub-and-satellite --- #}
-      <article class="recipe reveal">
-        <h3 class="recipe__name"><span>{{ trans(key="wf_hub_name", lang=lang) }}</span> <span class="tag">spatial</span></h3>
-        <p class="recipe__one">{{ trans(key="wf_hub_one", lang=lang) }}</p>
-        <p class="recipe__uses">{{ trans(key="wf_uses", lang=lang) }} <span class="mono">anchors · marks · planes</span></p>
-        <pre data-lang="kdl"><code><span class="tok-c">// A hub with satellites; jump by anchor.</span>
-<span class="tok-k">anchors</span> {
-  <span class="tok-s">&quot;hub&quot;</span>  x=<span class="tok-n">0</span>    y=<span class="tok-n">0</span>
-  <span class="tok-s">&quot;mail&quot;</span> x=<span class="tok-n">4000</span> y=<span class="tok-n">0</span>
-}
-<span class="tok-k">binds</span> { <span class="tok-s">&quot;Mod+a&quot;</span> <span class="tok-s">&quot;anchor-jump:hub&quot;</span> }</code></pre>
-        <div class="recipe__media">
-          <figure class="viewport-frame" style="margin:0">
-            <figcaption class="viewport-frame__tab">{{ trans(key="wf_gif", lang=lang) }}</figcaption>
-            <div class="viewport-frame__inner">
-              <video class="media-vid" autoplay loop muted playsinline preload="metadata" aria-label="{{ trans(key='wf_hub_gif_alt', lang=lang) }}"><source src="{{ get_url(path='video/recipe-spatial.mp4') }}" type="video/mp4"></video>
-            </div>
-          </figure>
-        </div>
-      </article>
-    </div>
-
-    <p class="recipes-closing reveal">{{ trans(key="wf_closing", lang=lang) }}</p>
-  </div>
-</section>
-
-{# ===================== FEATURES ===================== #}
-<section class="section" id="features">
-  <div class="wrap">
-    <h2 class="reveal">{{ trans(key="feat_title", lang=lang) }}</h2>
-    <p class="section__sub reveal">{{ trans(key="feat_sub", lang=lang) }}</p>
-    <div class="grid grid--3">
-      {% set feat_icons = ["tiling", "zoom", "planes", "monitors", "anim", "bars", "games", "share", "config"] %}
-      {% set feat_titles = ["feat_tiling_t", "feat_zoom_t", "feat_planes_t", "feat_monitors_t", "feat_anim_t", "feat_bars_t", "feat_games_t", "feat_share_t", "feat_config_t"] %}
-      {% set feat_descs = ["feat_tiling_d", "feat_zoom_d", "feat_planes_d", "feat_monitors_d", "feat_anim_d", "feat_bars_d", "feat_games_d", "feat_share_d", "feat_config_d"] %}
-      {% for i in range(end=feat_icons | length) %}
-      <div class="card reveal">
-        <span class="card__ic">{{ icons::icon(name=feat_icons[i]) }}</span>
-        <h3>{{ trans(key=feat_titles[i], lang=lang) }}</h3>
-        <p>{{ trans(key=feat_descs[i], lang=lang) }}</p>
-      </div>
-      {% endfor %}
     </div>
   </div>
 </section>
 
-{# ===================== DEMOS ===================== #}
-<section class="section" id="demos">
+{# ===================== 5. THE REST ===================== #}
+<section class="section" id="more">
   <div class="wrap">
-    <h2 class="reveal">{{ trans(key="demos_title", lang=lang) }}</h2>
-    <p class="section__sub reveal">{{ trans(key="demos_sub", lang=lang) }}</p>
-    <div class="demos">
-      <figure class="viewport-frame reveal" style="margin:0">
-        <figcaption class="viewport-frame__tab">slide · scale</figcaption>
-        <div class="viewport-frame__inner">
-          <video class="media-vid" autoplay loop muted playsinline preload="metadata" aria-label="{{ trans(key='demos_gif_alt', lang=lang) }}"><source src="{{ get_url(path='video/animation.mp4') }}" type="video/mp4"></video>
-        </div>
-      </figure>
-      <figure class="viewport-frame reveal" style="margin:0">
-        <figcaption class="viewport-frame__tab">scratchpad</figcaption>
-        <div class="viewport-frame__inner">
-          <video class="media-vid" autoplay loop muted playsinline preload="metadata" aria-label="{{ trans(key='demos_shot_alt', lang=lang) }}"><source src="{{ get_url(path='video/recipe-scratchpad.mp4') }}" type="video/mp4"></video>
-        </div>
-      </figure>
-    </div>
-  </div>
-</section>
-
-{# ===================== GET STARTED ===================== #}
-<section class="section" id="start">
-  <div class="wrap">
-    <h2 class="reveal">{{ trans(key="start_title", lang=lang) }}</h2>
-    <p class="section__sub reveal">{{ trans(key="start_sub", lang=lang) }}</p>
-
-    <div class="start__block reveal">
-      <p class="start__label">{{ trans(key="start_nested_label", lang=lang) }}</p>
-      <pre><code><span class="tok-k">nix</span> run github:elfangor/atlaswm/v0.2.1</code></pre>
-    </div>
-
-    <div class="start__block reveal">
-      <p class="start__label">{{ trans(key="start_session_label", lang=lang) }}
-        <a href="{% if lang == config.default_language %}{{ get_url(path='@/docs/installation.md') }}{% else %}{{ get_url(path='@/docs/installation.md', lang=lang) }}{% endif %}">{{ trans(key="start_install_link", lang=lang) }}</a></p>
-    </div>
-
-    <div class="hero__cta" style="margin-top:24px">
-      <a class="btn" href="{% if lang == config.default_language %}{{ get_url(path='@/docs/_index.md') }}{% else %}{{ get_url(path='@/docs/_index.md', lang=lang) }}{% endif %}">{{ trans(key="start_cta_docs", lang=lang) }}</a>
-    </div>
-  </div>
-</section>
-
-{# ===================== DOCS ENTRY ===================== #}
-<section class="section docs-entry" id="docs-entry">
-  <div class="wrap">
-    <h2 class="reveal">{{ trans(key="docs_entry_title", lang=lang) }}</h2>
-    <p class="section__sub reveal">{{ trans(key="docs_entry_sub", lang=lang) }}</p>
-    <a class="btn reveal" href="{% if lang == config.default_language %}{{ get_url(path='@/docs/_index.md') }}{% else %}{{ get_url(path='@/docs/_index.md', lang=lang) }}{% endif %}">{{ trans(key="docs_entry_cta", lang=lang) }}</a>
+    <h2 class="reveal">{{ trans(key="home_more_title", lang=lang) }}</h2>
+    <ul class="more-links reveal">
+      <li><a href="{{ get_url(path='@/docs/recipe-niri-like' ~ sfx ~ '.md') }}">{{ trans(key="home_more_niri", lang=lang) }}</a></li>
+      <li><a href="{{ get_url(path='@/docs/recipe-i3-sway-like' ~ sfx ~ '.md') }}">{{ trans(key="home_more_i3", lang=lang) }}</a></li>
+      <li><a href="{{ get_url(path='@/docs/recipe-driftwm-like' ~ sfx ~ '.md') }}">{{ trans(key="home_more_drift", lang=lang) }}</a></li>
+    </ul>
+    <p class="reveal">
+      <a href="{{ get_url(path='@/docs/features' ~ sfx ~ '.md') }}">{{ trans(key="home_more_features", lang=lang) }}</a> ·
+      <a href="{{ get_url(path='@/docs/changelog' ~ sfx ~ '.md') }}">{{ trans(key="home_more_changelog", lang=lang) }}</a>
+    </p>
   </div>
 </section>
 {% endblock content %}

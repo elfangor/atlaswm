@@ -2,9 +2,11 @@
 {%- if lang == config.default_language -%}
   {%- set home = get_url(path="/") -%}
   {%- set docs_url = get_url(path="@/docs/_index.md") -%}
+  {%- set try_url = get_url(path="@/docs/first-run.md") -%}
 {%- else -%}
   {%- set home = get_url(path="/", lang=lang) -%}
   {%- set docs_url = get_url(path="@/docs/_index.md", lang=lang) -%}
+  {%- set try_url = get_url(path="@/docs/first-run." ~ lang ~ ".md") -%}
 {%- endif -%}
 {# Resolve translations of the current page/section for the language switcher. #}
 {%- set cur = page | default(value=section) -%}
@@ -19,11 +21,9 @@
     </button>
 
     <nav class="nav__links" id="nav-links" aria-label="Primary">
-      <a href="{{ home }}#idea">{{ trans(key="nav_idea", lang=lang) }}</a>
-      <a href="{{ home }}#workflows">{{ trans(key="nav_workflows", lang=lang) }}</a>
-      <a href="{{ home }}#features">{{ trans(key="nav_features", lang=lang) }}</a>
-      <a href="{{ home }}#demos">{{ trans(key="nav_demos", lang=lang) }}</a>
+      <a href="{{ try_url }}">{{ trans(key="nav_try", lang=lang) }}</a>
       <a href="{{ docs_url }}">{{ trans(key="nav_docs", lang=lang) }}</a>
+      <a href="{{ config.extra.github_url }}">{{ trans(key="nav_github", lang=lang) }}</a>
 
       <nav class="langswitch" aria-label="{{ trans(key='lang_switch_label', lang=lang) }}">
         {%- for code in config.extra.languages -%}
@@ -45,7 +45,6 @@
         {%- endfor -%}
       </nav>
 
-      <a class="btn btn--ghost" href="{{ config.extra.github_url }}">{{ trans(key="nav_github", lang=lang) }}</a>
     </nav>
   </div>
 </header>

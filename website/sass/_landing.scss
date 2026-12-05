@@ -223,3 +223,35 @@
 .footer__links a {
   color: var(--subtext0);
 }
+
+// ---------------------------------------------------------------------------
+// Home page (2026-12 redesign)
+// ---------------------------------------------------------------------------
+.hero__line {
+  color: var(--subtext0);
+  max-width: 60ch;
+  margin: 0 0 28px;
+}
+.hero__caption {
+  font-size: 13.5px;
+  color: var(--subtext0);
+  margin: 10px 0 0;
+}
+// The video is in view on wide screens; a link to it helps only on phones.
+@media (min-width: 900px) {
+  .hero__demo-link {
+    display: none;
+  }
+}
+.model {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 var(--sp-2);
+  font-size: var(--fs-lede);
+}
+.model li + li {
+  margin-top: 6px;
+}
+.more-links {
+  margin: 0 0 var(--sp-2);
+}

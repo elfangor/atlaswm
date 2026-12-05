@@ -217,10 +217,8 @@ const FIRST_RUN_PAGES: [&str; 3] = [
 fn the_first_run_and_home_page_keys_are_default_binds() {
     // First run is the tutorial a new user follows on a blank config, and
     // the home page quotes its keys: each one must be a default bind.
-    // index.html joins this list in the home-page step (plan Task 5): today
-    // it still quotes the recipe binds of the workflow section it removes.
     let mut files = FIRST_RUN_PAGES.to_vec();
-    files.push("website/config.toml");
+    files.extend(["website/config.toml", "website/templates/index.html"]);
     let mut wrong = Vec::new();
     for file in files {
         for key in mod_keys(&repo_text(file)) {
@@ -258,4 +256,79 @@ fn first_run_pages_pin_the_try_command_after_saying_nixos() {
         let nixos = text.find("NixOS").unwrap_or(usize::MAX);
         assert!(nixos < text.find("nix run").unwrap(), "{page}: say NixOS before `nix run`");
     }
+}
+
+const HOME: &str = "website/templates/index.html";
+
+#[test]
+fn the_home_page_has_no_kdl() {
+    // The home page shows why to try atlaswm; config comes after a first try.
+    assert!(!repo_text(HOME).contains(r#"data-lang="kdl""#), "the home page shows a KDL snippet");
+}
+
+#[test]
+fn the_home_video_has_a_poster_and_never_autoplays_by_itself() {
+    // Under reduced motion (or without JavaScript) the hero shows its poster:
+    // only main.js starts the video, and only when motion is welcome.
+    let html = repo_text(HOME);
+    for want in ["recipe-spatial.mp4", "spatial-poster.webp", "data-autoplay"] {
+        assert!(html.contains(want), "the home page should have `{want}`");
+    }
+    for tag in html.split("<video").skip(1) {
+        let attrs = tag.split('>').next().unwrap();
+        assert!(
+            !attrs.split_whitespace().any(|a| a == "autoplay" || a.starts_with("autoplay=")),
+            "a video on the home page autoplays by itself"
+        );
+    }
+}
+
+/// The UI-string keys of one language in website/config.toml.
+fn ui_string_keys(lang: &str) -> std::collections::BTreeSet<String> {
+    let text = repo_text("website/config.toml");
+    let header = format!("\n[languages.{lang}.translations]\n");
+    let body = text.split(&header).nth(1).expect("translations table");
+    body.lines()
+        .take_while(|l| !l.starts_with('['))
+        .filter_map(|l| l.split_once(" = ").map(|(k, _)| k.trim().to_string()))
+        .filter(|k| !k.starts_with('#') && !k.is_empty())
+        .collect()
+}
+
+#[test]
+fn ui_strings_match_across_languages() {
+    let en = ui_string_keys("en");
+    assert!(en.len() > 20, "found only {} English UI strings", en.len());
+    for lang in ["fr", "es"] {
+        let other = ui_string_keys(lang);
+        let missing: Vec<_> = en.difference(&other).collect();
+        let extra: Vec<_> = other.difference(&en).collect();
+        assert!(missing.is_empty() && extra.is_empty(), "{lang}: missing {missing:?}, extra {extra:?}");
+    }
+}
+
+#[test]
+fn every_ui_string_is_used() {
+    // A string no template asks for is dead text that still gets translated.
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../website/templates");
+    let mut templates = String::new();
+    let mut stack = vec![dir];
+    while let Some(d) = stack.pop() {
+        for entry in std::fs::read_dir(d).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                stack.push(path);
+            } else {
+                templates.push_str(&std::fs::read_to_string(&path).unwrap());
+            }
+        }
+    }
+    let unused: Vec<String> = ui_string_keys("en")
+        .into_iter()
+        .filter(|k| !k.starts_with("docs_family_"))
+        .filter(|k| {
+            !templates.contains(&format!("key=\"{k}\"")) && !templates.contains(&format!("key='{k}'"))
+        })
+        .collect();
+    assert!(unused.is_empty(), "UI strings no template uses: {unused:?}");
 }

@@ -36,6 +36,21 @@
     });
   }
 
+  // --- Videos marked data-autoplay start here, never by themselves: under
+  // prefers-reduced-motion they keep their poster and get controls instead
+  // (and without JavaScript the poster simply stays). ---
+  var still = window.matchMedia &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var autoVids = document.querySelectorAll("video[data-autoplay]");
+  for (var a = 0; a < autoVids.length; a++) {
+    if (still) {
+      autoVids[a].controls = true;
+    } else {
+      var p = autoVids[a].play();
+      if (p && p.catch) p.catch(function () {});
+    }
+  }
+
   // --- Scroll-reveal --- (skipped entirely under prefers-reduced-motion;
   // CSS already shows .reveal elements when motion is reduced).
   var prefersReduced =
