@@ -8,6 +8,15 @@ Status note: items are recorded here once shipped. atlaswm is **validated
 through daily use**, not per-item checklists — so "shipped" here does not imply
 a formal acceptance pass.
 
+## 2026-12-05
+- **Screen-sharing regression fix** — since the 2026-11-30 nixpkgs bump,
+  xdg-desktop-portal requires an active `graphical-session.target`, which
+  atlaswm never activated. As a result the portal failed to start in every
+  session. atlaswm now starts a shipped `atlaswm-session.target`
+  (`BindsTo=graphical-session.target`) at login and stops it at exit. The unit
+  installs to `share/systemd/user`; NixOS picks it up from
+  `environment.systemPackages`.
+
 ## 2026-12-04 — held items promoted by the daily-use time-box
 Shipped June–July and held as "pending validation". They were promoted under the
 time-box rule (about 2 weeks of daily use with no regression reported). Ship dates

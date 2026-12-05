@@ -113,6 +113,28 @@ fn update_activation_environment() {
     }
 }
 
+/// Start (login) or stop (exit) `atlaswm-session.target`, which binds
+/// `graphical-session.target`. xdg-desktop-portal carries
+/// `Requisite=graphical-session.target` (since the 2026-11 nixpkgs bump): with
+/// no active graphical session it refuses to start, so screen-sharing dies.
+/// Stopping it at exit also stops the portals, so the next login starts them
+/// with fresh env. `--no-block` queues the job before systemctl returns, so a
+/// portal activated by a startup client still waits for it, and a slow
+/// `graphical-session-pre` unit can't stall login or logout. Best-effort.
+fn session_target(action: &str) {
+    let status = std::process::Command::new("systemctl")
+        .args(["--user", "--no-block", action, "atlaswm-session.target"])
+        .status();
+    match status {
+        Ok(s) if s.success() => tracing::info!("atlaswm-session.target: {action} queued"),
+        Ok(s) => tracing::warn!(
+            "systemctl --user {action} atlaswm-session.target exited with {s}; \
+            is systemd/atlaswm-session.target installed? (screen-sharing may fail)"
+        ),
+        Err(e) => tracing::warn!("could not run systemctl ({e}); screen-sharing may fail"),
+    }
+}
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     // `atlaswm --check-config [path]`: validate a config (parse + XKB keymap)
     // and exit 0/1 without starting a compositor (FUNC-02). Default path is the
@@ -198,6 +220,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // must NOT clobber the host session's activation environment.
     if is_session {
         update_activation_environment();
+        session_target("start");
     }
 
     // Embed an XWayland server so X11 apps (Discord, Steam, games, …) run.
@@ -239,7 +262,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         state.adopt_child(child);
     }
 
-    event_loop.run(None, &mut state, move |state| {
+    let result = event_loop.run(None, &mut state, move |state| {
         // Flush queued protocol events to clients every loop iteration.
         // `flush_clients` otherwise only runs inside `render_surface`, which
         // only happens on a surface commit — but the INITIAL handshake (a
@@ -252,7 +275,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         // buffers on an idle loop; this delivers the handshake that gets a
         // client to that first commit.
         let _ = state.display_handle.flush_clients();
-    })?;
+    });
 
+    if is_session {
+        session_target("stop");
+    }
+    result?;
     Ok(())
 }

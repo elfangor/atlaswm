@@ -69,6 +69,12 @@ inputs.atlaswm.url = "github:elfangor/atlaswm";
 services.displayManager.sessionPackages = [
   inputs.atlaswm.packages.${pkgs.system}.default
 ];
+# también necesario: pone atlasctl en el PATH y añade la unidad
+# atlaswm-session.target del paquete a la ruta de unidades de usuario. Sin
+# ella, xdg-desktop-portal no arranca y compartir pantalla falla.
+environment.systemPackages = [
+  inputs.atlaswm.packages.${pkgs.system}.default
+];
 ```
 
 Reconstruye, luego elige **atlaswm** en tu greeter. Para solo compilar el binario
