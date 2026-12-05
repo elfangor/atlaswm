@@ -46,7 +46,7 @@ pub(crate) type LogicalPoint = smithay::utils::Point<f64, smithay::utils::Logica
 /// shape Smithay's pointer/touch handles expect.
 type SurfaceFocus = Option<(WlSurface, LogicalPoint)>;
 
-/// In-flight two-finger touch gesture baseline (output-local coords): the
+/// In-flight touch gesture baseline (output-local coords): the
 /// centroid of the active points and their mean spread, captured at the last
 /// update so a motion derives the incremental pan (centroid delta) and pinch
 /// (spread ratio). Refreshed whenever a finger is added/removed (no jump).
@@ -509,13 +509,26 @@ impl AtlasState {
         }
     }
 
-    /// Apply one step of the two-finger gesture to the active output's viewport:
-    /// pan by the centroid delta (content follows the fingers) and pinch-zoom by
-    /// the spread ratio around the centroid. Direct manipulation — cancels any
-    /// in-flight glide and re-baselines.
+    /// Apply one step of the touch gesture (`touch_kind`). A manipulation acts
+    /// on the active output's viewport: pan by the centroid delta (content
+    /// follows the fingers) and/or pinch-zoom by the spread ratio around the
+    /// centroid; it cancels any in-flight glide. A switch swipe accumulates
+    /// the centroid's travel, decided when the fingers lift. Re-baselines.
     fn apply_touch_gesture(&mut self, idx: usize) {
         let (Some(prev), Some(now)) = (self.touch_gesture, self.touch_gesture_baseline()) else {
             return;
+        };
+        let (pan, zoom) = match self.touch_kind {
+            Some(crate::gestures::TouchKind::Manipulate { pan, zoom }) => (pan, zoom),
+            Some(crate::gestures::TouchKind::Switch { dx, dy }) => {
+                self.touch_kind = Some(crate::gestures::TouchKind::Switch {
+                    dx: dx + now.centroid.x - prev.centroid.x,
+                    dy: dy + now.centroid.y - prev.centroid.y,
+                });
+                self.touch_gesture = Some(now);
+                return;
+            }
+            None => return,
         };
         if let Some(vp) = self.viewport_mut() {
             vp.cancel_view_anim();
@@ -524,14 +537,14 @@ impl AtlasState {
         // pan decreases). `pan` takes screen px and divides by zoom internally.
         let dcx = (now.centroid.x - prev.centroid.x) as i32;
         let dcy = (now.centroid.y - prev.centroid.y) as i32;
-        if dcx != 0 || dcy != 0 {
+        if pan && (dcx != 0 || dcy != 0) {
             if let Some(vp) = self.viewport_mut() {
                 vp.pan(-dcx, -dcy);
             }
         }
         // Pinch: zoom by the spread ratio, around the centroid (focal point).
         let ratio = (now.spread / prev.spread) as f32;
-        if (ratio - 1.0).abs() > 0.001 {
+        if zoom && (ratio - 1.0).abs() > 0.001 {
             let z = {
                 let Some(vp) = self.viewport() else {
                     return;
@@ -560,6 +573,7 @@ impl AtlasState {
     pub(crate) fn reset_touch_tracking(&mut self) {
         self.touch_points.clear();
         self.touch_gesture = None;
+        self.touch_kind = None;
         self.touch_latched = false;
     }
 
@@ -1314,9 +1328,10 @@ impl AtlasState {
             // Touchscreen: touch acts as a first-class pointer. Touch maps to the
             // ACTIVE output (single-touchscreen laptops; per-device output
             // mapping is issue #33). Plane space is the "global" input space
-            // (see pointer_moved). One finger goes to the client; a second
-            // finger cancels the client's sequence and starts the compositor's
-            // two-finger pan / pinch-zoom (`touch_latched`, below).
+            // (see pointer_moved). Fingers go to the client until their count
+            // is one the `gestures` block claims (3+, like the touchpad): that
+            // cancels the client's sequence and starts atlaswm's gesture
+            // (`gestures::classify_touch`, `touch_latched`, below).
             InputEvent::TouchDown { event, .. } => {
                 let Some(touch) = self.seat.get_touch() else {
                     return;
@@ -1366,27 +1381,43 @@ impl AtlasState {
                 }
                 // Normal view — gesture-aware.
                 self.touch_points.insert(slot, local);
-                if self.touch_points.len() >= 2 {
-                    // A second finger begins a two-finger gesture. Cancel the
-                    // single-finger client sequence so the app doesn't see a
-                    // stray tap/drag, then (re)baseline. Latched until all lift.
-                    if !self.touch_latched {
-                        touch.cancel(self);
-                        self.touch_latched = true;
+                let fingers = self.touch_points.len();
+                match crate::gestures::classify_touch(fingers, self.config.gestures) {
+                    Some(kind) => {
+                        // A count the config claims: atlaswm's gesture. Cancel
+                        // the app's sequence once (no stray tap or drag), then
+                        // pick the gesture and (re)baseline. Fingers land a few
+                        // ms apart, so a landing finger re-picks it. Latched
+                        // until every finger lifts.
+                        if !self.touch_latched {
+                            touch.cancel(self);
+                            self.touch_latched = true;
+                        }
+                        self.touch_kind = Some(kind);
+                        self.touch_gesture = self.touch_gesture_baseline();
+                        return;
                     }
-                    self.touch_gesture = self.touch_gesture_baseline();
-                    return;
+                    None if self.touch_latched => {
+                        // An unclaimed count after a gesture started: the app's
+                        // sequence is gone, so the touch is inert until all lift.
+                        self.touch_kind = None;
+                        self.touch_gesture = None;
+                        return;
+                    }
+                    None => {}
                 }
-                // First finger: focus the tapped window (like a click), then send
-                // the touch-down to the surface under the finger.
+                // The app's touch: the first finger focuses the window under
+                // it (like a click); every finger goes to the surface under it.
                 let (pos, under) = self.touch_plane_focus(idx, local);
-                if let Some(id) = self
-                    .space
-                    .element_under(pos)
-                    .and_then(|(w, _)| w.wl_surface().and_then(|s| self.id_for_surface(&s)))
-                {
-                    self.active_layout_mut().set_focus(id);
-                    self.sync_layout();
+                if fingers == 1 {
+                    if let Some(id) = self
+                        .space
+                        .element_under(pos)
+                        .and_then(|(w, _)| w.wl_surface().and_then(|s| self.id_for_surface(&s)))
+                    {
+                        self.active_layout_mut().set_focus(id);
+                        self.sync_layout();
+                    }
                 }
                 touch.down(self, under, &TouchDownEvt { slot, location: pos, serial, time });
                 touch.frame(self);
@@ -1417,12 +1448,12 @@ impl AtlasState {
                     return;
                 }
                 self.touch_points.insert(slot, local);
-                if self.touch_gesture.is_some() {
-                    self.apply_touch_gesture(idx); // two-finger pan / pinch-zoom
-                    return;
-                }
                 if self.touch_latched {
-                    return; // aftermath single finger (a pinch finger lifted)
+                    // atlaswm's gesture (or its aftermath: one finger left).
+                    if self.touch_gesture.is_some() {
+                        self.apply_touch_gesture(idx);
+                    }
+                    return;
                 }
                 let (loc, focus) = self.touch_plane_focus(idx, local);
                 touch.motion(self, focus, &TouchMotionEvt { slot, location: loc, time });
@@ -1445,18 +1476,26 @@ impl AtlasState {
                 }
                 // Normal view — gesture-aware.
                 self.touch_points.remove(&slot);
-                let n = self.touch_points.len();
-                self.touch_gesture = if n >= 2 { self.touch_gesture_baseline() } else { None };
-                if n == 0 {
-                    // Forward the up only for a single-finger client sequence; a
-                    // gesture's client touch was already cancelled.
-                    if !self.touch_latched {
-                        touch.up(self, &TouchUpEvt { slot, serial, time });
-                        touch.frame(self);
+                if !self.touch_latched {
+                    // The app's sequence: every finger's up goes to it.
+                    touch.up(self, &TouchUpEvt { slot, serial, time });
+                    touch.frame(self);
+                } else {
+                    // atlaswm's gesture goes on with the fingers left
+                    // (re-baselined, no jump); a lift never re-picks it. When
+                    // the last one lifts, a switch swipe is decided, as on the
+                    // touchpad.
+                    let n = self.touch_points.len();
+                    self.touch_gesture = if n >= 2 { self.touch_gesture_baseline() } else { None };
+                    if n == 0 {
+                        if let Some(crate::gestures::TouchKind::Switch { dx, dy }) = self.touch_kind
+                        {
+                            self.gesture_switch(crate::gestures::switch_outcome(dx, dy, false));
+                        }
+                        self.touch_kind = None;
+                        self.touch_latched = false;
                     }
-                    self.touch_latched = false;
                 }
-                // n >= 1 after a gesture: the remaining finger is ignored (latched).
             }
             InputEvent::TouchFrame { .. } => {
                 if let Some(touch) = self.seat.get_touch() {
@@ -1467,9 +1506,7 @@ impl AtlasState {
                 if let Some(touch) = self.seat.get_touch() {
                     touch.cancel(self);
                 }
-                self.touch_points.clear();
-                self.touch_gesture = None;
-                self.touch_latched = false;
+                self.reset_touch_tracking();
             }
             // Touchpad gestures (FUNC-09): classified once at begin
             // (`gestures.rs`); the compositor keeps 3+ finger swipes/pinches it

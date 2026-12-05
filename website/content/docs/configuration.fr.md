@@ -58,7 +58,7 @@ bloc omis garde ses valeurs par défaut.
 | `zoom-steps 1.0 0.5` | L'échelle de zoom : facteurs décroissants dans `(0, 1]`. Le « fit-plane » (ajustement au plan) est toujours ajouté comme dernier échelon. |
 | `resize { step-px step-share }` | Pas de redimensionnement au clavier : pixels pour les cibles absolues, fraction de part pour les cibles pondérées. |
 | `animations { enable duration-ms curve }` | Lissage du panoramique, du zoom et du déplacement des fenêtres. `enable #false` (ou `duration-ms 0`) = instantané. |
-| `gestures { … }` | Nombre de doigts des gestes du pavé tactile pour le panoramique, le changement de plan et le zoom. Voir [Périphériques d'entrée](@/docs/input.fr.md#gestes-du-pave-tactile). |
+| `gestures { … }` | Nombre de doigts des gestes du pavé tactile et de l'écran tactile pour le panoramique, le changement de plan et le zoom. Voir [Périphériques d'entrée](@/docs/input.fr.md#gestes-du-pave-tactile). |
 | `layout { min-size }` | La plus petite largeur de colonne ou hauteur de rangée (px) qu'un redimensionnement peut laisser. |
 | `debug { trace #false }` | Une fois activé, ajoute chaque action et sa cible résolue à `~/.local/state/atlaswm/trace.log`. |
 | `appearance { … }` | Couleurs des bandes d'onglets, largeur et couleurs des bordures de fenêtre, surlignage de la cible de redimensionnement, et police, taille, couleurs et touches des badges de saut vers une fenêtre. Voir [Apparence et animations](@/docs/appearance.fr.md). |

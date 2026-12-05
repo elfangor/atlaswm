@@ -103,7 +103,11 @@ it. There is nothing to configure.
 ## Touchscreens
 
 A touch acts like a pointer on the window under your finger, on the active
-monitor. Touch gestures such as pinch-to-zoom aren't supported yet.
+monitor. One or two fingers go to the app, so you can scroll and pinch-zoom in
+it. With more fingers, the touchscreen uses the touchpad's gestures and the
+same `gestures { }` counts: by default, three fingers pan the plane and pinch
+to zoom it; four fingers swipe left or right to switch plane, up or down to
+open or close the overview.
 
 ## Apps that take over the keyboard
 

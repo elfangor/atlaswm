@@ -112,8 +112,12 @@ couvre le moniteur actif, et le pointeur le suit. Il n'y a rien à configurer.
 ## Écrans tactiles
 
 Un toucher agit comme un pointeur sur la fenêtre sous votre doigt, sur le
-moniteur actif. Les gestes tactiles comme le pincement pour zoomer ne sont pas
-encore pris en charge.
+moniteur actif. Un ou deux doigts vont à l'application : vous pouvez y faire
+défiler et zoomer en pinçant. Avec plus de doigts, l'écran tactile reprend les
+gestes du pavé tactile et les mêmes nombres de `gestures { }` : par défaut,
+trois doigts font défiler le plan et zooment en pinçant ; quatre doigts
+balayés vers la gauche ou la droite changent de plan, vers le haut ou le bas
+ouvrent ou ferment l'aperçu.
 
 ## Applications qui accaparent le clavier
 

@@ -169,11 +169,12 @@ animations {
     curve "ease-out-cubic"
 }
 
-// Touchpad gestures (DRM session): finger counts, 0 disables one. A swipe
-// with pan-fingers pans the canvas (content follows the fingers); with
-// switch-fingers, left/right switches plane and up/down opens/closes the
-// overview; a pinch with zoom-fingers zooms around the pointer. Two-finger
-// scroll and pinch always go to the app. Mod + two-finger scroll zooms too.
+// Touchpad and touchscreen gestures (DRM session): finger counts, 0 disables
+// one. A swipe with pan-fingers pans the canvas (content follows the
+// fingers); with switch-fingers, left/right switches plane and up/down
+// opens/closes the overview; a pinch with zoom-fingers zooms around the
+// pointer (on a touchscreen, around the fingers). One or two fingers always
+// go to the app (scroll, pinch-zoom). Mod + two-finger scroll zooms too.
 gestures {
     pan-fingers 3
     switch-fingers 4
@@ -624,7 +625,7 @@ pub struct Config {
     /// Smallest row height / column width (px) the layout leaves, `layout {
     /// min-size N }` (default 100, at least 20; BUG-46).
     pub min_size: i32,
-    /// Touchpad gesture finger counts (`gestures { … }`; FUNC-09).
+    /// Touchpad and touchscreen gesture finger counts (`gestures { … }`; FUNC-09).
     pub gestures: crate::gestures::GestureConfig,
     pub resize_step_share: f32,
     pub debug_trace: bool,

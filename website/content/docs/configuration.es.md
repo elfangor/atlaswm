@@ -56,7 +56,7 @@ se usan sus valores por defecto.
 | `zoom-steps 1.0 0.5` | La escalera de zoom: factores descendentes en `(0, 1]`. El ajuste al plano se añade siempre como último peldaño. |
 | `resize { step-px step-share }` | Paso del redimensionado por teclado: en píxeles para los objetivos absolutos y como fracción de la proporción para los ponderados. |
 | `animations { enable duration-ms curve }` | Suavizado del paneo, el zoom y el movimiento de ventanas. Con `enable #false` (o `duration-ms 0`) los cambios son instantáneos. |
-| `gestures { … }` | Cuántos dedos usan los gestos del touchpad para desplazar, cambiar de plano y hacer zoom. Consulta [Dispositivos de entrada](@/docs/input.es.md#gestos-del-touchpad). |
+| `gestures { … }` | Cuántos dedos usan los gestos del touchpad y de la pantalla táctil para desplazar, cambiar de plano y hacer zoom. Consulta [Dispositivos de entrada](@/docs/input.es.md#gestos-del-touchpad). |
 | `layout { min-size }` | El ancho mínimo de columna y el alto mínimo de fila (px) que permite un redimensionado. |
 | `debug { trace #false }` | Si está activado, añade cada acción y su objetivo resuelto a `~/.local/state/atlaswm/trace.log`. |
 | `appearance { … }` | Colores de la barra de pestañas, ancho y colores del borde de las ventanas, resaltado del objetivo de redimensionado, y fuente, tamaño, colores y teclas de las insignias de salto a ventana. Consulta [Aspecto y animaciones](@/docs/appearance.es.md). |

@@ -9,6 +9,14 @@ through daily use**, not per-item checklists — so "shipped" here does not impl
 a formal acceptance pass.
 
 ## 2026-12-05
+- **Touchscreen gestures like the touchpad** (owner decision) — one or two
+  fingers now go to the app (multi-touch forwarded per slot; before, a second
+  finger was always atlaswm's pan/pinch). atlaswm's touch gestures start at a
+  count the `gestures { }` block claims: `gestures::classify_touch` (3 pan +
+  zoom, 4 switch swipe decided on lift via `switch_outcome`); a landing
+  finger re-picks, a lift never does. Unit-tested; the input path rides the
+  owner's laptop (no touch injection nested). Spec:
+  `docs/superpowers/specs/2026-12-05-touchscreen-gestures-design.md`.
 - **Exclusive layer focus survives `sync_layout`** — `update_focus` gave the
   keyboard to the layout's window on every sync, so a launcher (an exclusive
   Top/Overlay layer surface) lost it until its next commit, which may never
