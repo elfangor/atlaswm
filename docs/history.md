@@ -9,6 +9,22 @@ through daily use**, not per-item checklists — so "shipped" here does not impl
 a formal acceptance pass.
 
 ## 2026-12-05
+- **Audit fixes before going public** (`docs/reviews/2026-12-05-security-audit.md`):
+  SEC-10 (fd limit raised to the hard limit; the Wayland listener backs off on
+  accept errors instead of ending the loop), SEC-13 (children via
+  `child::command`: own session, stdin `/dev/null`, original fd limit), SEC-09
+  (popup grabs only for the keyboard-focused client, the pressed surface's
+  client, or a Top/Overlay layer), SEC-12 (Exclusive layer focus only when
+  mapped on Top/Overlay), SEC-11 (`wp_security_context_v1`; privileged
+  globals hidden from sandboxed clients). Each reproduced nested before and
+  checked after (fd flood, pywayland attack client).
+- **X11 windows respect the gaps (BUG-63)** — `reconfigure_x11_positions` and
+  the configure-request reply used the raw slot; all three sites now use
+  `drawn_slot` (`gap_inset`). xterm with gaps 8: 468x1036+4+4, was 476x1044.
+- **No terminal at startup; quit with a grace period** — the bring-up-era
+  startup terminal is gone (`spawn-at-startup` brings it back);
+  `session-quit` closes every window and waits up to 5 s, children get
+  SIGTERM and 1 s before SIGKILL.
 - **Float resizes no longer fight the client** — a float's commit is adopted
   into the layout only when its size differs from the configure the client
   acked (`grabs::client_chose_size`), so a bottom-right drag or fast keyboard
