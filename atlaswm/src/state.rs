@@ -79,6 +79,22 @@ pub struct RememberedView {
     pub viewport: atlas_layout::Viewport,
 }
 
+/// The transform an output should carry after a config reload. `transform` is
+/// a DRM-session setting; the nested (winit) output keeps the `Flipped180` its
+/// backend set at creation to undo the flipped framebuffer, so resetting it to
+/// the config's default (`Normal`) would turn the window upside down.
+pub(crate) fn reload_transform(
+    is_session: bool,
+    configured: smithay::utils::Transform,
+    current: smithay::utils::Transform,
+) -> smithay::utils::Transform {
+    if is_session {
+        configured
+    } else {
+        current
+    }
+}
+
 /// Return the lowest-id surviving output after removing `removed`.
 /// Pure fn (testable without AtlasState).
 pub(crate) fn pick_survivor(ids: &[OutputId], removed: OutputId) -> Option<OutputId> {
@@ -2645,9 +2661,14 @@ impl AtlasState {
         // Mode first (DRM only; FUNC-01): a resolution change resizes the
         // output, which the geometry re-derive below must see.
         let mut geometry_changed = crate::backend::drm::apply_output_modes(self);
+        let is_session = self.is_session();
         for (idx, name) in names {
-            let want_transform = self.configured_output_transform(&name);
             let cur_transform = self.outputs[idx].output.current_transform();
+            let want_transform = reload_transform(
+                is_session,
+                self.configured_output_transform(&name),
+                cur_transform,
+            );
             if want_transform != cur_transform {
                 let mode = self.outputs[idx].output.current_mode();
                 self.outputs[idx].output.change_current_state(
@@ -4323,6 +4344,22 @@ pub enum InsertMode {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reload_keeps_the_nested_output_transform() {
+        use smithay::utils::Transform;
+        // The winit output carries Flipped180 to undo its flipped framebuffer.
+        // `transform` is a DRM-only setting (unset = Normal): a config reload
+        // must not "correct" the nested output to it, or the window turns
+        // upside down.
+        assert_eq!(
+            reload_transform(false, Transform::Normal, Transform::Flipped180),
+            Transform::Flipped180
+        );
+        // On a DRM session the configured transform wins, both ways.
+        assert_eq!(reload_transform(true, Transform::_90, Transform::Normal), Transform::_90);
+        assert_eq!(reload_transform(true, Transform::Normal, Transform::_270), Transform::Normal);
+    }
 
     #[test]
     fn banner_text_is_one_bounded_line() {
