@@ -367,19 +367,21 @@ pre code {
 }
 
 // ---------------------------------------------------------------------------
-// Scroll-reveal (opt-in via .reveal; JS adds .is-in). Motion-safe.
+// Scroll-reveal (opt-in via .reveal; JS adds .is-in). Motion-safe. Only a
+// page where main.js ran (<html class="js">) hides anything: without
+// JavaScript every section stays visible.
 // ---------------------------------------------------------------------------
-.reveal {
+.js .reveal {
   opacity: 0;
   transform: translateY(14px);
   transition: opacity 500ms var(--ease-out), transform 500ms var(--ease-out);
 }
-.reveal.is-in {
+.js .reveal.is-in {
   opacity: 1;
   transform: none;
 }
 @media (prefers-reduced-motion: reduce) {
-  .reveal {
+  .js .reveal {
     opacity: 1;
     transform: none;
     transition: none;

@@ -2,6 +2,10 @@
 (function () {
   "use strict";
 
+  // Tells the CSS that JavaScript runs, so scroll-reveal may hide sections
+  // until they come into view (without it, everything stays visible).
+  document.documentElement.classList.add("js");
+
   // --- Mobile nav toggle ---
   var toggle = document.querySelector(".nav__toggle");
   var links = document.getElementById("nav-links");

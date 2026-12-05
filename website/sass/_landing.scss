@@ -255,3 +255,8 @@
 .more-links {
   margin: 0 0 var(--sp-2);
 }
+// A grid item may shrink below its content's width, so a long command line
+// scrolls inside its own box instead of pushing the card off a phone screen.
+.recipe {
+  min-width: 0;
+}

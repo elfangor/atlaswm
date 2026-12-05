@@ -332,3 +332,15 @@ fn every_ui_string_is_used() {
         .collect();
     assert!(unused.is_empty(), "UI strings no template uses: {unused:?}");
 }
+
+#[test]
+fn page_sections_stay_visible_without_javascript() {
+    // The scroll-reveal hid every `.reveal` block until main.js showed it,
+    // so a visitor without JavaScript saw the hero and nothing else. Only a
+    // page where main.js ran (it marks <html class="js">) may hide them.
+    let css = repo_text("website/sass/_components.scss");
+    assert!(!css.contains("\n.reveal {\n  opacity: 0;"), "`.reveal` is hidden even without JavaScript");
+    assert!(css.contains("\n.js .reveal {\n  opacity: 0;"), "the reveal rule should be scoped to `.js`");
+    let js = repo_text("website/static/js/main.js");
+    assert!(js.contains(r#"document.documentElement.classList.add("js")"#));
+}
