@@ -1536,7 +1536,7 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
     // fullscreen window owns this output (its path takes over).
     type DivergentPlane = (
         Vec<(atlas_layout::WindowId, smithay::desktop::Window, atlas_layout::Rect)>,
-        Vec<(atlas_layout::Point, SolidColorBuffer)>,
+        Vec<crate::render::Strip>,
     );
     let divergent: Option<DivergentPlane> = if lock.is_some()
         || fs_window.is_some()
@@ -1854,20 +1854,16 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
         match &divergent {
             // Active output (or any output on state.active): the Space path.
             None => {
-                let strips: Vec<_> = state
-                    .tab_strips
-                    .iter()
-                    .cloned()
-                    .chain(highlight.iter().cloned())
-                    .chain(seam.iter().cloned())
-                    .collect();
+                let overlays: Vec<_> =
+                    highlight.iter().cloned().chain(seam.iter().cloned()).collect();
                 output_elements(
                     &mut device.renderer,
                     &state.space,
                     &state.windows,
                     &size_scales,
                     &open_scales,
-                    &strips,
+                    &state.tab_strips,
+                    &overlays,
                     &override_redirect,
                     pan,
                     zoom,

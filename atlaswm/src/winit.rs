@@ -271,20 +271,16 @@ pub fn init_winit(
                     } else if let Some(ref w) = fs_window {
                         fullscreen_elements(renderer, w, &output, scale)
                     } else {
-                        let strips: Vec<_> = state
-                            .tab_strips
-                            .iter()
-                            .cloned()
-                            .chain(highlight.iter().cloned())
-                            .chain(seam.iter().cloned())
-                            .collect();
+                        let overlays: Vec<_> =
+                            highlight.iter().cloned().chain(seam.iter().cloned()).collect();
                         output_elements(
                             renderer,
                             &state.space,
                             &state.windows,
                             &size_scales,
                             &open_scales,
-                            &strips,
+                            &state.tab_strips,
+                            &overlays,
                             &override_redirect,
                             vp,
                             zoom,

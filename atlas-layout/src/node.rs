@@ -142,12 +142,13 @@ impl Node {
     }
 
     /// Recursively lay this subtree out into `rect`, collecting window
-    /// placements and tab-strip segments (plane coordinates).
+    /// placements and tab-strip segments (plane coordinates; each segment
+    /// carries the group's visible window).
     pub(crate) fn place(
         &self,
         rect: Rect,
         out: &mut Vec<(WindowId, Rect)>,
-        strips: &mut Vec<(Rect, bool)>,
+        strips: &mut Vec<(Rect, bool, WindowId)>,
     ) {
         match self {
             Node::Window(w) => out.push((*w, rect)),
@@ -159,7 +160,11 @@ impl Node {
                 let mut sx = rect.x;
                 for (t, _) in windows.iter().enumerate() {
                     let w = if t as i32 == count - 1 { rect.w - seg * (count - 1) } else { seg };
-                    strips.push((Rect::new(sx, rect.y, w, strip_h), t == *active));
+                    strips.push((
+                        Rect::new(sx, rect.y, w, strip_h),
+                        t == *active,
+                        windows[*active],
+                    ));
                     sx += w;
                 }
                 out.push((
@@ -381,7 +386,10 @@ mod tests {
         assert_eq!(out[1], (id(3), Rect::new(100, 10, 100, 90))); // active tab
         assert_eq!(
             strips,
-            vec![(Rect::new(100, 0, 50, 10), false), (Rect::new(150, 0, 50, 10), true),]
+            vec![
+                (Rect::new(100, 0, 50, 10), false, id(3)),
+                (Rect::new(150, 0, 50, 10), true, id(3)),
+            ]
         );
     }
 

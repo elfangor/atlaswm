@@ -16,6 +16,8 @@ anglais ; cette page reprend
 ## [Unreleased]
 
 ### Fixed
+- A floating window now hides the borders and tab strips of the windows under
+  it, and a window stacked above a float hides the float's border.
 - Nested (in a window): reloading the config no longer turns the output upside
   down.
 

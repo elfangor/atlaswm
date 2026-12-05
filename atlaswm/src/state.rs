@@ -469,9 +469,10 @@ pub struct AtlasState {
     >,
     pub next_insert: InsertMode,
     pub children: Vec<std::process::Child>,
-    /// Compositor-drawn solids (tab strips, float borders) in plane
-    /// coordinates, rebuilt by sync_layout.
-    pub tab_strips: Vec<(atlas_layout::Point, SolidColorBuffer)>,
+    /// Compositor-drawn solids (tab strips, borders) in plane coordinates,
+    /// each stacked with its window (`render::stack_strips`), rebuilt by
+    /// sync_layout.
+    pub tab_strips: Vec<crate::render::Strip>,
     /// Decorations (placed windows + strip buffers) for planes shown on a
     /// NON-active output, so the DRM render of a divergent monitor reuses a
     /// prebuilt result instead of re-running `decorate` every frame (PERF-03).
@@ -591,8 +592,7 @@ pub(crate) fn stack_front_to_back(
 
 /// A plane's placed windows (gap-inset) plus the decoration strip buffers
 /// (gapped tab strips + border rects), as returned by [`decorate`].
-pub(crate) type Decoration =
-    (Vec<(WindowId, atlas_layout::Rect)>, Vec<(atlas_layout::Point, SolidColorBuffer)>);
+pub(crate) type Decoration = (Vec<(WindowId, atlas_layout::Rect)>, Vec<crate::render::Strip>);
 
 /// Decorate a plane's geometry: apply `gaps` (inset each TILED tile by gaps/2
 /// so packed tiles end up `gaps` apart) and build the strip buffers (gapped
@@ -625,17 +625,22 @@ pub(crate) fn decorate(
         }
     }
 
-    let mut strips: Vec<(atlas_layout::Point, SolidColorBuffer)> = Vec::new();
+    let mut strips: Vec<crate::render::Strip> = Vec::new();
     // Tab strips, inset to match their gapped windows below (height unchanged
-    // so the strip stays flush atop its tile).
-    for (rect, active) in layout.tab_strips() {
+    // so the strip stays flush atop its tile). Tab groups are always tiled.
+    for (rect, active, owner) in layout.tab_strips_with_owner() {
         let color = if active { tab_active } else { tab_inactive };
         let (x, y, w) = if gap > 0 {
             (rect.x + half, rect.y + half, (rect.w - gap).max(1))
         } else {
             (rect.x, rect.y, rect.w)
         };
-        strips.push((atlas_layout::Point { x, y }, SolidColorBuffer::new((w, rect.h), color)));
+        strips.push(crate::render::Strip {
+            owner,
+            tiled: true,
+            pos: atlas_layout::Point { x, y },
+            buffer: SolidColorBuffer::new((w, rect.h), color),
+        });
     }
 
     // Borders around the (gapped) tiles: the focused window gets the focus
@@ -665,8 +670,14 @@ pub(crate) fn decorate(
                 (rect.x - b, rect.y, b, rect.h),                  // left
                 (rect.x + rect.w, rect.y, b, rect.h),             // right
             ];
+            let tiled = !layout.is_floating(*id);
             for (x, y, w, h) in edges {
-                strips.push((atlas_layout::Point { x, y }, SolidColorBuffer::new((w, h), color)));
+                strips.push(crate::render::Strip {
+                    owner: *id,
+                    tiled,
+                    pos: atlas_layout::Point { x, y },
+                    buffer: SolidColorBuffer::new((w, h), color),
+                });
             }
         }
     }
