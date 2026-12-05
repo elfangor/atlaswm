@@ -17,10 +17,13 @@ les fenêtres s'y placent n'importe où, et votre écran en montre une partie, l
    de votre bureau actuel. Rien ne remplace votre session.
 2. [Installation](@/docs/installation.fr.md) : utiliser atlaswm comme session de
    connexion, et revenir à la précédente si besoin.
+3. [Compatibilité](@/docs/compatibility.fr.md) : ce qui a été vérifié, en
+   imbriqué et en session, et sur quelles machines.
 
 ## Les quatre parties de la documentation
 
-- **Démarrer** : essayer atlaswm, puis l'installer. Les pages ci-dessus.
+- **Démarrer** : essayer atlaswm, voir ce qui a été vérifié, puis l'installer.
+  Les pages ci-dessus.
 - **Apprendre** : le [modèle mental](@/docs/mental-model.fr.md), puis quatre
   recettes à copier : le [moyeu spatial](@/docs/recipe-spatial-hub.fr.md), et
   des configurations façon [niri](@/docs/recipe-niri-like.fr.md),

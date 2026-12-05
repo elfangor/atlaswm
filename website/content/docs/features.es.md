@@ -7,6 +7,9 @@ weight = 190
 family = "reference"
 +++
 
+Antes de instalar, [Compatibilidad](@/docs/compatibility.es.md) dice lo que se
+comprobó, anidado y como sesión de inicio, y en qué máquinas.
+
 atlaswm es un compositor Wayland de tilado cuyo escritorio es un único plano 2D
 infinito. Las ventanas se tilan en filas y columnas en cualquier punto del plano,
 y cada monitor es una vista que desplazas por él y en la que puedes hacer zoom.

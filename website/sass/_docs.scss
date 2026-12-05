@@ -113,6 +113,14 @@
   margin: 0 0 var(--sp-2);
   font-size: 14px;
 }
+// On a phone a wide table (the Compatibility matrix) scrolls sideways
+// inside its own box instead of widening the whole page.
+@media (max-width: 600px) {
+  .docs-content table {
+    display: block;
+    overflow-x: auto;
+  }
+}
 .docs-content th,
 .docs-content td {
   text-align: left;

@@ -442,3 +442,17 @@ fn every_docs_page_exists_in_three_languages_with_one_family() {
     }
     assert!(wrong.is_empty(), "docs pages:\n{}", wrong.join("\n"));
 }
+
+#[test]
+fn docs_tables_scroll_inside_their_box_on_a_phone() {
+    // The Compatibility matrix is wider than a 390 px screen: on a phone a
+    // docs table scrolls sideways inside its own box, not the whole page.
+    let css = repo_text("website/sass/_docs.scss");
+    let phone = css
+        .split("@media (max-width: 600px)")
+        .nth(1)
+        .expect("a phone-width media block in _docs.scss");
+    let rule = phone.split(".docs-content table {").nth(1).expect("a table rule in it");
+    let rule = rule.split('}').next().unwrap();
+    assert!(rule.contains("display: block;") && rule.contains("overflow-x: auto;"), "{rule}");
+}

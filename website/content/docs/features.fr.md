@@ -7,6 +7,10 @@ weight = 190
 family = "reference"
 +++
 
+Avant d'installer, la page [Compatibilité](@/docs/compatibility.fr.md) dit ce
+qui a été vérifié, en imbriqué et en session de connexion, et sur quelles
+machines.
+
 atlaswm est un compositeur Wayland en tuiles dont le bureau est un seul plan 2D
 infini. Les fenêtres s'y tuilent en rangées et en colonnes, n'importe où, et
 chaque moniteur est une vue que vous déplacez et zoomez sur ce plan. Cette page

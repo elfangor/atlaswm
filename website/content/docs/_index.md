@@ -17,10 +17,13 @@ you move and zoom.
    current desktop. Nothing replaces your session.
 2. [Installation](@/docs/installation.md): use atlaswm as your login session,
    and go back to your previous one if you need to.
+3. [Compatibility](@/docs/compatibility.md): what was checked, nested and as a
+   session, and on which machines.
 
 ## The four parts of the docs
 
-- **Start**: try atlaswm, then install it. The pages above.
+- **Start**: try atlaswm, see what was checked, then install it. The pages
+  above.
 - **Learn**: the [mental model](@/docs/mental-model.md), then four recipes to
   copy: the [spatial hub](@/docs/recipe-spatial-hub.md), and setups that feel
   like [niri](@/docs/recipe-niri-like.md),

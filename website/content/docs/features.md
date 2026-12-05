@@ -7,6 +7,9 @@ weight = 190
 family = "reference"
 +++
 
+Before you install, [Compatibility](@/docs/compatibility.md) says what was
+checked, nested and as a login session, and on which machines.
+
 atlaswm is a tiling Wayland compositor whose desktop is one infinite 2D plane.
 Windows tile into rows and columns anywhere on it, and each monitor is a view
 you pan and zoom across it. This page walks through every feature, grouped by

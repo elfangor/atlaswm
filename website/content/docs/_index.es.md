@@ -17,10 +17,13 @@ las ventanas viven en cualquier punto de él, y tu pantalla muestra una parte, l
    escritorio actual. Nada sustituye a tu sesión.
 2. [Instalación](@/docs/installation.es.md): usar atlaswm como sesión de inicio,
    y volver a la anterior si lo necesitas.
+3. [Compatibilidad](@/docs/compatibility.es.md): lo que se comprobó, anidado y
+   como sesión, y en qué máquinas.
 
 ## Las cuatro partes de la documentación
 
-- **Empezar**: probar atlaswm y luego instalarlo. Las páginas de arriba.
+- **Empezar**: probar atlaswm, ver lo que se comprobó y luego instalarlo. Las
+  páginas de arriba.
 - **Aprender**: el [modelo mental](@/docs/mental-model.es.md) y luego cuatro
   recetas para copiar: el [centro espacial](@/docs/recipe-spatial-hub.es.md), y
   configuraciones al estilo de [niri](@/docs/recipe-niri-like.es.md),
