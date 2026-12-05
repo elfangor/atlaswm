@@ -9,7 +9,7 @@ through daily use**, not per-item checklists — so "shipped" here does not impl
 a formal acceptance pass.
 
 ## 2026-12-05
-- **0.1.0 and the public release** — versioning starts: `CHANGELOG.md` (Keep a
+- **0.2.0 and the public release** — versioning starts: `CHANGELOG.md` (Keep a
   Changelog, semver), a website Changelog page kept identical by a test,
   `atlaswm --version`, the flake reading the version from `Cargo.toml`, and
   the release steps in `CONTRIBUTING.md`. A pre-publication audit found no

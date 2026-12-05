@@ -23,7 +23,7 @@ windows snap into implicit groups), [halley](https://github.com/saltnpepper97/ha
   ships past 0.7.0.
 - **License:** MIT (user wanted the most permissive option)
 - **Git:** default branch is `master` (user preference — never `main`),
-  remote is `github.com/elfangor/atlaswm` (made public at the 0.1.0 release)
+  remote is `github.com/elfangor/atlaswm` (made public at the 0.2.0 release)
 - **Environment:** NixOS; dev via `nix develop` (flake provides Rust toolchain
   + Smithay system deps). Commit early and often.
 
@@ -123,12 +123,13 @@ second-row move/eject** (`move` slides the row as a unit, `eject` pops a window
 into its own row).
 
 Open / watch:
-- **0.1.0 / going public (2026-12-05).** Versioning started: user-facing
+- **0.2.0 / going public (2026-12-05).** Versioning started: user-facing
   changes go under `## [Unreleased]` in `CHANGELOG.md`, release steps are in
   `CONTRIBUTING.md`, and a test keeps the website's Changelog pages identical
-  to it. Pre-publication audit done. Pending: the owner makes the repo public;
-  push, tag `v0.1.0` and create the GitHub release (each on the owner's go);
-  redeploy the site. Once public, drop the GitHub `skip_prefixes` in
+  to it. Pre-publication audit done. History rewritten (no commit dated
+  Mon–Fri 09:00–19:00 Paris) and force-pushed 2026-12-05. Pending: the owner
+  makes the repo public; tag `v0.2.0` and create the GitHub release (each on
+  the owner's go). Once public, drop the GitHub `skip_prefixes` in
   `website/config.toml`. Local Zola is 0.23 (nixpkgs), and it rejects the
   templates' top-level `set`; build with the pinned 0.22.1 image (see
   `website/README.md`).

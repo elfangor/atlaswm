@@ -11,10 +11,12 @@ The development log from before the first release is in
 
 ## [Unreleased]
 
-## [0.1.0] - 2026-12-05
+## [0.2.0] - 2026-12-05
 
-The first tagged release. atlaswm has been its author's everyday session on a
-two-monitor desktop since June 2026.
+The first tagged release. atlaswm has been its author's everyday session since
+June 2026, on an NVIDIA desktop with two monitors. It also runs on an Intel
+laptop with one screen, under Debian. Development builds before this release
+reported version 0.1.0; there is no 0.1.0 release.
 
 ### Layout
 - An infinite 2D plane: rows of columns of cells, with recursive splits, tabs,
@@ -76,5 +78,5 @@ two-monitor desktop since June 2026.
   waybar modules show the current plane and submap.
 - `atlaswm --version` prints the version and the commit it was built from.
 
-[Unreleased]: https://github.com/elfangor/atlaswm/compare/v0.1.0...HEAD
-[0.1.0]: https://github.com/elfangor/atlaswm/releases/tag/v0.1.0
+[Unreleased]: https://github.com/elfangor/atlaswm/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/elfangor/atlaswm/releases/tag/v0.2.0
