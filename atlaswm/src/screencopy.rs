@@ -347,7 +347,16 @@ impl Dispatch<ZwlrScreencopyFrameV1, ScreencopyFrameData> for AtlasState {
                         return;
                     }
                 };
-                if state.screencopy_pending.iter().any(|p| p.frame == *resource) {
+                // One parked copy per client and output (SEC-14): a client
+                // asking for more before the last is `ready` is flooding.
+                let client = resource.client().map(|c| c.id());
+                let parked = state
+                    .screencopy_pending
+                    .iter()
+                    .map(|p| (p.frame.client().map(|c| c.id()), p.output.name()));
+                if state.screencopy_pending.iter().any(|p| p.frame == *resource)
+                    || has_parked_copy(parked, &client, &out.name())
+                {
                     resource.failed();
                     return;
                 }
@@ -387,24 +396,20 @@ fn monotonic_now() -> (u32, u32, u32) {
 /// + content) or just the content tail — no clone (`LayerElement` isn't Clone).
 ///
 /// `pending` is `&mut state.screencopy_pending` (disjoint from the renderer).
+///
+/// Services at most [`MAX_COPIES_PER_FRAME`] captures and returns whether more
+/// wait for this output: the caller schedules another frame for them.
 pub fn service_screencopy(
     renderer: &mut GlesRenderer,
     output: &Output,
     elements: &[crate::render::LayerElement],
     cursor_count: usize,
     pending: &mut Vec<PendingScreencopy>,
-) {
+) -> bool {
+    pending.retain(|p| p.frame.is_alive());
     let out_name = output.name();
-    let mut i = 0;
-    while i < pending.len() {
-        if pending[i].output.name() != out_name {
-            i += 1;
-            continue;
-        }
-        let p = pending.remove(i);
-        if !p.frame.is_alive() {
-            continue;
-        }
+    let (batch, more) = take_batch(pending, |p| p.output.name() == out_name, MAX_COPIES_PER_FRAME);
+    for p in batch {
         // Honor the per-capture overlay_cursor: the cursor is the first
         // `cursor_count` elements (topmost). Drop them when not wanted. On a
         // non-pointed output `cursor_count == 0`, so both cases are the full
@@ -419,6 +424,44 @@ pub fn service_screencopy(
             }
         }
     }
+    more
+}
+
+/// How many parked captures one output frame services; the rest wait for the
+/// next frame (SEC-14). Each costs a full offscreen render, so a flood of
+/// frames used to stall the event loop for seconds.
+const MAX_COPIES_PER_FRAME: usize = 4;
+
+/// Whether `client` already has a capture parked for `output` (SEC-14). A
+/// client gets one at a time per output: real capturers (the portal, grim,
+/// wf-recorder) wait for `ready` before their next `copy`.
+pub(crate) fn has_parked_copy<C: PartialEq, O: PartialEq>(
+    parked: impl IntoIterator<Item = (C, O)>,
+    client: &C,
+    output: &O,
+) -> bool {
+    parked.into_iter().any(|(c, o)| c == *client && o == *output)
+}
+
+/// Remove and return the first `cap` items `is_for` selects, in order, and
+/// whether selected items remain after them.
+pub(crate) fn take_batch<T>(
+    pending: &mut Vec<T>,
+    is_for: impl Fn(&T) -> bool,
+    cap: usize,
+) -> (Vec<T>, bool) {
+    let mut batch = Vec::new();
+    let mut i = 0;
+    while i < pending.len() {
+        if !is_for(&pending[i]) {
+            i += 1;
+        } else if batch.len() == cap {
+            return (batch, true);
+        } else {
+            batch.push(pending.remove(i));
+        }
+    }
+    (batch, false)
 }
 
 /// Fail + drop every parked capture targeting `output_name` — called when that
@@ -543,6 +586,28 @@ fn copy_one_shm(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_client_waits_for_one_copy_per_output_at_a_time() {
+        let parked = [(1, "DP-1"), (2, "DP-1")];
+        assert!(has_parked_copy(parked, &1, &"DP-1"), "client 1 already waits on DP-1");
+        assert!(!has_parked_copy(parked, &1, &"HDMI-A-1"), "another output is fine");
+        assert!(!has_parked_copy(parked, &3, &"DP-1"), "another client is fine");
+    }
+
+    #[test]
+    fn a_frame_services_a_bounded_batch_in_arrival_order() {
+        // (output, frame) pairs; the frame for output 0 takes at most 2.
+        let mut pending = vec![(0, 'a'), (1, 'x'), (0, 'b'), (0, 'c')];
+        let (batch, more) = take_batch(&mut pending, |p| p.0 == 0, 2);
+        assert_eq!(batch, vec![(0, 'a'), (0, 'b')]);
+        assert!(more, "c still waits for the next frame");
+        assert_eq!(pending, vec![(1, 'x'), (0, 'c')]);
+        let (batch, more) = take_batch(&mut pending, |p| p.0 == 0, 2);
+        assert_eq!(batch, vec![(0, 'c')]);
+        assert!(!more);
+        assert_eq!(pending, vec![(1, 'x')]);
+    }
 
     #[test]
     fn matching_buffer_ok() {
