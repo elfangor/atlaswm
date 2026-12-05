@@ -218,6 +218,11 @@
   grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
 }
 
+// Three columns at desktop width, for a card count that divides by three.
+.grid--3 {
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+}
+
 // ---------------------------------------------------------------------------
 // Code blocks
 // ---------------------------------------------------------------------------
