@@ -354,3 +354,39 @@ fn page_sections_stay_visible_without_javascript() {
     let js = repo_text("website/static/js/main.js");
     assert!(js.contains(r#"document.documentElement.classList.add("js")"#));
 }
+
+#[test]
+fn the_home_page_says_mod_z_takes_two_presses_like_first_run() {
+    // First run: Mod+z twice (50 %, then the whole plane), Mod+Shift+z twice
+    // to come back. A home string that names those keys in parentheses
+    // says so too, and none promises that a single zoom out shows it all.
+    let config = repo_text("website/config.toml");
+    for (lang, twice) in [("en", "twice"), ("fr", "deux fois"), ("es", "dos veces")] {
+        let header = format!("\n[languages.{lang}.translations]\n");
+        let section = config.split(&header).nth(1).unwrap().split("\n[").next().unwrap();
+        for line in section.lines().filter(|l| l.starts_with("home_")) {
+            for keys in line.split("(Mod+").skip(1) {
+                let keys = keys.split(')').next().unwrap();
+                if keys.starts_with("z") || keys.starts_with("Shift+z") {
+                    assert!(keys.contains(twice), "{lang}: (Mod+{keys}) should say {twice:?}");
+                }
+            }
+            for one in ["one zoom out", "un zoom arrière"] {
+                assert!(!line.contains(one), "{lang}: {line}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_video_with_controls_is_not_sent_fullscreen_on_click() {
+    // Under reduced motion the home video gets native controls and stays
+    // paused; a click on it must not go fullscreen and start it.
+    let js = repo_text("website/static/js/main.js");
+    let handler = js
+        .split("demoVids[d].addEventListener(\"click\", function () {")
+        .nth(1)
+        .expect("the demo video click handler");
+    let body = handler.split("});").next().unwrap();
+    assert!(body.contains("if (this.controls) return;"), "click handler:\n{body}");
+}

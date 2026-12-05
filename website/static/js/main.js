@@ -27,6 +27,9 @@
   var demoVids = document.querySelectorAll(".media-vid");
   for (var d = 0; d < demoVids.length; d++) {
     demoVids[d].addEventListener("click", function () {
+      // A video showing native controls (reduced motion) has its own play
+      // and fullscreen buttons: a click there must not go fullscreen.
+      if (this.controls) return;
       var v = this;
       if (document.fullscreenElement) {
         document.exitFullscreen();
