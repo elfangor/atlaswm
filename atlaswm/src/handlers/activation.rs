@@ -32,12 +32,28 @@ const HANDOFF_MAX_AGE: Duration = Duration::from_secs(10);
 /// stored in the token's user data.
 struct FromFocusedInput(bool);
 
+/// How long a never-redeemed token is kept. Launchers and browsers mint
+/// tokens freely, and smithay keeps each one until it's used. Well past
+/// [`HANDOFF_MAX_AGE`], because smithay ignores requests carrying an unknown
+/// token, so a pruned token can't even mark its window urgent.
+const TOKEN_TTL: Duration = Duration::from_secs(10 * 60);
+
 /// The hand-off rule: from the focused client's input, and recent enough.
 fn handoff_allowed(age: Duration, from_focused_input: bool) -> bool {
     from_focused_input && age < HANDOFF_MAX_AGE
 }
 
+/// Whether an unused token of this age is still kept.
+fn token_kept(age: Duration) -> bool {
+    age < TOKEN_TTL
+}
+
 impl AtlasState {
+    /// Drop tokens nobody redeemed within [`TOKEN_TTL`] (called from the 1 Hz tick).
+    pub fn prune_activation_tokens(&mut self) {
+        self.xdg_activation_state.retain_tokens(|_, data| token_kept(data.timestamp.elapsed()));
+    }
+
     /// Was this token created by the keyboard-focused client, from an input
     /// serial no older than its current keyboard focus?
     fn token_from_focused_input(&self, data: &XdgActivationTokenData) -> bool {
@@ -64,7 +80,8 @@ impl XdgActivationHandler for AtlasState {
     fn token_created(&mut self, _token: XdgActivationToken, data: XdgActivationTokenData) -> bool {
         let from_focus = self.token_from_focused_input(&data);
         data.user_data.insert_if_missing(|| FromFocusedInput(from_focus));
-        // Keep every token: an invalid one still marks its window urgent.
+        // Keep the token (pruned after TOKEN_TTL if never used): even one
+        // too old to hand off still marks its window urgent.
         true
     }
 
@@ -100,5 +117,13 @@ mod tests {
         assert!(handoff_allowed(Duration::from_millis(300), true));
         assert!(!handoff_allowed(Duration::from_millis(300), false)); // background app
         assert!(!handoff_allowed(Duration::from_secs(11), true)); // stale click
+    }
+
+    #[test]
+    fn unused_tokens_are_kept_for_urgency_then_dropped() {
+        // Too old to hand off, still able to mark its window urgent.
+        assert!(token_kept(HANDOFF_MAX_AGE * 6));
+        // Never redeemed: pruned instead of piling up all session.
+        assert!(!token_kept(Duration::from_secs(60 * 60)));
     }
 }
