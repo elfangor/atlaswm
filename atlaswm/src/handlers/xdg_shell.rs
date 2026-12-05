@@ -351,6 +351,12 @@ pub fn handle_commit(state: &mut AtlasState, surface: &WlSurface) {
                     state.sync_layout();
                 }
             }
+            // After the release, the anchor goes once the client has acked
+            // our last configure: this commit was its final size.
+            let waiting = state.window_for(anchor.id).is_some_and(crate::grabs::awaiting_ack);
+            if !crate::grabs::keep_anchor(anchor.released, waiting) {
+                state.pending_float_anchor = None;
+            }
         }
     }
 
@@ -359,16 +365,26 @@ pub fn handle_commit(state: &mut AtlasState, surface: &WlSurface) {
     // configure from us and no resize drag, so nothing above adopts it. Pull
     // the new size into the layout's float rect (origin kept) so the
     // compositor-drawn border tracks it; otherwise the border stays at the old
-    // size while the content renders at the new one. Skipped during an
-    // interactive resize (`pending_float_anchor`), which drives size itself.
+    // size while the content renders at the new one. Only a size the client
+    // chose counts (`client_chose_size`): a commit at the size it acked is it
+    // catching up on our configures (a bottom-right drag, fast keyboard
+    // resizes), and adopting that would configure it back to an older size.
+    // Skipped while a left/top anchor repositions the window.
     if state.pending_float_anchor.is_none() {
         if let Some(id) = state.id_for_surface(surface) {
             if state.active_layout().is_floating(id) {
-                if let (Some(committed), Some(mut rect)) = (
-                    state.window_for(id).map(|w| w.geometry().size),
-                    state.active_layout().float_rect(id),
-                ) {
-                    if (rect.w, rect.h) != (committed.w, committed.h) {
+                if let (Some(window), Some(mut rect)) =
+                    (state.window_for(id), state.active_layout().float_rect(id))
+                {
+                    let committed = window.geometry().size;
+                    let acked = window.toplevel().map(|t| {
+                        t.with_committed_state(|s| s.and_then(|s| s.size).map(|z| (z.w, z.h)))
+                    });
+                    if crate::grabs::client_chose_size(
+                        (committed.w, committed.h),
+                        (rect.w, rect.h),
+                        acked,
+                    ) {
                         rect.w = committed.w;
                         rect.h = committed.h;
                         state.active_layout_mut().set_float_rect(id, rect);
