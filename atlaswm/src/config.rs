@@ -1855,9 +1855,6 @@ impl Config {
         self.lookup_bind(mods, press, keys, session).filter(KeyAction::allowed_while_locked)
     }
 
-    /// Never fails: a missing file is silently the defaults; a broken
-    /// file is the defaults plus the error to log. The session must
-    /// always come up.
     /// Compile the configured XKB keymap (BUG-20). A misspelled layout or
     /// variant parses fine as a string, but `add_keyboard` can't build a
     /// keymap from it. Reload runs this so such a config is rejected
@@ -1886,6 +1883,9 @@ impl Config {
         })
     }
 
+    /// Never fails: a missing file is silently the defaults; a broken
+    /// file is the defaults plus the error to log. The session must
+    /// always come up.
     pub fn load_from(path: &std::path::Path) -> (Config, Option<String>) {
         match std::fs::read_to_string(path) {
             Err(_) => (Config::default(), None),
@@ -2414,7 +2414,6 @@ pub(crate) fn parse_action(s: &str, pan_step: i32) -> Result<KeyAction, String> 
     })
 }
 
-/// The trimmed, non-empty argument from a `<verb>:<name>` action string.
 /// The resolved bind table as JSON (`atlasctl query binds`; FUNC-08):
 /// `{ "mod": "super"|"alt", "binds": [{key, verb}], "submaps": {name:
 /// {oneshot, binds: [{key, verb}]}} }`. Keys and verbs as written in the
@@ -2440,6 +2439,7 @@ pub fn binds_json(cfg: &Config, session: bool) -> serde_json::Value {
     serde_json::json!({ "mod": m, "binds": list(&cfg.binds), "submaps": submaps })
 }
 
+/// The trimmed, non-empty argument from a `<verb>:<name>` action string.
 fn verb_arg(action: &str, prefix: &str) -> Result<String, String> {
     let name = action[prefix.len()..].trim();
     if name.is_empty() {

@@ -296,7 +296,8 @@ pub struct AtlasState {
     /// connector. Non-empty after backend init.
     pub outputs: Vec<OutputState>,
     /// `OutputId` of the active output (keyboard focus / verb target).
-    /// Always a live camera after init.
+    /// A live camera after init, except when headless (every monitor
+    /// unplugged): see [`Self::active_output_state`].
     pub active_output: OutputId,
     /// Monotonic source of `OutputId`s. Never reused within a session.
     pub next_output_id: u64,
@@ -527,8 +528,6 @@ pub struct AtlasState {
     pub gpu_health: crate::backend::drm::GpuHealth,
 }
 
-/// A plane's placed windows (gap-inset) plus the decoration strip buffers
-/// (gapped tab strips + border rects), as returned by [`decorate`].
 /// How long a config-error banner stays up (unless a good reload clears it).
 const CONFIG_BANNER_SECS: u64 = 10;
 /// The banner is one line; longer messages are cut with an ellipsis.
@@ -574,6 +573,8 @@ pub(crate) fn stack_front_to_back(
     }
 }
 
+/// A plane's placed windows (gap-inset) plus the decoration strip buffers
+/// (gapped tab strips + border rects), as returned by [`decorate`].
 pub(crate) type Decoration =
     (Vec<(WindowId, atlas_layout::Rect)>, Vec<(atlas_layout::Point, SolidColorBuffer)>);
 
@@ -960,8 +961,6 @@ impl AtlasState {
 
     // ── Output accessors ──────────────────────────────────────────────
 
-    /// The active output (verb target / keyboard focus). Invariant:
-    /// `outputs` is non-empty after backend init.
     /// True when running as a real session (DRM backend); false nested
     /// (winit) or before a backend is set. Drives the backend-aware `Mod`
     /// default.
@@ -3284,9 +3283,6 @@ impl AtlasState {
         }
     }
 
-    /// Push the layout's current truth into the Wayland world: window
-    /// sizes/positions, viewport (= output position in the Space), focus
-    /// and activation. The single choke point called after every action.
     /// Emit an `output-plane` IPC event for every output whose attached plane
     /// changed since the last emission (including outputs that just appeared —
     /// a replug gets a fresh `OutputId`, so it always re-emits). Diff-based
@@ -3317,6 +3313,9 @@ impl AtlasState {
         self.ipc.last_output_planes = self.outputs.iter().map(|o| (o.id, o.attached)).collect();
     }
 
+    /// Push the layout's current truth into the Wayland world: window
+    /// sizes/positions, viewport (= output position in the Space), focus
+    /// and activation. The single choke point called after every action.
     pub fn sync_layout(&mut self) {
         // Focusing a window answers its call for attention (FUNC-04). Done
         // first so the border below is already drawn un-urgent.

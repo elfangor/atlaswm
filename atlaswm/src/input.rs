@@ -403,11 +403,6 @@ impl AtlasState {
         }
     }
 
-    /// Move the pointer to a GLOBAL screen position (combined-output space).
-    /// The output under the pointer becomes the active output (so pan / focus
-    /// target the monitor the mouse is on), then screen->plane is inverted
-    /// through THAT output's viewport. winit has one output at the origin, so
-    /// `global` == output-local and behaviour is unchanged.
     /// Map an output-LOCAL touch position to (plane-coord location, surface
     /// under it). Plane space is atlaswm's "global" input space — the same
     /// screen->plane transform `pointer_moved` uses: `(local - content_offset)
@@ -567,6 +562,11 @@ impl AtlasState {
         self.touch_latched = false;
     }
 
+    /// Move the pointer to a GLOBAL screen position (combined-output space).
+    /// The output under the pointer becomes the active output (so pan / focus
+    /// target the monitor the mouse is on), then screen->plane is inverted
+    /// through THAT output's viewport. winit has one output at the origin, so
+    /// `global` == output-local and behaviour is unchanged.
     fn pointer_moved(
         &mut self,
         global: smithay::utils::Point<f64, smithay::utils::Logical>,
