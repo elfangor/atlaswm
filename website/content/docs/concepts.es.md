@@ -6,8 +6,7 @@ weight = 60
 
 El [modelo mental](@/docs/mental-model.es.md) describe un solo plano: filas,
 columnas, celdas, divisiones, pestañas y ventanas flotantes. Esta página trata de
-lo que se construye *encima*: las primitivas que hacen de atlaswm, además de un
-gestor de tilado, una caja de herramientas. Ninguna es un modo del que tengas que
+las primitivas que se construyen *encima*. Ninguna es un modo del que tengas que
 salir, y todas se pueden combinar.
 
 ## Planos

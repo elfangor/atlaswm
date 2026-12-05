@@ -6,9 +6,8 @@ weight = 60
 
 Le [modèle mental](@/docs/mental-model.fr.md) décrit un seul plan : rangées,
 colonnes, cellules, divisions, onglets, fenêtres flottantes. Cette page décrit
-ce qui se construit *par-dessus*. Ces primitives font d'atlaswm une boîte à
-outils plutôt qu'un simple tuileur. Aucune ne vous enferme dans un mode, et
-elles se combinent entre elles.
+les primitives construites *par-dessus*. Aucune ne vous enferme dans un mode,
+et elles se combinent entre elles.
 
 ## Plans
 
