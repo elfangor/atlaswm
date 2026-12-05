@@ -32,7 +32,9 @@ goes public.
 ## Status (2026-12-05, same day)
 
 Fixed on master. Each was reproduced nested before the fix and checked after
-it, with an fd flood or a small pywayland client playing the attacker:
+it, with an fd flood or a small pywayland client playing the attacker, except
+SEC-14: the nested session refuses screen capture, so its fix rests on unit
+tests:
 
 | ID | Fix | Commit |
 |---|---|---|
@@ -41,12 +43,14 @@ it, with an fd flood or a small pywayland client playing the attacker:
 | SEC-11 | `wp_security_context_v1`: screencopy, data-control, layer-shell, session-lock and the manager are hidden from sandboxed clients; their shortcut inhibitors are refused; a failing sandbox listener is closed, not fatal | a6ed543 |
 | SEC-12 | Exclusive keyboard only for a mapped surface on Top or Overlay (`takes_exclusive_focus`) | 879d802 |
 | SEC-13 | Every child goes through `child::command`: own session, stdin `/dev/null`, stdout to the session log, the original fd limit | 0ae685d |
+| SEC-14 | A client has at most one capture waiting per output (a second one fails); each frame serves at most 4 captures, in arrival order, and schedules another frame if more wait (`has_parked_copy`, `take_batch`) | d2306ce |
+| SEC-15 | atlaswm binds the abstract name `@/tmp/.X11-unix/XN` itself and holds it all session, and starts XWayland without abstract sockets. After an XWayland crash the name can't be taken (`EADDRINUSE`), and new X clients fail at once instead of reaching an impostor | f14c511 |
 
 Partly addressed: **SEC-02** and **SEC-16** for sandboxed clients only (SEC-11);
 unsandboxed clients keep both. ext-idle-notify is still visible to sandboxed
 clients (smithay's global takes no filter). Not tested with a real Flatpak.
 
-Open: SEC-14, SEC-15, SEC-17 to SEC-29, PROC-02.
+Open: SEC-17 to SEC-29, PROC-02.
 
 ## Index
 

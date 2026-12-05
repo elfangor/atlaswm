@@ -7,7 +7,8 @@ crates (`atlas-layout`, `atlas-ipc`, `atlasctl`, workspace setup), one on the
 `unwrap_used`, `expect_used`, `indexing_slicing`, `panic`,
 `undocumented_unsafe_blocks` and `missing_docs` on production code (counts
 below). The behaviour bugs and the soundness item were re-checked by hand;
-BUG-63 was reproduced nested, then fixed the same day (62f79f4). Items already tracked (TECH-01..20, SMELL-*)
+BUG-63 was reproduced nested, then fixed the same day (62f79f4); BUG-64's
+focus half was fixed too (7941e6a). Items already tracked (TECH-01..20, SMELL-*)
 are referenced, not repeated. New prefix: `QUAL-`.
 
 **Verdict.** The design is sound and an expert will see it: a dependency-free
@@ -141,6 +142,10 @@ lands here too, so it clears focus instead of starting a resize (mouse-resize
 review finding 3). The unmanaged-element branch above it (`:1224-1235`) may
 be dead since issue #20. Fix: change focus in the layout, then
 `sync_layout`; route a gap press to the nearest seam. Effort S.
+
+**Status:** the owner chose to keep the focused window: a press on empty
+canvas no longer touches focus (7941e6a). A Mod+right-click in a gap still
+starts no resize.
 
 ## Shell crate (`atlaswm`)
 
@@ -512,7 +517,8 @@ style-only pedantic lints.
   same tick (`state.rs:4218-4231`): an editor launched with `spawn:` loses
   unsaved work on quit. Intentional? **No: `session-quit` now waits up to 5 s
   for the windows, and children get SIGTERM and 1 s before SIGKILL
-  (f05258b).**
+  (f05258b). If windows are still open after the 5 s, the quit is cancelled
+  and a banner names them; quitting again forces it (9e87092).**
 
 ## Strengths an expert will credit
 
