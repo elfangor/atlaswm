@@ -53,6 +53,9 @@ esta página reproduce
 - A bar or panel that takes the keyboard on demand now gets it when you click
   it, and keeps it until you click a window or move the focus. A click on a
   bar no longer focuses a window under it.
+- Dragging the left edge of the first column, or the top edge of the first
+  row, with `Mod`+right-drag now moves that edge with the pointer. Before, the
+  edge stayed put and the opposite edge moved the other way.
 
 ## [0.2.0] - 2026-12-05
 

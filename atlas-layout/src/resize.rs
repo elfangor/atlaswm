@@ -20,13 +20,24 @@ pub enum Axis {
 #[derive(Debug, Clone, Copy)]
 pub enum SeamTarget {
     /// Vertical seam owned by column (r, c): width = start + sign·delta.
-    /// sign is -1 only for the sheet-boundary left edge of column 0.
+    /// sign is -1 only for the sheet-boundary left edge of column 0: that
+    /// edge follows the pointer, so the row's `x_offset` (`start_offset` at
+    /// grab time) moves by what the width gained, and the right edge stays.
     /// `anchor` was visible in the column at grab time; drags bail if
     /// the column no longer contains it.
-    ColumnWidth { r: usize, c: usize, start_px: i32, sign: i32, anchor: WindowId },
+    ColumnWidth {
+        r: usize,
+        c: usize,
+        start_px: i32,
+        sign: i32,
+        start_offset: i32,
+        anchor: WindowId,
+    },
     /// Horizontal seam owned by row r. `anchor` was visible in the row
-    /// at grab time; drags bail if the row no longer contains it.
-    RowHeight { r: usize, start_px: i32, sign: i32, anchor: WindowId },
+    /// at grab time; drags bail if the row no longer contains it. sign is
+    /// -1 only for the top edge of row 0, which moves the group's origin y
+    /// (`start_offset` at grab time) the same way, so the bottom stays.
+    RowHeight { r: usize, start_px: i32, sign: i32, start_offset: i32, anchor: WindowId },
     /// Seam between cells idx-1 and idx of column (r, c). `a`/`b` were
     /// the pair's visible windows at grab time; drags bail unless the
     /// cells still CONTAIN them (an active-tab change keeps the drag).
@@ -324,6 +335,7 @@ impl Layout {
                     c,
                     start_px: col.width,
                     sign: 1,
+                    start_offset: 0,
                     anchor: column_anchor(r, c),
                 }
             } else if c > 0 {
@@ -332,6 +344,7 @@ impl Layout {
                     c: c - 1,
                     start_px: self.rows[r].columns[c - 1].width,
                     sign: 1,
+                    start_offset: 0,
                     anchor: column_anchor(r, c - 1),
                 }
             } else {
@@ -340,6 +353,7 @@ impl Layout {
                     c: 0,
                     start_px: col.width,
                     sign: -1,
+                    start_offset: self.rows[r].x_offset,
                     anchor: column_anchor(r, 0),
                 }
             })
@@ -375,6 +389,7 @@ impl Layout {
                     r,
                     start_px: self.rows[r].height,
                     sign: 1,
+                    start_offset: 0,
                     anchor: row_anchor(r),
                 })
             } else if r > 0 {
@@ -382,6 +397,7 @@ impl Layout {
                     r: r - 1,
                     start_px: self.rows[r - 1].height,
                     sign: 1,
+                    start_offset: 0,
                     anchor: row_anchor(r - 1),
                 })
             } else {
@@ -389,6 +405,7 @@ impl Layout {
                     r: 0,
                     start_px: self.rows[0].height,
                     sign: -1,
+                    start_offset: self.active_origin.y,
                     anchor: row_anchor(0),
                 })
             }
@@ -529,17 +546,18 @@ impl Layout {
     pub fn drag_seam(&mut self, target: &SeamTarget, delta_px: i32) {
         let min_px = self.min_px;
         match target {
-            SeamTarget::ColumnWidth { r, c, start_px, sign, anchor } => {
-                let Some(col) = self.rows.get_mut(*r).and_then(|row| row.columns.get_mut(*c))
-                else {
-                    return;
-                };
+            SeamTarget::ColumnWidth { r, c, start_px, sign, start_offset, anchor } => {
+                let Some(row) = self.rows.get_mut(*r) else { return };
+                let Some(col) = row.columns.get_mut(*c) else { return };
                 if !col.cells.iter().any(|cell| cell.node.contains(*anchor)) {
                     return;
                 }
                 col.width = (start_px + sign * delta_px).max(min_px);
+                if *sign < 0 {
+                    row.x_offset = start_offset + (start_px - col.width);
+                }
             }
-            SeamTarget::RowHeight { r, start_px, sign, anchor } => {
+            SeamTarget::RowHeight { r, start_px, sign, start_offset, anchor } => {
                 let Some(row) = self.rows.get_mut(*r) else { return };
                 if !row
                     .columns
@@ -549,6 +567,9 @@ impl Layout {
                     return;
                 }
                 row.height = (start_px + sign * delta_px).max(min_px);
+                if *sign < 0 {
+                    self.active_origin.y = start_offset + (start_px - row.height);
+                }
             }
             SeamTarget::CellBoundary { r, c, idx, extent_px, start_a, start_b, a, b } => {
                 let Some(col) = self.rows.get_mut(*r).and_then(|row| row.columns.get_mut(*c))
@@ -1032,6 +1053,45 @@ mod tests {
             Some(SeamTarget::ColumnWidth { c: 0, sign: -1, .. }) => {}
             other => panic!("want ColumnWidth c=0 sign=-1, got {other:?}"),
         }
+    }
+
+    #[test]
+    fn dragging_the_first_columns_left_edge_moves_that_edge() {
+        let mut l = layout();
+        let a = l.insert_window(); // x 0..640
+        let b = l.insert_window(); // x 640..1280
+        let t = l.seam_grab(a, Point { x: 100, y: 100 }).unwrap().x.unwrap();
+        l.drag_seam(&t, -100);
+        let ra = l.rect_of(a).unwrap();
+        assert_eq!((ra.x, ra.w), (-100, 740), "the left edge follows the pointer");
+        assert_eq!(l.rect_of(b).unwrap().x, 640, "the right edge and b stay put");
+        l.drag_seam(&t, 100);
+        let ra = l.rect_of(a).unwrap();
+        assert_eq!((ra.x, ra.w), (100, 540), "and back the other way");
+    }
+
+    #[test]
+    fn the_first_columns_left_edge_stops_at_the_minimum_width() {
+        let mut l = layout();
+        let a = l.insert_window();
+        let t = l.seam_grab(a, Point { x: 100, y: 100 }).unwrap().x.unwrap();
+        l.drag_seam(&t, 2000);
+        let ra = l.rect_of(a).unwrap();
+        assert_eq!((ra.x + ra.w, ra.w), (640, MIN_ROW_PX), "the right edge never moves");
+    }
+
+    #[test]
+    fn dragging_the_first_rows_top_edge_moves_that_edge() {
+        let mut l = layout();
+        let a = l.insert_window(); // y 0..800
+        let b = l.insert_window();
+        l.move_window_dir(crate::Dir::Down); // b: second row, y 800..
+        let b_y = l.rect_of(b).unwrap().y;
+        let t = l.seam_grab(a, Point { x: 100, y: 100 }).unwrap().y.unwrap();
+        l.drag_seam(&t, -100);
+        let ra = l.rect_of(a).unwrap();
+        assert_eq!((ra.y, ra.h), (-100, 900), "the top edge follows the pointer");
+        assert_eq!(l.rect_of(b).unwrap().y, b_y, "the row below stays put");
     }
 
     #[test]
