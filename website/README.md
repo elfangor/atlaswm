@@ -62,7 +62,16 @@ nix shell nixpkgs#zola -c zola serve
 nix shell nixpkgs#zola -c zola check
 ```
 
-The build was validated with **zola 0.22.1**. Output:
+The build was validated with **zola 0.22.1**, which the Dockerfile pins. nixpkgs
+now ships zola 0.23, which rejects the templates' top-level `{% set %}`; until
+the templates are updated, build and check with the pinned image instead:
+
+```sh
+docker run --rm -u "$(id -u):$(id -g)" -v "$PWD":/site -w /site \
+  ghcr.io/getzola/zola:v0.22.1 check --skip-external-links
+```
+
+Output:
 
 ```
 public/            # English (default language) at the root

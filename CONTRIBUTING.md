@@ -96,7 +96,8 @@ pass is meant to be consolidation, not archaeology).
 
 ## Commit conventions
 
-- Default branch is **`master`** (never `main`). The remote is a private repo.
+- Default branch is **`master`** (never `main`). The remote is
+  `github.com/elfangor/atlaswm`.
 - Commit early and often; keep the tree green at every commit.
 - Don't introduce silent behavior changes in "groundwork" commits without
   calling them out.
