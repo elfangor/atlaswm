@@ -7,6 +7,11 @@ weight = 20
 family = "start"
 +++
 
+Mantén disponible tu sesión actual mientras pruebas atlaswm: ejecútalo primero
+anidado, prueba una vez la sesión de inicio desde una consola de texto, y
+conserva tu sesión anterior en la pantalla de inicio de sesión.
+[Volver a tu sesión anterior](#going-back) explica cómo regresar a ella.
+
 atlaswm se ejecuta de dos formas. **Anidado**, se abre en una ventana bajo tu
 compositor actual: es la forma más rápida de probarlo y la habitual para
 desarrollarlo. Como **sesión de inicio**, funciona directamente sobre la GPU
@@ -57,9 +62,11 @@ instalado entre foot, alacritty, kitty y weston-terminal.
 ## Prueba rápida de sesión en TTY
 
 Antes de instalarlo como sesión de inicio, comprueba que el backend DRM
-funciona en tu hardware. `scripts/test-drm.sh` (necesita Nix) detiene tu gestor
-de inicio de sesión, ejecuta atlaswm sobre la GPU y vuelve a arrancar el gestor
-cuando atlaswm termina:
+funciona en tu hardware. Guarda antes tu trabajo: `scripts/test-drm.sh`
+(necesita Nix y sudo) detiene tu gestor de inicio de sesión, lo que cierra la
+sesión de escritorio que había arrancado, ejecuta atlaswm sobre la GPU y vuelve
+a arrancar el gestor cuando atlaswm termina. Su registro va a
+`/tmp/atlas-drm.log`:
 
 ```sh
 scripts/test-drm.sh          # 120 s; pasa un número para más, p. ej. 300
@@ -71,8 +78,10 @@ atlaswm cuando se acaba el tiempo, así que no puedes quedarte atascado. Para
 lanzarlo a mano, inicia sesión en un TTY sin entorno gráfico y ejecuta
 `atlaswm --session`.
 
-El hardware distinto de las máquinas que cita esta página no está probado:
-conserva tu sesión actual en la pantalla de inicio como alternativa de reserva.
+El hardware distinto de las máquinas de la página
+[Compatibilidad](@/docs/compatibility.es.md) no está probado: conserva tu sesión
+actual en la pantalla de inicio como alternativa de reserva
+([volver atrás](#going-back)).
 
 ## Instalar como sesión de greeter (flake de NixOS)
 
@@ -227,6 +236,24 @@ del portal; consulta
 Un atlaswm compilado con Nix no funciona como sesión de inicio fuera de NixOS:
 busca el backend GBM de la GPU en `/run/opengl-driver`, que solo existe en
 NixOS, y la pantalla de inicio de sesión vuelve enseguida.
+
+## Volver a tu sesión anterior {#going-back}
+
+Instalar atlaswm no quita nada: tu sesión anterior sigue instalada.
+
+- **En la pantalla de inicio de sesión**, elige tu sesión anterior en lugar de
+  atlaswm.
+- **Si la sesión de atlaswm no arranca**, vuelve la pantalla de inicio de
+  sesión: elige tu sesión anterior y luego lee
+  `~/.local/state/atlaswm/session.log` (consulta
+  [Solución de problemas](@/docs/troubleshooting.es.md#logs-and-reporting)).
+- **Si la pantalla se queda negra o congelada**, cambia a una consola de texto
+  (`Ctrl+Alt+F3`), inicia sesión y recupera la pantalla de inicio con
+  `sudo systemctl restart display-manager`.
+- **Para quitar la entrada de sesión**, en NixOS, saca el paquete de
+  `services.displayManager.sessionPackages` y de `environment.systemPackages`, y
+  reconstruye. En Debian y otras distribuciones, borra
+  `/usr/local/share/wayland-sessions/atlaswm.desktop`.
 
 ## Lo que obtienes en cualquier caso
 

@@ -16,7 +16,8 @@ you move and zoom.
 1. [First run](@/docs/first-run.md): five minutes in a window under your
    current desktop. Nothing replaces your session.
 2. [Installation](@/docs/installation.md): use atlaswm as your login session,
-   and go back to your previous one if you need to.
+   and [go back](@/docs/installation.md#going-back) to your previous one if you
+   need to.
 3. [Compatibility](@/docs/compatibility.md): what was checked, nested and as a
    session, and on which machines.
 

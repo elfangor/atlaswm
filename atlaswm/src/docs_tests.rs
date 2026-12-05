@@ -456,3 +456,55 @@ fn docs_tables_scroll_inside_their_box_on_a_phone() {
     let rule = rule.split('}').next().unwrap();
     assert!(rule.contains("display: block;") && rule.contains("overflow-x: auto;"), "{rule}");
 }
+
+#[test]
+fn old_troubleshooting_anchors_still_exist() {
+    // Troubleshooting's headings name symptoms now; every anchor other pages
+    // (and bookmarks) point at keeps its old id with Zola's `{#id}`. The
+    // going-back section of Installation has one fixed id the home page
+    // links to.
+    let pages: [(&str, &[&str]); 6] = [
+        (
+            "troubleshooting.md",
+            &[
+                "nvidia",
+                "screen-sharing",
+                "xwayland-app-issues",
+                "cursor-looks-like-a-plain-x-arrow",
+            ],
+        ),
+        (
+            "troubleshooting.fr.md",
+            &[
+                "nvidia",
+                "partage-d-ecran",
+                "problemes-d-applications-xwayland",
+                "le-curseur-ressemble-a-une-simple-fleche-x",
+            ],
+        ),
+        (
+            "troubleshooting.es.md",
+            &[
+                "nvidia",
+                "compartir-pantalla",
+                "problemas-con-apps-de-xwayland",
+                "el-cursor-parece-una-simple-flecha-de-x",
+            ],
+        ),
+        ("installation.md", &["going-back"]),
+        ("installation.fr.md", &["going-back"]),
+        ("installation.es.md", &["going-back"]),
+    ];
+    let mut missing = Vec::new();
+    for (page, ids) in pages {
+        let text = repo_text(&format!("website/content/docs/{page}"));
+        for id in ids {
+            let heading =
+                text.lines().any(|l| l.starts_with("## ") && l.ends_with(&format!(" {{#{id}}}")));
+            if !heading {
+                missing.push(format!("{page}: ## … {{#{id}}}"));
+            }
+        }
+    }
+    assert!(missing.is_empty(), "headings without their id:\n{}", missing.join("\n"));
+}

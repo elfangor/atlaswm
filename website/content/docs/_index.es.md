@@ -16,7 +16,8 @@ las ventanas viven en cualquier punto de él, y tu pantalla muestra una parte, l
 1. [Primer arranque](@/docs/first-run.es.md): cinco minutos en una ventana de tu
    escritorio actual. Nada sustituye a tu sesión.
 2. [Instalación](@/docs/installation.es.md): usar atlaswm como sesión de inicio,
-   y volver a la anterior si lo necesitas.
+   y [volver a la anterior](@/docs/installation.es.md#going-back) si lo
+   necesitas.
 3. [Compatibilidad](@/docs/compatibility.es.md): lo que se comprobó, anidado y
    como sesión, y en qué máquinas.
 
