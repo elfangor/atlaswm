@@ -1,4 +1,4 @@
-# Repository review — 2026-07-04 (master @ fb73dbd)
+# Repository review — 2026-07-04 (master @ 19186f2)
 
 Whole-repo review across three axes (critical bugs, security, feature gaps),
 run as three parallel agents. This document is the **actionable tracker**: each
@@ -304,7 +304,7 @@ BUG-03..05 (the coupled hotplug cluster, do together) → BUG-08 → feature wor
 - **Fix direction:** use checked/saturating arithmetic before the validation, or
   validate ranges first.
 - **Verify:** unit test with adversarial region coords.
-- **✅ Resolved 2026-07-10 (b420a82):** `region_in_output` and the scale
+- **✅ Resolved 2026-07-10 (cbb010c):** `region_in_output` and the scale
   conversion now use `checked_add`/`checked_mul` on client-supplied region
   coords (`screencopy.rs:82-95`) — adversarial coords fail validation instead of
   panicking in a debug build. (Distinct from 07-15 **BUG-19**, a *different*
@@ -401,9 +401,9 @@ genuinely absent and are **not** repeated here.)
   nested-menu chains. Spec-noncompliant; bites GTK/Firefox menus.
 - **Size:** S–M. smithay's `PopupManager`/`PopupGrab` machinery exists; anvil is
   a ~60-line reference.
-- **✅ Shipped 2026-07-14 (ce39e00):** popup grabs implemented — menu dismissal
+- **✅ Shipped 2026-07-14 (b96fc59):** popup grabs implemented — menu dismissal
   on outside-click, keyboard routing into menus, nested-menu chains. The M2 TODO
-  is gone (`xdg_shell.rs` `grab()` is now a real impl). Follow-up 767529e
+  is gone (`xdg_shell.rs` `grab()` is now a real impl). Follow-up 3344e3c
   forcibly ends popup grabs before locking (a lock-bypass regression the feature
   introduced).
 
@@ -431,7 +431,7 @@ genuinely absent and are **not** repeated here.)
 - **Impact:** no flat accel profile (directly relevant to PoE2 mouse aim), no
   natural-scroll, no tap-to-click, no scroll speed, no per-device settings.
 - **Size:** M (config section + apply-on-DeviceAdded + reload hook).
-- **◐ Partial (2026-07-06, f58ba3b/f1fe443/02f85df):** `input { mouse {} touchpad {} }`
+- **◐ Partial (2026-07-06, 4732ee3/2f26c5a/f5ff8d2):** `input { mouse {} touchpad {} }`
   with `accel-speed`/`accel-profile` shipped — classified + tracked pointer
   devices, applied on device-add and re-applied on live reload. Still open:
   tap-to-click, natural-scroll, scroll speed/method, and the other per-device
@@ -473,7 +473,7 @@ genuinely absent and are **not** repeated here.)
   with `--locked` binds).
 - **Size:** S (a per-bind `allow-when-locked` flag). **Rides on BUG-01's guard** —
   do them together.
-- **◐ Partial (2026-07-10, 3ba1808):** the `KeyAction::allowed_while_locked`
+- **◐ Partial (2026-07-10, 22546b0):** the `KeyAction::allowed_while_locked`
   gate now exists and VT-switch binds fire while locked (the last-resort TTY
   escape from a stuck locker). Still open: the *user-facing* per-bind
   `allow-when-locked` flag so volume/brightness/media keys work at the lock

@@ -2158,7 +2158,7 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
     // present — the "type in Slack, word appears ~5 s later / move mouse to
     // refresh" bug, and a frozen swaylock when locked (no waybar to bail it out).
     //
-    // The busy loop that reverted the earlier `render_ok` attempt (2f75e89) is
+    // The busy loop that reverted the earlier `render_ok` attempt (d17d221) is
     // avoided by PACING: an empty frame here re-arms at the refresh interval via
     // `post_present == PaceRepaint` below (not `Timer::immediate`), and only when
     // a client actually committed this cycle — so an idle desktop where nothing
