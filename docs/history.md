@@ -9,6 +9,14 @@ through daily use**, not per-item checklists — so "shipped" here does not impl
 a formal acceptance pass.
 
 ## 2026-12-05
+- **Website redesign, step 2: the home page.** "Your desktop, without
+  edges": the spatial recipe's clip with a poster (started by `main.js` only
+  without reduced motion), the model in three lines, a spatial use case, two
+  cards (try nested, recommended; use as a session), links to the other
+  recipes. Old sections and their strings removed in all three languages; nav
+  is Try · Docs · GitHub. Screenshots (phone, desktop, FR, reduced motion, no
+  JavaScript) found two fixes: `.reveal` sections were invisible without
+  JavaScript (site-wide), and the cards overflowed a 390 px screen.
 - **Website redesign, step 1: the try path** (spec
   `docs/superpowers/specs/2026-12-05-website-redesign-design.md`, plan
   `docs/superpowers/plans/2026-12-05-website-redesign.md`). First run
