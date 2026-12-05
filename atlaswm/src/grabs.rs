@@ -61,6 +61,54 @@ pub struct FloatAnchor {
     pub right: Option<i32>,
     /// Plane y the float's bottom edge stays glued to (top-edge drags).
     pub bottom: Option<i32>,
+    /// The drag has ended; the anchor stays until the client has acked our
+    /// last configure (`keep_anchor`).
+    pub released: bool,
+}
+
+/// Whether a float's commit carries a size the CLIENT chose, to be adopted
+/// into the layout (Firefox restoring its session size, a client clamping to
+/// its minimum), rather than one it is still catching up to from our
+/// configures (a drag, fast keyboard resizes). Adopting the latter would
+/// configure the client back to an older size.
+///
+/// `committed` and `layout` are the committed geometry size and the layout's
+/// float size. `acked` is, for an xdg toplevel, the size of the configure it
+/// acked before this commit (`None` or 0 = left to the client); `None` for an
+/// X11 window, which has no acks.
+pub(crate) fn client_chose_size(
+    committed: (i32, i32),
+    layout: (i32, i32),
+    acked: Option<Option<(i32, i32)>>,
+) -> bool {
+    if committed == layout {
+        return false;
+    }
+    match acked {
+        Some(Some((w, h))) if w > 0 && h > 0 => (w, h) != committed,
+        _ => true,
+    }
+}
+
+/// Whether to keep a float's resize anchor: always during the drag, and
+/// after the release while the client still has configures to ack, so the
+/// commits still in flight are re-anchored too. Dropping it at the release
+/// let the anchored far edge drift by the last size change.
+pub(crate) fn keep_anchor(released: bool, awaiting_ack: bool) -> bool {
+    !released || awaiting_ack
+}
+
+/// Whether an xdg toplevel has configures it hasn't acked yet (false for an
+/// X11 window, which has no acks).
+pub(crate) fn awaiting_ack(window: &smithay::desktop::Window) -> bool {
+    window.toplevel().is_some_and(|t| {
+        smithay::wayland::compositor::with_states(t.wl_surface(), |states| {
+            states
+                .data_map
+                .get::<smithay::wayland::shell::xdg::XdgToplevelSurfaceData>()
+                .is_some_and(|d| !d.lock().unwrap().pending_configures().is_empty())
+        })
+    })
 }
 
 /// The one pointer grab for compositor-side drags on the plane.
@@ -115,6 +163,7 @@ impl PointerGrab<AtlasState> for PlaneDragGrab {
                         id,
                         right: (edge_x < 0).then_some(initial.x + initial.w),
                         bottom: (edge_y < 0).then_some(initial.y + initial.h),
+                        released: false,
                     });
                 }
                 data.active_layout_mut().set_float_rect(id, rect);
@@ -257,9 +306,16 @@ impl PointerGrab<AtlasState> for PlaneDragGrab {
 
     fn unset(&mut self, data: &mut AtlasState) {
         data.trace.log("grab end");
-        // A stale anchor must not outlive its drag: the next unrelated
-        // commit from that window would teleport it.
-        data.pending_float_anchor = None;
+        // A left/top anchor outlives the release only while the client still
+        // has configures to ack: handle_commit re-anchors those last commits
+        // and drops it once the client caught up. Otherwise (and for X11) it
+        // goes now: a stale anchor would teleport the window on its next
+        // unrelated commit.
+        if let Some(mut anchor) = data.pending_float_anchor {
+            anchor.released = true;
+            let waiting = data.window_for(anchor.id).is_some_and(awaiting_ack);
+            data.pending_float_anchor = keep_anchor(true, waiting).then_some(anchor);
+        }
         // Clear the resize/seam flag on EVERY teardown, not just button
         // release: session_lock forcibly ends the grab via unset_grab (which
         // runs this, not the button() path), so a lock mid-drag would leave
@@ -267,5 +323,46 @@ impl PointerGrab<AtlasState> for PlaneDragGrab {
         // (sync_layout gates them on drag_resize.is_none()) and leaving a
         // stale seam highlight rendered for the rest of the session. (BUG-16.)
         data.drag_resize = None;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_commit_at_the_acked_size_is_not_the_clients_choice() {
+        // The client is catching up on our configures (a drag, fast keyboard
+        // resizes): it committed the size it acked, older than the layout's.
+        assert!(!client_chose_size((800, 600), (900, 600), Some(Some((800, 600)))));
+    }
+
+    #[test]
+    fn a_size_other_than_the_acked_one_is_the_clients_choice() {
+        // Firefox restoring its session size, or a client clamping to its
+        // minimum: it acked one size and committed another.
+        assert!(client_chose_size((1200, 800), (900, 600), Some(Some((900, 600)))));
+        // An acked configure that left the size to the client.
+        assert!(client_chose_size((1200, 800), (900, 600), Some(None)));
+        assert!(client_chose_size((1200, 800), (900, 600), Some(Some((0, 0)))));
+        // X11 windows have no acks: any change is theirs (unchanged behaviour).
+        assert!(client_chose_size((1200, 800), (900, 600), None));
+    }
+
+    #[test]
+    fn a_commit_matching_the_layout_changes_nothing() {
+        assert!(!client_chose_size((900, 600), (900, 600), Some(Some((800, 600)))));
+        assert!(!client_chose_size((900, 600), (900, 600), None));
+    }
+
+    #[test]
+    fn the_anchor_outlives_the_drag_until_the_client_caught_up() {
+        // During the drag: always kept.
+        assert!(keep_anchor(false, true));
+        assert!(keep_anchor(false, false));
+        // After the release: kept while configures are still unacked, so the
+        // commits in flight are re-anchored too; dropped once caught up.
+        assert!(keep_anchor(true, true));
+        assert!(!keep_anchor(true, false));
     }
 }
