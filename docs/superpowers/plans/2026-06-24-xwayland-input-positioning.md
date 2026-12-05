@@ -490,4 +490,4 @@ Not a code task — the acceptance pass. Rebuild + relogin (`nix flake update at
 
 - **Spec coverage:** transform (T1), tiled configure (T3), fullscreen (T4), client-configure (T5), parking (T2 `None` arm), OR menus (T6), pan-settle (T7), validation (T8). All spec touch-points mapped.
 - **Type consistency:** `x11_screen_pos(&self, id: WindowId, slot: atlas_layout::Point) -> (i32, i32)` used identically in T3/T5/T7; `Viewport::plane_to_screen(Point) -> Point` defined in T1 and consumed in T2.
-- **Risk:** T6 is the most delicate (screen-space conversion). It reuses the exact pattern of the already-shipped fullscreen hit-test fix (`634d4d3`), and is gated on the live Steam-menu check in T8.
+- **Risk:** T6 is the most delicate (screen-space conversion). It reuses the exact pattern of the already-shipped fullscreen hit-test fix (`9f64b61`), and is gated on the live Steam-menu check in T8.

@@ -44,9 +44,9 @@ kitty, wrongly concluded frame callbacks were not the cause.
 
 - `89039d0` gated callbacks on `presented` (pre-#22, to stop a 60 Hz idle Timer
   from spamming callbacks).
-- `2f75e89` changed the gate to `render_ok` (send on any successful composite,
+- `d17d221` changed the gate to `render_ok` (send on any successful composite,
   empty included) — the right *intent*.
-- `10746ac` reverted it: `WAYLAND_DEBUG` on kitty showed callbacks firing every
+- `5b4fafd` reverted it: `WAYLAND_DEBUG` on kitty showed callbacks firing every
   ~0.1 ms — an **empty frame re-arms via `Timer::immediate`**, so a client that
   re-requests a callback while idle spins `commit → empty → instant callback →
   commit`. The revert note prescribes the correct path: *"do not reintroduce
@@ -123,7 +123,7 @@ rate. This restores the behaviour the pre-#22 continuous loop used to provide.
 
 - A desktop with **no client requesting callbacks** is byte-identical to today:
   empty frame → `Idle`, no re-arm, zero idle wakeups (#22 preserved).
-- The busy-loop that sank `2f75e89` is structurally impossible: the empty
+- The busy-loop that sank `d17d221` is structurally impossible: the empty
   re-render is armed via a refresh-interval timer, never `Timer::immediate`, so
   the `commit → empty → callback → commit` cycle is clamped to ≤ refresh rate.
 - A failed composite still sends no callbacks (unchanged).

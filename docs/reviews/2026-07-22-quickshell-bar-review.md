@@ -1,4 +1,4 @@
-# Quickshell-bar branch review — 2026-07-22 (feat/quickshell-bar @ d8286c1, merged to master)
+# Quickshell-bar branch review — 2026-07-22 (feat/quickshell-bar @ cacaae7, merged to master)
 
 Post-merge review of the `feat/quickshell-bar` branch (the laptop Quickshell
 bar + the three compositor/tooling fixes that rode along). Run as 6 finders

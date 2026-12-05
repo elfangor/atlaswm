@@ -1,4 +1,4 @@
-# Performance review — 2026-07-15 (master @ 36d700b)
+# Performance review — 2026-07-15 (master @ c74d901)
 
 Performance-focused audit run as 7 per-hot-path finders + an adversarial
 verify pass tuned to **kill anything not genuinely on a hot path** (cold code,
@@ -19,7 +19,7 @@ architecture holds, and a truly static desktop (no animation, no chatty client)
 does little work. Wasted work is concentrated in **two common transient
 regimes**, not the idle baseline:
 
-1. **The animation path bypasses the `85086be` per-output localization** — while
+1. **The animation path bypasses the `05a6da4` per-output localization** — while
    any pan/zoom/window animation runs, `render_surface` re-renders *every*
    output every frame instead of just the animating one (PERF-01).
 2. **`sync_layout` is secretly a per-motion-event path** — interactive resize
@@ -47,7 +47,7 @@ regimes**, not the idle baseline:
 | PERF-14 | 🟡 low | render/frame | Two full `flush_clients()` passes per frame per output | ✅ fixed 2026-07-15 |
 | PERF-15 | 🟡 low | scheduling | `PaceRepaint` inserts a fresh calloop Timer source (boxed closure) every empty frame | ⏸ deferred (delicate; see note) |
 
-**Suggested tackle order:** PERF-01 (highest impact; extends the `85086be` fix)
+**Suggested tackle order:** PERF-01 (highest impact; extends the `05a6da4` fix)
 → PERF-02 + PERF-04 (both dissolve once **root-cause B** is fixed) → PERF-05..10
 (mostly dissolve once **root-cause A** is fixed) → PERF-03 (needs a per-plane
 decoration cache) → PERF-11..15 (small per-event / per-frame wins).
@@ -100,7 +100,7 @@ decoration cache) → PERF-11..15 (small per-event / per-frame wins).
   a static output that just rendered an empty frame is pushed into
   `PaceRepaint` and arms a refresh-interval timer. A viewport pan on monitor A
   thus drives monitor B (static, different plane) through a full element build +
-  GL `render_frame` every frame — partially defeating the `85086be` per-output
+  GL `render_frame` every frame — partially defeating the `05a6da4` per-output
   `committed_since_render` fix, which localises *commit*-driven scheduling but is
   bypassed by the animation path.
 - **Impact:** animations fire on essentially every navigation action; each lasts
@@ -113,7 +113,7 @@ decoration cache) → PERF-11..15 (small per-event / per-frame wins).
   same way `schedule_commit_render` does). Pass a *per-output* `animating` into
   `on_present` at `:1787` so a static output goes `Idle`, not `PaceRepaint`.
 - **Confidence:** high (verified against callers + the `render_state` machine).
-- **✅ Fixed 2026-07-15 (77c17ba):** added `output_is_animating(idx, now)` and
+- **✅ Fixed 2026-07-15 (a79a670):** added `output_is_animating(idx, now)` and
   `animating_output_ids(now)` (viewport glide OR a window anim on the output's
   `attached` plane via `window_plane`), mirroring `schedule_commit_render`'s
   attribution + all-outputs fallback in complex view modes. `render_surface`
@@ -161,7 +161,7 @@ decoration cache) → PERF-11..15 (small per-event / per-frame wins).
   the SMELL-B index), turning each frame into O(total) build + O(on_screen)
   lookups.
 - **Confidence:** high.
-- **✅ Fixed 2026-07-15 (a245344):** one-shot `HashMap<&Window, WindowId>` before
+- **✅ Fixed 2026-07-15 (26fdf6b):** one-shot `HashMap<&Window, WindowId>` before
   the loop; O(1) lookup. Scoped `#[allow(clippy::mutable_key_type)]` (Window
   hashes on its immutable id). Superseded by SMELL-B if that index lands. 417
   tests green.
@@ -194,7 +194,7 @@ decoration cache) → PERF-11..15 (small per-event / per-frame wins).
   `!state.screencopy_pending.is_empty()` so the common no-capture frame flushes
   once.
 - **Confidence:** high.
-- **✅ Fixed 2026-07-15 (59a7772):** gated the post-screencopy flush on a
+- **✅ Fixed 2026-07-15 (1eea00b):** gated the post-screencopy flush on a
   pending-capture flag; screencopy latency unchanged, redundant flush skipped
   on no-capture frames.
 
@@ -243,7 +243,7 @@ decoration cache) → PERF-11..15 (small per-event / per-frame wins).
   since. Plus `is_floating(id)` (O(floats)) per placement. **Instance of SMELL-A.**
 - **Fix:** iterate the already-captured `placements` slice instead of recomputing.
 - **Confidence:** high.
-- **✅ Fixed 2026-07-15 (6c4bcba):** loop over the in-scope `&placements` (only
+- **✅ Fixed 2026-07-15 (90fa6da):** loop over the in-scope `&placements` (only
   ids needed; layout unmutated since `decorate`). Drops the second walk + allocs.
 
 ## PERF-06 — `reconfigure_x11_positions` recomputes full placements per X11 window (O(x·n))
@@ -258,7 +258,7 @@ decoration cache) → PERF-11..15 (small per-event / per-frame wins).
 - **Fix:** compute placements once before the loop (index into a
   `HashMap<WindowId, Rect>` for large planes) → O(n + x).
 - **Confidence:** high.
-- **✅ Fixed 2026-07-15 (6c4bcba):** hoisted the active plane's placements into a
+- **✅ Fixed 2026-07-15 (90fa6da):** hoisted the active plane's placements into a
   `HashMap<WindowId, Rect>` before the loop; non-active-plane fallback kept.
 
 ## PERF-08 — `update_focus` clones every window in the Space each call
@@ -293,8 +293,8 @@ decoration cache) → PERF-11..15 (small per-event / per-frame wins).
   for genuine one-offs.
 - **Confidence:** high.
 - **✅ Fixed 2026-07-15 (SMELL-A):** added `Layout::placement_map()` +
-  `union_rect()`; converted `active_highlight_strips` (92594a5), `seam_segment`
-  Cell/Split branches + `entry_leaf_for` (261d94d). One-off `rect_of` callers
+  `union_rect()`; converted `active_highlight_strips` (2e667a6), `seam_segment`
+  Cell/Split branches + `entry_leaf_for` (0fb8f58). One-off `rect_of` callers
   kept as-is.
 
 ## PERF-09 — `union_of` rebuilds the whole placement list once per window
@@ -311,7 +311,7 @@ decoration cache) → PERF-11..15 (small per-event / per-frame wins).
   (match against a `HashSet<WindowId>`), or add a Layout union-rect helper.
 - **Confidence:** high.
 - **✅ Fixed 2026-07-15 (SMELL-A):** `union_of` replaced by `Layout::union_rect`
-  (one walk) and deleted (c4812eb).
+  (one walk) and deleted (f61f5ab).
 
 ## PERF-10 — `subtree_extent` rebuilds placements + O(N·k) membership scan
 
@@ -324,7 +324,7 @@ decoration cache) → PERF-11..15 (small per-event / per-frame wins).
   `HashSet<WindowId>` for membership.
 - **Confidence:** high.
 - **✅ Fixed 2026-07-15 (SMELL-A):** `subtree_extent` now returns the
-  `union_rect` axis size — one walk, no `Vec::contains` scan (ee10fbc).
+  `union_rect` axis size — one walk, no `Vec::contains` scan (f4fee4e).
 
 ---
 

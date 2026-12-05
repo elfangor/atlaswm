@@ -1,4 +1,4 @@
-# Functional & product review — 2026-12-04 (master @ 5130cc8)
+# Functional & product review — 2026-12-04 (master @ ad6e680)
 
 One reviewer agent, read-only, with no builds. Scope: what atlaswm does for
 its daily user and what it should do better or additionally: UX, protocol
@@ -101,7 +101,7 @@ These answer the reviewer's "Questions for the owner" section.
 | FUNC-01 | Run outputs at their real refresh rate (mode selection) | S | ◐ on local master 2026-12-04, awaiting TTY batch test (testing-checklist §0) |
 | FUNC-02 | Visible config errors; validate before applying (closes BUG-20's root) | S–M | ◐ on local master 2026-12-04, awaiting TTY batch test (testing-checklist §0) |
 | FUNC-03 | Dialogs, transients, fixed-size windows float | S | ◐ on local master 2026-12-04, awaiting TTY batch test (testing-checklist §0) |
-| FUNC-04 | Honour xdg-activation (token-validated) + urgency model | M | ◐ on HELD branch feat/activation-urgency (686ad08, gate green), merge after the batch TTY test; X11 urgency hint + overview tint todo |
+| FUNC-04 | Honour xdg-activation (token-validated) + urgency model | M | ◐ on HELD branch feat/activation-urgency (08699fe, gate green), merge after the batch TTY test; X11 urgency hint + overview tint todo |
 | FUNC-05 | Output addressing + window-to-output/plane | S–M | ◐ on local master 2026-12-04, awaiting TTY batch test (testing-checklist §0) (mirroring kept) |
 | FUNC-06 | Orientation: minimap OSD, plane names, edge hints | M | ✗ dropped 2026-12-04: built (transient minimap + edge hints), removed after the TTY test, owner prefers the overview |
 | FUNC-07 | Physical-key (keycode) binds — before the keybind redesign | S–M | ◐ on local master 2026-12-04, awaiting TTY batch test (physical keys; BUG-36/37 fixed in the same pass) |
