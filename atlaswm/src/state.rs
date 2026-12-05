@@ -593,6 +593,23 @@ pub(crate) fn stack_front_to_back(
 /// (gapped tab strips + border rects), as returned by [`decorate`].
 pub(crate) type Decoration = (Vec<(WindowId, atlas_layout::Rect)>, Vec<crate::render::Strip>);
 
+/// A tiled slot as drawn: inset by half the gap on each side, never below
+/// 1 px. Floats are never inset. `decorate` and every X11 configure use this,
+/// so an X11 window's size and position match the rect the Space draws it in
+/// (BUG-63).
+pub(crate) fn gap_inset(rect: atlas_layout::Rect, gap: i32) -> atlas_layout::Rect {
+    if gap <= 0 {
+        return rect;
+    }
+    let half = gap / 2;
+    atlas_layout::Rect {
+        x: rect.x + half,
+        y: rect.y + half,
+        w: (rect.w - gap).max(1),
+        h: (rect.h - gap).max(1),
+    }
+}
+
 /// Decorate a plane's geometry: apply `gaps` (inset each TILED tile by gaps/2
 /// so packed tiles end up `gaps` apart) and build the strip buffers (gapped
 /// tab strips + focus/float border rects). Used by BOTH the active-plane path
@@ -612,15 +629,9 @@ pub(crate) fn decorate(
     let (tab_active, tab_inactive) = (cfg.tab_active, cfg.tab_inactive);
     let half = gap / 2;
     let mut placements = layout.placements();
-    if gap > 0 {
-        for (id, rect) in placements.iter_mut() {
-            if layout.is_floating(*id) {
-                continue;
-            }
-            rect.x += half;
-            rect.y += half;
-            rect.w = (rect.w - gap).max(1);
-            rect.h = (rect.h - gap).max(1);
+    for (id, rect) in placements.iter_mut() {
+        if !layout.is_floating(*id) {
+            *rect = gap_inset(*rect, gap);
         }
     }
 
@@ -2843,6 +2854,28 @@ impl AtlasState {
         }
     }
 
+    /// A window's slot as drawn, in plane coordinates: its placement on the
+    /// active plane, else on its home plane, inset by the gap when tiled
+    /// (`gap_inset`, as `decorate` does). X11 windows are configured to this.
+    pub(crate) fn drawn_slot(&self, id: WindowId) -> Option<atlas_layout::Rect> {
+        let gap = self.config.gaps;
+        let from = |layout: &Layout| {
+            layout.placements().into_iter().find(|(p, _)| *p == id).map(|(_, r)| {
+                if layout.is_floating(id) {
+                    r
+                } else {
+                    gap_inset(r, gap)
+                }
+            })
+        };
+        from(self.active_layout()).or_else(|| {
+            self.window_plane
+                .get(&id)
+                .and_then(|pl| self.planes.iter().find(|p| p.id == *pl))
+                .and_then(|p| from(&p.layout))
+        })
+    }
+
     /// Re-issue `configure` for every mapped, managed X11 window at its current
     /// output-local position. Cheap (X11 windows are few) and idempotent — used
     /// after the viewport pans/zooms (which moves on-screen positions without a
@@ -2859,21 +2892,20 @@ impl AtlasState {
         // X11 window (O(x·n) → O(n + x)). Windows not on the active plane still
         // fall back to their own plane's placements below (rare — off-screen
         // X11). (PERF-06.)
-        let active_placements: std::collections::HashMap<_, _> =
-            self.active_layout().placements().into_iter().collect();
+        let gap = self.config.gaps;
+        let active = self.active_layout();
+        let active_placements: std::collections::HashMap<_, _> = active
+            .placements()
+            .into_iter()
+            .map(|(id, r)| (id, if active.is_floating(id) { r } else { gap_inset(r, gap) }))
+            .collect();
         for (id, window) in targets {
             // Skip the fullscreen window (pinned to the screen origin in sync_layout).
             if self.fullscreen == Some(id) {
                 continue;
             }
-            let Some(rect) = active_placements.get(&id).copied().or_else(|| {
-                self.window_plane
-                    .get(&id)
-                    .and_then(|pl| self.planes.iter().find(|p| p.id == *pl))
-                    .and_then(|p| {
-                        p.layout.placements().into_iter().find(|(pp, _)| *pp == id).map(|(_, r)| r)
-                    })
-            }) else {
+            let Some(rect) = active_placements.get(&id).copied().or_else(|| self.drawn_slot(id))
+            else {
                 continue;
             };
             let (cx, cy) = self.x11_screen_pos(id, atlas_layout::Point { x: rect.x, y: rect.y });
@@ -4400,6 +4432,15 @@ pub enum InsertMode {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_tiled_slot_is_inset_by_half_the_gap_on_each_side() {
+        let slot = atlas_layout::Rect { x: 476, y: 0, w: 476, h: 1044 };
+        assert_eq!(gap_inset(slot, 8), atlas_layout::Rect { x: 480, y: 4, w: 468, h: 1036 });
+        assert_eq!(gap_inset(slot, 0), slot);
+        let tiny = atlas_layout::Rect { x: 0, y: 0, w: 4, h: 4 };
+        assert_eq!(gap_inset(tiny, 8), atlas_layout::Rect { x: 4, y: 4, w: 1, h: 1 });
+    }
 
     #[test]
     fn reload_keeps_the_nested_output_transform() {
