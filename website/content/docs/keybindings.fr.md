@@ -191,4 +191,7 @@ submaps {
 Les raccourcis correspondent à la touche physique qui porte un symbole, donc
 les valeurs par défaut fonctionnent avec toutes les dispositions : `Mod+1` est
 la touche `&`/`1` en azerty, sans Shift, et les raccourcis de ponctuation
-suivent la touche qui tape le caractère. Vous n'avez rien à réassigner.
+suivent la touche qui tape le caractère. Vous n'avez rien à réassigner, dès
+qu'atlaswm utilise votre disposition : `input { xkb-layout "fr" }` dans la
+config ou, en imbriqué sans config, un lancement avec `XKB_DEFAULT_LAYOUT=fr`.
+Sans l'un ou l'autre, atlaswm lit les touches en qwerty américain.

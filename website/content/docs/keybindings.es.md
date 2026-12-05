@@ -186,4 +186,7 @@ submaps {
 Los atajos se asocian a la tecla física que lleva un símbolo, así que los atajos
 por defecto funcionan con cualquier distribución: en azerty, `Mod+1` es la tecla
 `&`/`1`, sin Shift, y los atajos de puntuación siguen a la tecla que escribe el
-carácter. No hay nada que reasignar.
+carácter. No hay nada que reasignar, siempre que atlaswm use tu distribución:
+`input { xkb-layout "es" }` en la configuración o, en modo anidado sin
+configuración, arrancarlo con `XKB_DEFAULT_LAYOUT=es`. Sin ninguna de las dos,
+atlaswm lee las teclas como qwerty estadounidense.

@@ -17,7 +17,7 @@ deberías ver y qué hacer si no ocurre.
 Necesitas una sesión gráfica y uno de estos terminales: foot, alacritty, kitty o
 weston-terminal (o define `$ATLASWM_TERM` con el tuyo).
 
-En NixOS, con un teclado español, arranca atlaswm así:
+En NixOS, con los flakes activados y un teclado español, arranca atlaswm así:
 
 ```sh
 XKB_DEFAULT_LAYOUT=es nix run github:elfangor/atlaswm/v0.2.1
@@ -34,12 +34,13 @@ con un teclado qwerty de EE. UU.). Sin ella, `Mod+z` puede caer en otra tecla.
 
 Otras formas de empezar:
 
-- **¿Ya lo has clonado?** Ejecuta `nix develop -c cargo run -p atlaswm` en el
-  repositorio.
+- **¿Ya lo has clonado, en NixOS?** Ejecuta `nix develop -c cargo run -p atlaswm`
+  en el repositorio.
 - **¿No usas NixOS?** El paquete de Nix busca el driver gráfico donde lo instala
   NixOS, así que compila desde el código fuente
   ([Debian y otras distribuciones](@/docs/installation.es.md#debian-y-otras-distribuciones))
-  y ejecuta `target/release/atlaswm` desde tu escritorio.
+  hasta la línea `cargo build`: un arranque anidado no necesita nada más. Luego
+  ejecuta `XKB_DEFAULT_LAYOUT=es target/release/atlaswm` desde tu escritorio.
 
 Si no se abre ninguna ventana, el terminal desde el que lo lanzaste dice por
 qué; consulta [Solución de problemas](@/docs/troubleshooting.es.md).
@@ -63,13 +64,16 @@ qué; consulta [Solución de problemas](@/docs/troubleshooting.es.md).
   **fila nueva** debajo. La vista lo sigue, así que el primer terminal queda
   arriba, fuera de la vista. Las columnas avanzan a lo ancho de una fila y las
   filas se apilan hacia abajo en el plano: esa es la segunda dimensión.
+  (`Mod+Shift+k` lo devuelve arriba, a la primera fila, como columna propia.)
 - **Pulsa `Mod+z` dos veces:** la vista se aleja al 50 % y luego muestra todo el
   plano, con los dos terminales a la vista. Siguen activos: haz clic en uno para
   darle el foco.
 - **Pulsa `Mod+Shift+z` dos veces:** vuelves al 100 %, donde estabas.
-- **Si `Mod+z` hace otra cosa:** tu distribución de teclado no es la que usa
-  atlaswm (consulta el paso 1). Un tercer `Mod+z` abre la vista general de todos
-  los planos; `Mod+Shift+z` la cierra.
+- **Si `Mod+z` hace otra cosa, o nada:** tu distribución de teclado no es la
+  que usa atlaswm (consulta el paso 1). Con otra distribución, una tecla puede
+  abrir un submap (como `pan`), que se queda con tus teclas hasta que pulses
+  `Escape`. Un tercer `Mod+z` abre la vista general de todos los planos;
+  `Mod+Shift+z` la cierra.
 
 ## 4. Para orientarte
 

@@ -16,7 +16,7 @@ défaut). Cette page écrit `Mod` : ici, en imbriqué, appuyez sur **Alt**.
 Il vous faut une session graphique et l'un de ces terminaux : foot, alacritty,
 kitty ou weston-terminal (ou réglez `$ATLASWM_TERM` sur le vôtre).
 
-Sur NixOS, avec un clavier azerty, lancez atlaswm ainsi :
+Sur NixOS, avec les flakes activés et un clavier azerty, lancez atlaswm ainsi :
 
 ```sh
 XKB_DEFAULT_LAYOUT=fr nix run github:elfangor/atlaswm/v0.2.1
@@ -34,11 +34,14 @@ touche.
 
 Autres façons de commencer :
 
-- **Déjà cloné ?** Lancez `nix develop -c cargo run -p atlaswm` dans le dépôt.
+- **Déjà cloné, sur NixOS ?** Lancez `nix develop -c cargo run -p atlaswm` dans
+  le dépôt.
 - **Pas sur NixOS ?** Le paquet Nix trouve le pilote graphique là où NixOS
   l'installe : compilez plutôt depuis les sources
   ([Debian et autres distributions](@/docs/installation.fr.md#debian-et-autres-distributions))
-  et lancez `target/release/atlaswm` depuis votre bureau.
+  jusqu'à la ligne `cargo build` : un lancement imbriqué n'a besoin de rien
+  d'autre. Lancez ensuite `XKB_DEFAULT_LAYOUT=fr target/release/atlaswm` depuis
+  votre bureau.
 
 Si aucune fenêtre ne s'ouvre, le terminal d'où vous l'avez lancé dit pourquoi ;
 voir le [dépannage](@/docs/troubleshooting.fr.md).
@@ -62,13 +65,16 @@ voir le [dépannage](@/docs/troubleshooting.fr.md).
   une **nouvelle rangée** en dessous. La vue le suit : le premier terminal est
   maintenant au-dessus, hors de vue. Les colonnes se suivent dans une rangée, et
   les rangées s'empilent sur le plan : c'est la seconde dimension.
+  (`Mod+Shift+k` le remonte dans la première rangée, en colonne à part.)
 - **Appuyez deux fois sur `Mod+z` :** la vue recule à 50 %, puis montre tout le
   plan, avec les deux terminaux. Ils restent actifs : cliquez sur l'un pour lui
   donner le focus.
 - **Appuyez deux fois sur `Mod+Shift+z` :** retour à 100 %, là où vous étiez.
-- **Si `Mod+z` fait autre chose :** la disposition du clavier n'est pas celle
-  qu'utilise atlaswm (voir l'étape 1). Un troisième `Mod+z` ouvre la vue
-  d'ensemble de tous les plans ; `Mod+Shift+z` la referme.
+- **Si `Mod+z` fait autre chose, ou rien :** la disposition du clavier n'est pas
+  celle qu'utilise atlaswm (voir l'étape 1). En azerty sans le préfixe, par
+  exemple, il ouvre le sous-mode `pan`, qui prend vos touches jusqu'à `Escape`.
+  Un troisième `Mod+z` ouvre l'aperçu de tous les plans ; `Mod+Shift+z` le
+  referme.
 
 ## 4. Vos repères
 

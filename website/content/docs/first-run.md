@@ -16,7 +16,7 @@ should see, and what to do if it doesn't happen.
 You need a graphical session and one of these terminals: foot, alacritty,
 kitty or weston-terminal (or set `$ATLASWM_TERM` to the one you use).
 
-On NixOS, start atlaswm with:
+On NixOS, with flakes enabled, start atlaswm with:
 
 ```sh
 nix run github:elfangor/atlaswm/v0.2.1
@@ -33,12 +33,14 @@ Without it, `Mod+z` may land on another key.
 
 Other ways in:
 
-- **Already cloned?** Run `nix develop -c cargo run -p atlaswm` in the
-  repository.
+- **Already cloned, on NixOS?** Run `nix develop -c cargo run -p atlaswm` in
+  the repository.
 - **Not on NixOS?** The Nix package finds the graphics driver the way NixOS
   installs it, so build from source instead
-  ([Debian and other distributions](@/docs/installation.md#debian-and-other-distributions))
-  and run `target/release/atlaswm` from your desktop.
+  ([Debian and other distributions](@/docs/installation.md#debian-and-other-distributions)),
+  up to the `cargo build` line: a nested run needs nothing more. Then run
+  `target/release/atlaswm` from your desktop, with the layout prefix if you
+  need one (`XKB_DEFAULT_LAYOUT=de target/release/atlaswm`).
 
 If no window opens, the terminal you started it from says why; see
 [Troubleshooting](@/docs/troubleshooting.md).
@@ -61,13 +63,16 @@ If no window opens, the terminal you started it from says why; see
 - **Press `Mod+Shift+j`:** the lower terminal leaves the column and starts a
   **new row** below. The view follows it, so the first terminal is now above,
   out of sight. Columns run across a row, and rows stack down the plane: that is
-  the second dimension.
+  the second dimension. (`Mod+Shift+k` moves it back up, into the first row as
+  a column of its own.)
 - **Press `Mod+z` twice:** the view zooms out to 50 %, then to the whole plane,
   with both terminals in sight. They stay live: click one to focus it.
 - **Press `Mod+Shift+z` twice:** back to 100 %, where you were.
-- **If `Mod+z` does something else:** your keyboard layout isn't the one
-  atlaswm uses (see "Not a US keyboard?" in step 1). A third `Mod+z` opens the
-  overview of every plane; `Mod+Shift+z` closes it.
+- **If `Mod+z` does something else, or nothing:** your keyboard layout isn't
+  the one atlaswm uses (see "Not a US keyboard?" in step 1). On azerty, for
+  example, it opens the `pan` submap, which takes your keys until you press
+  `Escape`. A third `Mod+z` opens the overview of every plane; `Mod+Shift+z`
+  closes it.
 
 ## 4. Your bearings
 

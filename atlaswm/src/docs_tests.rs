@@ -193,6 +193,20 @@ fn mod_keys(text: &str) -> Vec<String> {
         .collect()
 }
 
+/// Whether `key` (as written, e.g. `Mod+z`) is bound in the default config.
+fn is_default_bind(key: &str) -> bool {
+    let defaults = Config::parse(crate::config::DEFAULT_CONFIG).expect("DEFAULT_CONFIG parses");
+    defaults.binds.iter().any(|b| b.key == key)
+}
+
+#[test]
+fn the_default_bind_check_ignores_commented_examples() {
+    // DEFAULT_CONFIG also carries commented-out example binds (Mod+F4 for
+    // window-tag-toggle): a page quoting one would teach a dead key.
+    assert!(is_default_bind("Mod+z"));
+    assert!(!is_default_bind("Mod+F4"));
+}
+
 const FIRST_RUN_PAGES: [&str; 3] = [
     "website/content/docs/first-run.md",
     "website/content/docs/first-run.fr.md",
@@ -203,12 +217,14 @@ const FIRST_RUN_PAGES: [&str; 3] = [
 fn the_first_run_and_home_page_keys_are_default_binds() {
     // First run is the tutorial a new user follows on a blank config, and
     // the home page quotes its keys: each one must be a default bind.
+    // index.html joins this list in the home-page step (plan Task 5): today
+    // it still quotes the recipe binds of the workflow section it removes.
     let mut files = FIRST_RUN_PAGES.to_vec();
     files.push("website/config.toml");
     let mut wrong = Vec::new();
     for file in files {
         for key in mod_keys(&repo_text(file)) {
-            if !crate::config::DEFAULT_CONFIG.contains(&format!("\"{key}\" ")) {
+            if !is_default_bind(&key) {
                 wrong.push(format!("{file}: {key}"));
             }
         }

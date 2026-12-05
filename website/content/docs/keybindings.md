@@ -180,4 +180,6 @@ submaps {
 Binds match the physical key that carries a symbol, so the defaults work on
 any layout: `Mod+1` is the `&`/`1` key on azerty, unshifted, and punctuation
 binds follow the key that types the character. You don't need to rebind
-anything.
+anything, once atlaswm uses your layout: set `input { xkb-layout "fr" }` in
+the config, or, nested with no config, start it with `XKB_DEFAULT_LAYOUT=fr`.
+Without either, atlaswm reads the keys as US qwerty.

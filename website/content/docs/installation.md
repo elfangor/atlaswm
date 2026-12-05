@@ -86,7 +86,7 @@ Add it as a flake input and list it in `sessionPackages`:
 
 ```nix
 # flake inputs:
-inputs.atlaswm.url = "github:elfangor/atlaswm/v0.2.1"; # remove /v0.2.1 to follow master
+inputs.atlaswm.url = "github:elfangor/atlaswm/v0.2.1"; # remove the version tag to follow master
 
 # in your NixOS configuration:
 services.displayManager.sessionPackages = [
