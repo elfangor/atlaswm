@@ -1,7 +1,10 @@
 +++
 title = "Varios monitores"
 description = "Coloca los monitores, asigna un plano a cada uno, elige un modo de pantalla y una frecuencia de actualización, y muévete entre ellos. Conectar o desconectar un monitor en caliente nunca afecta a las demás pantallas."
-weight = 62
+weight = 120
+
+[extra]
+family = "reference"
 +++
 
 Cada monitor es una vista sobre un plano. Dos monitores pueden mostrar dos

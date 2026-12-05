@@ -1,7 +1,10 @@
 +++
 title = "Aspecto y animaciones"
 description = "Espacios, bordes y colores, la barra de pestañas, el fondo de pantalla, y las animaciones al desplazar, hacer zoom, mover y abrir ventanas."
-weight = 66
+weight = 140
+
+[extra]
+family = "reference"
 +++
 
 atlaswm no dibuja barras de título: una ventana es su contenido y un borde. El

@@ -1,7 +1,10 @@
 +++
 title = "Recette : façon i3 / sway"
 description = "Les plans comme espaces de travail numérotés, des divisions h/v récursives, des onglets gérés par le WM et des raccourcis i3 familiers : le tuilage manuel sur une toile infinie."
-weight = 120
+weight = 70
+
+[extra]
+family = "learn"
 +++
 
 i3 et sway sont des tuileurs manuels : vous divisez des conteneurs

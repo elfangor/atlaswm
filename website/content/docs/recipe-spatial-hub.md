@@ -1,7 +1,10 @@
 +++
 title = "Recipe: spatial hub-and-satellite"
 description = "A central hub with satellites spread across one big plane, reached by named anchor or window mark. This workflow depends on the plane being infinite."
-weight = 130
+weight = 50
+
+[extra]
+family = "learn"
 +++
 
 A scrollable strip can't support this workflow. You lay out a **central hub** of

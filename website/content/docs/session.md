@@ -1,7 +1,10 @@
 +++
 title = "Locking and the session"
 description = "What atlaswm does when it starts and stops, locking the screen by key or after idle time, switching to a text console, and where the logs are."
-weight = 68
+weight = 160
+
+[extra]
+family = "reference"
 +++
 
 This page is about atlaswm as your login session, started from a display

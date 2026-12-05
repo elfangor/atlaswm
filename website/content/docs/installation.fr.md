@@ -2,6 +2,9 @@
 title = "Installation"
 description = "Lancez atlaswm imbriqué dans une fenêtre pour l'essayer, puis installez-le comme session de connexion : avec le flake sur NixOS, ou compilé avec cargo sur Debian et les autres distributions."
 weight = 20
+
+[extra]
+family = "start"
 +++
 
 atlaswm se lance de deux façons. **Imbriqué**, il s'ouvre dans une fenêtre sous

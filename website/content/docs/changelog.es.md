@@ -1,7 +1,10 @@
 +++
 title = "Registro de cambios"
 description = "Qué cambió en cada versión de atlaswm, de la más reciente a la más antigua."
-weight = 200
+weight = 210
+
+[extra]
+family = "resolve"
 +++
 
 Cada versión de atlaswm, de la más reciente a la más antigua. Los números siguen

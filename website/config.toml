@@ -100,7 +100,10 @@ home_more_changelog = "Changelog"
 # docs section
 docs_index_title = "Documentation"
 docs_on_this_page = "On this page"
-docs_in_this_section = "In this section"
+docs_family_start = "Start"
+docs_family_learn = "Learn"
+docs_family_reference = "Reference"
+docs_family_resolve = "Resolve"
 docs_edit_note = "To report a mistake in these pages, open an issue on GitHub."
 
 # footer
@@ -155,7 +158,10 @@ home_more_changelog = "Journal des modifications"
 # docs section
 docs_index_title = "Documentation"
 docs_on_this_page = "Sur cette page"
-docs_in_this_section = "Dans cette section"
+docs_family_start = "Démarrer"
+docs_family_learn = "Apprendre"
+docs_family_reference = "Référence"
+docs_family_resolve = "Résoudre"
 docs_edit_note = "Pour signaler une erreur dans ces pages, ouvrez un ticket sur GitHub."
 
 # footer
@@ -210,7 +216,10 @@ home_more_changelog = "Registro de cambios"
 # docs section
 docs_index_title = "Documentación"
 docs_on_this_page = "En esta página"
-docs_in_this_section = "En esta sección"
+docs_family_start = "Empezar"
+docs_family_learn = "Aprender"
+docs_family_reference = "Referencia"
+docs_family_resolve = "Resolver"
 docs_edit_note = "Para avisar de un error en estas páginas, abre un issue en GitHub."
 
 # footer

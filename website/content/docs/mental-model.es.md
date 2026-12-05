@@ -1,7 +1,10 @@
 +++
 title = "Modelo mental"
 description = "Plano, vista, filas, columnas, celdas, pestañas, divisiones y ventanas flotantes: el vocabulario que explica los atajos."
-weight = 10
+weight = 40
+
+[extra]
+family = "learn"
 +++
 
 atlaswm es un compositor Wayland de tilado construido en torno a un **plano 2D

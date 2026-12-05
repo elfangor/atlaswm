@@ -1,7 +1,10 @@
 +++
 title = "Apps y juegos"
 description = "Apps y juegos X11 con XWayland, el bloqueo del puntero para mover la cámara con el ratón, los diálogos, qué app recibe el foco cuando otra lo pide, compartir pantalla y el portapapeles."
-weight = 67
+weight = 150
+
+[extra]
+family = "reference"
 +++
 
 ## Apps X11

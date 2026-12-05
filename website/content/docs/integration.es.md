@@ -1,7 +1,10 @@
 +++
 title = "Integración"
 description = "Barras y paneles con wlr-layer-shell, los módulos de waybar atlas-submap y atlas-plane, y cómo controlar atlaswm desde scripts por IPC con atlasctl."
-weight = 70
+weight = 170
+
+[extra]
+family = "reference"
 +++
 
 atlaswm funciona con las herramientas habituales de Wayland. Las barras, los

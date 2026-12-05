@@ -1,7 +1,10 @@
 +++
 title = "Receta: estilo niri"
 description = "Una sola fila de columnas que se desplaza en X: atlaswm al estilo de niri, pero en 2D. La tira horizontal desplazable, con la segunda dimensión disponible cuando la necesites."
-weight = 100
+weight = 60
+
+[extra]
+family = "learn"
 +++
 
 [niri](https://github.com/niri-wm/niri) sacó el tilado de la rejilla fija de

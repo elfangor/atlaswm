@@ -1,7 +1,10 @@
 +++
 title = "Bloqueo y sesión"
 description = "Qué hace atlaswm al arrancar y al terminar, cómo bloquear la pantalla con una tecla o tras un tiempo de inactividad, cómo cambiar a una consola de texto y dónde están los registros."
-weight = 68
+weight = 160
+
+[extra]
+family = "reference"
 +++
 
 Esta página trata de atlaswm como sesión de escritorio, la que se abre al iniciar

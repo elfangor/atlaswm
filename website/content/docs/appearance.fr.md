@@ -1,7 +1,10 @@
 +++
 title = "Apparence et animations"
 description = "Espacements, bordures et couleurs, la bande d'onglets, le fond d'écran, et les animations du panoramique, du zoom, du déplacement et de l'ouverture des fenêtres."
-weight = 66
+weight = 140
+
+[extra]
+family = "reference"
 +++
 
 atlaswm ne dessine pas de barre de titre : une fenêtre, c'est son contenu plus

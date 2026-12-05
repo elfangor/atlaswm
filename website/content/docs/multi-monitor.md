@@ -1,7 +1,10 @@
 +++
 title = "Multiple monitors"
 description = "Arrange monitors, give each a plane, pick a display mode and refresh rate, and move between them. Hotplug never disturbs the other screens."
-weight = 62
+weight = 120
+
+[extra]
+family = "reference"
 +++
 
 Every monitor is a view onto a plane. Two monitors can show two different

@@ -1,7 +1,10 @@
 +++
 title = "First run"
 description = "Five minutes in a window under your current desktop: two terminals, a new row, zoom out to the whole plane and back, then quit. No config to write."
-weight = 30
+weight = 10
+
+[extra]
+family = "start"
 +++
 
 This page runs atlaswm in a window under your current desktop, so nothing

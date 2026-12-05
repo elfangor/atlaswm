@@ -1,7 +1,10 @@
 +++
 title = "Input devices"
 description = "Keyboard layout and binds, mouse and touchpad settings, touchpad gestures, drawing tablets, touchscreens, and apps that take over the keyboard."
-weight = 64
+weight = 130
+
+[extra]
+family = "reference"
 +++
 
 Everything here lives in the `input` block, the `gestures` block or your

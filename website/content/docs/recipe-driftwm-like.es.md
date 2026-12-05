@@ -1,7 +1,10 @@
 +++
 title = "Receta: estilo driftwm"
 description = "Clústeres separados repartidos por el lienzo, con desplazamiento, zoom y vista general para moverte entre ellos: el modelo de grupos de trabajo de driftwm en un plano 2D."
-weight = 110
+weight = 80
+
+[extra]
+family = "learn"
 +++
 
 [driftwm](https://github.com/malbiruk/driftwm) coloca las ventanas en un lienzo

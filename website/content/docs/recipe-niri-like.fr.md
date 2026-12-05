@@ -1,7 +1,10 @@
 +++
 title = "Recette : façon niri"
 description = "Une seule rangée, des colonnes qui défilent en X : atlaswm utilisé comme niri, sur un plan 2D. Le ruban défilant horizontal, avec la seconde dimension disponible au besoin."
-weight = 100
+weight = 60
+
+[extra]
+family = "learn"
 +++
 
 [niri](https://github.com/niri-wm/niri) a affranchi le tuileur de la grille

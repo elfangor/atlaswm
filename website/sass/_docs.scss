@@ -192,3 +192,8 @@
   line-height: 1.5;
   color: var(--subtext0);
 }
+
+// Family headings after the first group get some room above them.
+.docs-sidebar .docs-nav + h2 {
+  margin-top: var(--sp-3);
+}

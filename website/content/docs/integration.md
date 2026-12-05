@@ -1,7 +1,10 @@
 +++
 title = "Integration"
 description = "Bars and panels via wlr-layer-shell, the atlas-submap / atlas-plane waybar modules, and scripting atlaswm over IPC with atlasctl."
-weight = 70
+weight = 170
+
+[extra]
+family = "reference"
 +++
 
 atlaswm works with the standard Wayland tools. Bars, panels and launchers

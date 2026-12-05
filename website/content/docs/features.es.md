@@ -1,7 +1,10 @@
 +++
 title = "Resumen de funciones"
 description = "Un recorrido por todo lo que hace atlaswm, agrupado según el uso, con enlaces a los detalles."
-weight = 15
+weight = 190
+
+[extra]
+family = "reference"
 +++
 
 atlaswm es un compositor Wayland de tilado cuyo escritorio es un único plano 2D

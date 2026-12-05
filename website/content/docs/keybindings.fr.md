@@ -1,7 +1,10 @@
 +++
 title = "Raccourcis clavier"
 description = "Les raccourcis par défaut, comment les réassigner, les sous-modes resize / planes, et comment mod \"auto\" choisit Alt ou Super."
-weight = 50
+weight = 100
+
+[extra]
+family = "reference"
 +++
 
 Chaque raccourci est une ligne du bloc `binds` : `"<motif de touche>" "<action>"`.

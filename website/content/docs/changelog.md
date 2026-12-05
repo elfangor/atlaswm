@@ -1,7 +1,10 @@
 +++
 title = "Changelog"
 description = "What changed in each atlaswm release, newest first."
-weight = 200
+weight = 210
+
+[extra]
+family = "resolve"
 +++
 
 Each release of atlaswm, newest first. Versions follow

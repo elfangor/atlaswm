@@ -1,7 +1,10 @@
 +++
 title = "Périphériques d'entrée"
 description = "Disposition du clavier et raccourcis, réglages de la souris et du pavé tactile, gestes du pavé tactile, tablettes graphiques, écrans tactiles, et applications qui accaparent le clavier."
-weight = 64
+weight = 130
+
+[extra]
+family = "reference"
 +++
 
 Tout ce qui suit se trouve dans le bloc `input`, le bloc `gestures` ou vos

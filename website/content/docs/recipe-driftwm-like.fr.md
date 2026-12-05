@@ -1,7 +1,10 @@
 +++
 title = "Recette : façon driftwm"
 description = "Des grappes séparées, dispersées sur la toile, entre lesquelles vous circulez par déplacement, zoom et aperçu : le modèle de groupes de travail de driftwm sur un plan 2D."
-weight = 110
+weight = 80
+
+[extra]
+family = "learn"
 +++
 
 [driftwm](https://github.com/malbiruk/driftwm) place les fenêtres sur une toile

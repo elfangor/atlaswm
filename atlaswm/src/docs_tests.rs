@@ -390,3 +390,55 @@ fn a_video_with_controls_is_not_sent_fullscreen_on_click() {
     let body = handler.split("});").next().unwrap();
     assert!(body.contains("if (this.controls) return;"), "click handler:\n{body}");
 }
+
+/// A docs page's front matter value for `key` (e.g. `weight`, `family`).
+fn front_matter(page: &str, key: &str) -> Vec<String> {
+    let text = repo_text(page);
+    let fm = text.split("+++").nth(1).unwrap_or("");
+    fm.lines()
+        .filter_map(|l| l.split_once(" = "))
+        .filter(|(k, _)| k.trim() == key)
+        .map(|(_, v)| v.trim().trim_matches('"').to_string())
+        .collect()
+}
+
+#[test]
+fn every_docs_page_exists_in_three_languages_with_one_family() {
+    // The sidebar groups pages by `family`, and the language switcher needs
+    // each page in all three languages: a page missing either would vanish
+    // from the sidebar or send the switcher to the home page.
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../website/content/docs");
+    let mut pages: Vec<String> = std::fs::read_dir(dir)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .filter(|n| n.ends_with(".md") && !n.starts_with("_index"))
+        .filter(|n| !n.ends_with(".fr.md") && !n.ends_with(".es.md"))
+        .collect();
+    pages.sort();
+    assert!(pages.len() >= 19, "found only {} docs pages", pages.len());
+    let mut wrong = Vec::new();
+    for page in &pages {
+        let stem = page.trim_end_matches(".md");
+        let en = format!("website/content/docs/{page}");
+        let family = front_matter(&en, "family");
+        if family.len() != 1
+            || !["start", "learn", "reference", "resolve"].contains(&family[0].as_str())
+        {
+            wrong.push(format!("{page}: family {family:?}"));
+            continue;
+        }
+        for lang in ["fr", "es"] {
+            let other = format!("website/content/docs/{stem}.{lang}.md");
+            if !std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join(&other).exists() {
+                wrong.push(format!("{page}: no {lang} version"));
+                continue;
+            }
+            if front_matter(&other, "family") != family
+                || front_matter(&other, "weight") != front_matter(&en, "weight")
+            {
+                wrong.push(format!("{stem}.{lang}.md: family or weight differs from {page}"));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "docs pages:\n{}", wrong.join("\n"));
+}

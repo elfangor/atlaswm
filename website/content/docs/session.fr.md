@@ -1,7 +1,10 @@
 +++
 title = "Verrouillage et session"
 description = "Ce que fait atlaswm à son démarrage et à son arrêt, le verrouillage de l'écran par une touche ou après un temps d'inactivité, le passage à une console texte, et l'emplacement des journaux."
-weight = 68
+weight = 160
+
+[extra]
+family = "reference"
 +++
 
 Cette page traite d'atlaswm comme session de connexion, démarrée depuis un

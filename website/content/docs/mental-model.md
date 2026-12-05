@@ -1,7 +1,10 @@
 +++
 title = "Mental model"
 description = "Plane, viewport, rows, columns, cells, tabs, splits and floats: the terms the keybinds are built on."
-weight = 10
+weight = 40
+
+[extra]
+family = "learn"
 +++
 
 atlaswm is a tiling Wayland compositor built around an **infinite 2D plane**.

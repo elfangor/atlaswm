@@ -1,7 +1,10 @@
 +++
 title = "Tour d'horizon des fonctionnalités"
 description = "Un tour de tout ce que fait atlaswm, regroupé par usage, avec des liens vers les détails."
-weight = 15
+weight = 190
+
+[extra]
+family = "reference"
 +++
 
 atlaswm est un compositeur Wayland en tuiles dont le bureau est un seul plan 2D

@@ -1,7 +1,10 @@
 +++
 title = "Solución de problemas"
 description = "Los problemas más habituales al empezar: EGL y dmabuf en NVIDIA, el tema del cursor, el modo anidado bajo Hyprland, compartir pantalla y el entorno del portal, y la latencia al lanzar clientes."
-weight = 80
+weight = 200
+
+[extra]
+family = "resolve"
 +++
 
 Esta página reúne soluciones a los problemas que aparecen en la práctica. En caso

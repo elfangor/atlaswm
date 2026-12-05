@@ -1,7 +1,10 @@
 +++
 title = "Recipe: niri-like"
 description = "One row of columns that scrolls along X, as in niri, on a 2D plane. The horizontal scrollable strip, with the second dimension there when you want it."
-weight = 100
+weight = 60
+
+[extra]
+family = "learn"
 +++
 
 [niri](https://github.com/niri-wm/niri) moved tiling away from a fixed grid of

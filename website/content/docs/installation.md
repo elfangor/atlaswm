@@ -2,6 +2,9 @@
 title = "Installation"
 description = "Run atlaswm nested in a window to try it, then install it as a login session: with the flake on NixOS, or with a cargo build on Debian and other distributions."
 weight = 20
+
+[extra]
+family = "start"
 +++
 
 atlaswm runs in two ways. **Nested**, it opens as a window under your current

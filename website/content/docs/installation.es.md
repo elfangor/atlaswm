@@ -2,6 +2,9 @@
 title = "Instalación"
 description = "Ejecuta atlaswm anidado en una ventana para probarlo y luego instálalo como sesión de inicio: con el flake en NixOS, o compilado con cargo en Debian y otras distribuciones."
 weight = 20
+
+[extra]
+family = "start"
 +++
 
 atlaswm se ejecuta de dos formas. **Anidado**, se abre en una ventana bajo tu

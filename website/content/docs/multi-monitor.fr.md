@@ -1,7 +1,10 @@
 +++
 title = "Plusieurs moniteurs"
 description = "Disposez les moniteurs, donnez un plan à chacun, choisissez un mode d'affichage et une fréquence de rafraîchissement, et passez de l'un à l'autre. Le branchement à chaud ne dérange jamais les autres écrans."
-weight = 62
+weight = 120
+
+[extra]
+family = "reference"
 +++
 
 Chaque moniteur est une vue sur un plan. Deux moniteurs peuvent afficher deux

@@ -1,7 +1,10 @@
 +++
 title = "Troubleshooting"
 description = "NVIDIA EGL and dmabuf, the cursor theme, quirks when nested under Hyprland, screen sharing and the portal environment, and slow client spawns: the first problems you are likely to hit."
-weight = 80
+weight = 200
+
+[extra]
+family = "resolve"
 +++
 
 This page collects fixes for problems that come up in practice. When in doubt,

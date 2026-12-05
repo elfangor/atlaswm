@@ -1,7 +1,10 @@
 +++
 title = "Feature overview"
 description = "A tour of everything atlaswm does, grouped by what you use it for, with links to the details."
-weight = 15
+weight = 190
+
+[extra]
+family = "reference"
 +++
 
 atlaswm is a tiling Wayland compositor whose desktop is one infinite 2D plane.

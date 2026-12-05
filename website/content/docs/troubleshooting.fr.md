@@ -1,7 +1,10 @@
 +++
 title = "Dépannage"
 description = "NVIDIA EGL/dmabuf, thème du curseur, particularités en imbriqué sous Hyprland, partage d'écran et environnement du portail, lenteur au lancement : les problèmes que l'on rencontre en premier."
-weight = 80
+weight = 200
+
+[extra]
+family = "resolve"
 +++
 
 Cette page rassemble des solutions aux problèmes rencontrés en pratique. En cas
