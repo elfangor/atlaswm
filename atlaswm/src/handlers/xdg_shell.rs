@@ -108,7 +108,7 @@ impl XdgShellHandler for AtlasState {
                 initial: atlas_layout::Point { x: rect.x, y: rect.y },
             },
         };
-        pointer.set_grab(self, grab, serial, smithay::input::pointer::Focus::Clear);
+        grab.start(self, &pointer, serial);
     }
 
     fn fullscreen_request(
@@ -181,7 +181,7 @@ impl XdgShellHandler for AtlasState {
             start_data,
             mode: crate::grabs::DragMode::ResizeFloat { id, initial: rect, edge_x, edge_y },
         };
-        pointer.set_grab(self, grab, serial, smithay::input::pointer::Focus::Clear);
+        grab.start(self, &pointer, serial);
     }
 
     fn grab(&mut self, surface: PopupSurface, seat: wl_seat::WlSeat, serial: Serial) {
