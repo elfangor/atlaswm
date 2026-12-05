@@ -1,4 +1,4 @@
-# Repository review — 2026-10-21 (master @ ef46e24)
+# Repository review — 2026-10-21 (master @ 05b10db)
 
 Full-repository audit run as 9 parallel finders (one per subsystem: layout core,
 layout geometry, `state.rs`, input, config/startup, DRM/render, protocol
@@ -388,7 +388,7 @@ Plus a process gap: **nothing enforces the quality gate** (PROC-01).
   to r1 while rN is on screen. The lag never recovers and grows by N−1 per burst.
 - **Impact:** releases are *late*, never early (no flicker), but a fixed-pool
   client can stall and the FIFO grows unbounded; on destroy the stale `current`
-  is never signalled. **Regression from 6147bb0/c60d6e8e7**: upstream's
+  is never signalled. **Regression from 9782345/c60d6e8e7**: upstream's
   `merge_into` signalled superseded buffers on every merge. Triggered by Vulkan
   MAILBOX/IMMEDIATE, swap-interval 0, or batching clients in sync subsurfaces
   (Mesa EGL swap-interval 1 is naturally 1:1).
@@ -653,7 +653,7 @@ Plus a process gap: **nothing enforces the quality gate** (PROC-01).
   **Cite symbols, not line numbers.**
 - `CLAUDE.md` says the `KeyAction` variant lives in `config.rs`; the enum is `input.rs:104`.
 - `Cargo.toml:10-14` and `CLAUDE.md` describe the fork as "one xwm fix"; since
-  6147bb0 it also drops smithay's early syncobj release, which atlaswm depends on —
+  9782345 it also drops smithay's early syncobj release, which atlaswm depends on —
   "drop the patch when smithay fixes xwm" would silently bring back the Discord
   flicker. List both, with separate drop conditions; tag the rev in the fork.
 - Stale comments: `layer_shell.rs:150-152` (OnDemand), `xwayland.rs:204-212` (OR

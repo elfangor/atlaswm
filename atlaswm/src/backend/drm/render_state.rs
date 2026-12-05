@@ -22,7 +22,7 @@ pub enum PostPresent {
     /// — it is driving its render loop off `wl_surface.frame` callbacks (which
     /// we now send on every successful composite). Arm a **refresh-interval**
     /// timer to repaint so the client keeps getting callbacks at ≤ vblank rate
-    /// (never `Timer::immediate` — that is the busy loop that sank 6d9520c).
+    /// (never `Timer::immediate` — that is the busy loop that sank 2f75e89).
     PaceRepaint,
     /// An empty frame and no client committed since the last render — nothing is
     /// driving frames, go fully idle (preserves the #22 zero-idle-wakeup win).

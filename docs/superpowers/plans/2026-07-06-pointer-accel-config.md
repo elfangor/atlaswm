@@ -560,7 +560,7 @@ git commit -m "feat(config): re-apply pointer accel to live devices on reload"
 - [ ] **Step 1: Workspace tests**
 
 Run: `nix develop -c cargo test --workspace`
-Expected: all green (392+ tests as of master b65b0e7, plus the new ones).
+Expected: all green (392+ tests as of master dbdf802, plus the new ones).
 
 - [ ] **Step 2: Clippy**
 

@@ -1,4 +1,4 @@
-# Repository review — 2026-07-15 (master @ df0b7ed)
+# Repository review — 2026-07-15 (master @ 767529e)
 
 Full-repository audit run as 11 parallel finders (one per subsystem, both
 crates) → an adversarial skeptic re-reads the code for every finding → a
@@ -101,7 +101,7 @@ BUG-19, BUG-11.
   (or `mpv --idle`), `kill -9` it, confirm the idle command fires after the
   timeout instead of never. Confidence: **high** (verified against the smithay
   fork checkout `3f741a9`).
-- **✅ Fixed 2026-07-15 (040769c):** new `prune_dead_idle_inhibitors()` runs on
+- **✅ Fixed 2026-07-15 (048eff3):** new `prune_dead_idle_inhibitors()` runs on
   the 1 Hz tick (before `maybe_autolock`), `retain()`s only live surfaces, and
   pushes the recomputed inhibited flag into `idle_notifier` when the set
   changed. 417 workspace tests green, clippy clean. Live check above still
@@ -208,7 +208,7 @@ BUG-19, BUG-11.
   teardown path clears it.
 - **Verification:** start a `Mod+RightClick` seam resize, trigger auto-lock/lock
   mid-drag, unlock, confirm move animations still play. Confidence: **high**.
-- **✅ Fixed 2026-07-15 (624e6d9):** moved `data.drag_resize = None;` from
+- **✅ Fixed 2026-07-15 (60ba4f3):** moved `data.drag_resize = None;` from
   `PlaneDragGrab::button()` into `unset()`, which every teardown path (button
   release *and* forced `unset_grab`) invokes; the explicit clear in `button()`
   was redundant and removed. 417 workspace tests green, clippy clean.

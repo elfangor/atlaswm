@@ -53,7 +53,7 @@ Discord (Chromium, native Wayland, `linux-drm-syncobj-v1` explicit sync) shows a
 
 ## Non-goals
 
-- The acquire side (already handled by the `93b3f01` blocker — matches anvil).
+- The acquire side (already handled by the `ffa9ccd` blocker — matches anvil).
 - Implicit-sync / non-syncobj clients (unchanged; SHM release timing is already correct).
 
 ## Design

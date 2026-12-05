@@ -1,4 +1,4 @@
-# Technical-improvement review — 2026-12-04 (master @ 3e12e31)
+# Technical-improvement review — 2026-12-04 (master @ 5130cc8)
 
 One reviewer agent, read-only on the repo, with experiments in a scratch copy.
 Scope: technical improvements (architecture, testing, tooling, diagnosability,
@@ -31,7 +31,7 @@ global bug sequence as **BUG-60..62** (renamed from the reviewer's NEW-01..03).
 
 | ID | Title | Effort | Status |
 |---|---|---|---|
-| TECH-01 | `nix flake check` as the single gate, hook turned on (completes PROC-01) | S | ✅ done 2026-12-04 (`3cf00b2`; hook checks the exact pushed commit; 135 s cold, cache hit on re-push) |
+| TECH-01 | `nix flake check` as the single gate, hook turned on (completes PROC-01) | S | ✅ done 2026-12-04 (`6f5c26b`; hook checks the exact pushed commit; 135 s cold, cache hit on re-push) |
 | TECH-02 | Layout invariant checker + committed op-sequence property test | S–M | ✅ done 2026-12-04 on local master: check_invariants + 500×200 op fuzz (~1 s debug); 6 #[ignore]d repros for BUG-24/40/42×3/46; debug builds report the first violation (no panic) |
 | TECH-03 | Always-on action flight recorder, build identity, per-frame tracing split | S | ◐ on local master 2026-12-04, awaiting TTY batch test (testing-checklist §0) (step 2, log-level reload, todo) |
 | TECH-04 | "What each output displays" as a first-class view; stop special-casing the non-active output | L (steps 1–2: S) | ◐ steps 1–2 on local master (BUG-60/62); steps 3–4 todo |
@@ -164,7 +164,7 @@ Quick wins worth doing in the same breath:
   - **The gate never builds what ships.**
     - The hook and CONTRIBUTING run `cargo` inside `nix develop`. The NixOS session runs the
       `buildRustPackage` output.
-    - Commit `a1e9f34` shows these two diverged silently: fortify hardening made smithay's gbm
+    - Commit `3883d31` shows these two diverged silently: fortify hardening made smithay's gbm
       feature probes fail in *debug/dev* builds only. As a result, `test-drm.sh` binaries lacked
       `gbm_bo_create_with_modifiers2`, while the release package had it.
     - A stale `cargoLock.outputHashes` after a smithay bump (`flake.nix:33-34`) also passes every
@@ -776,7 +776,7 @@ Quick wins worth doing in the same breath:
 ## TECH-20: 2026-12-05 code-quality pass
 
 A fresh-eyes agent review, scoped to small fixes not already in any tracker.
-Most of it is code written after the review base `3e12e31`. Each claim was
+Most of it is code written after the review base `5130cc8`. Each claim was
 checked against the code before acting.
 
 Done on branch `chore/review-cleanups` (tests added where behaviour is

@@ -185,7 +185,7 @@ Open / watch:
 - ~~Discord native-Wayland stability~~ **looks resolved (2026-06-23):** Discord
   ran native-Wayland (`--ozone-platform=wayland`) for 27 min, tiled + tracked,
   zero crashes — the 2026-06-14 ~10 s freeze is gone (almost certainly the
-  explicit-sync acquire-fence blocker `93b3f01` + dmabuf-with-syncobj `e02e68f`).
+  explicit-sync acquire-fence blocker `ffa9ccd` + dmabuf-with-syncobj `a8461c5`).
   Keep an eye on it, but no longer an open investigation. The separate
   **typing-flicker** (early explicit-sync release) fix was rebuilt 2026-11-30
   (the July one never took effect) — awaiting a native-Wayland typing test.
