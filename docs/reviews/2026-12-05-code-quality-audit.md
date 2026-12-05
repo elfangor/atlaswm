@@ -7,7 +7,7 @@ crates (`atlas-layout`, `atlas-ipc`, `atlasctl`, workspace setup), one on the
 `unwrap_used`, `expect_used`, `indexing_slicing`, `panic`,
 `undocumented_unsafe_blocks` and `missing_docs` on production code (counts
 below). The behaviour bugs and the soundness item were re-checked by hand;
-BUG-63 was reproduced nested. Items already tracked (TECH-01..20, SMELL-*)
+BUG-63 was reproduced nested, then fixed the same day (62f79f4). Items already tracked (TECH-01..20, SMELL-*)
 are referenced, not repeated. New prefix: `QUAL-`.
 
 **Verdict.** The design is sound and an expert will see it: a dependency-free
@@ -507,9 +507,12 @@ style-only pedantic lints.
 
 - `main.rs:263` spawns a terminal on every start, not configurable
   (`backend/drm/mod.rs:498-501` calls it a bring-up proof). Still wanted?
+  **No: removed (6718c91).**
 - `shutdown()` asks every window to close and kills spawned processes in the
   same tick (`state.rs:4218-4231`): an editor launched with `spawn:` loses
-  unsaved work on quit. Intentional?
+  unsaved work on quit. Intentional? **No: `session-quit` now waits up to 5 s
+  for the windows, and children get SIGTERM and 1 s before SIGKILL
+  (f05258b).**
 
 ## Strengths an expert will credit
 
