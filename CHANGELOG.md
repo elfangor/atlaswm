@@ -44,6 +44,8 @@ The development log from before the first release is in
 - Resizing a floating window from its own border now highlights the edges
   being dragged and pauses the window animations until the release, as a
   `Mod`+right-drag does.
+- Clicking on empty canvas no longer takes the keyboard away from the focused
+  window. Before, keys went nowhere while its border still showed it focused.
 
 ### Security
 - A client that opened many connections could make atlaswm stop working. atlaswm

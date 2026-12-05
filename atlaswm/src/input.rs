@@ -1217,23 +1217,10 @@ impl AtlasState {
                                 serial,
                             );
                         }
-                    } else {
-                        self.space.elements().for_each(|window| {
-                            // set_activated is surface-kind-aware; only the
-                            // Wayland kind needs the follow-up configure (X11
-                            // committed it already, and its toplevel() is None).
-                            if window.set_activated(false) {
-                                if let Some(toplevel) = window.toplevel() {
-                                    AtlasState::configure_if_mapped(toplevel);
-                                }
-                            }
-                        });
-                        keyboard.set_focus(
-                            self,
-                            Option::<crate::focus::KeyboardFocusTarget>::None,
-                            serial,
-                        );
                     }
+                    // A press on empty canvas (or a bar) leaves the focus
+                    // alone (BUG-64): the focused window keeps its border,
+                    // its activation and the keyboard.
                 };
 
                 pointer.button(
