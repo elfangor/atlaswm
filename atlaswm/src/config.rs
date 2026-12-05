@@ -2268,19 +2268,7 @@ pub(crate) fn parse_action(s: &str, pan_step: i32) -> Result<KeyAction, String> 
         "group-to-plane-next" => KeyAction::GroupToPlaneNext,
         "group-to-plane-prev" => KeyAction::GroupToPlanePrev,
         other if other.starts_with("group-to-plane:") => {
-            let n: usize = other["group-to-plane:".len()..]
-                .parse()
-                .map_err(|_| format!("group-to-plane: expected a number, got {other:?}"))?;
-            if n == 0 {
-                return Err("group-to-plane: planes are 1-based (use group-to-plane:1 …)".into());
-            }
-            if n > crate::state::MAX_PLANES {
-                return Err(format!(
-                    "group-to-plane: max plane is {} (got {n})",
-                    crate::state::MAX_PLANES
-                ));
-            }
-            KeyAction::GroupToPlane(n)
+            KeyAction::GroupToPlane(plane_arg(other, "group-to-plane:")?)
         }
         "group-tag-clear" => KeyAction::GroupTagClear,
         other if other.starts_with("group-tag-toggle:") => {
@@ -2302,19 +2290,7 @@ pub(crate) fn parse_action(s: &str, pan_step: i32) -> Result<KeyAction, String> 
             KeyAction::VtSwitch(n)
         }
         other if other.starts_with("plane-switch:") => {
-            let n: usize = other["plane-switch:".len()..]
-                .parse()
-                .map_err(|_| format!("plane-switch: expected a number, got {other:?}"))?;
-            if n == 0 {
-                return Err("plane-switch: planes are 1-based (use plane-switch:1 …)".into());
-            }
-            if n > crate::state::MAX_PLANES {
-                return Err(format!(
-                    "plane-switch: max plane is {} (got {n})",
-                    crate::state::MAX_PLANES
-                ));
-            }
-            KeyAction::PlaneSwitch(n)
+            KeyAction::PlaneSwitch(plane_arg(other, "plane-switch:")?)
         }
         // A spatial number, a direction or a connector name. No max or name
         // check: outputs are runtime, so the handler no-ops a miss.
@@ -2327,16 +2303,7 @@ pub(crate) fn parse_action(s: &str, pan_step: i32) -> Result<KeyAction, String> 
                 .map_err(|e| format!("window-to-output: {e}"))?,
         ),
         other if other.starts_with("window-to-plane:") => {
-            let n: usize = other["window-to-plane:".len()..]
-                .parse()
-                .map_err(|_| format!("window-to-plane: expected a number, got {other:?}"))?;
-            if n == 0 || n > crate::state::MAX_PLANES {
-                return Err(format!(
-                    "window-to-plane: planes are 1..={} (got {n})",
-                    crate::state::MAX_PLANES
-                ));
-            }
-            KeyAction::WindowToPlane(n)
+            KeyAction::WindowToPlane(plane_arg(other, "window-to-plane:")?)
         }
         other if other.starts_with("submap-enter:") => {
             let name = &other["submap-enter:".len()..];
@@ -2437,6 +2404,24 @@ pub fn binds_json(cfg: &Config, session: bool) -> serde_json::Value {
         _ => "alt",
     };
     serde_json::json!({ "mod": m, "binds": list(&cfg.binds), "submaps": submaps })
+}
+
+/// The 1-based plane number of a `<verb>:<n>` action (plane-switch,
+/// window-to-plane, group-to-plane), capped at `MAX_PLANES` so a typo can't
+/// make `ensure_plane` create planes without end.
+fn plane_arg(action: &str, prefix: &str) -> Result<usize, String> {
+    let verb = prefix.trim_end_matches(':');
+    let max = crate::state::MAX_PLANES;
+    let n: usize = action[prefix.len()..]
+        .parse()
+        .map_err(|_| format!("{verb}: expected a number, got {action:?}"))?;
+    if n == 0 {
+        return Err(format!("{verb}: planes are 1-based (use {verb}:1 …)"));
+    }
+    if n > max {
+        return Err(format!("{verb}: max plane is {max} (got {n})"));
+    }
+    Ok(n)
 }
 
 /// The trimmed, non-empty argument from a `<verb>:<name>` action string.
@@ -3562,6 +3547,17 @@ mod tests {
     fn plane_switch_rejects_bad_index() {
         assert!(parse_action("plane-switch:0", 200).is_err()); // 1-based
         assert!(parse_action("plane-switch:x", 200).is_err());
+    }
+
+    #[test]
+    fn plane_number_verbs_word_errors_the_same() {
+        let max = crate::state::MAX_PLANES;
+        for verb in ["plane-switch", "window-to-plane", "group-to-plane"] {
+            let zero = parse_action(&format!("{verb}:0"), 200).unwrap_err();
+            assert_eq!(zero, format!("{verb}: planes are 1-based (use {verb}:1 …)"));
+            let big = parse_action(&format!("{verb}:999"), 200).unwrap_err();
+            assert_eq!(big, format!("{verb}: max plane is {max} (got 999)"));
+        }
     }
 
     #[test]
