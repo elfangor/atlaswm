@@ -4569,9 +4569,23 @@ impl AtlasState {
         // model (a globally-active game like PoE2 gets keys only this way); a
         // Wayland window focuses via its wl_surface exactly as before.
         let mut target = focused.as_ref().and_then(crate::focus::KeyboardFocusTarget::for_window);
-        // A layer surface a click gave the keyboard (on-demand) keeps it
-        // until it goes away or the window focus moves.
-        if let Some(layer) = self.layer_focus.take() {
+        // An exclusive layer surface (a launcher like fuzzel) keeps the
+        // keyboard while it is up: the protocol requires it, and the
+        // launcher only takes it back on its next commit, which may never
+        // come if it gets no keys. It outranks a clicked on-demand surface.
+        let exclusives = crate::handlers::layer_shell::exclusive_surfaces(
+            self.outputs.iter().map(|o| &o.output),
+            self.locked,
+        );
+        let holding = keyboard.current_focus().and_then(|t| t.wl_surface().map(|c| c.into_owned()));
+        if let Some(surface) =
+            crate::handlers::layer_shell::exclusive_holder(holding.as_ref(), &exclusives)
+        {
+            target = Some(surface.clone().into());
+            self.layer_focus = None;
+        } else if let Some(layer) = self.layer_focus.take() {
+            // A layer surface a click gave the keyboard (on-demand) keeps it
+            // until it goes away or the window focus moves.
             let up =
                 layer.surface.is_alive() && crate::handlers::layer_shell::is_mapped(&layer.surface);
             let focus_now = self.active_layout().focused();

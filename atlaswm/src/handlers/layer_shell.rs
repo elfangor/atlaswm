@@ -226,9 +226,49 @@ pub(crate) fn takes_exclusive_focus(
         && !locked
 }
 
+/// The exclusive layer surfaces up now on any of `outputs` (see
+/// `takes_exclusive_focus`), Overlay ones first, then Top.
+pub(crate) fn exclusive_surfaces<'a>(
+    outputs: impl Iterator<Item = &'a Output> + Clone,
+    locked: bool,
+) -> Vec<WlSurface> {
+    let mut found = Vec::new();
+    for layer in [Layer::Overlay, Layer::Top] {
+        for output in outputs.clone() {
+            let map = layer_map_for_output(output);
+            for l in map.layers_on(layer) {
+                let surface = l.wl_surface();
+                let cached = l.cached_state();
+                if takes_exclusive_focus(
+                    cached.keyboard_interactivity,
+                    cached.layer,
+                    is_mapped(surface),
+                    locked,
+                ) {
+                    found.push(surface.clone());
+                }
+            }
+        }
+    }
+    found
+}
+
+/// Which exclusive layer surface holds the keyboard, given the ones up now
+/// (`candidates`, Overlay first, then Top) and the keyboard's `current`
+/// focus: the one that already has it, else the first. None when no
+/// exclusive surface is up, and the window focus applies.
+pub(crate) fn exclusive_holder<'a, T: PartialEq>(
+    current: Option<&T>,
+    candidates: &'a [T],
+) -> Option<&'a T> {
+    candidates.iter().find(|c| Some(*c) == current).or_else(|| candidates.first())
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{layer_keeps_keyboard, takes_exclusive_focus, takes_keyboard_on_click};
+    use super::{
+        exclusive_holder, layer_keeps_keyboard, takes_exclusive_focus, takes_keyboard_on_click,
+    };
     use atlas_layout::WindowId;
     use smithay::wayland::shell::wlr_layer::{KeyboardInteractivity, Layer};
 
@@ -284,6 +324,23 @@ mod tests {
             true,
             false
         ));
+    }
+
+    #[test]
+    fn a_launcher_holding_the_keyboard_keeps_it_through_a_layout_change() {
+        // Candidates come Overlay first, then Top; "b" holds the keyboard.
+        assert_eq!(exclusive_holder(Some(&"b"), &["a", "b"]), Some(&"b"));
+    }
+
+    #[test]
+    fn with_no_launcher_holding_it_the_first_candidate_takes_the_keyboard() {
+        assert_eq!(exclusive_holder(Some(&"window"), &["a", "b"]), Some(&"a"));
+        assert_eq!(exclusive_holder(None, &["a"]), Some(&"a"));
+    }
+
+    #[test]
+    fn with_no_exclusive_surface_up_nothing_overrides_the_window_focus() {
+        assert_eq!(exclusive_holder::<&str>(Some(&"a"), &[]), None);
     }
 
     #[test]

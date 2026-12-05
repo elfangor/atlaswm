@@ -9,6 +9,13 @@ through daily use**, not per-item checklists — so "shipped" here does not impl
 a formal acceptance pass.
 
 ## 2026-12-05
+- **Exclusive layer focus survives `sync_layout`** — `update_focus` gave the
+  keyboard to the layout's window on every sync, so a launcher (an exclusive
+  Top/Overlay layer surface) lost it until its next commit, which may never
+  come without keys. `update_focus` now keeps it on an exclusive surface that
+  is up (`exclusive_surfaces`, `exclusive_holder`: the one holding it, else
+  Overlay before Top). Nested: the launcher keeps the keyboard through a resize
+  and a new window, and the window gets it back when the launcher closes.
 - **SEC-14, SEC-15; reports published** — screencopy work is bounded (one
   waiting capture per client and output, at most 4 per frame; unit tests only,
   nested refuses capture), and atlaswm holds XWayland's abstract socket name
