@@ -6,11 +6,11 @@ weight = 40
 
 atlaswm ne lit qu'un seul fichier : `$XDG_CONFIG_HOME/atlaswm/config.kdl` (c.-à-d.
 `~/.config/atlaswm/config.kdl`). C'est du [KDL](https://kdl.dev), il est
-**rechargé à chaud** dans la seconde qui suit l'enregistrement, et une erreur
-d'analyse ne fait jamais tomber la session — la dernière configuration valide
-continue de s'exécuter et l'erreur est consignée. Votre fichier n'a besoin que des
-lignes que vous voulez changer ; tout le reste revient aux valeurs par défaut
-compilées dans le binaire.
+**rechargé à chaud** dans la seconde qui suit l'enregistrement, et une erreur ne
+fait jamais tomber la session : la dernière configuration valide continue de
+s'exécuter, et l'erreur s'affiche dans un bandeau rouge en haut de l'écran pendant
+dix secondes. Votre fichier n'a besoin que des lignes que vous voulez changer ;
+tout le reste revient aux valeurs par défaut compilées dans le binaire.
 
 Pour partir d'une base documentée :
 
@@ -26,16 +26,18 @@ atlasctl default-config > ~/.config/atlaswm/config.kdl
   il est remplacé ; un nouveau motif = il s'ajoute. Vous n'avez pas à ré-énumérer
   tous les raccourcis par défaut.
 - **Une mauvaise configuration est inerte.** Une coquille, un verbe inconnu, une
-  expression régulière cassée → l'analyse échoue, l'erreur est consignée, et la
-  configuration précédemment chargée continue de s'exécuter. La session ne tombe
-  jamais à cause d'une erreur de configuration ; corrigez le fichier et
-  enregistrez pour réappliquer (rechargement à chaud).
+  expression régulière cassée ou une disposition de clavier qui n'existe pas → le
+  rechargement échoue, l'erreur s'affiche à l'écran et dans le journal, et la
+  configuration précédemment chargée continue de s'exécuter. Corrigez le fichier
+  et enregistrez pour réappliquer. Pour vérifier un fichier sans l'appliquer,
+  lancez `atlaswm --check-config [path]`.
 
 Deux remarques sur les touches :
 
-- Les raccourcis suivent la **lettre**, pas la touche physique : `Mod+q` sur azerty
-  est la touche qui *tape* `q`. Verr. Maj et Verr. Num n'affectent jamais les
-  raccourcis.
+- Les raccourcis correspondent à la **touche physique** qui porte le symbole :
+  `Mod+1` est la touche qui porte le 1, même en azerty, et `Mod+q` est la touche
+  qui tape `q` dans votre disposition. Verr. Maj et Verr. Num n'affectent jamais
+  les raccourcis.
 - `input { xkb-layout "fr" }` est la façon dont azerty fonctionne sans les
   variables d'environnement `XKB_DEFAULT_*`.
 
@@ -47,21 +49,23 @@ pour en prendre les valeurs par défaut.
 | Bloc | Ce qu'il contrôle |
 |---|---|
 | `mod "auto"` | Le modificateur que tous les raccourcis référencent. `auto` = Alt en imbriqué, Super sur une vraie session. À redéfinir avec `alt` ou `super`. |
-| `input { … }` | Disposition / variante / options XKB, et `repeat-delay` / `repeat-rate` des touches. |
+| `input { … }` | Disposition / variante / options XKB, `repeat-delay` / `repeat-rate` des touches, et réglages `mouse { }` / `touchpad { }`. Voir [Périphériques d'entrée](@/docs/input.fr.md). |
 | `pan-step 200` | Pixels déplacés par action de panoramique. |
 | `gaps 0` | Espacement (px) entre les fenêtres tuilées. `0` = sans espace. |
 | `zoom-steps 1.0 0.5` | L'échelle de zoom : facteurs décroissants dans `(0, 1]`. Le « fit-plane » (ajustement au plan) est toujours ajouté comme dernier échelon. |
 | `resize { step-px step-share }` | Pas de redimensionnement au clavier : pixels pour les cibles absolues, une fraction de part pour les cibles pondérées. |
 | `animations { enable duration-ms curve }` | Lissage du panoramique/zoom/déplacement de fenêtre. `enable #false` (ou `duration-ms 0`) = instantané. |
+| `gestures { … }` | Nombre de doigts des gestes du pavé tactile pour le panoramique, le changement de plan et le zoom. Voir [Périphériques d'entrée](@/docs/input.fr.md#gestes-du-pave-tactile). |
+| `layout { min-size }` | La plus petite largeur de colonne / hauteur de rangée (px) qu'un redimensionnement laissera. |
 | `debug { trace #false }` | Quand activé, ajoute chaque action et sa cible résolue à `~/.local/state/atlaswm/trace.log`. |
-| `appearance { … }` | Couleurs des bandes d'onglets, largeur/couleurs des bordures de fenêtre, le surlignage de la cible de redimensionnement, et la police/taille/couleurs/touches des étiquettes de saut vers une fenêtre. |
-| `binds { … }` | La table des raccourcis — `"<pattern>" "<action>"` par ligne. Voir [Raccourcis clavier](@/docs/keybindings.md). |
-| `submaps { … }` | Tables de raccourcis modales (resize / planes / pan / les vôtres). Voir [Raccourcis clavier](@/docs/keybindings.md#submaps). |
-| `rules { … }` | Règles de fenêtre : correspondance par app-id/titre (regex), redéfinition du plan cible / des étiquettes / du flottant / de la taille / de l'ouverture en onglet. Voir [Concepts](@/docs/concepts.md#window-rules). |
-| `anchors { … }` | Signets de vue nommés, ensemencés sur le plan 1. Voir [Concepts](@/docs/concepts.md#anchors). |
+| `appearance { … }` | Couleurs des bandes d'onglets, largeur/couleurs des bordures de fenêtre, le surlignage de la cible de redimensionnement, et la police/taille/couleurs/touches des badges de saut vers une fenêtre. Voir [Apparence et animations](@/docs/appearance.fr.md). |
+| `binds { … }` | La table des raccourcis — `"<pattern>" "<action>"` par ligne. Voir [Raccourcis clavier](@/docs/keybindings.fr.md). |
+| `submaps { … }` | Tables de raccourcis modales (resize / planes / pan / les vôtres). Voir [Raccourcis clavier](@/docs/keybindings.fr.md#sous-modes). |
+| `rules { … }` | Règles de fenêtre : correspondance par app-id/titre (regex), redéfinition du plan cible / des étiquettes / du flottant / de la taille / de l'ouverture en onglet. Voir [Concepts](@/docs/concepts.fr.md#regles-de-fenetre). |
+| `anchors { … }` | Signets de vue nommés, ensemencés sur le plan 1. Voir [Concepts](@/docs/concepts.fr.md#ancres). |
 | `spawn-at-startup "cmd" "args"…` | Lancer un programme une fois au démarrage de la session (une barre, un fond d'écran, …). Répétable ; non relancé au rechargement à chaud. |
-| `outputs { … }` | Placer les moniteurs dans l'espace écran combiné par nom de connecteur, et éventuellement définir le plan de départ de chacun. |
-| `idle { timeout command }` | Verrouillage automatique intégré : après `timeout` secondes d'inactivité, exécute `command` (votre verrouilleur). Désactivé par défaut. |
+| `outputs { … }` | Placer les moniteurs par nom de connecteur, et définir pour chacun son plan de départ, sa rotation, son échelle, son mode d'affichage et sa fréquence de rafraîchissement variable. Voir [Plusieurs moniteurs](@/docs/multi-monitor.fr.md). |
+| `idle { timeout command }` | Verrouillage automatique intégré : après `timeout` secondes d'inactivité, exécute `command` (votre verrouilleur). Désactivé par défaut. Voir [Verrouillage et session](@/docs/session.fr.md). |
 
 ## Une configuration minimale
 

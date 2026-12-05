@@ -16,7 +16,13 @@ compositor (Hyprland, sway, GNOME, …) and runs the full thing inside it:
 tiling, planes, zoom, the lot. `Mod` defaults to **Alt** while nested (the host
 owns Super), so it never fights your host's binds.
 
-With Nix flakes:
+To try it without cloning anything (Nix builds it from source the first time):
+
+```sh
+nix run github:elfangor/atlaswm
+```
+
+From a clone, with Nix flakes:
 
 ```sh
 nix develop -c cargo run -p atlaswm        # opens the nested compositor window

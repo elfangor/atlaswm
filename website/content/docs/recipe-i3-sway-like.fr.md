@@ -8,7 +8,7 @@ i3 et sway sont des tuileurs manuels : vous divisez des conteneurs
 horizontalement ou verticalement, les imbriquez, réduisez les piles en onglets,
 et paginez entre des espaces de travail numérotés. atlaswm possède toutes ces
 pièces — divisions récursives, onglets au niveau du WM, et un réservoir de
-[plans](@/docs/concepts.md#planes) que vous pilotez comme des espaces de travail
+[plans](@/docs/concepts.fr.md#plans) que vous pilotez comme des espaces de travail
 — de sorte qu'il correspond proprement à la mémoire musculaire i3, avec un plan
 infini sous chaque espace de travail au lieu d'un écran fixe.
 
@@ -99,12 +99,12 @@ binds {
 
 ## Mélangez-les
 
-Ajoutez des [règles de fenêtre](@/docs/concepts.md#window-rules) pour envoyer des
+Ajoutez des [règles de fenêtre](@/docs/concepts.fr.md#regles-de-fenetre) pour envoyer des
 applications vers un plan fixe (`plane 2` pour le navigateur) comme le fait
 l'`assign` de i3 ; utilisez
-[gather/summon](@/docs/concepts.md#scratchpads-gather-and-summon) comme un
+[gather/summon](@/docs/concepts.fr.md#ardoises-gather-et-summon) comme un
 scratchpad i3 sous stéroïdes ; ou déplacez/zoomez dans un espace de travail quand
 un plan se remplit au lieu d'en ouvrir un autre. Voyez aussi
-[façon niri](@/docs/recipe-niri-like.md),
-[façon driftwm](@/docs/recipe-driftwm-like.md) et
-[moyeu spatial](@/docs/recipe-spatial-hub.md).
+[façon niri](@/docs/recipe-niri-like.fr.md),
+[façon driftwm](@/docs/recipe-driftwm-like.fr.md) et
+[moyeu spatial](@/docs/recipe-spatial-hub.fr.md).

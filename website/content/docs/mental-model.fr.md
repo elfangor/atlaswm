@@ -92,9 +92,9 @@ rassemblent temporairement les fenêtres étiquetées, des **groupes** déconnec
 plan comme une mini-toile en direct. Ce sont les primitives que vous composez en
 votre flux de travail.
 
-À suivre : [installez atlaswm](@/docs/installation.md) et parcourez le
-[premier lancement](@/docs/first-run.md). Le modèle plus profond — plans,
+À suivre : [installez atlaswm](@/docs/installation.fr.md) et parcourez le
+[premier lancement](@/docs/first-run.fr.md). Le modèle plus profond — plans,
 étiquettes, ardoises, ancres, marques, groupes — vit dans
-[Concepts](@/docs/concepts.md), et les
-[recettes de flux de travail](@/docs/recipe-niri-like.md) composent ces
+[Concepts](@/docs/concepts.fr.md), et les
+[recettes de flux de travail](@/docs/recipe-niri-like.fr.md) composent ces
 primitives en configs prêtes à l'emploi.

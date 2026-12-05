@@ -96,10 +96,37 @@ pass is meant to be consolidation, not archaeology).
 
 ## Commit conventions
 
-- Default branch is **`master`** (never `main`). The remote is a private repo.
+- Default branch is **`master`** (never `main`). The remote is
+  `github.com/elfangor/atlaswm`.
 - Commit early and often; keep the tree green at every commit.
 - Don't introduce silent behavior changes in "groundwork" commits without
   calling them out.
+
+## Changelog and releases
+
+atlaswm follows [Semantic Versioning](https://semver.org/). Until 1.0, a change
+that breaks existing configs (a renamed action, a changed config node) goes in
+a minor release (0.x.0); everything else goes in a patch release (0.x.y).
+
+Every user-visible change adds a line under `## [Unreleased]` in
+`CHANGELOG.md`, in the same branch as the change. Write it for users: what they
+can now do, or what changed for them, with no commit hashes or review IDs.
+`docs/history.md` keeps the detailed development log.
+
+To release version X.Y.Z:
+
+1. In `CHANGELOG.md`, rename `## [Unreleased]` to `## [X.Y.Z] - <date>`, add a
+   fresh empty `## [Unreleased]` above it, and update the links at the bottom.
+2. Copy everything from the first `## [` heading into the three
+   `website/content/docs/changelog*.md` pages, after their marker line. The
+   `website_changelog_mirrors_changelog_md` test fails until they match.
+3. Set `version` under `[workspace.package]` in `Cargo.toml` (the flake reads
+   it from there), then run `nix develop -c cargo check` to update
+   `Cargo.lock`.
+4. Commit as `release: vX.Y.Z`, tag it with `git tag -a vX.Y.Z -m "atlaswm X.Y.Z"`,
+   and push the branch and the tag.
+5. Create the GitHub release from the tag, with the changelog entry as notes,
+   and redeploy the website (see `website/README.md`).
 
 ## Code style
 

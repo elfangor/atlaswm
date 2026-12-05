@@ -90,11 +90,11 @@ que puedes mover y etiquetar como una unidad), **anclas** (marcadores de vista c
 nombre), y una **vista general** global que muestra cada plano como un mini-lienzo
 en vivo. Estas son las primitivas que compones en tu flujo de trabajo.
 
-Siguiente: [instala atlaswm](@/docs/installation.md) y recorre la
-[primera ejecución](@/docs/first-run.md). El modelo más profundo — planos,
+Siguiente: [instala atlaswm](@/docs/installation.es.md) y recorre la
+[primera ejecución](@/docs/first-run.es.md). El modelo más profundo — planos,
 etiquetas, blocs ocultos, anclas, marcas, grupos — vive en
-[Conceptos](@/docs/concepts.md), y las
-[recetas de flujo de trabajo](@/docs/recipe-niri-like.md) componen estas
+[Conceptos](@/docs/concepts.es.md), y las
+[recetas de flujo de trabajo](@/docs/recipe-niri-like.es.md) componen estas
 primitivas en configuraciones listas para usar.
 </content>
 </invoke>

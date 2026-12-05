@@ -30,6 +30,9 @@ mod text;
 mod trace;
 mod winit;
 
+#[cfg(test)]
+mod docs_tests;
+
 use smithay::reexports::{calloop::EventLoop, wayland_server::Display};
 pub use state::AtlasState;
 
@@ -140,6 +143,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // and exit 0/1 without starting a compositor (FUNC-02). Default path is the
     // live config. Handy from an editor hook, or before relogging in.
     let args: Vec<String> = std::env::args().collect();
+    // `atlaswm --version`: the release, and the commit it was built from.
+    if args.iter().any(|a| a == "--version" || a == "-V") {
+        println!("atlaswm {} ({GIT_REV})", env!("CARGO_PKG_VERSION"));
+        return Ok(());
+    }
     if let Some(i) = args.iter().position(|a| a == "--check-config") {
         let path =
             args.get(i + 1).map(std::path::PathBuf::from).unwrap_or_else(config::Config::path);

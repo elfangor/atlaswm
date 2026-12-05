@@ -94,7 +94,7 @@ atlasctl subscribe              # stream events, one JSON object per line
 ### `action`
 
 Takes the same vocabulary as config binds — **anything bindable is invocable**.
-`atlasctl action tag-toggle:work`, `atlasctl action plane-switch:3`, `atlasctl
+`atlasctl action window-tag-toggle:work`, `atlasctl action plane-switch:3`, `atlasctl
 action overview-toggle`, etc. This is how you script the compositor or wire it to
 external tools.
 

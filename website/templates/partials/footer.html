@@ -1,8 +1,10 @@
 {%- set lang = lang | default(value="en") -%}
 {%- if lang == config.default_language -%}
   {%- set docs_url = get_url(path="@/docs/_index.md") -%}
+  {%- set changelog_url = get_url(path="@/docs/changelog.md") -%}
 {%- else -%}
   {%- set docs_url = get_url(path="@/docs/_index.md", lang=lang) -%}
+  {%- set changelog_url = get_url(path="@/docs/changelog.md", lang=lang) -%}
 {%- endif -%}
 <footer class="footer">
   <div class="wrap footer__inner">
@@ -10,6 +12,7 @@
     <span>{{ trans(key="footer_tagline", lang=lang) }}</span>
     <span class="footer__links">
       <a href="{{ docs_url }}">{{ trans(key="footer_docs", lang=lang) }}</a>
+      <a href="{{ changelog_url }}">{{ trans(key="footer_changelog", lang=lang) }}</a>
       <a href="{{ config.extra.github_url }}">{{ trans(key="footer_github", lang=lang) }}</a>
       <a href="{{ config.extra.github_url }}/blob/master/LICENSE">{{ trans(key="footer_license", lang=lang) }}</a>
     </span>

@@ -4,7 +4,7 @@ description = "Planos, etiquetas, blocs gather/summon, la vista general, anclas,
 weight = 60
 +++
 
-El [modelo mental](@/docs/mental-model.md) cubre un solo plano: filas, columnas,
+El [modelo mental](@/docs/mental-model.es.md) cubre un solo plano: filas, columnas,
 celdas, divisiones, pestañas, flotantes. Esta página es todo lo que construyes
 *encima* de eso — las primitivas que convierten a atlaswm de un tilador en una
 caja de herramientas. Ninguna de estas es un modo en el que quedas atrapado; se
@@ -113,8 +113,8 @@ normales están inertes; solo actúan las salidas (Escape, acercar el zoom, o
 de un plano a la celda de otro plano** para moverla allí — la celda de destino se
 resalta mientras arrastras; un clic simple sigue saltando.
 
-No hay atajo por defecto: alejar el zoom más allá del ajuste al plano es el camino
-descubrible.
+`Mod+o` la alterna, y alejar el zoom más allá del ajuste al plano también lleva a
+ella.
 
 ## Anclas
 
@@ -143,7 +143,7 @@ binds {
 ```
 
 Esta es la columna vertebral de un [flujo de trabajo
-hub-and-satellite](@/docs/recipe-spatial-hub.md): esparce conjuntos de trabajo por
+hub-and-satellite](@/docs/recipe-spatial-hub.es.md): esparce conjuntos de trabajo por
 un gran plano y salta entre ellos por nombre.
 
 ## Marcas
@@ -207,7 +207,7 @@ contenedor enfocado como pestaña). Una regex inválida es un error de configura
 en vivo. Las reglas también emparejan ventanas de XWayland (X11), por su WM_CLASS /
 título.
 
-> **Aún no:** el autoetiquetado son los verbos manuales `tag-*` más estas reglas;
+> **Aún no:** el autoetiquetado son los verbos manuales `window-tag-*` más estas reglas;
 > todavía no hay un "abre siempre en el ancla Y" por app (spawn-at-anchor está
 > aplazado). Usa una regla `plane <n>` más un atajo `anchor-jump` para el
 > equivalente más cercano por ahora.
@@ -257,5 +257,5 @@ submaps {
 ## A dónde ir después
 
 Estas primitivas son deliberadamente pequeñas para que puedas combinarlas. Las
-[recetas de flujo de trabajo](@/docs/recipe-niri-like.md) muestran cuatro maneras
+[recetas de flujo de trabajo](@/docs/recipe-niri-like.es.md) muestran cuatro maneras
 de hacer exactamente eso, cada una con una configuración lista para copiar y pegar.

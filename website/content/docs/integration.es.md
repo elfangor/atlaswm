@@ -100,7 +100,7 @@ atlasctl subscribe              # transmite eventos, un objeto JSON por línea
 ### `action`
 
 Toma el mismo vocabulario que los atajos de la configuración — **cualquier cosa
-asignable es invocable**. `atlasctl action tag-toggle:work`, `atlasctl action
+asignable es invocable**. `atlasctl action window-tag-toggle:work`, `atlasctl action
 plane-switch:3`, `atlasctl action overview-toggle`, etc. Así es como scriptas el
 compositor o lo conectas a herramientas externas.
 

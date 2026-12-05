@@ -9,6 +9,16 @@ through daily use**, not per-item checklists — so "shipped" here does not impl
 a formal acceptance pass.
 
 ## 2026-12-05
+- **0.1.0 and the public release** — versioning starts: `CHANGELOG.md` (Keep a
+  Changelog, semver), a website Changelog page kept identical by a test,
+  `atlaswm --version`, the flake reading the version from `Cargo.toml`, and
+  the release steps in `CONTRIBUTING.md`. A pre-publication audit found no
+  secrets in the history; the server details left the website README, and
+  the web fonts got their OFL texts. Website: a feature overview and five
+  feature pages (multi-monitor, input, appearance, apps and games, session)
+  in en/fr/es; French and Spanish links stay in their language; stale pages
+  and the landing snippets fixed, and `website_config_snippets_parse` keeps
+  every config example on the site loadable. Branch `chore/public-release`.
 - **Code-quality pass (TECH-20)** — unused xdg-activation tokens are pruned;
   one tested lock/inhibitor escape filter; doc comments back on their items;
   five small consolidations (plane args, keymap compile, view glide capture,

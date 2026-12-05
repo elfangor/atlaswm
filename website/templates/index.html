@@ -58,12 +58,12 @@
         <h3 class="recipe__name"><span>{{ trans(key="wf_niri_name", lang=lang) }}</span> <span class="tag">niri</span></h3>
         <p class="recipe__one">{{ trans(key="wf_niri_one", lang=lang) }}</p>
         <p class="recipe__uses">{{ trans(key="wf_uses", lang=lang) }}: <span class="mono">planes · columns · pan-x</span></p>
-        <pre><code><span class="tok-c"># One row, scroll columns along X.</span>
+        <pre data-lang="kdl"><code><span class="tok-c">// One row, scroll columns along X.</span>
 <span class="tok-k">mod</span> <span class="tok-s">&quot;super&quot;</span>
 <span class="tok-k">binds</span> {
-  <span class="tok-s">&quot;Mod+h&quot;</span> <span class="tok-s">&quot;focus-left&quot;</span>
-  <span class="tok-s">&quot;Mod+l&quot;</span> <span class="tok-s">&quot;focus-right&quot;</span>
-  <span class="tok-s">&quot;Mod+Shift+h&quot;</span> <span class="tok-s">&quot;move-left&quot;</span>
+  <span class="tok-s">&quot;Mod+h&quot;</span> <span class="tok-s">&quot;window-focus:left&quot;</span>
+  <span class="tok-s">&quot;Mod+l&quot;</span> <span class="tok-s">&quot;window-focus:right&quot;</span>
+  <span class="tok-s">&quot;Mod+Shift+h&quot;</span> <span class="tok-s">&quot;window-move:left&quot;</span>
 }</code></pre>
         <div class="recipe__media">
           <figure class="viewport-frame" style="margin:0">
@@ -80,11 +80,11 @@
         <h3 class="recipe__name"><span>{{ trans(key="wf_drift_name", lang=lang) }}</span> <span class="tag">driftwm</span></h3>
         <p class="recipe__one">{{ trans(key="wf_drift_one", lang=lang) }}</p>
         <p class="recipe__uses">{{ trans(key="wf_uses", lang=lang) }}: <span class="mono">groups · overview · zoom</span></p>
-        <pre><code><span class="tok-c"># Disconnected clusters; zoom out to roam.</span>
+        <pre data-lang="kdl"><code><span class="tok-c">// Disconnected clusters; zoom out to roam.</span>
 <span class="tok-k">binds</span> {
-  <span class="tok-s">&quot;Mod+n&quot;</span> <span class="tok-s">&quot;spawn-new-group&quot;</span>
+  <span class="tok-s">&quot;Mod+n&quot;</span> <span class="tok-s">&quot;terminal-spawn:group&quot;</span>
   <span class="tok-s">&quot;Mod+Tab&quot;</span> <span class="tok-s">&quot;group-next&quot;</span>
-  <span class="tok-s">&quot;Mod+z&quot;</span> <span class="tok-s">&quot;zoom-out&quot;</span>
+  <span class="tok-s">&quot;Mod+z&quot;</span> <span class="tok-s">&quot;view-zoom:out&quot;</span>
   <span class="tok-s">&quot;Mod+o&quot;</span> <span class="tok-s">&quot;overview-toggle&quot;</span>
 }</code></pre>
         <div class="recipe__media">
@@ -102,12 +102,12 @@
         <h3 class="recipe__name"><span>{{ trans(key="wf_i3_name", lang=lang) }}</span> <span class="tag">i3 / sway</span></h3>
         <p class="recipe__one">{{ trans(key="wf_i3_one", lang=lang) }}</p>
         <p class="recipe__uses">{{ trans(key="wf_uses", lang=lang) }}: <span class="mono">planes · splits · tabs</span></p>
-        <pre><code><span class="tok-c"># Planes as workspaces, splits + tabs.</span>
+        <pre data-lang="kdl"><code><span class="tok-c">// Planes as workspaces, splits + tabs.</span>
 <span class="tok-k">binds</span> {
   <span class="tok-s">&quot;Mod+1&quot;</span> <span class="tok-s">&quot;plane-switch:1&quot;</span>
   <span class="tok-s">&quot;Mod+2&quot;</span> <span class="tok-s">&quot;plane-switch:2&quot;</span>
-  <span class="tok-s">&quot;Mod+v&quot;</span> <span class="tok-s">&quot;spawn-split-v&quot;</span>
-  <span class="tok-s">&quot;Mod+t&quot;</span> <span class="tok-s">&quot;toggle-tabs&quot;</span>
+  <span class="tok-s">&quot;Mod+v&quot;</span> <span class="tok-s">&quot;terminal-spawn:split-v&quot;</span>
+  <span class="tok-s">&quot;Mod+t&quot;</span> <span class="tok-s">&quot;tabs-toggle&quot;</span>
 }</code></pre>
         <div class="recipe__media">
           <figure class="viewport-frame" style="margin:0">
@@ -124,7 +124,7 @@
         <h3 class="recipe__name"><span>{{ trans(key="wf_hub_name", lang=lang) }}</span> <span class="tag">spatial</span></h3>
         <p class="recipe__one">{{ trans(key="wf_hub_one", lang=lang) }}</p>
         <p class="recipe__uses">{{ trans(key="wf_uses", lang=lang) }}: <span class="mono">anchors · marks · planes</span></p>
-        <pre><code><span class="tok-c"># A hub with satellites; jump by anchor.</span>
+        <pre data-lang="kdl"><code><span class="tok-c">// A hub with satellites; jump by anchor.</span>
 <span class="tok-k">anchors</span> {
   <span class="tok-s">&quot;hub&quot;</span>  x=<span class="tok-n">0</span>    y=<span class="tok-n">0</span>
   <span class="tok-s">&quot;mail&quot;</span> x=<span class="tok-n">4000</span> y=<span class="tok-n">0</span>
@@ -150,11 +150,11 @@
   <div class="wrap">
     <h2 class="reveal">{{ trans(key="feat_title", lang=lang) }}</h2>
     <p class="section__sub reveal">{{ trans(key="feat_sub", lang=lang) }}</p>
-    <div class="grid">
-      {% set feat_icons = ["tiling", "zoom", "planes", "anim", "bars", "games", "share", "config"] %}
-      {% set feat_titles = ["feat_tiling_t", "feat_zoom_t", "feat_planes_t", "feat_anim_t", "feat_bars_t", "feat_games_t", "feat_share_t", "feat_config_t"] %}
-      {% set feat_descs = ["feat_tiling_d", "feat_zoom_d", "feat_planes_d", "feat_anim_d", "feat_bars_d", "feat_games_d", "feat_share_d", "feat_config_d"] %}
-      {% for i in range(end=8) %}
+    <div class="grid grid--3">
+      {% set feat_icons = ["tiling", "zoom", "planes", "monitors", "anim", "bars", "games", "share", "config"] %}
+      {% set feat_titles = ["feat_tiling_t", "feat_zoom_t", "feat_planes_t", "feat_monitors_t", "feat_anim_t", "feat_bars_t", "feat_games_t", "feat_share_t", "feat_config_t"] %}
+      {% set feat_descs = ["feat_tiling_d", "feat_zoom_d", "feat_planes_d", "feat_monitors_d", "feat_anim_d", "feat_bars_d", "feat_games_d", "feat_share_d", "feat_config_d"] %}
+      {% for i in range(end=feat_icons | length) %}
       <div class="card reveal">
         <span class="card__ic">{{ icons::icon(name=feat_icons[i]) }}</span>
         <h3>{{ trans(key=feat_titles[i], lang=lang) }}</h3>
@@ -195,16 +195,15 @@
 
     <div class="start__block reveal">
       <p class="start__label">{{ trans(key="start_nested_label", lang=lang) }}</p>
-      <pre><code><span class="tok-k">nix</span> develop  <span class="tok-c"># enter the dev shell (Rust + Smithay deps)</span>
-<span class="tok-k">cargo</span> run</code></pre>
+      <pre><code><span class="tok-k">nix</span> run github:elfangor/atlaswm</code></pre>
     </div>
 
     <div class="start__block reveal">
       <p class="start__label">{{ trans(key="start_config_label", lang=lang) }}</p>
-      <pre><code><span class="tok-c"># {{ trans(key="start_session_label", lang=lang) }}</span>
+      <pre data-lang="kdl"><code><span class="tok-c">// {{ trans(key="start_session_label", lang=lang) }}</span>
 <span class="tok-k">mod</span> <span class="tok-s">"super"</span>
 <span class="tok-k">gaps</span> <span class="tok-n">8</span>
-animations { <span class="tok-k">enable</span> #true  <span class="tok-k">duration-ms</span> <span class="tok-n">150</span> }</code></pre>
+animations { <span class="tok-k">enable</span> #true; <span class="tok-k">duration-ms</span> <span class="tok-n">150</span> }</code></pre>
     </div>
 
     <div class="hero__cta" style="margin-top:24px">

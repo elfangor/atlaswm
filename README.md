@@ -7,6 +7,9 @@ unbounded canvas, and your monitor is a viewport you **pan** across it — in bo
 X and Y. In the same spirit as [niri](https://github.com/niri-wm/niri)'s
 scrollable strip, but in two dimensions.
 
+Website and documentation: **[atlaswm.elfangor.fr](https://atlaswm.elfangor.fr)**.
+What changed in each release: [CHANGELOG.md](CHANGELOG.md).
+
 ## Status
 
 Runs **nested** in a window under your existing compositor (the everyday
@@ -511,6 +514,10 @@ To just build it: `nix build .#atlaswm` → `./result/bin/atlaswm`.
 
 ## Documentation
 
+- **[atlaswm.elfangor.fr](https://atlaswm.elfangor.fr)** — the website: a feature
+  tour, installation, configuration, workflow recipes, in English, French and
+  Spanish.
+- [Changelog](CHANGELOG.md) — what changed in each release.
 - [The mental model](docs/mental-model.md) — plane, viewport, rows/columns/
   cells, splits/tabs, floats, planes, tags/gather/summon/overview, anchors.
 - [Architecture](docs/architecture.md) — the crate boundary, `sync_layout` as
@@ -520,7 +527,7 @@ To just build it: `nix build .#atlaswm` → `./result/bin/atlaswm`.
   default, reproduced from `DEFAULT_CONFIG` (a test keeps it from drifting).
 - [Contributing](CONTRIBUTING.md) — dev environment, the test gate, and the
   testing strategy (TDD in the pure crates, manual acceptance for the shell).
-- [Shipped history](docs/history.md) — condensed changelog of milestones and
+- [Development history](docs/history.md) — the detailed log of milestones and
   features, each pointing at its design spec/plan.
 - Design specs and implementation plans: [`docs/superpowers/`](docs/superpowers/).
 

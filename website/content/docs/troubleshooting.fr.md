@@ -94,6 +94,16 @@ d'être sur une session fraîchement reconstruite (un compositor encore en cours
 d'avant une reconstruction est le coupable habituel ; reconnectez-vous, ou
 redémarrez si la reconnexion ne le tue pas).
 
+**Si le portail ne démarre pas du tout**, vérifiez que la cible de session est
+active : `systemctl --user status atlaswm-session.target`. Les versions récentes
+de xdg-desktop-portal ne démarrent qu'au sein d'un `graphical-session.target`
+actif, qu'atlaswm active via `atlaswm-session.target`. L'unité est livrée avec le
+paquet atlaswm : celui-ci doit donc être installé là où systemd la trouve. Sur
+NixOS, ajoutez le paquet à `environment.systemPackages` (voir
+[Installation](@/docs/installation.fr.md)). Après une mise à jour d'atlaswm,
+redémarrez plutôt que de vous déconnecter et reconnecter : greetd continue de
+lancer l'ancienne version jusqu'à un redémarrage.
+
 **Deux moniteurs.** La capture plein moniteur fonctionne ; le sélecteur du portail
 (un sélecteur `slurp`/dmenu via xdpw) choisit quel moniteur.
 
@@ -118,13 +128,23 @@ configuration.)
 
 ## Un changement de configuration ne s'est pas appliqué
 
-La configuration est rechargée à chaud dans la seconde qui suit l'enregistrement —
-*si elle s'analyse*. Une coquille, un verbe inconnu ou une regex cassée fait échouer
-tout le rechargement, l'erreur est consignée, et la **configuration précédente
-continue de s'exécuter**. Donc si un changement semble ignoré, consultez
-`session.log` (ou exécutez `atlasctl default-config` pour confirmer la syntaxe
-exacte) — vous avez probablement une erreur d'analyse qui maintient en vie la
-dernière configuration valide. Corrigez et enregistrez pour réappliquer.
+La configuration est rechargée à chaud dans la seconde qui suit l'enregistrement,
+*si elle s'analyse*. Une coquille, un verbe inconnu, une regex cassée ou une
+disposition de clavier qui n'existe pas fait échouer tout le rechargement :
+l'erreur s'affiche pendant dix secondes dans un bandeau rouge en haut de l'écran
+et part dans `session.log`, et la **configuration précédente continue de
+s'exécuter**. Corrigez et enregistrez pour réappliquer.
+
+Pour vérifier un fichier avant qu'il ne s'applique, ou depuis un script ou un
+hook d'éditeur :
+
+```sh
+atlaswm --check-config ~/.config/atlaswm/config.kdl
+```
+
+La commande affiche `ok`, ou l'erreur, et se termine avec un code non nul en cas
+d'erreur. `atlasctl default-config` affiche la configuration par défaut complète,
+pour y copier la syntaxe exacte.
 
 ## Problèmes d'applications XWayland
 

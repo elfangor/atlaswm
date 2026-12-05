@@ -10,7 +10,7 @@ construirez. (`Mod` vaut **Alt** en imbriqué, **Super** sur une vraie session ;
 cette page écrit `Mod`.)
 
 Si le vocabulaire ci-dessous — *plan*, *colonne*, *cellule* — ne vous est pas
-encore familier, lisez d'abord le [modèle mental](@/docs/mental-model.md). Il est
+encore familier, lisez d'abord le [modèle mental](@/docs/mental-model.fr.md). Il est
 court, et il rend chaque touche évidente.
 
 ## 1. Lancer une fenêtre
@@ -76,7 +76,7 @@ fixe, donc ce que vous regardiez reste en place.
 
 Un cran au-delà de fit-plane ouvre l'**aperçu global** — chaque plan du réservoir
 comme mini-toile en direct. Plus de détails dans
-[Concepts](@/docs/concepts.md#overview).
+[Concepts](@/docs/concepts.fr.md#apercu).
 
 ## 6. Le reste de l'essentiel
 
@@ -95,12 +95,12 @@ de tuiles (ou le coin d'un flottant) avec `Mod`+clic droit.
 
 ## Où aller ensuite
 
-- **[Raccourcis](@/docs/keybindings.md)** — la table complète par défaut, comment
+- **[Raccourcis](@/docs/keybindings.fr.md)** — la table complète par défaut, comment
   réassigner, et les sous-modes de redimensionnement / plans.
-- **[Configuration](@/docs/configuration.md)** — la config KDL rechargée à chaud :
+- **[Configuration](@/docs/configuration.fr.md)** — la config KDL rechargée à chaud :
   où elle vit et ce que fait chaque bloc.
-- **[Concepts](@/docs/concepts.md)** — plans, étiquettes, ardoises, ancres,
+- **[Concepts](@/docs/concepts.fr.md)** — plans, étiquettes, ardoises, ancres,
   marques, groupes : le modèle plus profond que vous composez en flux de travail.
-- **[Recettes de flux de travail](@/docs/recipe-niri-like.md)** — des configs à
+- **[Recettes de flux de travail](@/docs/recipe-niri-like.fr.md)** — des configs à
   copier-coller qui façonnent atlaswm en une configuration façon niri, driftwm,
   i3/sway ou spatiale.

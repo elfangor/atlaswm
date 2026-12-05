@@ -103,7 +103,7 @@ real plane. While it's open the normal binds are inert; only the exits act
 one plane's cell to another plane's cell** to move it there — the drop-target
 cell highlights as you drag; a plain click still jumps.
 
-There's no default bind: zooming out past fit-plane is the discoverable path.
+`Mod+o` toggles it, and zooming out past fit-plane gets there too.
 
 ## Anchors
 
@@ -193,7 +193,7 @@ tab). A bad regex is a config error — the last-good config keeps running, and 
 fix it via live reload. Rules match XWayland (X11) windows too, by their
 WM_CLASS / title.
 
-> **Not yet:** auto-tagging is the manual `tag-*` verbs plus these rules; there's
+> **Not yet:** auto-tagging is the manual `window-tag-*` verbs plus these rules; there's
 > no per-app "always open at anchor Y" yet (spawn-at-anchor is deferred). Use a
 > `plane <n>` rule plus an `anchor-jump` bind for the closest equivalent today.
 

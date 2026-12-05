@@ -45,7 +45,7 @@ la caméra. Les verbes structurels plus rares sont dans des sous-modes ; dans l'
 | `Mod+semicolon` / `Mod+comma` | plan suivant / précédent |
 | `Mod+Tab` | fenêtres récentes : la lettre affichée y saute |
 | `Mod+n` / `Mod+Shift+n` | onglet suivant / précédent |
-| `Mod+o` | vue d'ensemble (tous les plans) |
+| `Mod+o` | aperçu (tous les plans) |
 | `Mod+m` / `Mod+Shift+m` | poser / rejoindre une marque (la touche suivante la nomme ; Shift+lettre = globale) |
 | `Mod+F1` | aide-mémoire de tous les raccourcis |
 | `Mod+Shift+h/j/k/l` | déplacer la fenêtre (crée une nouvelle rangée au bord haut/bas) |
@@ -89,7 +89,7 @@ La chaîne d'action est le même vocabulaire qu'accepte `atlasctl action` — to
 qui est assignable à un raccourci est aussi invocable depuis un script. Les actions
 qui prennent un argument utilisent un deux-points : `spawn:<cmd>`,
 `window-tag-toggle:<name>`, `plane-switch:<n>`, `column-width-set:<ratio>`, `mark-jump:<name>`.
-Voir [Configuration](@/docs/configuration.md) et la référence de configuration pour
+Voir [Configuration](@/docs/configuration.fr.md) et la référence de configuration pour
 la liste complète.
 
 ## Sous-modes
@@ -105,7 +105,7 @@ Essayez le sous-mode `pan` par défaut : `Mod+w`, puis déplacez-vous avec les
 touches simples `h/j/k/l`, `Escape` pour quitter.
 
 > Aucun indicateur à l'écran n'est fourni par le compositor, mais le module waybar
-> `atlas-submap` (voir [Intégration](@/docs/integration.md)) affiche le sous-mode
+> `atlas-submap` (voir [Intégration](@/docs/integration.fr.md)) affiche le sous-mode
 > actif pour que vous ne restiez jamais coincé dans l'un d'eux sans le savoir.
 
 ### Le sous-mode resize (`Mod+r`)

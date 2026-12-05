@@ -7,7 +7,7 @@ weight = 110
 [driftwm](https://github.com/malbiruk/driftwm) place les fenêtres sur une toile
 infinie où elles s'agrègent en **groupes** implicites — des grappes de travail
 connexe entre lesquelles vous voyagez par déplacement et zoom. atlaswm a des
-[groupes](@/docs/concepts.md#groups) de première classe : des grappes en tuiles
+[groupes](@/docs/concepts.fr.md#groupes) de première classe : des grappes en tuiles
 déconnectées sur un même plan, plus une échelle de zoom et un aperçu pour voyager
 entre elles.
 
@@ -94,11 +94,11 @@ fit-plane (toutes les grappes à la fois) et un cran de plus vers l'aperçu ;
 ## Mélangez-les
 
 Étiquetez une grappe (`group-tag-toggle:work`) et vous pouvez la
-[gather ou summon](@/docs/concepts.md#scratchpads-gather-and-summon) de
+[gather ou summon](@/docs/concepts.fr.md#ardoises-gather-et-summon) de
 n'importe où ; déplacez toute une grappe vers un plan vierge avec
 `group-to-plane:<n>` quand une toile devient encombrée ; déposez des
-[ancres](@/docs/concepts.md#anchors) sur les grappes que vous revisitez pour y
+[ancres](@/docs/concepts.fr.md#ancres) sur les grappes que vous revisitez pour y
 sauter par nom (c'est la
-[recette du moyeu spatial](@/docs/recipe-spatial-hub.md)). Voyez aussi
-[façon niri](@/docs/recipe-niri-like.md) et
-[façon i3/sway](@/docs/recipe-i3-sway-like.md).
+[recette du moyeu spatial](@/docs/recipe-spatial-hub.fr.md)). Voyez aussi
+[façon niri](@/docs/recipe-niri-like.fr.md) et
+[façon i3/sway](@/docs/recipe-i3-sway-like.fr.md).

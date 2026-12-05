@@ -88,7 +88,7 @@ La cadena de acción es el mismo vocabulario que acepta `atlasctl action` —
 cualquier cosa asignable es también invocable desde un script. Las acciones que
 toman un argumento usan dos puntos: `spawn:<cmd>`, `window-tag-toggle:<name>`,
 `plane-switch:<n>`, `column-width-set:<ratio>`, `mark-jump:<name>`. Consulta
-[Configuración](@/docs/configuration.md) y la referencia de configuración para la
+[Configuración](@/docs/configuration.es.md) y la referencia de configuración para la
 lista completa.
 
 ## Submodos
@@ -104,7 +104,7 @@ Prueba el submodo `pan` por defecto: `Mod+w`, luego panea con `h/j/k/l` sueltas,
 `Escape` para salir.
 
 > El compositor no incluye ningún indicador en pantalla, pero el módulo de waybar
-> `atlas-submap` (consulta [Integración](@/docs/integration.md)) muestra el
+> `atlas-submap` (consulta [Integración](@/docs/integration.es.md)) muestra el
 > submodo activo para que nunca te quedes atrapado en uno sin saberlo.
 
 ### El submodo resize (`Mod+r`)

@@ -90,6 +90,15 @@ ScreenCast interface probably wasn't exposed because that env wasn't set — mak
 sure you're on a freshly-rebuilt session (a stale running compositor from before
 a rebuild is the usual culprit; relogin, or reboot if relogin doesn't kill it).
 
+**If the portal doesn't start at all**, check that the session target is up:
+`systemctl --user status atlaswm-session.target`. Recent xdg-desktop-portal
+versions only start inside an active `graphical-session.target`, which atlaswm
+brings up through `atlaswm-session.target`. The unit ships with the atlaswm
+package, so it must be installed where systemd finds it. On NixOS, add the
+package to `environment.systemPackages` (see
+[Installation](@/docs/installation.md)). After updating atlaswm, reboot rather
+than logging out and in: greetd keeps starting the old build until a reboot.
+
 **Two monitors.** Full-monitor capture works; the portal picker (a `slurp`/dmenu
 chooser via xdpw) selects which monitor.
 
@@ -113,12 +122,20 @@ trade-off, not a bug to fix in the config.)
 
 ## A config change didn't apply
 
-Config is live-reloaded within a second of saving — *if it parses*. A typo, an
-unknown verb or a broken regex makes the whole reload fail, the error is logged,
-and the **previous config keeps running**. So if a change seems ignored, check
-`session.log` (or run `atlasctl default-config` to confirm exact syntax) — you've
-probably got a parse error keeping the last-good config alive. Fix and save to
-re-apply.
+Config is live-reloaded within a second of saving, *if it parses*. A typo, an
+unknown verb, a broken regex or a keyboard layout that doesn't exist makes the
+whole reload fail: the error shows for ten seconds in a red banner at the top of
+the screen and goes to `session.log`, and the **previous config keeps running**.
+Fix and save to re-apply.
+
+To check a file before it goes live, or from a script or an editor hook:
+
+```sh
+atlaswm --check-config ~/.config/atlaswm/config.kdl
+```
+
+It prints `ok`, or the error, and exits non-zero on an error. `atlasctl
+default-config` prints the full default config, to copy exact syntax from.
 
 ## XWayland app issues
 

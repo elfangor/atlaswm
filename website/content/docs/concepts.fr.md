@@ -4,7 +4,7 @@ description = "Plans, étiquettes, ardoises gather/summon, l'aperçu, ancres, ma
 weight = 60
 +++
 
-Le [modèle mental](@/docs/mental-model.md) couvre un seul plan : rangées, colonnes,
+Le [modèle mental](@/docs/mental-model.fr.md) couvre un seul plan : rangées, colonnes,
 cellules, divisions, onglets, flottants. Cette page est tout ce que vous bâtissez
 *par-dessus* — les primitives qui transforment atlaswm d'un simple tuileur en une
 boîte à outils. Aucune n'est un mode dans lequel vous êtes enfermé ; elles se
@@ -113,8 +113,7 @@ normaux sont inertes ; seules les sorties agissent (Escape, zoom, ou de nouveau
 vers la cellule d'un autre plan** pour l'y déplacer — la cellule de destination se
 surligne pendant le glissement ; un simple clic continue de sauter.
 
-Il n'y a pas de raccourci par défaut : dézoomer au-delà du fit-plane est le chemin
-de découverte.
+`Mod+o` le bascule, et dézoomer au-delà du fit-plane y mène aussi.
 
 ## Ancres
 
@@ -143,7 +142,7 @@ binds {
 ```
 
 C'est la colonne vertébrale d'un [flux de travail en moyeu et
-satellites](@/docs/recipe-spatial-hub.md) : dispersez des ensembles de travail sur
+satellites](@/docs/recipe-spatial-hub.fr.md) : dispersez des ensembles de travail sur
 un grand plan et sautez de l'un à l'autre par leur nom.
 
 ## Marques
@@ -209,7 +208,7 @@ configuration — la dernière configuration valide continue de s'exécuter, et 
 corrigez par rechargement à chaud. Les règles correspondent aussi aux fenêtres
 XWayland (X11), par leur WM_CLASS / titre.
 
-> **Pas encore :** l'étiquetage automatique se fait via les verbes manuels `tag-*`
+> **Pas encore :** l'étiquetage automatique se fait via les verbes manuels `window-tag-*`
 > plus ces règles ; il n'y a pas encore de « toujours ouvrir à l'ancre Y » par
 > application (le spawn-at-anchor est reporté). Utilisez une règle `plane <n>` plus
 > un raccourci `anchor-jump` pour l'équivalent le plus proche aujourd'hui.
@@ -259,5 +258,5 @@ submaps {
 ## Et ensuite
 
 Ces primitives sont délibérément petites pour que vous puissiez les combiner. Les
-[recettes de flux de travail](@/docs/recipe-niri-like.md) montrent quatre façons de
+[recettes de flux de travail](@/docs/recipe-niri-like.fr.md) montrent quatre façons de
 faire exactement cela, chacune avec une configuration prête à copier-coller.
