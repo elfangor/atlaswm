@@ -123,6 +123,11 @@ second-row move/eject** (`move` slides the row as a unit, `eject` pops a window
 into its own row).
 
 Open / watch:
+- **Screen-share regression fix (2026-12-05), awaiting rebuild + relogin.**
+  xdg-desktop-portal now requires `graphical-session.target`, so atlaswm
+  starts and stops a shipped `atlaswm-session.target`. This needs the package
+  in `environment.systemPackages`. To check: `systemctl --user is-active
+  xdg-desktop-portal` after login, and a real share.
 - **2026-12-04 improvement reviews** (owner-triaged):
   `docs/reviews/2026-12-04-{technical,functional}-review.md`. Plane mirroring
   across monitors is **intentional**. TECH-01 (the `nix flake check` gate) is

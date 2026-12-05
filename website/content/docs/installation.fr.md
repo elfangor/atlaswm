@@ -74,6 +74,12 @@ inputs.atlaswm.url = "github:elfangor/atlaswm";
 services.displayManager.sessionPackages = [
   inputs.atlaswm.packages.${pkgs.system}.default
 ];
+# nécessaire aussi : met atlasctl dans le PATH et ajoute l'unité
+# atlaswm-session.target du paquet au chemin des unités utilisateur. Sans
+# elle, xdg-desktop-portal ne démarre pas et le partage d'écran échoue.
+environment.systemPackages = [
+  inputs.atlaswm.packages.${pkgs.system}.default
+];
 ```
 
 Reconstruisez, puis choisissez **atlaswm** à votre greeter. Pour juste construire

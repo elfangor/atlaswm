@@ -88,6 +88,8 @@ Native build needs two extra apt packages on a default dev box — `libdrm-dev` 
 env -u IN_NIX_SHELL PATH=/usr/bin:/bin cargo build --release   # NOT `nix develop`
 sudo install -m755 target/release/atlaswm /usr/local/bin/atlaswm
 sudo install -m755 contrib/session/start-atlaswm-debian /usr/local/bin/start-atlaswm-debian
+# lets xdg-desktop-portal (screen-sharing) start; atlaswm starts it at login
+sudo install -Dm644 systemd/atlaswm-session.target /usr/local/lib/systemd/user/atlaswm-session.target
 ```
 
 (If `target/` holds a stale nix build, `cargo clean` first — mixing toolchains gives

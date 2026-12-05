@@ -1,0 +1,11 @@
+# Started by atlaswm at login, stopped at exit. It pulls in
+# graphical-session.target (which refuses a manual start), and units that
+# require a graphical session — notably xdg-desktop-portal, so screen-sharing —
+# won't start without it. Installed to share/systemd/user by the flake package.
+[Unit]
+Description=atlaswm compositor session
+Documentation=https://github.com/elfangor/atlaswm
+BindsTo=graphical-session.target
+Wants=graphical-session-pre.target
+After=graphical-session-pre.target
+PropagatesStopTo=graphical-session.target

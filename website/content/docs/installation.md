@@ -69,6 +69,12 @@ inputs.atlaswm.url = "github:elfangor/atlaswm";
 services.displayManager.sessionPackages = [
   inputs.atlaswm.packages.${pkgs.system}.default
 ];
+# also needed: puts atlasctl on PATH and links the package's
+# atlaswm-session.target into the user unit path. Without that unit,
+# xdg-desktop-portal won't start, and screen-sharing fails.
+environment.systemPackages = [
+  inputs.atlaswm.packages.${pkgs.system}.default
+];
 ```
 
 Rebuild, then pick **atlaswm** at your greeter. To just build the binary without

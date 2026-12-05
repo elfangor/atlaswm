@@ -59,6 +59,8 @@
           postInstall = ''
             install -Dm644 ${./wayland-sessions/atlaswm.desktop} \
               "$out/share/wayland-sessions/atlaswm.desktop"
+            install -Dm644 ${./systemd/atlaswm-session.target} \
+              "$out/share/systemd/user/atlaswm-session.target"
             wrapProgram "$out/bin/atlaswm" \
               --prefix LD_LIBRARY_PATH : "${pkgs.lib.makeLibraryPath (with pkgs; [
                 libglvnd
