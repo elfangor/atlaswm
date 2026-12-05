@@ -40,26 +40,6 @@ anglais ; cette page reprend
 - Nested (in a window): reloading the config no longer turns the output upside
   down.
 
-### Security
-- A client that opened many connections could make atlaswm stop working. atlaswm
-  now raises its open-file limit at startup and keeps serving after running out
-  of file descriptors.
-- Programs that atlaswm starts now run in their own session, with no access to
-  the virtual terminal atlaswm runs on.
-- A background application can no longer take the keyboard by opening a menu.
-  Only the application in use, or a bar on the top layers, can open a menu
-  that grabs the keyboard.
-- A bar or launcher takes the keyboard only once it is visible, and only on
-  the top or overlay layer.
-- atlaswm now speaks the security-context protocol, which Flatpak uses to mark
-  its apps' connections. A sandboxed app no longer sees screen capture,
-  clipboard-manager access, layer shell (bars, launchers) or the lock-screen
-  protocol, and can't take every key away from atlaswm's shortcuts.
-- An application can no longer freeze the session by asking for many screen
-  captures at once.
-- If XWayland crashes, another user on the same machine can no longer take
-  over its X display and receive the X applications you start afterwards.
-
 ## [0.2.0] - 2026-12-05
 
 The first tagged release. atlaswm has been its author's everyday session since

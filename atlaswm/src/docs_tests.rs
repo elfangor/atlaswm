@@ -65,10 +65,13 @@ fn website_config_snippets_parse() {
 fn website_changelog_mirrors_changelog_md() {
     // The site is built from website/ alone, so its Changelog pages carry a
     // copy of CHANGELOG.md: everything from the first release heading on,
-    // after a line holding MARKER. Edit CHANGELOG.md, then copy it over.
+    // without the Security sections, after a line holding MARKER. Edit
+    // CHANGELOG.md, then run scripts/sync-website-changelog.sh.
     const MARKER: &str = "<!-- CHANGELOG.md from here on, kept identical by a test -->";
     let changelog = include_str!("../../CHANGELOG.md");
-    let releases = &changelog[changelog.find("\n## [").expect("CHANGELOG.md has a ## [ heading")..];
+    let releases = without_security_sections(
+        &changelog[changelog.find("\n## [").expect("CHANGELOG.md has a ## [ heading")..],
+    );
     let docs = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../website/content/docs");
     for page in ["changelog.md", "changelog.fr.md", "changelog.es.md"] {
         let text = std::fs::read_to_string(docs.join(page)).unwrap_or_default();
@@ -79,4 +82,33 @@ fn website_changelog_mirrors_changelog_md() {
             "website/content/docs/{page} must end with {MARKER:?} and then CHANGELOG.md's releases"
         );
     }
+}
+
+/// The changelog as the website shows it: every `### Security` section
+/// dropped, up to the next heading. CHANGELOG.md and the release notes keep
+/// them; the site doesn't advertise them (owner's choice).
+/// `scripts/sync-website-changelog.sh` applies the same rule.
+fn without_security_sections(text: &str) -> String {
+    let mut out = String::new();
+    let mut skipping = false;
+    for line in text.lines() {
+        if line == "### Security" {
+            skipping = true;
+            continue;
+        }
+        if line.starts_with("##") {
+            skipping = false;
+        }
+        if !skipping {
+            out.push_str(line);
+            out.push('\n');
+        }
+    }
+    out
+}
+
+#[test]
+fn the_site_changelog_drops_only_the_security_sections() {
+    let text = "## [1.1.0]\n\n### Fixed\n- a\n\n### Security\n- b\n\n## [1.0.0]\n\n### Security\n- c\n";
+    assert_eq!(without_security_sections(text), "## [1.1.0]\n\n### Fixed\n- a\n\n## [1.0.0]\n\n");
 }
