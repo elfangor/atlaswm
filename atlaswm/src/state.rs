@@ -396,10 +396,10 @@ pub struct AtlasState {
     /// Loaded label font (jump-to-window overlay), built from `config.font` at
     /// startup and rebuilt on live reload when the configured path changes.
     pub font: crate::text::FontRenderer,
-    /// A config error to show on screen (FUNC-02): the message and when it
-    /// expires (relative to `start_time`). Set by `config_failed`, cleared by
-    /// the next good reload or by the 1 Hz tick once expired.
-    pub config_banner: Option<(String, std::time::Duration)>,
+    /// The one-line banner at the top of every output: a config error
+    /// (FUNC-02) or a cancelled quit. Cleared by the 1 Hz tick once expired;
+    /// a config error also by the next good reload.
+    pub banner: Option<Banner>,
     /// The window focused before the current one (`focus-back`, FUNC-12).
     /// Updated where focus changes are diffed for IPC in `sync_layout`.
     pub prev_focus: Option<WindowId>,
@@ -550,20 +550,57 @@ pub struct AtlasState {
     pub gpu_health: crate::backend::drm::GpuHealth,
 }
 
-/// How long a config-error banner stays up (unless a good reload clears it).
-const CONFIG_BANNER_SECS: u64 = 10;
+/// How long a banner stays up (unless something clears it sooner).
+const BANNER_SECS: u64 = 10;
 /// The banner is one line; longer messages are cut with an ellipsis.
 const BANNER_MAX_CHARS: usize = 140;
 
-/// The banner's single line of text for a config error message.
-fn banner_text(message: &str) -> String {
-    let line = format!("config error: {}", message.replace('\n', " / "));
+/// What a banner reports: decides its colour and what clears it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BannerKind {
+    /// A config error (FUNC-02), red; the next good reload clears it.
+    ConfigError,
+    /// A quit cancelled because windows stayed open; quitting again while
+    /// it shows forces the quit.
+    QuitCancelled,
+}
+
+/// A banner on screen: its line, when it expires (relative to
+/// `start_time`), and its kind.
+pub struct Banner {
+    pub line: String,
+    pub until: std::time::Duration,
+    pub kind: BannerKind,
+}
+
+/// `text` as a banner line: newlines become " / ", and a line over
+/// `BANNER_MAX_CHARS` is cut with an ellipsis.
+fn one_line(text: &str) -> String {
+    let line = text.replace('\n', " / ");
     if line.chars().count() <= BANNER_MAX_CHARS {
         return line;
     }
     let mut cut: String = line.chars().take(BANNER_MAX_CHARS - 1).collect();
     cut.push('…');
     cut
+}
+
+/// The banner's single line of text for a config error message.
+fn banner_text(message: &str) -> String {
+    one_line(&format!("config error: {message}"))
+}
+
+/// The banner line for a cancelled quit: the apps whose windows stayed
+/// open, each named once.
+fn quit_cancelled_line(apps: &[String]) -> String {
+    let mut names: Vec<&str> = Vec::new();
+    for app in apps {
+        if !names.contains(&app.as_str()) {
+            names.push(app);
+        }
+    }
+    let who = if names.is_empty() { "a window".to_string() } else { names.join(", ") };
+    one_line(&format!("quit cancelled: {who} did not close. Quit again now to force it."))
 }
 
 /// Reorder a plane's placements into front-to-back draw order for the
@@ -909,7 +946,7 @@ impl AtlasState {
             cursor_status: smithay::input::pointer::CursorImageStatus::default_named(),
             cursor: None,
             font,
-            config_banner: None,
+            banner: None,
             prev_focus: None,
             prev_plane: None,
             key_table,
@@ -3829,7 +3866,7 @@ impl AtlasState {
     /// 1 Hz poll: reload the config when the file's mtime changes.
     /// A broken *or unreadable* file keeps the last good config (and logs why).
     pub fn maybe_reload_config(&mut self) {
-        self.expire_config_banner();
+        self.expire_banner();
         let path = crate::config::Config::path();
         let mtime = std::fs::metadata(&path).and_then(|m| m.modified()).ok();
         if mtime == self.config_mtime {
@@ -3852,7 +3889,8 @@ impl AtlasState {
                 .and_then(|cfg| cfg.check_xkb().map(|()| cfg))
             {
                 Ok(cfg) => {
-                    if self.config_banner.take().is_some() {
+                    if self.banner.as_ref().is_some_and(|b| b.kind == BannerKind::ConfigError) {
+                        self.banner = None;
                         self.schedule_render();
                     }
                     self.apply_config(cfg);
@@ -3864,7 +3902,7 @@ impl AtlasState {
 
     /// Report a config error everywhere the user might look (FUNC-02): the
     /// log, the action trace, an IPC `config`/`error` event (for the bar) and
-    /// a banner on screen for `CONFIG_BANNER_SECS`.
+    /// a banner on screen for `BANNER_SECS`.
     pub fn config_failed(&mut self, message: String) {
         tracing::error!("config error: {message}");
         self.trace.log(&format!("config error: {message}"));
@@ -3872,26 +3910,31 @@ impl AtlasState {
             change: "error".into(),
             message: Some(message.clone()),
         });
-        let until = self.start_time.elapsed() + std::time::Duration::from_secs(CONFIG_BANNER_SECS);
-        self.config_banner = Some((message, until));
+        self.show_banner(banner_text(&message), BannerKind::ConfigError);
+    }
+
+    /// Put `line` on screen for `BANNER_SECS`, replacing any banner.
+    fn show_banner(&mut self, line: String, kind: BannerKind) {
+        let until = self.start_time.elapsed() + std::time::Duration::from_secs(BANNER_SECS);
+        self.banner = Some(Banner { line, until, kind });
         self.schedule_render();
     }
 
-    /// Drop the config-error banner once it has expired (called from the 1 Hz
-    /// tick; rendering is on-demand, so the clear needs its own repaint).
-    fn expire_config_banner(&mut self) {
+    /// Drop the banner once it has expired (called from the 1 Hz tick;
+    /// rendering is on-demand, so the clear needs its own repaint).
+    fn expire_banner(&mut self) {
         let now = self.start_time.elapsed();
-        if self.config_banner.as_ref().is_some_and(|(_, until)| now >= *until) {
-            self.config_banner = None;
+        if self.banner.as_ref().is_some_and(|b| now >= b.until) {
+            self.banner = None;
             self.schedule_render();
         }
     }
 
-    /// The config-error banner as a screen-space badge for one output, or
-    /// `None` when there is nothing to show (or the session is locked). Centred
-    /// at the top of the usable area. `logical_w` / `usable_y` are logical
-    /// px; the badge position is physical.
-    pub fn config_banner_badge(
+    /// The banner as a screen-space badge for one output, or `None` when
+    /// there is nothing to show (or the session is locked). Centred at the
+    /// top of the usable area. `logical_w` / `usable_y` are logical px; the
+    /// badge position is physical.
+    pub fn banner_badge(
         &mut self,
         logical_w: i32,
         usable_y: i32,
@@ -3900,11 +3943,13 @@ impl AtlasState {
         if self.locked {
             return None;
         }
-        let (message, _) = self.config_banner.as_ref()?;
-        let text = banner_text(message);
+        let banner = self.banner.as_ref()?;
+        let bg = match banner.kind {
+            BannerKind::ConfigError => [160, 24, 24, 235],
+            BannerKind::QuitCancelled => [150, 95, 0, 235],
+        };
         let px = (self.config.label_size as u32).clamp(12, 20);
-        let (buf, w, _) =
-            self.font.render_label(&text, px, [255, 255, 255, 255], [160, 24, 24, 235]);
+        let (buf, w, _) = self.font.render_label(&banner.line, px, [255, 255, 255, 255], bg);
         let x = ((logical_w * scale - w) / 2).max(0);
         let y = (usable_y + 8) * scale;
         Some((buf, (x, y).into()))
@@ -3946,7 +3991,7 @@ impl AtlasState {
     }
 
     /// Every on-screen text badge for one output (FUNC-02/08):
-    /// - the config-error banner, on every output;
+    /// - the banner (config error, cancelled quit), on every output;
     /// - on the `active` output only, the current panel (`current_panel`) as
     ///   one box.
     ///
@@ -3959,7 +4004,7 @@ impl AtlasState {
         active: bool,
     ) -> Vec<crate::render::LabelBadge> {
         let mut out: Vec<crate::render::LabelBadge> =
-            self.config_banner_badge(logical.0, usable_y, scale).into_iter().collect();
+            self.banner_badge(logical.0, usable_y, scale).into_iter().collect();
         if self.locked || !active {
             return out;
         }
@@ -4309,13 +4354,17 @@ impl AtlasState {
     }
 
     /// The `quit` action: ask every window to close, and end the session
-    /// once they all have, or after [`QUIT_GRACE`], so applications can save
-    /// their state first. Quitting again while waiting ends it at once.
+    /// once they all have, so applications can save their state first. If
+    /// some are still open after [`QUIT_GRACE`] (an app asking whether to
+    /// save), the quit is cancelled and a banner names them. Quitting again
+    /// while waiting, or while that banner shows, ends the session at once.
     pub fn quit(&mut self) {
         use smithay::reexports::calloop::timer::{TimeoutAction, Timer};
         const POLL: std::time::Duration = std::time::Duration::from_millis(100);
 
-        if self.quit_deadline.is_some() || self.windows.is_empty() {
+        let cancelled_showing =
+            self.banner.as_ref().is_some_and(|b| b.kind == BannerKind::QuitCancelled);
+        if self.quit_deadline.is_some() || cancelled_showing || self.windows.is_empty() {
             self.shutdown();
             return;
         }
@@ -4325,22 +4374,33 @@ impl AtlasState {
         tracing::info!(windows = self.windows.len(), "quit: waiting for the windows to close");
         let timer =
             self.loop_handle.insert_source(Timer::from_duration(POLL), move |_, _, state| {
-                if quit_can_finish(state.windows.len(), std::time::Instant::now(), deadline) {
-                    if !state.windows.is_empty() {
-                        tracing::warn!(
-                            left = state.windows.len(),
-                            "quit: windows still open, ending anyway"
-                        );
+                match quit_step(state.windows.len(), std::time::Instant::now(), deadline) {
+                    QuitStep::Wait => TimeoutAction::ToDuration(POLL),
+                    QuitStep::End => {
+                        state.shutdown();
+                        TimeoutAction::Drop
                     }
-                    state.shutdown();
-                    TimeoutAction::Drop
-                } else {
-                    TimeoutAction::ToDuration(POLL)
+                    QuitStep::Cancel => {
+                        state.cancel_quit();
+                        TimeoutAction::Drop
+                    }
                 }
             });
         if timer.is_err() {
             self.shutdown();
         }
+    }
+
+    /// Give up a quit whose windows didn't all close: stay in the session and
+    /// say which apps are still open.
+    fn cancel_quit(&mut self) {
+        self.quit_deadline = None;
+        let apps: Vec<String> =
+            self.windows.iter().filter_map(|(_, w)| crate::ipc::toplevel_meta(w).1).collect();
+        let line = quit_cancelled_line(&apps);
+        tracing::warn!("{line}");
+        self.trace.log(&line);
+        self.show_banner(line, BannerKind::QuitCancelled);
     }
 
     /// Ask every window to close (xdg `close`, X11 `WM_DELETE_WINDOW`).
@@ -4449,20 +4509,36 @@ fn rects_intersect(a: atlas_layout::Rect, b: atlas_layout::Rect) -> bool {
     a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
 }
 
-/// How long `quit` waits for the windows to close before ending the session.
+/// How long `quit` waits for the windows to close before giving up.
 const QUIT_GRACE: std::time::Duration = std::time::Duration::from_secs(5);
 
 /// How long `shutdown` gives the processes we spawned to exit after SIGTERM.
 const CHILD_GRACE: std::time::Duration = std::time::Duration::from_secs(1);
 
-/// Whether a `quit` can end the session: every window has closed, or the
-/// grace period is over.
-fn quit_can_finish(
+/// Where a waiting `quit` stands.
+#[derive(Debug, PartialEq, Eq)]
+enum QuitStep {
+    /// Windows are still closing and the grace period isn't over.
+    Wait,
+    /// Every window closed: end the session.
+    End,
+    /// The grace period is over with windows still open: stay.
+    Cancel,
+}
+
+/// Where a `quit` waiting since its close requests stands.
+fn quit_step(
     windows_left: usize,
     now: std::time::Instant,
     deadline: std::time::Instant,
-) -> bool {
-    windows_left == 0 || now >= deadline
+) -> QuitStep {
+    if windows_left == 0 {
+        QuitStep::End
+    } else if now >= deadline {
+        QuitStep::Cancel
+    } else {
+        QuitStep::Wait
+    }
 }
 
 /// Stop the processes we spawned: SIGTERM, up to `grace` to exit, then
@@ -4630,12 +4706,26 @@ mod tests {
     }
 
     #[test]
-    fn a_quit_finishes_once_every_window_closed_or_the_grace_ran_out() {
+    fn a_quit_ends_once_every_window_closed_and_is_cancelled_when_the_grace_runs_out() {
         let now = std::time::Instant::now();
         let later = now + std::time::Duration::from_secs(5);
-        assert!(!quit_can_finish(2, now, later), "windows left and time left: wait");
-        assert!(quit_can_finish(0, now, later), "every window closed: done");
-        assert!(quit_can_finish(2, later, later), "grace over: done");
+        assert_eq!(quit_step(2, now, later), QuitStep::Wait, "windows left and time left");
+        assert_eq!(quit_step(0, now, later), QuitStep::End, "every window closed");
+        assert_eq!(quit_step(0, later, later), QuitStep::End, "closed just in time");
+        assert_eq!(quit_step(2, later, later), QuitStep::Cancel, "windows still open");
+    }
+
+    #[test]
+    fn the_quit_cancelled_banner_names_each_app_once() {
+        let apps = ["gedit", "firefox", "gedit"].map(String::from);
+        assert_eq!(
+            quit_cancelled_line(&apps),
+            "quit cancelled: gedit, firefox did not close. Quit again now to force it."
+        );
+        assert_eq!(
+            quit_cancelled_line(&[]),
+            "quit cancelled: a window did not close. Quit again now to force it."
+        );
     }
 
     #[test]

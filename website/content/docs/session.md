@@ -28,10 +28,12 @@ the same one.
 
 `Mod+Shift+e` (`session-quit`) ends the session without asking. atlaswm first
 asks every window to close and waits up to 5 seconds for them, so applications
-can save their state; press it again to quit at once. The programs atlaswm
-started get SIGTERM, then SIGKILL a second later. atlaswm stops
-`atlaswm-session.target` on the way out, which stops the services tied to the
-graphical session.
+can save their state. If some are still open then (an app asking whether to
+save, for example), the quit is cancelled and a banner names them; quit again
+while it shows to end the session anyway. Quitting again during the wait also
+ends it at once. The programs atlaswm started get SIGTERM, then SIGKILL a second
+later. atlaswm stops `atlaswm-session.target` on the way out, which stops the
+services tied to the graphical session.
 
 ## Locking the screen
 
