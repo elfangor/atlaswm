@@ -36,8 +36,9 @@
 //! and pumps a Wayland-app paste of an X selection via `X11Wm::send_selection`.
 //!
 //! Override-redirect windows (menus/tooltips) are tracked in `x11_unmanaged`
-//! and drawn + hit-tested in PLANE space by a dedicated path (issue #20), not
-//! the `Space` — see `mapped_override_redirect_window`.
+//! and drawn + hit-tested in SCREEN space (their output-local X position) by a
+//! dedicated path (issue #20), not the `Space` — see
+//! `mapped_override_redirect_window`.
 
 use std::os::unix::io::OwnedFd;
 
@@ -88,10 +89,9 @@ impl AtlasState {
 /// Wayland untouched. Backend-agnostic: works nested (winit) and in a real DRM
 /// session.
 ///
-/// Note: `spawn-at-startup` commands and the auto-terminal run before the event
-/// loop, so they fire before `Ready` and never see `DISPLAY` — pre-existing
-/// (the old `set_var` also hadn't run yet at that point), and fine in practice
-/// since those are Wayland-native.
+/// Note: `spawn-at-startup` commands run before the event loop, so they fire
+/// before `Ready` and never see `DISPLAY` (issue #9) — fine in practice for
+/// Wayland-native programs.
 pub fn start_xwayland(
     loop_handle: &smithay::reexports::calloop::LoopHandle<'static, AtlasState>,
     state: &mut AtlasState,
@@ -216,12 +216,12 @@ impl XwmHandlerImpl for AtlasState {
         // prepended above normal windows below the overlay layer + cursor),
         // re-deriving the position from the X11 surface geometry each frame.
         //
-        // Coordinate note: an OR window's `last_configure().loc` is in PLANE space
+        // Coordinate note: an OR window's `last_configure().loc` is OUTPUT-LOCAL
         // (XWayland is rootless / single flat screen, and atlaswm configures
-        // managed X11 windows to plane-coordinate slots — so X positions the
-        // menu relative to its parent in that same space). The OR pass applies
-        // the plane pan+zoom transform, NOT a fixed screen-space one: a menu
-        // tracks its parent through pan/zoom. Keeping OR windows out of the
+        // managed X11 windows at their output-local position, `x11_screen_pos`
+        // — so X positions the menu relative to its parent in that same space).
+        // The OR pass draws it screen-space, with no pan/zoom; positions at
+        // zoom ≠ 1 or mid-glide are best-effort. Keeping OR windows out of the
         // `Space` (where they'd interleave with managed windows by stack order
         // and risk rendering under a later-raised window) guarantees they stay
         // above content. Issue #20.

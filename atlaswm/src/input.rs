@@ -1021,10 +1021,11 @@ impl AtlasState {
                 // records nothing. Either way we RETURN, never falling
                 // through to the normal click-to-focus path.
                 if ButtonState::Pressed == button_state && self.overview {
-                    // Output size == every plane's reference size (kept in
-                    // sync with backend.window_size() by set_reference_size_all
-                    // on resize), which is exactly what the overview render
-                    // feeds overview_grid.
+                    // The plane's reference size is the active output's
+                    // USABLE area (set_reference_size_all). The overview render
+                    // feeds overview_grid the FULL output size, so with a bar
+                    // reserving space the hit-test grid and the drawn grid
+                    // disagree near cell edges (BUG-25, not fixed yet).
                     let out = self.active_plane_layout().reference_size();
                     let planes: Vec<_> =
                         self.planes.iter().map(|p| (p.id, p.layout.placements())).collect();
@@ -1310,11 +1311,12 @@ impl AtlasState {
                 pointer.axis(self, frame);
                 pointer.frame(self);
             }
-            // Touchscreen (Phase 1: touch acts as a first-class pointer). Touch
-            // maps to the ACTIVE output (single-touchscreen laptops; per-device
-            // output mapping is a follow-up). Plane space is the "global" input
-            // space (see pointer_moved). Gestures (pinch-zoom / two-finger pan)
-            // are a separate phase — single-finger drag forwards to the client.
+            // Touchscreen: touch acts as a first-class pointer. Touch maps to the
+            // ACTIVE output (single-touchscreen laptops; per-device output
+            // mapping is issue #33). Plane space is the "global" input space
+            // (see pointer_moved). One finger goes to the client; a second
+            // finger cancels the client's sequence and starts the compositor's
+            // two-finger pan / pinch-zoom (`touch_latched`, below).
             InputEvent::TouchDown { event, .. } => {
                 let Some(touch) = self.seat.get_touch() else {
                     return;

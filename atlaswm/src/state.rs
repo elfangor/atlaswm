@@ -303,7 +303,7 @@ pub struct AtlasState {
     /// Override-redirect X11 windows (menus, tooltips, popups). NOT tiled and
     /// never toplevel-focusable. Kept OUT of the `Space` (issue #20): a
     /// dedicated render pass (`render::override_redirect_elements`) draws them
-    /// in PLANE space (pan+zoom) above normal windows, and `surface_under`
+    /// screen-space (output-local, no pan/zoom) above normal windows, and `surface_under`
     /// hit-tests them before the Space — both re-deriving the position from the
     /// X11 surface geometry each frame. Kept apart from `windows` (the
     /// managed/tiled list) so the layout never sees them.
@@ -3325,10 +3325,9 @@ impl AtlasState {
         }
         // XWayland override-redirect menus/tooltips: above normal windows (the
         // render draws them topmost-of-content), below the overlay/top layers
-        // checked above. They live in PLANE space (not the Space — issue #20),
-        // so hit-test with `pos` (plane coords), the same space the Space path
-        // uses. Iterate last-mapped first (topmost). `render_location` mirrors
-        // the Space: the surface tree origin is `geo.loc - geometry().loc`.
+        // checked above. They are not in the Space (issue #20) and sit at
+        // OUTPUT-LOCAL positions, so they are hit-tested in `screen` coords.
+        // Iterate last-mapped first (topmost).
         for window in self.x11_unmanaged.iter().rev() {
             let Some(x11) = window.x11_surface() else {
                 continue;
@@ -3377,12 +3376,12 @@ impl AtlasState {
         layer_hit(&[WlrLayer::Bottom, WlrLayer::Background])
     }
 
-    /// XWayland override-redirect windows paired with their PLANE-space
+    /// XWayland override-redirect windows paired with their OUTPUT-LOCAL
     /// top-left (`X11Surface::last_configure().loc`). Cloned (Window is Arc-backed)
     /// so the caller can hold it across a `&mut backend` borrow. The render
-    /// pass (`render::override_redirect_elements`) draws each with the plane
-    /// pan+zoom transform; the list is empty in a session without X11 menus,
-    /// keeping that case byte-identical.
+    /// pass (`render::override_redirect_elements`) draws each screen-space, with
+    /// no pan/zoom; the list is empty in a session without X11 menus, keeping
+    /// that case byte-identical.
     pub fn override_redirect_windows(&self) -> Vec<(Window, Point<i32, Logical>)> {
         self.x11_unmanaged
             .iter()

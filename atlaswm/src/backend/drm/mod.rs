@@ -1633,7 +1633,7 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
     let highlight = state.active_highlight_strips();
     let seam = state.active_seam_strips();
     // XWayland override-redirect menus/tooltips: owned (Arc) clones with their
-    // plane-space geometry, captured before the &mut backend borrow. Drawn only
+    // output-local geometry, captured before the &mut backend borrow. Drawn only
     // on the Space (active-plane) path below; empty without X11 menus.
     let override_redirect = state.override_redirect_windows();
     // Per-window size-scale map (3b). Empty ⇒ output_elements takes the flat-
