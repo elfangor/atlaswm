@@ -21,6 +21,10 @@ update. This page mirrors
   gestures use the `gestures { }` finger counts: by default, three fingers
   pan and zoom the plane, and four fingers swipe to switch plane or open the
   overview.
+- `atlasctl action` answers an error (exit code 1) when the session refuses
+  the action: while it is locked, while no monitor is connected, or in the
+  overview for an action other than navigation. Before, it answered ok and
+  nothing happened.
 
 ### Fixed
 - A status bar or script reading `atlasctl subscribe` that fell behind now

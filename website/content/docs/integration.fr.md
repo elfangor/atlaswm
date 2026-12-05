@@ -155,6 +155,11 @@ connexion reste ouverte, et le compositeur ne se bloque jamais sur l'IPC. Codes
 de sortie : `0` succès, `1` erreur renvoyée par le compositeur, `2` erreur
 d'usage ou de connexion.
 
+Une action que la session refuse reçoit une erreur, pas un succès : quand la
+session est verrouillée, quand aucun écran n'est branché, ou quand la vue
+d'ensemble ne l'exécute pas (elle n'exécute que la navigation). Un script peut
+vérifier le code de sortie.
+
 `atlasctl default-config` affiche la configuration par défaut annotée ;
 redirigez sa sortie vers `~/.config/atlaswm/config.kdl` pour partir d'une base
 documentée.

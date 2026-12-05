@@ -145,6 +145,10 @@ disconnected, a garbage line gets an `{"error":…}` reply on a connection that
 stays open, and the compositor never blocks on IPC. Exit codes: `0` ok, `1`
 error response from the compositor, `2` usage / connection error.
 
+An action the session refuses gets an error, not ok: while the session is
+locked, while no monitor is connected, or one the overview doesn't run (it runs
+only navigation). Scripts can check the exit code.
+
 `atlasctl default-config` prints the annotated default config. Pipe it into
 `~/.config/atlaswm/config.kdl` to start from a documented baseline.
 

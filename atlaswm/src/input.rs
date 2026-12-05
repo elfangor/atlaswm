@@ -282,6 +282,58 @@ impl KeyAction {
     }
 }
 
+/// Why `action` can't run in the current session state, or None. These are
+/// the guards `dispatch_action` applies; the IPC reply uses them too, so a
+/// refused action answers an error instead of OK (external review A3).
+pub(crate) fn action_blocked(
+    action: &KeyAction,
+    no_outputs: bool,
+    locked: bool,
+    overview: bool,
+) -> Option<&'static str> {
+    // Headless: while the last output is disconnected, outputs is empty and
+    // active_output_state() / viewport() return None. Only output-independent
+    // verbs (Quit, VtSwitch) run, so the user can still exit cleanly.
+    // pointer_moved / TouchDown / TouchMotion and sync_layout guard the same
+    // way at their own call sites.
+    if no_outputs && !matches!(action, KeyAction::Quit | KeyAction::VtSwitch(_)) {
+        return Some("no monitor is connected");
+    }
+    // While locked, no action runs — not even from an IPC client (keybinds
+    // are already swallowed by the locked guard in the key filter) — except
+    // the VT-switch escape hatch (allowed_while_locked): the TTY/greeter it
+    // lands on does its own auth, so nothing is bypassed.
+    if locked && !action.allowed_while_locked() {
+        return Some("the session is locked");
+    }
+    // In overview, only navigation verbs act (navigation-only since M4d-1).
+    // ZoomLadder(false) is allowed so the ZoomLadder arm can exit with it.
+    // MarkJump and FocusWindow are allowed so a jump works from overview.
+    // Plane switching is allowed so the keyboard can move between planes
+    // while browsing: it moves the active plane (the accent frame follows)
+    // and stays in overview; exiting (Escape / overview-toggle / zoom-in)
+    // then lands on the chosen plane.
+    if overview
+        && !matches!(
+            action,
+            KeyAction::OverviewToggle
+                | KeyAction::ZoomLadder(false)
+                | KeyAction::Quit
+                | KeyAction::VtSwitch(_)
+                | KeyAction::MarkJump(_)
+                | KeyAction::FocusWindow(_)
+                | KeyAction::JumpToWindow
+                | KeyAction::Focus(_)
+                | KeyAction::PlaneNext
+                | KeyAction::PlanePrev
+                | KeyAction::PlaneSwitch(_)
+        )
+    {
+        return Some("not available in the overview");
+    }
+    None
+}
+
 /// Who asked for an action — keybind or IPC client. Only the action
 /// trace cares (its line prefix), the dispatch is identical.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1733,6 +1785,11 @@ impl AtlasState {
         }
     }
 
+    /// Why `action` can't run now, or None (see the free `action_blocked`).
+    pub(crate) fn action_blocked(&self, action: &KeyAction) -> Option<&'static str> {
+        action_blocked(action, self.outputs.is_empty(), self.locked, self.overview)
+    }
+
     fn dispatch_action(&mut self, action: KeyAction, source: ActionSource) {
         if self.trace.is_enabled() {
             let src = match source {
@@ -1745,46 +1802,7 @@ impl AtlasState {
             };
             self.trace.log(&format!("{src} {action:?}{ctx}"));
         }
-        // Headless guard: while the last output is disconnected, outputs is
-        // empty and active_output_state() / viewport() return None.  Allow only
-        // output-independent verbs (Quit, VtSwitch) so the user can still exit
-        // cleanly; no-op all others.  pointer_moved / TouchDown / TouchMotion
-        // are already guarded at their own call sites.  sync_layout also guards
-        // with the same pattern.
-        if self.outputs.is_empty() && !matches!(action, KeyAction::Quit | KeyAction::VtSwitch(_)) {
-            return;
-        }
-        // While locked, no action runs — not even from an IPC client (keybinds
-        // are already swallowed by the locked guard in the key filter) — except
-        // the VT-switch escape hatch (allowed_while_locked): the TTY/greeter it
-        // lands on does its own auth, so nothing is bypassed.
-        if self.locked && !action.allowed_while_locked() {
-            return;
-        }
-        // In overview, only navigation verbs act; everything else is inert
-        // (overview is navigation-only in M4d-1). ZoomLadder(false) is in
-        // the allowlist so the ZoomLadder arm below can use it to exit.
-        // MarkJump and FocusWindow are allowed so a jump works from overview.
-        // Plane switching is allowed so the keyboard can move between planes
-        // while browsing: it moves the active plane (the accent frame follows)
-        // and stays in overview; exiting (Escape / overview-toggle / zoom-in)
-        // then lands on the chosen plane.
-        if self.overview
-            && !matches!(
-                action,
-                KeyAction::OverviewToggle
-                    | KeyAction::ZoomLadder(false)
-                    | KeyAction::Quit
-                    | KeyAction::VtSwitch(_)
-                    | KeyAction::MarkJump(_)
-                    | KeyAction::FocusWindow(_)
-                    | KeyAction::JumpToWindow
-                    | KeyAction::Focus(_)
-                    | KeyAction::PlaneNext
-                    | KeyAction::PlanePrev
-                    | KeyAction::PlaneSwitch(_)
-            )
-        {
+        if self.action_blocked(&action).is_some() {
             return;
         }
         match action {
@@ -2222,6 +2240,44 @@ fn motion_output(drag: Option<usize>, under: Option<usize>, current: usize) -> u
 #[cfg(test)]
 mod tests {
     use super::KeyAction;
+
+    #[test]
+    fn an_action_runs_when_nothing_blocks_it() {
+        use super::action_blocked;
+        assert_eq!(action_blocked(&KeyAction::Close, false, false, false), None);
+    }
+
+    #[test]
+    fn a_locked_session_refuses_every_action_but_the_vt_switch() {
+        use super::action_blocked;
+        assert_eq!(
+            action_blocked(&KeyAction::Close, false, true, false),
+            Some("the session is locked")
+        );
+        assert_eq!(action_blocked(&KeyAction::VtSwitch(2), false, true, false), None);
+    }
+
+    #[test]
+    fn with_no_monitor_only_quit_and_the_vt_switch_run() {
+        use super::action_blocked;
+        assert_eq!(
+            action_blocked(&KeyAction::Close, true, false, false),
+            Some("no monitor is connected")
+        );
+        assert_eq!(action_blocked(&KeyAction::Quit, true, false, false), None);
+        assert_eq!(action_blocked(&KeyAction::VtSwitch(1), true, true, false), None);
+    }
+
+    #[test]
+    fn the_overview_runs_only_navigation() {
+        use super::action_blocked;
+        assert_eq!(
+            action_blocked(&KeyAction::Close, false, false, true),
+            Some("not available in the overview")
+        );
+        assert_eq!(action_blocked(&KeyAction::PlaneNext, false, false, true), None);
+        assert_eq!(action_blocked(&KeyAction::OverviewToggle, false, false, true), None);
+    }
 
     #[test]
     fn a_drag_keeps_the_output_it_started_on() {

@@ -9,6 +9,11 @@ through daily use**, not per-item checklists — so "shipped" here does not impl
 a formal acceptance pass.
 
 ## 2026-12-05
+- **External review (A3)** — an IPC action the session refuses (locked, no
+  output, not navigation in the overview) answers an error instead of
+  `{"ok":null}`. The guards moved from `dispatch_action` into the pure
+  `input::action_blocked`, used by both; nested, `window-close` in the
+  overview now exits 1 ("not available in the overview").
 - **External review (A5, A8)** — `query windows` builds each plane's
   `placement_map` once instead of a `rect_of` walk per window (quadratic;
   the review measured 12 ms at 512 windows). BUG-51: a subscriber left with a
