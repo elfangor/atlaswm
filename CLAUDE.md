@@ -23,7 +23,7 @@ windows snap into implicit groups), [halley](https://github.com/saltnpepper97/ha
   ships past 0.7.0.
 - **License:** MIT (user wanted the most permissive option)
 - **Git:** default branch is `master` (user preference — never `main`),
-  remote is `github.com/elfangor/atlaswm` (made public at the 0.2.0 release)
+  remote is `github.com/elfangor/atlaswm` (public since 2026-12-05, after 0.2.1)
 - **Environment:** NixOS; dev via `nix develop` (flake provides Rust toolchain
   + Smithay system deps). Commit early and often.
 
@@ -127,10 +127,10 @@ Open / watch:
   `## [Unreleased]` in `CHANGELOG.md`; release steps are in `CONTRIBUTING.md`;
   `scripts/sync-website-changelog.sh` copies it to the website without the
   `### Security` sections (a test checks). Both tags and GitHub releases
-  exist; the site was redeployed after 0.2.1. History rewritten (no commit
-  dated Mon–Fri 09:00–19:00 Paris). Pending: the owner makes the repo public.
-  Once public, drop the GitHub `skip_prefixes` in
-  `website/config.toml`. Local Zola is 0.23 (nixpkgs), and it rejects the
+  exist; the site was redeployed after 0.2.1. The repo went public the same
+  day. History rewritten twice before that: no commit dated Mon–Fri
+  09:00–19:00 Paris, and the server details scrubbed (never put them back;
+  they live in the `website-deploy-private` memory). Local Zola is 0.23 (nixpkgs), and it rejects the
   templates' top-level `set`; build with the pinned 0.22.1 image (see
   `website/README.md`).
 - **2026-12-05 audits** (security + code quality): SEC-09 to SEC-15 and
