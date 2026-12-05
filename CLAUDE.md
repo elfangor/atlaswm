@@ -133,6 +133,10 @@ Open / watch:
   they live in the `website-deploy-private` memory). Local Zola is 0.23 (nixpkgs), and it rejects the
   templates' top-level `set`; build with the pinned 0.22.1 image (see
   `website/README.md`).
+- **2026-12-05 external review** (A1–A8, outside reviewer): A1/A4 session
+  scripts (now experimental), A3 refused IPC actions, A5, A6 README, A8
+  BUG-51 fixed the same day (`docs/history.md`). Open: A7 (one per-output
+  view for render/hit-test/callbacks, cf. #42). CI and SECURITY.md declined.
 - **2026-12-05 audits** (security + code quality): SEC-09 to SEC-15 and
   BUG-63/64 are fixed on master the same day; the reports, with a status
   section, are in `docs/reviews/2026-12-05-*`. Open: SEC-17..29, PROC-02,
