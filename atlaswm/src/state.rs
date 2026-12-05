@@ -503,6 +503,9 @@ pub struct AtlasState {
     /// The windows told the xdg `Resizing` state by the current resize drag
     /// (see `resizing_now`); `end_resizing` clears it when the drag ends.
     pub resizing: std::collections::HashSet<WindowId>,
+    /// The layer surface a click gave the keyboard (on-demand), if it still
+    /// holds it; see `update_focus`.
+    pub layer_focus: Option<crate::handlers::layer_shell::LayerFocus>,
 
     // Config
     pub config: crate::config::Config,
@@ -981,6 +984,7 @@ impl AtlasState {
             pending_float_anchor: None,
             drag_resize: None,
             resizing: std::collections::HashSet::new(),
+            layer_focus: None,
 
             config,
             config_mtime: None,
@@ -3250,6 +3254,22 @@ impl AtlasState {
         })
     }
 
+    /// The layer surface a press on `surface` (the pointer's focus) lands
+    /// on, if any: its main surface, its keyboard interactivity, and whether
+    /// the press is in one of its menus rather than on the surface itself.
+    pub fn layer_pressed(
+        &self,
+        surface: &WlSurface,
+    ) -> Option<(WlSurface, smithay::wayland::shell::wlr_layer::KeyboardInteractivity, bool)> {
+        let output = &self.output_by_id(self.active_output)?.output;
+        let map = smithay::desktop::layer_map_for_output(output);
+        let layer = map.layer_for_surface(surface, WindowSurfaceType::ALL)?;
+        let on_its_menu = map
+            .layer_for_surface(surface, WindowSurfaceType::TOPLEVEL | WindowSurfaceType::SUBSURFACE)
+            .is_none();
+        Some((layer.wl_surface().clone(), layer.cached_state().keyboard_interactivity, on_its_menu))
+    }
+
     /// Find the surface under the pointer and the focus location to pass to
     /// `pointer.motion`. `pos` is in PLANE coords (the unzoom+pan transform
     /// output, what windows are mapped in); `screen` is the raw OUTPUT/SCREEN
@@ -4544,7 +4564,22 @@ impl AtlasState {
         // sets the X11 input focus / sends WM_TAKE_FOCUS per the ICCCM input
         // model (a globally-active game like PoE2 gets keys only this way); a
         // Wayland window focuses via its wl_surface exactly as before.
-        let target = focused.as_ref().and_then(crate::focus::KeyboardFocusTarget::for_window);
+        let mut target = focused.as_ref().and_then(crate::focus::KeyboardFocusTarget::for_window);
+        // A layer surface a click gave the keyboard (on-demand) keeps it
+        // until it goes away or the window focus moves.
+        if let Some(layer) = self.layer_focus.take() {
+            let up =
+                layer.surface.is_alive() && crate::handlers::layer_shell::is_mapped(&layer.surface);
+            let focus_now = self.active_layout().focused();
+            if crate::handlers::layer_shell::layer_keeps_keyboard(
+                up,
+                layer.focus_at_click,
+                focus_now,
+            ) {
+                target = Some(layer.surface.clone().into());
+                self.layer_focus = Some(layer);
+            }
+        }
         // Keep the focused wl_surface for the escape-hatch check below.
         let focused_surface = target.as_ref().and_then(|t| t.wl_surface().map(|c| c.into_owned()));
         keyboard.set_focus(self, target, serial);

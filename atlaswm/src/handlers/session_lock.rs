@@ -107,6 +107,9 @@ impl SessionLockHandler for AtlasState {
         // Any surfaces left are a dead previous locker's (empty on a fresh lock).
         self.lock_surfaces.clear();
         self.locked = true;
+        // The keyboard goes back to the focused window on unlock, not to a
+        // bar clicked before the lock.
+        self.layer_focus = None;
         let serial = SERIAL_COUNTER.next_serial();
         // FIRST: forcibly end every client grab, BEFORE any focus change.
         // smithay's PopupKeyboardGrab silently IGNORES set_focus while its

@@ -1111,9 +1111,29 @@ impl AtlasState {
                 }
 
                 if ButtonState::Pressed == button_state && !pointer.is_grabbed() {
-                    if let Some(window) =
+                    let on_layer = pointer.current_focus().and_then(|s| self.layer_pressed(&s));
+                    if let Some((surface, interactivity, on_its_menu)) = on_layer {
+                        // A press on a layer surface (a bar, a panel, or one
+                        // of its menus) never focuses a window, even one
+                        // under it on the plane. An on-demand one takes the
+                        // keyboard until a window is clicked or the focus
+                        // moves (`update_focus`).
+                        if crate::handlers::layer_shell::takes_keyboard_on_click(
+                            interactivity,
+                            on_its_menu,
+                        ) {
+                            self.layer_focus = Some(crate::handlers::layer_shell::LayerFocus {
+                                surface: surface.clone(),
+                                focus_at_click: self.active_layout().focused(),
+                            });
+                            keyboard.set_focus(self, Some(surface.into()), serial);
+                        }
+                    } else if let Some(window) =
                         self.space.element_under(pointer.current_location()).map(|(w, _)| w.clone())
                     {
+                        // A click on a window takes the keyboard back from a
+                        // layer surface.
+                        self.layer_focus = None;
                         // Match by the window's wl_surface (works for both
                         // Wayland and X11 kinds). `None` for an X11
                         // override-redirect window (a menu) under the pointer —
@@ -1218,9 +1238,9 @@ impl AtlasState {
                             );
                         }
                     }
-                    // A press on empty canvas (or a bar) leaves the focus
-                    // alone (BUG-64): the focused window keeps its border,
-                    // its activation and the keyboard.
+                    // A press on empty canvas leaves the focus alone
+                    // (BUG-64): the focused window keeps its border, its
+                    // activation and the keyboard.
                 };
 
                 pointer.button(

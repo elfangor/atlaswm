@@ -2,7 +2,7 @@ mod activation;
 mod compositor;
 mod dmabuf;
 mod idle;
-mod layer_shell;
+pub(crate) mod layer_shell;
 pub mod pointer_constraints;
 pub mod security_context;
 pub mod session_lock;

@@ -49,6 +49,9 @@ update. This page mirrors
   `Mod`+right-drag does.
 - Clicking on empty canvas no longer takes the keyboard away from the focused
   window. Before, keys went nowhere while its border still showed it focused.
+- A bar or panel that takes the keyboard on demand now gets it when you click
+  it, and keeps it until you click a window or move the focus. A click on a
+  bar no longer focuses a window under it.
 
 ## [0.2.0] - 2026-12-05
 
