@@ -39,6 +39,9 @@ anglais ; cette page reprend
   it, and a window stacked above a float hides the float's border.
 - Nested (in a window): reloading the config no longer turns the output upside
   down.
+- `submap-exit` (a key or `atlasctl action submap-exit`) now leaves every key
+  mode: besides a submap, it cancels the window-jump letters and a mark or
+  anchor prompt waiting for its name.
 
 ## [0.2.0] - 2026-12-05
 

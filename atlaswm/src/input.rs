@@ -1943,15 +1943,7 @@ impl AtlasState {
                 // window; the first resize press sets it to the actual target.
                 self.resize_highlight = None;
             }
-            KeyAction::SubmapExit => {
-                // IPC can send submap-exit anytime; only trace/emit when
-                // there is actually a submap to exit.
-                if self.active_submap.is_some() {
-                    self.trace.log("submap exit");
-                    self.ipc.emit(&atlas_ipc::Event::Submap { state: "exit".into(), name: None });
-                }
-                self.set_active_submap(None);
-            }
+            KeyAction::SubmapExit => self.exit_key_modes(),
             KeyAction::ResizeX(grow) => {
                 // active_layout_mut borrows all of self, so the step
                 // scalars (also off self) must be copied out first.
