@@ -2132,7 +2132,8 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
     // (same pattern as state.space/tab_strips above). `elements` and `output`
     // are locals still in scope.
     let had_pending_screencopy = !state.screencopy_pending.is_empty();
-    crate::screencopy::service_screencopy(
+    let this_output = surface.output_id;
+    let screencopy_more = crate::screencopy::service_screencopy(
         &mut device.renderer,
         &output,
         &elements,
@@ -2218,6 +2219,10 @@ fn render_surface(state: &mut crate::AtlasState, node: DrmNode, crtc: crtc::Hand
     let animating_outputs = state.animating_output_ids(now);
     if !animating_outputs.is_empty() {
         schedule_render_for_outputs(state, &animating_outputs);
+    }
+    // Captures the per-frame cap left parked (SEC-14) need another frame.
+    if screencopy_more {
+        schedule_render_for_outputs(state, &[this_output]);
     }
 
     // Frame-callback pacing: an empty frame that a client drove this cycle

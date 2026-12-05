@@ -52,6 +52,8 @@ update. This page mirrors
   its apps' connections. A sandboxed app no longer sees screen capture,
   clipboard-manager access, layer shell (bars, launchers) or the lock-screen
   protocol, and can't take every key away from atlaswm's shortcuts.
+- An application can no longer freeze the session by asking for many screen
+  captures at once.
 
 ## [0.2.0] - 2026-12-05
 
