@@ -129,9 +129,12 @@ To release version X.Y.Z:
 3. Set `version` under `[workspace.package]` in `Cargo.toml` (the flake reads
    it from there), then run `nix develop -c cargo check` to update
    `Cargo.lock`.
-4. Commit as `release: vX.Y.Z`, tag it with `git tag -a vX.Y.Z -m "atlaswm X.Y.Z"`,
+4. In `README.md`, point the `nix run github:elfangor/atlaswm/vX.Y.Z` line of
+   "Try it in a window first" at the new tag (a test checks it matches the
+   newest release in `CHANGELOG.md`).
+5. Commit as `release: vX.Y.Z`, tag it with `git tag -a vX.Y.Z -m "atlaswm X.Y.Z"`,
    and push the branch and the tag.
-5. Create the GitHub release from the tag, with the changelog entry as notes,
+6. Create the GitHub release from the tag, with the changelog entry as notes,
    and redeploy the website (see `website/README.md`).
 
 ## Code style

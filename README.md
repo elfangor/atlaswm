@@ -10,6 +10,50 @@ scrollable strip, but in two dimensions.
 Website and documentation: **[atlaswm.elfangor.fr](https://atlaswm.elfangor.fr)**.
 What changed in each release: [CHANGELOG.md](CHANGELOG.md).
 
+## Try it in a window first
+
+atlaswm runs **nested**: in a window on your current desktop, so you can try it
+without leaving your session or touching your login screen. With Nix (flakes
+enabled):
+
+```sh
+nix run github:elfangor/atlaswm/v0.2.1
+```
+
+Without Nix, build it as the
+[installation page](https://atlaswm.elfangor.fr/docs/installation/) explains,
+then run `atlaswm`.
+
+While nested, `Mod` is **Alt** (your desktop keeps Super); in a real session
+it is Super. Five minutes, no config needed:
+
+1. `Mod+Return` twice: two terminals side by side. atlaswm starts
+   `$ATLASWM_TERM`, else the first of foot, alacritty, kitty or
+   weston-terminal it finds.
+2. `Mod+Ctrl+l` a few times: the camera moves right across the plane and the
+   windows leave the screen. They are still there.
+3. `Mod+h`: the focus goes to the window on the left, and the camera brings it
+   back.
+4. `Mod+o`: the overview shows the whole plane. `Mod+o` again to leave.
+5. `Mod+F1` shows every bind. `Mod+Shift+e` quits: the windows are asked to
+   close first, and a second press quits at once.
+
+<!-- quick-start binds: each row is checked against DEFAULT_CONFIG by a test -->
+
+| Keys | What it does | Verb |
+|---|---|---|
+| `Mod+Return` | open a terminal | `terminal-spawn` |
+| `Mod+h` | focus the window on the left (`j` `k` `l`: down, up, right) | `window-focus:left` |
+| `Mod+Ctrl+l` | move the camera right (`h` `j` `k`: left, down, up) | `view-pan:right` |
+| `Mod+o` | overview of the plane, on and off | `overview-toggle` |
+| `Mod+F1` | show every bind | `help-toggle` |
+| `Mod+q` | close the window | `window-close` |
+| `Mod+Shift+e` | quit atlaswm | `session-quit` |
+
+The rest of the binds, by layer, are under [Configuration](#configuration);
+[`docs/config-reference.md`](docs/config-reference.md) has all of them. To use
+atlaswm as your desktop session, see [Run as a session](#run-as-a-session).
+
 ## Status
 
 Runs **nested** in a window under your existing compositor (the everyday
@@ -27,34 +71,6 @@ the tiling area), draw in the right z-order, and take pointer/keyboard
 input. [`contrib/waybar/`](contrib/waybar/) has an `atlas-submap` module
 (active-submap indicator via `atlasctl`) that replaces the Hyprland-only
 `hyprland/submap`.
-
-Default keybinds (`Mod` is Alt while nested; every bind
-below is rebindable in the config):
-
-| Keys | Action |
-|---|---|
-| `Alt+Return` | new terminal in a new column |
-| `Alt+Shift+Return` | new terminal stacked below |
-| `Alt+Ctrl+Return` | split the focused window in place (horizontal) |
-| `Alt+Ctrl+Shift+Return` | split in place (vertical) |
-| `Alt+h/j/k/l` | move focus |
-| `Alt+Shift+h/j/k/l` | move the window (creates a new row at the top/bottom edge) |
-| `Alt+Ctrl+h/j/k/l` | pan the viewport |
-| `Alt+s` / `Alt+Shift+s` | cycle column width presets |
-| `Alt+z` / `Alt+Shift+z` | zoom out / in along the ladder (see below) |
-| `Alt+scroll` | same ladder by mouse wheel (down = out, up = in) |
-| `Alt+t` | tab/untab the focused column |
-| `Alt+Tab` / `Alt+Shift+Tab` | cycle tabs |
-| `Alt+Ctrl+Shift+h/j/k/l` | force: eject a tab out of its group, or push a window into an adjacent group |
-| `Alt+space` | float / re-tile the focused window |
-| `Alt+f` | fullscreen toggle |
-| `Alt+period` / `Alt+comma` | switch to the next / previous plane |
-| `Alt+r` | enter the resize submap (see below) |
-| `Alt+o` | enter the planes submap (see below) |
-| `Alt+LeftClick drag` | move a floating window (left button only) |
-| `Alt+RightClick drag` | resize: drag tiled seams, or a float's corner |
-| `Alt+q` | close window |
-| `Alt+Shift+e` | quit |
 
 The full design (planes, tags, scratchpads, free viewports, zoom) lives in
 [`docs/superpowers/specs/`](docs/superpowers/specs/).
@@ -450,8 +466,11 @@ Exit codes: 0 ok, 1 error response from the compositor, 2 usage or
 connection error. An action the session refuses gets an error, not ok:
 while the session is locked, while no monitor is connected, or one the
 overview doesn't run (it runs only navigation). `atlasctl default-config` prints the annotated
-default config (the KDL above) — pipe it into
-`~/.config/atlaswm/config.kdl` to start from a documented baseline.
+default config (the text of
+[`docs/config-reference.md`](docs/config-reference.md)) — pipe it into
+`~/.config/atlaswm/config.kdl` to start from a documented baseline. It asks
+the running session; before your first session, copy the block from that
+page instead.
 No client can hurt the session: a subscriber that stops reading is
 disconnected, a garbage line gets an `{"error":…}` reply on a
 still-open connection, and the compositor never blocks on IPC.
@@ -462,6 +481,10 @@ atlaswm can drive the GPU directly as a standalone Wayland session (its own
 DRM/KMS backend — keyboard, mouse + cursor, and VT switching all work).
 Run it with `--session` from a bare TTY, or install it so a display manager
 can launch it.
+
+It is the author's daily session on an NVIDIA RTX 3080 (NixOS, two monitors)
+and has run on an Intel laptop (Debian). Other hardware is untested: keep your
+current session at the login screen as a fallback.
 
 **Quick TTY test** (stops your display-manager, runs atlaswm, restores it):
 
@@ -548,14 +571,11 @@ nix develop -c cargo run -p atlaswm   # opens the nested compositor window
 nix develop -c cargo test --workspace
 ```
 
-Keyboard layout follows the standard XKB environment variables until the
-config file lands (M3):
+The keyboard layout comes from `xkb-layout` in the config (see
+[Configuration](#configuration)), else the `XKB_DEFAULT_*` environment
+variables.
 
-```sh
-XKB_DEFAULT_LAYOUT=fr nix develop -c cargo run -p atlaswm   # azerty
-```
-
-The terminal spawned by `Alt+Return` is `$ATLASWM_TERM`, falling back to
+The terminal spawned by `Mod+Return` is `$ATLASWM_TERM`, falling back to
 foot/alacritty/kitty/weston-terminal.
 
 The dev shell provides the Rust toolchain and the system libraries Smithay

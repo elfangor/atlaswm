@@ -113,3 +113,62 @@ fn the_site_changelog_drops_only_the_security_sections() {
         "## [1.1.0]\n\n### Fixed\n- a\n\n### Security\n- b\n\n## [1.0.0]\n\n### Security\n- c\n";
     assert_eq!(without_security_sections(text), "## [1.1.0]\n\n### Fixed\n- a\n\n## [1.0.0]\n\n");
 }
+
+/// The README's quick-start table: (key, verb) per row, from the rows
+/// after the marker comment.
+fn readme_quick_start_binds() -> Vec<(String, String)> {
+    let readme = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../README.md");
+    let text = std::fs::read_to_string(readme).unwrap();
+    let marker = "<!-- quick-start binds: each row is checked against DEFAULT_CONFIG by a test -->";
+    let Some(after) = text.split(marker).nth(1) else {
+        return Vec::new();
+    };
+    let backticked = |cell: &str| cell.split('`').nth(1).unwrap_or("").to_string();
+    after
+        .lines()
+        .skip_while(|l| l.trim().is_empty())
+        .take_while(|l| l.starts_with('|'))
+        .skip(2) // header + separator
+        .map(|row| {
+            let cells: Vec<&str> =
+                row.split('|').map(str::trim).filter(|c| !c.is_empty()).collect();
+            (backticked(cells[0]), backticked(cells[cells.len() - 1]))
+        })
+        .collect()
+}
+
+#[test]
+fn the_readme_quick_start_teaches_the_default_binds() {
+    // The README once taught an old Alt table that no longer matched the
+    // defaults. Every row of its quick-start table must be a default bind.
+    let rows = readme_quick_start_binds();
+    assert!(rows.len() >= 5, "README quick-start table not found (or too short): {rows:?}");
+    let wrong: Vec<String> = rows
+        .iter()
+        .filter(|(key, verb)| {
+            !crate::config::DEFAULT_CONFIG.contains(&format!("\"{key}\" \"{verb}\""))
+        })
+        .map(|(key, verb)| format!("{key} -> {verb}"))
+        .collect();
+    assert!(
+        wrong.is_empty(),
+        "README quick-start rows that aren't default binds:\n{}",
+        wrong.join("\n")
+    );
+}
+
+#[test]
+fn the_readme_try_command_runs_the_newest_release() {
+    // The README's `nix run` line is pinned to a tag; a release must move it.
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let changelog = std::fs::read_to_string(root.join("CHANGELOG.md")).unwrap();
+    let newest = changelog
+        .lines()
+        .filter_map(|l| l.strip_prefix("## ["))
+        .map(|l| l.split(']').next().unwrap())
+        .find(|v| *v != "Unreleased")
+        .expect("a released version in CHANGELOG.md");
+    let readme = std::fs::read_to_string(root.join("README.md")).unwrap();
+    let want = format!("nix run github:elfangor/atlaswm/v{newest}\n");
+    assert!(readme.contains(&want), "README.md should say `{}`", want.trim_end());
+}

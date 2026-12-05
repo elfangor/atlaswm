@@ -9,6 +9,13 @@ through daily use**, not per-item checklists — so "shipped" here does not impl
 a formal acceptance pass.
 
 ## 2026-12-05
+- **External review (A6): README first session** — the stale Alt table is
+  gone; "Try it in a window first" leads (`nix run` pinned to the newest tag,
+  five steps, a 7-row table). Two docs tests: each table row is a
+  `DEFAULT_CONFIG` bind, and the `nix run` tag matches the newest CHANGELOG
+  release (release step added to CONTRIBUTING). Also: honest hardware line
+  under "Run as a session", `default-config` needs a running session, the
+  M3-era XKB paragraph replaced.
 - **External review (A1, A4): contrib session scripts** — labelled
   experimental. Save writes a versioned envelope (`{version:1, planes,
   windows}` from `query planes` + `query windows`), validated with jq into a
