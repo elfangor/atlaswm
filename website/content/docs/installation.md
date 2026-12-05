@@ -1,22 +1,23 @@
 +++
 title = "Installation"
-description = "Run atlaswm nested in a window for development, or install the flake and pick it at your greeter as a real GPU session."
+description = "Run atlaswm nested in a window to try it, then install it as a login session: with the flake on NixOS, or with a cargo build on Debian and other distributions."
 weight = 20
 +++
 
-There are two ways to run atlaswm, and you'll use both: **nested** in a window
-under your current compositor (the everyday dev path), and as a **standalone
-DRM/KMS session** straight on the GPU (what you daily-drive). Same binary, same
-config — the backend is chosen at launch.
+atlaswm runs in two ways. **Nested**, it opens as a window under your current
+compositor, which is the quickest way to try it and the usual way to develop
+it. As a **login session**, it runs directly on the GPU (DRM/KMS) and you pick
+it at your login screen. It is the same binary with the same config; the
+backend is chosen at launch.
 
 ## Nested (dev path)
 
-The fastest way to try it. atlaswm opens as a window under your existing Wayland
-compositor (Hyprland, sway, GNOME, …) and runs the full thing inside it:
-tiling, planes, zoom, the lot. `Mod` defaults to **Alt** while nested (the host
-owns Super), so it never fights your host's binds.
+atlaswm opens as a window under your current Wayland compositor (Hyprland,
+sway, GNOME, …) and runs everything inside it: tiling, planes, zoom and the
+rest. While nested, `Mod` is **Alt**, because the host compositor keeps Super,
+so atlaswm's binds don't collide with the host's.
 
-To try it without cloning anything (Nix builds it from source the first time):
+With Nix, without cloning anything (the first run builds it from source):
 
 ```sh
 nix run github:elfangor/atlaswm
@@ -29,43 +30,54 @@ nix develop -c cargo run -p atlaswm        # opens the nested compositor window
 nix develop -c cargo test --workspace      # the test gate
 ```
 
-`nix develop` drops you into the dev shell with the Rust toolchain and the
-system libraries Smithay needs (libinput, libxkbcommon, udev, EGL/GBM, …).
+`nix develop` provides the Rust toolchain and the system libraries Smithay
+needs (libinput, libxkbcommon, udev, EGL/GBM, …). The Nix route is tested on
+NixOS. On another distribution, build with cargo instead (see
+[Debian and other distributions](#debian-and-other-distributions)) and run
+`target/release/atlaswm` from your desktop.
 
-Keyboard layout follows the standard XKB environment variables until you set one
-in the config:
+The keyboard layout follows the standard XKB environment variables until you
+set one in the config:
 
 ```sh
 XKB_DEFAULT_LAYOUT=fr nix develop -c cargo run -p atlaswm   # azerty
 ```
 
-The terminal spawned by `Alt+Return` is `$ATLASWM_TERM`, falling back to
-foot / alacritty / kitty / weston-terminal.
+`Alt+Return` opens `$ATLASWM_TERM`, or else the first of foot, alacritty,
+kitty and weston-terminal that is installed.
 
-> Test nested first, always. Rendering, real clients and input feel can't be
-> unit-tested — running it under your current compositor is how you see it work,
-> with zero risk to your session.
+> Try a change nested before using it as your session. Rendering, real
+> clients and how input feels can't be unit-tested, and a nested run can't
+> break your current session.
 
 ## Quick TTY session test
 
-Before installing it as a greeter session, prove the DRM backend works on your
-hardware. `scripts/test-drm.sh` stops your display manager, runs atlaswm on the
-GPU, and restores the display manager when it exits:
+Before installing it as a login session, check that the DRM backend works on
+your hardware. `scripts/test-drm.sh` (it needs Nix) stops your display manager,
+runs atlaswm on the GPU, and starts the display manager again when atlaswm
+exits:
 
 ```sh
 scripts/test-drm.sh          # 120s; pass a number for longer, e.g. 300
 ```
 
 Run it from a **separate VT** (`Ctrl+Alt+F3`), not from inside your desktop.
-Exit with `Mod+Shift+e` (quit), `Ctrl+C`, or a VT switch; it also auto-exits
-after the timeout, so you can't get stuck.
+Leave with `Mod+Shift+e`, `Ctrl+C` or a VT switch. The script also stops
+atlaswm when the time runs out, so you can't get stuck.
 
 ## Install as a greeter session (NixOS flake)
 
-The flake exposes a package that installs the `atlaswm` binary plus a
-`share/wayland-sessions/atlaswm.desktop` entry (its `Exec` is `atlaswm
---session`), with the runtime libraries Smithay dlopens wrapped in. Add it as a
-flake input and put it on `sessionPackages`:
+The flake's package installs:
+
+- `atlaswm`, wrapped so that it finds the libraries Smithay loads at run time;
+- `start-atlaswm`, the session launcher: it sets the session identity
+  (`XDG_CURRENT_DESKTOP=atlaswm` and related variables) and a default cursor
+  theme, then runs `atlaswm --session`;
+- `atlasctl`;
+- `share/wayland-sessions/atlaswm.desktop`, whose `Exec` is `start-atlaswm`;
+- `share/systemd/user/atlaswm-session.target`.
+
+Add it as a flake input and list it in `sessionPackages`:
 
 ```nix
 # flake inputs:
@@ -83,49 +95,100 @@ environment.systemPackages = [
 ];
 ```
 
-Rebuild, then pick **atlaswm** at your greeter. To just build the binary without
+Rebuild, then pick **atlaswm** at your greeter. To build the binary without
 installing a session:
 
 ```sh
 nix build .#atlaswm      # → ./result/bin/atlaswm
 ```
 
-On a real session, `mod "auto"` resolves `Mod` to **Super** — so `Super+Return`
-opens a terminal, `Super+h/j/k/l` moves focus, `Super+Shift+e` quits.
+In a login session, `mod "auto"` makes `Mod` the **Super** key: `Super+Return`
+opens a terminal, `Super+h/j/k/l` move focus, and `Super+Shift+e` quits.
 
 ### The session wrapper
 
-The installed `atlaswm` is a wrapper that sets the XDG session identity
-(`XDG_CURRENT_DESKTOP=atlaswm` and friends) and points `LD_LIBRARY_PATH` at the
-runtime libs before exec'ing the real compositor with `--session`. That session
-identity matters for portals (it's what routes screen-share to the right
-backend — see [Troubleshooting](@/docs/troubleshooting.md)). The wrapper also
-redirects the session's stderr to `$XDG_STATE_HOME/atlaswm/session.log` (plus
-`.old`) so you have a log to read when something misbehaves.
+The session identity set by `start-atlaswm` matters for portals: it is what
+routes screen sharing to the right backend (see
+[Troubleshooting](@/docs/troubleshooting.md)). With `--session`, atlaswm also
+writes its errors to `$XDG_STATE_HOME/atlaswm/session.log` (the previous
+session's log is kept as `session.log.old`), so there is a log to read when
+something goes wrong.
 
 ### NVIDIA notes
 
-atlaswm is developed and daily-driven on an NVIDIA RTX 3080 (Ampere) on the
-`nvidia-open` kernel modules — the DRM backend works on that exact card. NVIDIA's
-EGL is provided by the system driver via `/run/opengl-driver`; no `nixGL`
-wrapping is needed in the session. `nvidia-drm.modeset=1` should already be set
-if you run any Wayland compositor today. If GL clients fail to start with EGL
-allocation errors, see the [NVIDIA section of
+atlaswm is developed and used daily on an NVIDIA RTX 3080 (Ampere) with the
+`nvidia-open` kernel modules, and the DRM backend works on that card. On
+NixOS, NVIDIA's EGL comes from the system driver through `/run/opengl-driver`,
+so the session needs no `nixGL` wrapper. `nvidia-drm.modeset=1` is required, as
+for any Wayland compositor. If GL clients fail to start with EGL allocation
+errors, see the [NVIDIA section of
 Troubleshooting](@/docs/troubleshooting.md#nvidia).
 
 ### Cursor theme tip
 
-The DRM backend draws its own cursor (the nested backend lets the host draw it),
-loading the XCursor theme from `XCURSOR_THEME` / `XCURSOR_SIZE`. If the cursor
-looks like a default X arrow, set those env vars to your theme (e.g. a
-catppuccin cursor) in your session environment so the compositor finds it.
+In a login session, atlaswm draws the cursor itself (nested, the host draws
+it) from the XCursor theme named by `XCURSOR_THEME` and `XCURSOR_SIZE`.
+`start-atlaswm` defaults to Adwaita at size 24. If the cursor looks like a
+plain X arrow, set those variables to your theme (a catppuccin cursor, for
+example) in your session environment.
+
+## Debian and other distributions
+
+atlaswm also runs as a GDM session on an Intel laptop under Debian (forky/sid),
+built with cargo against the distribution's own libraries. A Nix-built atlaswm
+doesn't work as a login session there: it looks for the GPU's GBM backend
+under `/run/opengl-driver`, which exists only on NixOS, so the login screen
+comes straight back.
+
+The package names below are Debian's. They come from the flake's dependency
+list. Install the build dependencies, a terminal, and Xwayland for X11 apps:
+
+```sh
+sudo apt install build-essential pkg-config libxkbcommon-dev libinput-dev \
+  libudev-dev libseat-dev libgbm-dev libegl-dev libgles-dev libdrm-dev \
+  libwayland-dev libpixman-1-dev libdisplay-info-dev xwayland foot
+```
+
+You also need a recent stable Rust. If the distribution's `rustc` is too old
+for the dependencies, install the current one with [rustup](https://rustup.rs).
+Build outside `nix develop`, so that the binary links the system libraries:
+
+```sh
+cargo build --release
+sudo install -m755 target/release/atlaswm target/release/atlasctl /usr/local/bin/
+```
+
+If `target/` holds an earlier Nix build, run `cargo clean` first: mixing the
+two toolchains fails with `E0460 found possibly newer crate`.
+
+Then install the session launcher, the session entry and the systemd target
+that lets xdg-desktop-portal start (needed for screen sharing):
+
+```sh
+sudo install -m755 contrib/session/start-atlaswm-debian /usr/local/bin/
+sed 's|^Exec=.*|Exec=/usr/local/bin/start-atlaswm-debian|' \
+  wayland-sessions/atlaswm.desktop \
+  | sudo tee /usr/share/wayland-sessions/atlaswm.desktop > /dev/null
+sudo install -Dm644 systemd/atlaswm-session.target \
+  /usr/local/lib/systemd/user/atlaswm-session.target
+```
+
+Log out and pick **atlaswm** at the login screen. `start-atlaswm-debian` sets
+the same session identity and cursor defaults as `start-atlaswm`, and adds
+`~/.nix-profile/bin` to `PATH`. On the laptop, Nix only provides helper
+programs (waybar, mako, swaybg) that the config starts with
+`spawn-at-startup`, while atlaswm itself is the cargo build.
+
+For screen sharing, install `xdg-desktop-portal-wlr` as well; see
+[Troubleshooting](@/docs/troubleshooting.md#screen-sharing).
 
 ## What you get either way
 
 Tiling on a pool of infinite planes (columns, rows, tabs, recursive splits),
-floating, fullscreen, panning in X/Y, keyboard and mouse resize, a zoom ladder
-ending in a fit-plane overview, **wlr-layer-shell** for bars/panels (waybar,
-eww, fuzzel), XWayland, screen sharing — all configurable, all live-reloaded.
+floating and fullscreen windows, panning in X and Y, keyboard and mouse
+resize, zoom steps that end in a view of the whole plane, **wlr-layer-shell**
+for bars and launchers (waybar, eww, fuzzel), XWayland and screen sharing.
+All of it is configurable and reloads live.
 
 Next: the [first run](@/docs/first-run.md), then
 [configuration](@/docs/configuration.md).
