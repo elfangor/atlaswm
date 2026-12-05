@@ -716,11 +716,19 @@ impl AtlasState {
         let mut seat_state = SeatState::new();
         let data_device_state = DataDeviceState::new::<Self>(&dh);
         let primary_selection_state = PrimarySelectionState::new::<Self>(&dh);
-        // Clipboard-manager access (cliphist/clipman, wl-clip-persist). Mirrors
-        // wlroots: every client may read/write the selection (no filter).
-        let data_control_state =
-            DataControlState::new::<Self, _>(&dh, Some(&primary_selection_state), |_| true);
-        let layer_shell_state = WlrLayerShellState::new::<Self>(&dh);
+        // The privileged globals below (data-control, layer-shell,
+        // session-lock, screencopy, security-context) are hidden from
+        // sandboxed clients (SEC-11, `handlers::security_context`).
+        use crate::handlers::security_context::may_use_privileged;
+        // Clipboard-manager access (cliphist/clipman, wl-clip-persist): any
+        // unsandboxed client may read/write the selection at any time.
+        let data_control_state = DataControlState::new::<Self, _>(
+            &dh,
+            Some(&primary_selection_state),
+            may_use_privileged,
+        );
+        let layer_shell_state =
+            WlrLayerShellState::new_with_filter::<Self, _>(&dh, may_use_privileged);
         // xwayland-shell-v1: advertise the global so XWayland can associate
         // X11 windows with their wl_surfaces. The X11Wm itself is started
         // later, when the XWayland server reports Ready (see main / spawn).
@@ -743,9 +751,13 @@ impl AtlasState {
         let tablet_manager_state =
             smithay::wayland::tablet_manager::TabletManagerState::new::<Self>(&dh);
         // ext-session-lock-v1: secure screen lock (swaylock/hyprlock/gtklock).
-        // No client filter for now (matches wlroots); a security-context filter
-        // can restrict it later.
-        let session_lock_state = SessionLockManagerState::new::<Self, _>(&dh, |_| true);
+        let session_lock_state = SessionLockManagerState::new::<Self, _>(&dh, may_use_privileged);
+        // wp_security_context_v1: lets Flatpak tag its apps' connections. The
+        // global keeps itself alive; nothing needs the returned handle.
+        smithay::wayland::security_context::SecurityContextState::new::<Self, _>(
+            &dh,
+            may_use_privileged,
+        );
         // ext-idle-notify-v1: advertise the global so an external idle daemon
         // (swayidle/hypridle) can arm timeouts; input activity resets it.
         let idle_notifier = IdleNotifierState::new(&dh, event_loop.handle());
@@ -4485,6 +4497,9 @@ fn reap_exited(children: &mut Vec<std::process::Child>) {
 #[derive(Default)]
 pub struct ClientState {
     pub compositor_state: CompositorClientState,
+    /// Set for a client that connected through a sandbox's security context
+    /// (SEC-11): the privileged globals are hidden from it.
+    pub security_context: Option<smithay::wayland::security_context::SecurityContext>,
 }
 
 impl ClientData for ClientState {

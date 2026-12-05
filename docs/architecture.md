@@ -173,15 +173,18 @@ The trust boundary is therefore **"same user," enforced two ways**:
   `ipc.rs`, defence in depth) and **fails closed** on any mismatch.
 
 **Consequence / caveat:** any process running as the same uid can drive the
-compositor — *including a sandboxed app* (flatpak/snap) that isn't isolated
-from the runtime dir. We accept this today: the same "no client filter"
-posture applies to `ext-session-lock-v1` (see the `SessionLockManagerState`
-note in `state.rs`) and other privileged globals, and it matches wlroots'
-current behaviour.
+compositor, *including a sandboxed app* (flatpak/snap) that can reach the
+runtime dir. Flatpak doesn't expose `$XDG_RUNTIME_DIR/atlaswm` to apps unless
+one is given `--filesystem=xdg-run/atlaswm`. The IPC socket has no notion of a
+security context.
 
-**Future fix:** a `wp_security_context_v1` filter to distinguish sandboxed
-clients and gate privileged protocols + IPC on the security context. This is
-the same mechanism the session-lock note defers to; do them together.
+**Sandboxed Wayland clients.** atlaswm offers `wp_security_context_v1`
+(`handlers/security_context.rs`). Flatpak uses it to give each app its own
+listening socket, and atlaswm tags every client that connects there (SEC-11).
+Tagged clients don't see screencopy, wlr-data-control, layer-shell,
+ext-session-lock or the security-context manager, and their keyboard-shortcut
+inhibitors are refused. They still see ext-idle-notify: smithay's global takes
+no filter.
 
 ### Environment exports to children
 
