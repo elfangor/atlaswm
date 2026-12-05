@@ -1841,6 +1841,20 @@ impl Config {
         self.lookup_in(&self.binds, mods, press, keys, session)
     }
 
+    /// The bind that may still fire while the session is locked or a client
+    /// inhibits shortcuts: only one allowed while locked (a VT switch), so a
+    /// stuck locker or a grabbing VM can always be escaped. Every other key
+    /// goes to the client.
+    pub fn escape_bind(
+        &self,
+        mods: &smithay::input::keyboard::ModifiersState,
+        press: KeyPress,
+        keys: &KeyTable,
+        session: bool,
+    ) -> Option<KeyAction> {
+        self.lookup_bind(mods, press, keys, session).filter(KeyAction::allowed_while_locked)
+    }
+
     /// Never fails: a missing file is silently the defaults; a broken
     /// file is the defaults plus the error to log. The session must
     /// always come up.
@@ -3186,6 +3200,21 @@ mod tests {
         let empty = KeyTable::default();
         let hit = c.lookup_bind(&super_down(), press(43, Keysym::h), &empty, true);
         assert_eq!(hit, Some(KeyAction::Focus(Dir::Right)));
+    }
+
+    #[test]
+    fn only_a_vt_switch_escapes_a_lock_or_an_inhibitor() {
+        let c = Config::parse(r#"binds { "Super+h" "window-focus:right" }"#).unwrap();
+        let empty = KeyTable::default();
+        let ctrl_alt = smithay::input::keyboard::ModifiersState {
+            ctrl: true,
+            alt: true,
+            ..Default::default()
+        };
+        let vt = c.escape_bind(&ctrl_alt, press(67, Keysym::F1), &empty, true);
+        assert_eq!(vt, Some(KeyAction::VtSwitch(1)));
+        let focus = c.escape_bind(&super_down(), press(43, Keysym::h), &empty, true);
+        assert_eq!(focus, None, "an ordinary bind must not fire while locked");
     }
 
     #[test]

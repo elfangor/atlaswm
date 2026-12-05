@@ -798,57 +798,28 @@ impl AtlasState {
                         // binds — every key (press and release) goes straight to
                         // the focused lock surface so the user can type. ONE
                         // exception: a bind resolving to VtSwitch still fires
-                        // (allowed_while_locked), so a stuck or crashed locker
+                        // (`Config::escape_bind`), so a stuck or crashed locker
                         // can always be escaped from another TTY.
-                        if state.locked {
+                        // Shortcuts inhibited (FUNC-33) follow the same rule:
+                        // every key goes to the client except that escape; a
+                        // mouse click elsewhere also moves focus away.
+                        let raw = handle
+                            .raw_latin_sym_or_raw_current_sym()
+                            .unwrap_or_else(|| handle.modified_sym());
+                        if state.locked || inhibited {
                             if key_state == KeyState::Pressed {
-                                let raw = handle
-                                    .raw_latin_sym_or_raw_current_sym()
-                                    .unwrap_or_else(|| handle.modified_sym());
-                                if let Some(action) = state.config.lookup_bind(
+                                if let Some(action) = state.config.escape_bind(
                                     modifiers,
                                     press(raw),
                                     &state.key_table,
                                     state.is_session(),
                                 ) {
-                                    if action.allowed_while_locked() {
-                                        return FilterResult::Intercept(SubmapInput::Action(
-                                            action,
-                                        ));
-                                    }
-                                }
-                            }
-                            return FilterResult::Forward;
-                        }
-                        // Shortcuts inhibited (FUNC-33): same rule as the lock
-                        // screen. Every key goes to the client except the binds
-                        // allowed while locked (VT switch), so the session can
-                        // always be escaped; a mouse click elsewhere also moves
-                        // focus away.
-                        if inhibited {
-                            if key_state == KeyState::Pressed {
-                                let raw = handle
-                                    .raw_latin_sym_or_raw_current_sym()
-                                    .unwrap_or_else(|| handle.modified_sym());
-                                if let Some(action) = state.config.lookup_bind(
-                                    modifiers,
-                                    press(raw),
-                                    &state.key_table,
-                                    state.is_session(),
-                                ) {
-                                    if action.allowed_while_locked() {
-                                        return FilterResult::Intercept(SubmapInput::Action(
-                                            action,
-                                        ));
-                                    }
+                                    return FilterResult::Intercept(SubmapInput::Action(action));
                                 }
                             }
                             return FilterResult::Forward;
                         }
                         if key_state == KeyState::Pressed {
-                            let raw = handle
-                                .raw_latin_sym_or_raw_current_sym()
-                                .unwrap_or_else(|| handle.modified_sym());
                             // Escape closes the root cheatsheet (FUNC-08). In a
                             // submap, Escape exits it (help goes with it).
                             if state.help && state.active_submap.is_none() && raw == Keysym::Escape
