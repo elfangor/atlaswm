@@ -500,6 +500,9 @@ pub struct AtlasState {
     /// a seam/float-resize grab starts, cleared when it ends. None = no drag
     /// (the hover preview source is used instead; see `active_seam_strips`).
     pub drag_resize: Option<crate::grabs::DragResizeViz>,
+    /// The windows told the xdg `Resizing` state by the current resize drag
+    /// (see `resizing_now`); `end_resizing` clears it when the drag ends.
+    pub resizing: std::collections::HashSet<WindowId>,
 
     // Config
     pub config: crate::config::Config,
@@ -977,6 +980,7 @@ impl AtlasState {
             fullscreen: None,
             pending_float_anchor: None,
             drag_resize: None,
+            resizing: std::collections::HashSet::new(),
 
             config,
             config_mtime: None,
@@ -2894,6 +2898,20 @@ impl AtlasState {
     /// Send a configure only after the initial one (which `handle_commit`
     /// sends on the surface's first commit) — pending state rides along on
     /// that initial configure otherwise.
+    /// End of a resize drag: clear the `Resizing` state on the windows the
+    /// drag set it on, with a configure each.
+    pub fn end_resizing(&mut self) {
+        use smithay::reexports::wayland_protocols::xdg::shell::server::xdg_toplevel::State as XdgState;
+        for id in std::mem::take(&mut self.resizing) {
+            let Some(toplevel) = self.window_for(id).and_then(|w| w.toplevel()).cloned() else {
+                continue; // closed mid-drag, or X11
+            };
+            if toplevel.with_pending_state(|s| s.states.unset(XdgState::Resizing)) {
+                Self::configure_if_mapped(&toplevel);
+            }
+        }
+    }
+
     pub(crate) fn configure_if_mapped(toplevel: &ToplevelSurface) {
         if toplevel.is_initial_configure_sent() {
             toplevel.send_pending_configure();
@@ -2985,8 +3003,9 @@ impl AtlasState {
                 continue;
             };
             let (cx, cy) = self.x11_screen_pos(id, atlas_layout::Point { x: rect.x, y: rect.y });
-            // X11-only path (filtered above); the tiled flag is a no-op here.
-            Self::configure_window(&window, cx, cy, rect.w, rect.h, false);
+            // X11-only path (filtered above); the tiled and resizing flags
+            // are no-ops here.
+            Self::configure_window(&window, cx, cy, rect.w, rect.h, false, false);
         }
     }
 
@@ -3005,7 +3024,18 @@ impl AtlasState {
     /// (and the fullscreen window) pass `false` to keep those states clear —
     /// they self-size. The flag only affects Wayland toplevels; X11 windows are
     /// sized authoritatively and ignore it.
-    pub(crate) fn configure_window(window: &Window, x: i32, y: i32, w: i32, h: i32, tiled: bool) {
+    ///
+    /// `resizing` sets the `Resizing` state, during a resize drag (see
+    /// `resizing_now`); Wayland toplevels only too.
+    pub(crate) fn configure_window(
+        window: &Window,
+        x: i32,
+        y: i32,
+        w: i32,
+        h: i32,
+        tiled: bool,
+        resizing: bool,
+    ) {
         use smithay::reexports::wayland_protocols::xdg::shell::server::xdg_toplevel::State as XdgState;
         match window.underlying_surface() {
             smithay::desktop::WindowSurface::Wayland(toplevel) => {
@@ -3024,6 +3054,11 @@ impl AtlasState {
                     ] {
                         changed |= if tiled { s.states.set(edge) } else { s.states.unset(edge) };
                     }
+                    changed |= if resizing {
+                        s.states.set(XdgState::Resizing)
+                    } else {
+                        s.states.unset(XdgState::Resizing)
+                    };
                     changed
                 });
                 if changed {
@@ -3520,7 +3555,16 @@ impl AtlasState {
             // A tiled window is told it's tiled so the client honors the slot
             // size; a float self-sizes (its border is tracked on commit).
             let tiled = !self.active_layout().is_floating(*id);
-            Self::configure_window(&window, cx, cy, rect.w, rect.h, tiled);
+            let resizing = resizing_now(
+                self.drag_resize.is_some(),
+                self.resizing.contains(id),
+                self.prev_slot_size.get(id).copied(),
+                (rect.w, rect.h),
+            );
+            if resizing {
+                self.resizing.insert(*id);
+            }
+            Self::configure_window(&window, cx, cy, rect.w, rect.h, tiled, resizing);
             // Record the slot assigned THIS sync (unconditionally, so the test
             // below is valid even after animations were toggled off then on).
             // `insert` returns last sync's slot for this window — `None` on its
@@ -3634,8 +3678,9 @@ impl AtlasState {
                 if window.x11_surface().is_some() {
                     continue;
                 }
+                // Drags happen on the active plane only: never resizing here.
                 let tiled = !plane.layout.is_floating(*id);
-                Self::configure_window(window, rect.x, rect.y, rect.w, rect.h, tiled);
+                Self::configure_window(window, rect.x, rect.y, rect.w, rect.h, tiled, false);
             }
         }
         self.plane_decorations = plane_decos;
@@ -3720,7 +3765,7 @@ impl AtlasState {
                     // X-screen origin — that places its pointer mapping correctly.
                     // The Wayland arm uses only the size. Not tiled: the
                     // fullscreen window carries the Fullscreen state instead.
-                    Self::configure_window(&window, 0, 0, w, h, false);
+                    Self::configure_window(&window, 0, 0, w, h, false, false);
                 }
                 // On the active plane, map it at the viewport origin at full
                 // size so POINTER hit-testing (surface_under, via the Space)
@@ -4534,6 +4579,20 @@ const QUIT_GRACE: std::time::Duration = std::time::Duration::from_secs(5);
 /// How long `shutdown` gives the processes we spawned to exit after SIGTERM.
 const CHILD_GRACE: std::time::Duration = std::time::Duration::from_secs(1);
 
+/// Whether a window carries the xdg `Resizing` state in this sync: a resize
+/// drag is on (`drag`), and it changed the window's slot size since the last
+/// sync (`prev_slot` → `slot`), now or earlier in the drag (`already`). A
+/// window the drag doesn't resize (a column beside the dragged seam) is left
+/// alone, and so is one placed mid-drag (no previous slot).
+fn resizing_now(
+    drag: bool,
+    already: bool,
+    prev_slot: Option<(i32, i32)>,
+    slot: (i32, i32),
+) -> bool {
+    drag && (already || prev_slot.is_some_and(|prev| prev != slot))
+}
+
 /// Where a waiting `quit` stands.
 #[derive(Debug, PartialEq, Eq)]
 enum QuitStep {
@@ -4732,6 +4791,16 @@ mod tests {
         assert_eq!(quit_step(0, now, later), QuitStep::End, "every window closed");
         assert_eq!(quit_step(0, later, later), QuitStep::End, "closed just in time");
         assert_eq!(quit_step(2, later, later), QuitStep::Cancel, "windows still open");
+    }
+
+    #[test]
+    fn a_window_is_resizing_once_a_drag_changes_its_size_until_the_drag_ends() {
+        let (before, after) = (Some((400, 300)), (420, 300));
+        assert!(!resizing_now(true, false, before, (400, 300)), "same size: not touched");
+        assert!(resizing_now(true, false, before, after), "the drag changed its size");
+        assert!(resizing_now(true, true, Some(after), after), "stays resizing while dragged");
+        assert!(!resizing_now(false, true, before, after), "no drag: never resizing");
+        assert!(!resizing_now(true, false, None, after), "a window placed mid-drag");
     }
 
     #[test]

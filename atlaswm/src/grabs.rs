@@ -340,6 +340,9 @@ impl PointerGrab<AtlasState> for PlaneDragGrab {
 
     fn unset(&mut self, data: &mut AtlasState) {
         data.trace.log("grab end");
+        // First, so the anchor below sees the configure it sends as unacked
+        // and re-anchors the client's answer to it.
+        data.end_resizing();
         // A left/top anchor outlives the release only while the client still
         // has configures to ack: handle_commit re-anchors those last commits
         // and drops it once the client caught up. Otherwise (and for X11) it

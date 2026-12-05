@@ -23,6 +23,9 @@ The development log from before the first release is in
 - `contrib/session/start-atlaswm-debian` appends `~/.nix-profile/bin` to `PATH`
   instead of prepending it, so a Nix build left in the profile no longer
   shadows the native `atlaswm` and `atlasctl`.
+- Windows resized with the mouse (`Mod`+right-drag, or their own border) are
+  told so with the xdg-shell `resizing` state until the button is released,
+  as the protocol expects.
 
 ### Fixed
 - X11 windows (Steam, games) respect the gaps again: with `gaps` above 0 they
