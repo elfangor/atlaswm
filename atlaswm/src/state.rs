@@ -32,7 +32,6 @@ use smithay::{
         shell::wlr_layer::WlrLayerShellState,
         shell::xdg::{decoration::XdgDecorationState, ToplevelSurface, XdgShellState},
         shm::ShmState,
-        socket::ListeningSocketSource,
         viewporter::ViewporterState,
         xdg_activation::XdgActivationState,
         xwayland_shell::XWaylandShellState,
@@ -934,32 +933,78 @@ impl AtlasState {
         display: Display<AtlasState>,
         event_loop: &mut EventLoop<AtlasState>,
     ) -> OsString {
-        let listening_socket = ListeningSocketSource::new_auto().unwrap_or_else(|err| {
-            eprintln!(
-                "atlaswm: cannot create the Wayland socket: {err}.\n\
-                 XDG_RUNTIME_DIR is likely unset (no logind session — common over SSH, \
-                 `su`, or in a VM/container). Point it at a writable, user-owned dir and retry:\n\
-                 \texport XDG_RUNTIME_DIR=/run/user/$(id -u)\n\
-                 (or `export XDG_RUNTIME_DIR=$(mktemp -d)` if that path doesn't exist)."
-            );
-            std::process::exit(1);
-        });
-        let socket_name = listening_socket.socket_name().to_os_string();
+        use smithay::reexports::calloop::timer::{TimeoutAction, Timer};
+        use smithay::reexports::calloop::RegistrationToken;
+        use std::{cell::Cell, rc::Rc, time::Duration};
+
+        let socket = smithay::reexports::wayland_server::ListeningSocket::bind_auto("wayland", 1..33)
+            .unwrap_or_else(|err| {
+                eprintln!(
+                    "atlaswm: cannot create the Wayland socket: {err}.\n\
+                     XDG_RUNTIME_DIR is likely unset (no logind session — common over SSH, \
+                     `su`, or in a VM/container). Point it at a writable, user-owned dir and retry:\n\
+                     \texport XDG_RUNTIME_DIR=/run/user/$(id -u)\n\
+                     (or `export XDG_RUNTIME_DIR=$(mktemp -d)` if that path doesn't exist)."
+                );
+                std::process::exit(1);
+            });
+        let socket_name =
+            socket.socket_name().expect("bind_auto always names its socket").to_os_string();
         let loop_handle = event_loop.handle();
 
-        loop_handle
-            .insert_source(listening_socket, move |client_stream, _, state| {
-                // A client that fails to connect (fd exhaustion / EMFILE, a
-                // half-closed stream) must not take the whole session down —
-                // drop this one stream and keep serving everyone else.
-                if let Err(err) = state
-                    .display_handle
-                    .insert_client(client_stream, Arc::new(ClientState::default()))
-                {
-                    tracing::warn!("failed to accept a Wayland client: {err}");
-                }
-            })
+        // Our own source instead of smithay's `ListeningSocketSource`, which
+        // returns `accept()` errors to calloop: that ends the event loop, and
+        // fd exhaustion (EMFILE) froze the whole session (SEC-10). Here an
+        // accept error is logged, the source disabled, and accept retried
+        // after 1 s, as the IPC listener does (BUG-17). The callback learns its
+        // own token from `accept_token`, set right after `insert_source`.
+        let accept_token: Rc<Cell<Option<RegistrationToken>>> = Rc::new(Cell::new(None));
+        let token_for_cb = accept_token.clone();
+        let token = loop_handle
+            .insert_source(
+                Generic::new(socket, Interest::READ, Mode::Level),
+                move |_, socket, state| {
+                    loop {
+                        match socket.accept() {
+                            Ok(Some(stream)) => {
+                                // A stream that fails to register (a half-closed
+                                // one) must not take anyone else down.
+                                if let Err(err) = state
+                                    .display_handle
+                                    .insert_client(stream, Arc::new(ClientState::default()))
+                                {
+                                    tracing::warn!("failed to accept a Wayland client: {err}");
+                                }
+                            }
+                            Ok(None) => return Ok(PostAction::Continue),
+                            Err(err) => {
+                                tracing::warn!(
+                                    "Wayland socket accept failed, retrying in 1 s: {err}"
+                                );
+                                let Some(token) = token_for_cb.get() else {
+                                    return Ok(PostAction::Continue);
+                                };
+                                let retry = state.loop_handle.insert_source(
+                                    Timer::from_duration(Duration::from_secs(1)),
+                                    move |_, _, state: &mut AtlasState| {
+                                        let _ = state.loop_handle.enable(&token);
+                                        TimeoutAction::Drop
+                                    },
+                                );
+                                // Without the retry timer, stay enabled rather
+                                // than stop accepting for good.
+                                return Ok(if retry.is_ok() {
+                                    PostAction::Disable
+                                } else {
+                                    PostAction::Continue
+                                });
+                            }
+                        }
+                    }
+                },
+            )
             .expect("Failed to init the wayland event source.");
+        accept_token.set(Some(token));
 
         loop_handle
             .insert_source(
