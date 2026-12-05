@@ -2774,6 +2774,71 @@ mod tests {
         );
     }
 
+    /// The website's config snippets, as (where, KDL text): every ```kdl block
+    /// of the docs pages (all languages), and every `<pre data-lang="kdl">`
+    /// block of the landing page (HTML-highlighted, so tags, entities and Zola
+    /// `{{ … }}` expressions are stripped).
+    fn website_config_snippets() -> Vec<(String, String)> {
+        let site = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../website");
+        let mut snippets = Vec::new();
+        for dir in ["content", "content/docs"] {
+            for entry in std::fs::read_dir(site.join(dir)).unwrap() {
+                let path = entry.unwrap().path();
+                if path.extension().is_none_or(|e| e != "md") {
+                    continue;
+                }
+                let text = std::fs::read_to_string(&path).unwrap();
+                for (i, block) in text.split("```kdl").skip(1).enumerate() {
+                    let body = block.split("```").next().unwrap();
+                    snippets.push((format!("{} block {}", path.display(), i + 1), body.into()));
+                }
+            }
+        }
+        let landing = site.join("templates/index.html");
+        let html = std::fs::read_to_string(&landing).unwrap();
+        for (i, block) in html.split(r#"<pre data-lang="kdl"><code>"#).skip(1).enumerate() {
+            let mut text = String::new();
+            let mut in_tag = false;
+            for c in block.split("</code></pre>").next().unwrap().chars() {
+                match c {
+                    '<' => in_tag = true,
+                    '>' => in_tag = false,
+                    c if !in_tag => text.push(c),
+                    _ => {}
+                }
+            }
+            while let Some(start) = text.find("{{") {
+                let end = text[start..].find("}}").map_or(text.len(), |e| start + e + 2);
+                text.replace_range(start..end, "x");
+            }
+            let text = text.replace("&quot;", "\"").replace("&lt;", "<").replace("&gt;", ">");
+            snippets.push((
+                format!("{} block {}", landing.display(), i + 1),
+                text.replace("&amp;", "&"),
+            ));
+        }
+        snippets
+    }
+
+    #[test]
+    fn website_config_snippets_parse() {
+        // A verb rename once left the live site teaching dead verbs. Every
+        // config example on the site must load as-is.
+        let snippets = website_config_snippets();
+        let landing = snippets.iter().filter(|(at, _)| at.ends_with(".html block 1")).count();
+        assert_eq!(landing, 1, "landing page has no <pre data-lang=\"kdl\"> blocks");
+        assert!(snippets.len() > 30, "found only {} website snippets", snippets.len());
+        let failures: Vec<String> = snippets
+            .iter()
+            .filter_map(|(at, text)| Config::parse(text).err().map(|e| format!("{at}: {e}")))
+            .collect();
+        assert!(
+            failures.is_empty(),
+            "website config snippets fail to parse:\n{}",
+            failures.join("\n")
+        );
+    }
+
     #[test]
     fn spawn_at_startup_collects_commands_in_order() {
         let c = Config::parse(
