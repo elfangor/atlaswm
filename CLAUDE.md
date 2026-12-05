@@ -133,6 +133,9 @@ Open / watch:
   `website/config.toml`. Local Zola is 0.23 (nixpkgs), and it rejects the
   templates' top-level `set`; build with the pinned 0.22.1 image (see
   `website/README.md`).
+- **2026-12-05 audits** (security + code quality): the highs SEC-09/10/11,
+  plus SEC-12/13 and BUG-63, are fixed on master the same day; the reports,
+  with a status section, sit on branch `docs/audit-2026-12-05`.
 - **Screen-share regression fix, deployed 2026-12-05.** xdg-desktop-portal now
   requires `graphical-session.target`, so atlaswm starts and stops a shipped
   `atlaswm-session.target`. This needs the package in
