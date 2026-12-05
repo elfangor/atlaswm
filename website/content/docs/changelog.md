@@ -15,6 +15,9 @@ update. This page mirrors
 ## [Unreleased]
 
 ### Fixed
+- Resizing a floating window, with the mouse or the keyboard, no longer snaps
+  back to an earlier size, and dragging its left or top edge keeps the
+  opposite edge in place after the release.
 - A floating window now hides the borders and tab strips of the windows under
   it, and a window stacked above a float hides the float's border.
 - Nested (in a window): reloading the config no longer turns the output upside
