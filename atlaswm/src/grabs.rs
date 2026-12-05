@@ -1,8 +1,9 @@
 //! Pointer grabs. One grab type, [`PlaneDragGrab`], drives every
 //! compositor-side drag; [`DragMode`] says what motion does — move a
 //! float, resize a float, or drag tiled seams.
-//! Grabs start from Mod+click in input.rs or from client CSD
-//! move/resize requests in handlers/xdg_shell.rs.
+//! Grabs start (through [`PlaneDragGrab::start`]) from Mod+click in
+//! input.rs or from client CSD move/resize requests in
+//! handlers/xdg_shell.rs and handlers/xwayland.rs.
 
 use atlas_layout::{WindowId, MIN_FLOAT_PX};
 use smithay::{
@@ -37,6 +38,20 @@ pub enum DragMode {
     /// re-validates indices and identity anchors on every event, so
     /// windows closing mid-drag degrade to a no-op.
     Seam(atlas_layout::SeamGrab),
+}
+
+impl DragMode {
+    /// What a resize drag highlights (`AtlasState::drag_resize`); `None`
+    /// for a move.
+    pub fn resize_viz(&self) -> Option<DragResizeViz> {
+        match *self {
+            DragMode::MoveFloat { .. } => None,
+            DragMode::ResizeFloat { id, edge_x, edge_y, .. } => {
+                Some(DragResizeViz::Float { id, edge_x, edge_y })
+            }
+            DragMode::Seam(seams) => Some(DragResizeViz::Seam(seams)),
+        }
+    }
 }
 
 /// What the active resize drag is moving, for the seam highlight overlay
@@ -115,6 +130,25 @@ pub(crate) fn awaiting_ack(window: &smithay::desktop::Window) -> bool {
 pub struct PlaneDragGrab {
     pub start_data: PointerGrabStartData<AtlasState>,
     pub mode: DragMode,
+}
+
+impl PlaneDragGrab {
+    /// Start this drag on `pointer`. A resize also sets
+    /// `AtlasState::drag_resize`, whoever started it (Mod+drag or the
+    /// client's own border): the grabbed edges are highlighted and the
+    /// move/size animations pause until the release (`sync_layout` gates
+    /// them on it). Set after `set_grab`, whose teardown of a previous drag
+    /// clears it.
+    pub fn start(
+        self,
+        state: &mut AtlasState,
+        pointer: &smithay::input::pointer::PointerHandle<AtlasState>,
+        serial: smithay::utils::Serial,
+    ) {
+        let viz = self.mode.resize_viz();
+        pointer.set_grab(state, self, serial, smithay::input::pointer::Focus::Clear);
+        state.drag_resize = viz;
+    }
 }
 
 impl PointerGrab<AtlasState> for PlaneDragGrab {
@@ -353,6 +387,21 @@ mod tests {
     fn a_commit_matching_the_layout_changes_nothing() {
         assert!(!client_chose_size((900, 600), (900, 600), Some(Some((800, 600)))));
         assert!(!client_chose_size((900, 600), (900, 600), None));
+    }
+
+    #[test]
+    fn every_resize_drag_shows_its_edges_and_a_move_shows_none() {
+        let id = WindowId::from_raw(7);
+        let rect = atlas_layout::Rect { x: 0, y: 0, w: 400, h: 300 };
+        let resize = DragMode::ResizeFloat { id, initial: rect, edge_x: -1, edge_y: 1 };
+        assert!(matches!(
+            resize.resize_viz(),
+            Some(DragResizeViz::Float { id: got, edge_x: -1, edge_y: 1 }) if got == id
+        ));
+        let seams = atlas_layout::SeamGrab { x: None, y: None };
+        assert!(matches!(DragMode::Seam(seams).resize_viz(), Some(DragResizeViz::Seam(_))));
+        let mv = DragMode::MoveFloat { id, initial: atlas_layout::Point { x: 0, y: 0 } };
+        assert!(mv.resize_viz().is_none());
     }
 
     #[test]

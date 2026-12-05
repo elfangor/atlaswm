@@ -38,6 +38,9 @@ The development log from before the first release is in
 - `submap-exit` (a key or `atlasctl action submap-exit`) now leaves every key
   mode: besides a submap, it cancels the window-jump letters and a mark or
   anchor prompt waiting for its name.
+- Resizing a floating window from its own border now highlights the edges
+  being dragged and pauses the window animations until the release, as a
+  `Mod`+right-drag does.
 
 ### Security
 - A client that opened many connections could make atlaswm stop working. atlaswm

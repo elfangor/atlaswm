@@ -397,7 +397,7 @@ impl XwmHandlerImpl for AtlasState {
             },
             mode: crate::grabs::DragMode::ResizeFloat { id, initial: rect, edge_x, edge_y },
         };
-        pointer.set_grab(self, grab, serial, smithay::input::pointer::Focus::Clear);
+        grab.start(self, &pointer, serial);
     }
 
     fn move_request(&mut self, surface: X11Surface, button: u32) {
@@ -430,7 +430,7 @@ impl XwmHandlerImpl for AtlasState {
                 initial: atlas_layout::Point { x: rect.x, y: rect.y },
             },
         };
-        pointer.set_grab(self, grab, serial, smithay::input::pointer::Focus::Clear);
+        grab.start(self, &pointer, serial);
     }
 
     // ── Selection bridging (Phase 3) ──────────────────────────────────────

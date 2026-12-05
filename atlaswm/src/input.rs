@@ -1153,11 +1153,6 @@ impl AtlasState {
                                         rect,
                                         atlas_layout::Point { x: loc.x as i32, y: loc.y as i32 },
                                     );
-                                    self.drag_resize = Some(crate::grabs::DragResizeViz::Float {
-                                        id,
-                                        edge_x,
-                                        edge_y,
-                                    });
                                     if self.trace.is_enabled() {
                                         self.trace.log(&format!(
                                             "grab resize-float id={id:?} edges=({edge_x},{edge_y})"
@@ -1178,12 +1173,7 @@ impl AtlasState {
                                     },
                                     mode,
                                 };
-                                pointer.set_grab(
-                                    self,
-                                    grab,
-                                    serial,
-                                    smithay::input::pointer::Focus::Clear,
-                                );
+                                grab.start(self, &pointer, serial);
                                 return;
                             }
                             // Mod+RightClick on a tiled window: drag the
@@ -1193,8 +1183,6 @@ impl AtlasState {
                                 let loc = pointer.current_location();
                                 let at = atlas_layout::Point { x: loc.x as i32, y: loc.y as i32 };
                                 if let Some(seams) = self.active_layout().seam_grab(id, at) {
-                                    self.drag_resize =
-                                        Some(crate::grabs::DragResizeViz::Seam(seams));
                                     if self.trace.is_enabled() {
                                         self.trace.log(&format!(
                                             "grab seam x={:?} y={:?}",
@@ -1209,12 +1197,7 @@ impl AtlasState {
                                         },
                                         mode: crate::grabs::DragMode::Seam(seams),
                                     };
-                                    pointer.set_grab(
-                                        self,
-                                        grab,
-                                        serial,
-                                        smithay::input::pointer::Focus::Clear,
-                                    );
+                                    grab.start(self, &pointer, serial);
                                     return;
                                 }
                                 // seam_grab returning None for a tiled
