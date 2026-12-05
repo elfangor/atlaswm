@@ -191,6 +191,8 @@ impl XdgShellHandler for AtlasState {
         };
         use smithay::input::pointer::Focus;
         use smithay::input::Seat;
+        use smithay::reexports::wayland_server::Resource;
+        use smithay::wayland::shell::wlr_layer::Layer;
 
         // Never grant a grab while the session is locked: the locked key
         // filter forwards keys unfiltered, so a background client's popup
@@ -201,20 +203,21 @@ impl XdgShellHandler for AtlasState {
         }
         let Some(seat) = Seat::<AtlasState>::from_resource(&seat) else { return };
         let kind = PopupKind::Xdg(surface.clone());
+        let root_surface = find_popup_root_surface(&kind).ok();
+        // The layer of the layer surface the popup hangs off, if it does.
+        let root_layer = root_surface.as_ref().and_then(|root| {
+            self.outputs.iter().find_map(|os| {
+                layer_map_for_output(&os.output)
+                    .layer_for_surface(root, WindowSurfaceType::TOPLEVEL)
+                    .map(|l| l.layer())
+            })
+        });
         // The grab's return-focus target: the popup's root, accepted only when
         // it is something we manage (a tracked window or a layer surface) —
         // both focus as plain Wayland surfaces here (an X11 client never
         // creates xdg popups, so the X11 variant can't be a popup root).
-        let root = find_popup_root_surface(&kind)
-            .ok()
-            .filter(|root| {
-                self.id_for_surface(root).is_some()
-                    || self.outputs.iter().any(|os| {
-                        layer_map_for_output(&os.output)
-                            .layer_for_surface(root, WindowSurfaceType::TOPLEVEL)
-                            .is_some()
-                    })
-            })
+        let root = root_surface
+            .filter(|root| self.id_for_surface(root).is_some() || root_layer.is_some())
             .map(crate::focus::KeyboardFocusTarget::Wayland);
         let Some(root) = root else {
             // Per xdg-shell, a grab the compositor does not grant dismisses
@@ -222,6 +225,33 @@ impl XdgShellHandler for AtlasState {
             surface.send_popup_done();
             return;
         };
+        // A grab takes the keyboard: only the client in use may start one
+        // (SEC-09). Smithay records the serial without checking it.
+        let client_of = |s: &WlSurface| s.client().map(|c| c.id());
+        let keyboard_client = seat
+            .get_keyboard()
+            .and_then(|k| k.current_focus())
+            .and_then(|f| f.wl_surface().and_then(|s| client_of(&s)));
+        let pressed_client = seat
+            .get_pointer()
+            .filter(|p| p.has_grab(serial))
+            .and_then(|p| p.grab_start_data())
+            .and_then(|d| d.focus)
+            .and_then(|(s, _)| client_of(&s));
+        let from_top_layer = matches!(root_layer, Some(Layer::Top | Layer::Overlay));
+        let allowed = client_of(surface.wl_surface()).is_some_and(|popup_client| {
+            popup_grab_allowed(
+                &popup_client,
+                keyboard_client.as_ref(),
+                pressed_client.as_ref(),
+                from_top_layer,
+            )
+        });
+        if !allowed {
+            self.trace.log("popup grab denied: not the client in use");
+            surface.send_popup_done();
+            return;
+        }
         match self.popups.grab_popup(root, kind, &seat, serial) {
             Ok(mut grab) => {
                 // A foreign active grab (e.g. an interactive move/resize)
@@ -520,5 +550,51 @@ impl AtlasState {
             });
             return;
         }
+    }
+}
+
+/// Whether an `xdg_popup` grab may be granted (SEC-09). A grab moves the
+/// keyboard to the popup and holds it there, so only the client the user is
+/// interacting with may start one: the client with keyboard focus, or the one
+/// whose surface the held button was pressed on (`pressed`: the pointer grab
+/// with the request's serial). A popup of a Top or Overlay layer surface (a
+/// bar's tray menu) may grab too: such menus can open after the button is
+/// released, and a layer-shell client can already take the keyboard with
+/// Exclusive interactivity.
+pub(crate) fn popup_grab_allowed<C: PartialEq>(
+    popup: &C,
+    keyboard: Option<&C>,
+    pressed: Option<&C>,
+    from_top_layer: bool,
+) -> bool {
+    from_top_layer || keyboard == Some(popup) || pressed == Some(popup)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::popup_grab_allowed;
+
+    const POPUP: u32 = 1;
+    const OTHER: u32 = 2;
+
+    #[test]
+    fn the_client_with_the_keyboard_may_grab() {
+        assert!(popup_grab_allowed(&POPUP, Some(&POPUP), None, false));
+    }
+
+    #[test]
+    fn the_client_whose_surface_the_held_button_pressed_may_grab() {
+        assert!(popup_grab_allowed(&POPUP, Some(&OTHER), Some(&POPUP), false));
+    }
+
+    #[test]
+    fn a_bar_on_the_top_or_overlay_layer_may_grab() {
+        assert!(popup_grab_allowed(&POPUP, Some(&OTHER), None, true));
+    }
+
+    #[test]
+    fn a_background_client_may_not_grab() {
+        assert!(!popup_grab_allowed(&POPUP, Some(&OTHER), Some(&OTHER), false));
+        assert!(!popup_grab_allowed(&POPUP, None, None, false));
     }
 }
