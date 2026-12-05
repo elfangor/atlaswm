@@ -9,6 +9,16 @@ through daily use**, not per-item checklists — so "shipped" here does not impl
 a formal acceptance pass.
 
 ## 2026-12-05
+- **Float resizes no longer fight the client** — a float's commit is adopted
+  into the layout only when its size differs from the configure the client
+  acked (`grabs::client_chose_size`), so a bottom-right drag or fast keyboard
+  resizes no longer snap back; a left/top drag's anchor stays until the client
+  acked the last configure (`keep_anchor`). Nested: 30 rapid grows ended 900 px
+  short before, exact after (`fix/float-resize-commits`).
+- **Debian install without Nix** — from the laptop's report: Debian's own
+  `rustc` and eleven `-dev` packages build current master; installation and
+  troubleshooting pages (en/fr/es) rewritten, `start-atlaswm-debian` appends
+  the Nix profile to `PATH` instead of prepending it (`docs/debian-install`).
 - **0.2.0 and the public release** — versioning starts: `CHANGELOG.md` (Keep a
   Changelog, semver), a website Changelog page kept identical by a test,
   `atlaswm --version`, the flake reading the version from `Cargo.toml`, and
