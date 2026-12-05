@@ -11,6 +11,11 @@ The development log from before the first release is in
 
 ## [Unreleased]
 
+### Changed
+- `contrib/session/start-atlaswm-debian` appends `~/.nix-profile/bin` to `PATH`
+  instead of prepending it, so a Nix build left in the profile no longer
+  shadows the native `atlaswm` and `atlasctl`.
+
 ### Fixed
 - A floating window now hides the borders and tab strips of the windows under
   it, and a window stacked above a float hides the float's border.

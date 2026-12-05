@@ -73,31 +73,25 @@ deliberately doesn't have.
 ## `start-atlaswm-debian` — GDM session launcher (non-NixOS)
 
 `start-atlaswm-debian` is the session-entry launcher for running atlaswm on a
-**non-NixOS box** (the Intel laptop, Debian forky/sid, under GDM). Point the
-`wayland-sessions/*.desktop` `Exec=` at it.
+**non-NixOS box** under GDM (tested on an Intel laptop, Debian forky/sid).
+Point the `wayland-sessions/*.desktop` `Exec=` at it. The full steps (apt
+packages, build, session entry, systemd target) are in the website's
+[installation page](../../website/content/docs/installation.md#debian-and-other-distributions).
 
-It assumes atlaswm is **built natively on Debian** (system `rustc` + system `-dev`
-libs, so the binary links `/usr/lib/x86_64-linux-gnu`). That's the whole trick: a
-native binary uses Debian's own Mesa, which finds its GBM backend at
-`/usr/lib/x86_64-linux-gnu/gbm` — no `nixGL` / `GBM_BACKENDS_PATH` bridge. A
-*nix*-built atlaswm instead looks for its GBM backend at the NixOS path
-`/run/opengl-driver/lib/gbm` (absent on Debian), so GBM init fails and GDM bounces
-you back to the greeter.
+It assumes atlaswm is **built natively** (Debian's `rustc` + system `-dev`
+libs, outside `nix develop`), so the binary links `/usr/lib/x86_64-linux-gnu`.
+That's the whole trick: a native binary uses Debian's own Mesa, which finds its
+GBM backend at `/usr/lib/x86_64-linux-gnu/gbm`, with no `nixGL` /
+`GBM_BACKENDS_PATH` bridge. A *Nix*-built atlaswm instead looks for its GBM
+backend at the NixOS path `/run/opengl-driver/lib/gbm` (absent on Debian), so
+GBM init fails and GDM bounces you back to the greeter.
 
-Native build needs two extra apt packages on a default dev box — `libdrm-dev` and
-`libgles-dev` (the only missing pkg-config files) — then:
+The launcher sets the XDG session identity and an Adwaita cursor theme, then
+execs `/usr/local/bin/atlaswm --session`. It appends `~/.nix-profile/bin` to
+`PATH`, so helpers installed with Nix still resolve for `spawn-at-startup`,
+while a stale Nix build of `atlaswm`/`atlasctl` in that profile can't shadow
+the native ones. Every helper the docs mention is also packaged in Debian
+(`waybar`, `mako-notifier`, `swaybg`, `fuzzel`, `grim`, `slurp`, `swaylock`).
 
-```sh
-env -u IN_NIX_SHELL PATH=/usr/bin:/bin cargo build --release   # NOT `nix develop`
-sudo install -m755 target/release/atlaswm /usr/local/bin/atlaswm
-sudo install -m755 contrib/session/start-atlaswm-debian /usr/local/bin/start-atlaswm-debian
-# lets xdg-desktop-portal (screen-sharing) start; atlaswm starts it at login
-sudo install -Dm644 systemd/atlaswm-session.target /usr/local/lib/systemd/user/atlaswm-session.target
-```
-
-(If `target/` holds a stale nix build, `cargo clean` first — mixing toolchains gives
-`E0460 found possibly newer crate core/std`.)
-
-The launcher sets the XDG session identity, an Adwaita cursor theme, and prepends
-`~/.nix-profile/bin` to `PATH` so the bar + helpers (`waybar`, `mako`, `swaybg`,
-still nix-profile installs here) resolve for the compositor's `spawn-at-startup`.
+(If `target/` holds a stale Nix build, `cargo clean` first: mixing toolchains
+gives `E0460 found possibly newer crate core/std`.)

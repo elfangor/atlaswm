@@ -16,9 +16,10 @@ export XDG_CURRENT_DESKTOP=atlaswm
 export XDG_SESSION_TYPE=wayland
 export XDG_SESSION_DESKTOP=atlaswm
 export RUST_BACKTRACE=1
-# The bar + helpers (waybar, mako, swaybg) are installed in the nix profile;
-# put it on PATH so the compositor's spawn-at-startup entries resolve.
-export PATH="$HOME/.nix-profile/bin${PATH:+:$PATH}"
+# Helpers (bar, notifications, wallpaper) installed in a Nix profile still
+# resolve for spawn-at-startup. Appended, not prepended: a Nix build of
+# atlaswm/atlasctl left in the profile must not shadow the native ones.
+export PATH="${PATH:+$PATH:}$HOME/.nix-profile/bin"
 # Real cursor theme (the DRM backend rasterizes its own cursor; without a
 # theme it falls back to an ugly square). A user's own XCURSOR_* still wins.
 : "${XCURSOR_THEME:=Adwaita}"
