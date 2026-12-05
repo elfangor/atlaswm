@@ -296,7 +296,8 @@ pub struct AtlasState {
     /// connector. Non-empty after backend init.
     pub outputs: Vec<OutputState>,
     /// `OutputId` of the active output (keyboard focus / verb target).
-    /// Always a live camera after init.
+    /// A live camera after init, except when headless (every monitor
+    /// unplugged): see [`Self::active_output_state`].
     pub active_output: OutputId,
     /// Monotonic source of `OutputId`s. Never reused within a session.
     pub next_output_id: u64,
@@ -527,8 +528,6 @@ pub struct AtlasState {
     pub gpu_health: crate::backend::drm::GpuHealth,
 }
 
-/// A plane's placed windows (gap-inset) plus the decoration strip buffers
-/// (gapped tab strips + border rects), as returned by [`decorate`].
 /// How long a config-error banner stays up (unless a good reload clears it).
 const CONFIG_BANNER_SECS: u64 = 10;
 /// The banner is one line; longer messages are cut with an ellipsis.
@@ -574,6 +573,8 @@ pub(crate) fn stack_front_to_back(
     }
 }
 
+/// A plane's placed windows (gap-inset) plus the decoration strip buffers
+/// (gapped tab strips + border rects), as returned by [`decorate`].
 pub(crate) type Decoration =
     (Vec<(WindowId, atlas_layout::Rect)>, Vec<(atlas_layout::Point, SolidColorBuffer)>);
 
@@ -960,8 +961,6 @@ impl AtlasState {
 
     // ── Output accessors ──────────────────────────────────────────────
 
-    /// The active output (verb target / keyboard focus). Invariant:
-    /// `outputs` is non-empty after backend init.
     /// True when running as a real session (DRM backend); false nested
     /// (winit) or before a backend is set. Drives the backend-aware `Mod`
     /// default.
@@ -1489,14 +1488,19 @@ impl AtlasState {
     /// (focus travel). Zoom is unchanged here, so only the pan glides.
     pub fn scroll_to_focus(&mut self) {
         let now = self.start_time.elapsed();
-        let (old_pan, old_zoom) = {
-            let Some(vp) = self.viewport() else {
-                return;
-            };
-            (vp.animated_pan(now), vp.animated_zoom(now))
+        let Some((old_pan, old_zoom)) = self.displayed_view(now) else {
+            return;
         };
         self.settle_pan_to_focus();
         self.animate_view_from(old_pan, old_zoom, now);
+    }
+
+    /// The active view's pan and zoom as displayed at `now` (mid-glide
+    /// included). Capture it BEFORE a view op so `animate_view_from` glides
+    /// from where the view is now. `None` when headless.
+    pub fn displayed_view(&self, now: std::time::Duration) -> Option<(atlas_layout::Point, f32)> {
+        let vp = self.viewport()?;
+        Some((vp.animated_pan(now), vp.animated_zoom(now)))
     }
 
     /// Is any output's viewport mid-glide at `now`? Drives the render loop's
@@ -1518,6 +1522,13 @@ impl AtlasState {
             || self.window_open_anims.iter().any(|(id, a)| !a.finished(now) && on_plane(id))
     }
 
+    /// A complex view mode (overview / gather / summon / lock) may show any plane
+    /// on any output, so rendering and animation can't be localised to one
+    /// output: callers fall back to all outputs.
+    fn in_complex_view_mode(&self) -> bool {
+        self.overview || self.gather.is_some() || self.summon.is_some() || self.locked
+    }
+
     /// Whether the output at `output_idx` has a live animation at `now`: its own
     /// viewport is mid-glide, or a window on its attached plane is
     /// move/size/open-animating. In a complex view mode (overview/gather/summon/
@@ -1525,7 +1536,7 @@ impl AtlasState {
     /// `is_animating` — mirrors `schedule_commit_render`'s all-outputs fallback.
     /// Feeds the per-output frame-callback pacing decision (`on_present`).
     pub fn output_is_animating(&self, output_idx: usize, now: std::time::Duration) -> bool {
-        if self.overview || self.gather.is_some() || self.summon.is_some() || self.locked {
+        if self.in_complex_view_mode() {
             return self.is_animating(now);
         }
         let out = &self.outputs[output_idx];
@@ -1539,7 +1550,7 @@ impl AtlasState {
     /// nothing animating. Complex view modes return ALL outputs (can't localise),
     /// matching `schedule_commit_render`. Pair with `schedule_render_for_outputs`.
     pub fn animating_output_ids(&self, now: std::time::Duration) -> Vec<OutputId> {
-        if self.overview || self.gather.is_some() || self.summon.is_some() || self.locked {
+        if self.in_complex_view_mode() {
             return if self.is_animating(now) {
                 self.outputs.iter().map(|o| o.id).collect()
             } else {
@@ -1797,7 +1808,7 @@ impl AtlasState {
 
     /// Ensure at least `n` planes exist (1-based), creating empty planes to
     /// fill any gap, and return the n-th plane's id. Does NOT switch the
-    /// active plane (unlike [`switch_plane_n`]) — window rules use this to
+    /// active plane (unlike [`Self::switch_plane_n`]) — window rules use this to
     /// place a window on a target plane in the background. `n` is assumed
     /// >= 1 (callers validate).
     pub fn ensure_plane(&mut self, n: usize) -> PlaneId {
@@ -2257,40 +2268,23 @@ impl AtlasState {
         let Some(id) = self.active_layout().focused() else {
             return;
         };
-        let changes: Vec<(String, &'static str)> = match verb {
-            TagVerb::Toggle(name) => {
-                let change = crate::tags::toggle(&mut self.window_tags, id, &name);
-                let label = match change {
-                    crate::tags::TagChange::Added => "added",
-                    crate::tags::TagChange::Removed => "removed",
-                };
-                vec![(name, label)]
-            }
-            TagVerb::Add(name) => {
-                if crate::tags::add(&mut self.window_tags, id, &name) {
-                    vec![(name, "added")]
-                } else {
-                    vec![]
-                }
-            }
-            TagVerb::Remove(name) => {
-                if crate::tags::remove(&mut self.window_tags, id, &name) {
-                    vec![(name, "removed")]
-                } else {
-                    vec![]
-                }
-            }
-            TagVerb::Clear => crate::tags::clear(&mut self.window_tags, id)
-                .into_iter()
-                .map(|t| (t, "removed"))
-                .collect(),
-        };
-        for (tag, change) in changes {
+        let changes = crate::tags::apply(&mut self.window_tags, &[id], verb);
+        self.emit_tag_changes("tag", changes);
+    }
+
+    /// Trace and emit one IPC `tag` event per tag change (`what` prefixes the
+    /// trace line: "tag" or "group-tag").
+    fn emit_tag_changes(
+        &mut self,
+        what: &str,
+        changes: Vec<(WindowId, String, crate::tags::TagChange)>,
+    ) {
+        for (id, tag, change) in changes {
+            let change = change.as_str();
             if self.trace.is_enabled() {
-                self.trace.log(&format!("tag {change} {tag:?} on {}", id.raw()));
+                self.trace.log(&format!("{what} {change} {tag:?} on {}", id.raw()));
             }
-            let ev = atlas_ipc::Event::Tag { id: id.raw(), tag, change: change.to_string() };
-            self.ipc.emit(&ev);
+            self.ipc.emit(&atlas_ipc::Event::Tag { id: id.raw(), tag, change: change.to_string() });
         }
     }
 
@@ -2307,48 +2301,8 @@ impl AtlasState {
             }
             return;
         }
-        let mut changes: Vec<(WindowId, String, &'static str)> = Vec::new();
-        match verb {
-            TagVerb::Toggle(name) => {
-                let all_have = ids.iter().all(|id| crate::tags::has(&self.window_tags, *id, &name));
-                for id in &ids {
-                    if all_have {
-                        if crate::tags::remove(&mut self.window_tags, *id, &name) {
-                            changes.push((*id, name.clone(), "removed"));
-                        }
-                    } else if crate::tags::add(&mut self.window_tags, *id, &name) {
-                        changes.push((*id, name.clone(), "added"));
-                    }
-                }
-            }
-            TagVerb::Add(name) => {
-                for id in &ids {
-                    if crate::tags::add(&mut self.window_tags, *id, &name) {
-                        changes.push((*id, name.clone(), "added"));
-                    }
-                }
-            }
-            TagVerb::Remove(name) => {
-                for id in &ids {
-                    if crate::tags::remove(&mut self.window_tags, *id, &name) {
-                        changes.push((*id, name.clone(), "removed"));
-                    }
-                }
-            }
-            TagVerb::Clear => {
-                for id in &ids {
-                    for t in crate::tags::clear(&mut self.window_tags, *id) {
-                        changes.push((*id, t, "removed"));
-                    }
-                }
-            }
-        }
-        for (id, tag, change) in changes {
-            if self.trace.is_enabled() {
-                self.trace.log(&format!("group-tag {change} {tag:?} on {}", id.raw()));
-            }
-            self.ipc.emit(&atlas_ipc::Event::Tag { id: id.raw(), tag, change: change.to_string() });
-        }
+        let changes = crate::tags::apply(&mut self.window_tags, &ids, verb);
+        self.emit_tag_changes("group-tag", changes);
     }
 
     /// Toggle the gather view for `tag`. Same tag → dismiss; different
@@ -3248,18 +3202,17 @@ impl AtlasState {
     pub fn schedule_commit_render(&mut self, surface: &WlSurface) {
         // In a complex view mode any plane may be on screen on any output; don't
         // try to localise — schedule everything (the prior behaviour).
-        let plane =
-            if self.overview || self.gather.is_some() || self.summon.is_some() || self.locked {
-                None
-            } else {
-                // Resolve the committing (sub)surface to its toplevel, then to the
-                // managed window's home plane.
-                let mut root = surface.clone();
-                while let Some(parent) = get_parent(&root) {
-                    root = parent;
-                }
-                self.id_for_surface(&root).and_then(|id| self.window_plane.get(&id).copied())
-            };
+        let plane = if self.in_complex_view_mode() {
+            None
+        } else {
+            // Resolve the committing (sub)surface to its toplevel, then to the
+            // managed window's home plane.
+            let mut root = surface.clone();
+            while let Some(parent) = get_parent(&root) {
+                root = parent;
+            }
+            self.id_for_surface(&root).and_then(|id| self.window_plane.get(&id).copied())
+        };
 
         match plane {
             Some(plane) => {
@@ -3284,9 +3237,6 @@ impl AtlasState {
         }
     }
 
-    /// Push the layout's current truth into the Wayland world: window
-    /// sizes/positions, viewport (= output position in the Space), focus
-    /// and activation. The single choke point called after every action.
     /// Emit an `output-plane` IPC event for every output whose attached plane
     /// changed since the last emission (including outputs that just appeared —
     /// a replug gets a fresh `OutputId`, so it always re-emits). Diff-based
@@ -3317,6 +3267,9 @@ impl AtlasState {
         self.ipc.last_output_planes = self.outputs.iter().map(|o| (o.id, o.attached)).collect();
     }
 
+    /// Push the layout's current truth into the Wayland world: window
+    /// sizes/positions, viewport (= output position in the Space), focus
+    /// and activation. The single choke point called after every action.
     pub fn sync_layout(&mut self) {
         // Focusing a window answers its call for attention (FUNC-04). Done
         // first so the border below is already drawn un-urgent.
@@ -4347,15 +4300,7 @@ impl ClientData for ClientState {
     fn disconnected(&self, _client_id: ClientId, _reason: DisconnectReason) {}
 }
 
-/// A tag mutation the input layer hands to [`AtlasState::tag_focused`].
-/// `Toggle`/`Add`/`Remove` carry the (trimmed, non-empty) tag name;
-/// `Clear` drops every tag on the focused window.
-pub enum TagVerb {
-    Toggle(String),
-    Add(String),
-    Remove(String),
-    Clear,
-}
+pub use crate::tags::TagVerb;
 
 /// Where the next new toplevel goes; set by the spawn keybinds and
 /// consumed by `new_toplevel`.

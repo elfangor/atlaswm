@@ -15,21 +15,78 @@ pub enum TagChange {
     Removed,
 }
 
+impl TagChange {
+    /// The IPC `tag` event's `change` field.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            TagChange::Added => "added",
+            TagChange::Removed => "removed",
+        }
+    }
+}
+
 pub type TagMap = HashMap<WindowId, BTreeSet<String>>;
 
-/// Toggle `name` on `id`; returns whether it ended up Added or Removed.
-/// Prunes the window's entry when its last tag is removed.
-pub fn toggle(map: &mut TagMap, id: WindowId, name: &str) -> TagChange {
-    let set = map.entry(id).or_default();
-    if set.insert(name.to_string()) {
-        TagChange::Added
-    } else {
-        set.remove(name);
-        if set.is_empty() {
-            map.remove(&id);
+/// A tag mutation the input layer hands to `tag_focused` / `group_tag`.
+/// `Toggle`/`Add`/`Remove` carry the (trimmed, non-empty) tag name;
+/// `Clear` drops every tag.
+pub enum TagVerb {
+    Toggle(String),
+    Add(String),
+    Remove(String),
+    Clear,
+}
+
+/// Apply `verb` to every window in `ids` at once; returns each change that
+/// actually happened (adding a present tag or removing an absent one is no
+/// change). Toggle is set-wide: if every window already has the tag it is
+/// removed from all, otherwise added where missing. Over a single window
+/// that is a plain toggle.
+pub fn apply(
+    map: &mut TagMap,
+    ids: &[WindowId],
+    verb: TagVerb,
+) -> Vec<(WindowId, String, TagChange)> {
+    let mut changes = Vec::new();
+    match verb {
+        TagVerb::Toggle(name) => {
+            if ids.iter().all(|id| has(map, *id, &name)) {
+                for id in ids {
+                    if remove(map, *id, &name) {
+                        changes.push((*id, name.clone(), TagChange::Removed));
+                    }
+                }
+            } else {
+                for id in ids {
+                    if add(map, *id, &name) {
+                        changes.push((*id, name.clone(), TagChange::Added));
+                    }
+                }
+            }
         }
-        TagChange::Removed
+        TagVerb::Add(name) => {
+            for id in ids {
+                if add(map, *id, &name) {
+                    changes.push((*id, name.clone(), TagChange::Added));
+                }
+            }
+        }
+        TagVerb::Remove(name) => {
+            for id in ids {
+                if remove(map, *id, &name) {
+                    changes.push((*id, name.clone(), TagChange::Removed));
+                }
+            }
+        }
+        TagVerb::Clear => {
+            for id in ids {
+                for t in clear(map, *id) {
+                    changes.push((*id, t, TagChange::Removed));
+                }
+            }
+        }
     }
+    changes
 }
 
 /// Add `name`; true if it was newly added.
@@ -95,12 +152,31 @@ mod tests {
     }
 
     #[test]
-    fn toggle_adds_then_removes_and_prunes_empty() {
+    fn apply_on_one_window_is_a_plain_toggle_and_reports_real_changes_only() {
         let mut m: TagMap = HashMap::new();
-        assert_eq!(toggle(&mut m, wid(1), "work"), TagChange::Added);
-        assert_eq!(window_tags_vec(&m, wid(1)), vec!["work"]);
-        assert_eq!(toggle(&mut m, wid(1), "work"), TagChange::Removed);
-        assert!(!m.contains_key(&wid(1)), "empty set pruned");
+        let a = wid(1);
+        let toggle = || TagVerb::Toggle("x".into());
+        assert_eq!(apply(&mut m, &[a], toggle()), vec![(a, "x".into(), TagChange::Added)]);
+        assert_eq!(apply(&mut m, &[a], TagVerb::Add("x".into())), vec![]); // already there
+        assert_eq!(apply(&mut m, &[a], toggle()), vec![(a, "x".into(), TagChange::Removed)]);
+        assert_eq!(apply(&mut m, &[a], TagVerb::Remove("x".into())), vec![]); // absent
+        add(&mut m, a, "p");
+        add(&mut m, a, "q");
+        assert_eq!(apply(&mut m, &[a], TagVerb::Clear).len(), 2);
+        assert!(m.is_empty());
+    }
+
+    #[test]
+    fn apply_toggle_on_a_group_removes_only_when_every_window_has_it() {
+        let mut m: TagMap = HashMap::new();
+        let (a, b) = (wid(1), wid(2));
+        add(&mut m, a, "work");
+        let toggle = || TagVerb::Toggle("work".into());
+        // Not all have it: add it where it's missing.
+        assert_eq!(apply(&mut m, &[a, b], toggle()), vec![(b, "work".into(), TagChange::Added)]);
+        // Now all have it: remove it from all.
+        assert_eq!(apply(&mut m, &[a, b], toggle()).len(), 2);
+        assert!(m.is_empty());
     }
 
     #[test]

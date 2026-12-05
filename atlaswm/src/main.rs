@@ -239,6 +239,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             data.reap_children();
             data.maybe_reload_config();
             data.prune_dead_idle_inhibitors();
+            data.prune_activation_tokens();
             data.maybe_autolock();
             data.maybe_cancel_dead_lock();
             smithay::reexports::calloop::timer::TimeoutAction::ToDuration(

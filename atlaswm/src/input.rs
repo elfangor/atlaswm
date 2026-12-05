@@ -403,11 +403,6 @@ impl AtlasState {
         }
     }
 
-    /// Move the pointer to a GLOBAL screen position (combined-output space).
-    /// The output under the pointer becomes the active output (so pan / focus
-    /// target the monitor the mouse is on), then screen->plane is inverted
-    /// through THAT output's viewport. winit has one output at the origin, so
-    /// `global` == output-local and behaviour is unchanged.
     /// Map an output-LOCAL touch position to (plane-coord location, surface
     /// under it). Plane space is atlaswm's "global" input space — the same
     /// screen->plane transform `pointer_moved` uses: `(local - content_offset)
@@ -567,6 +562,11 @@ impl AtlasState {
         self.touch_latched = false;
     }
 
+    /// Move the pointer to a GLOBAL screen position (combined-output space).
+    /// The output under the pointer becomes the active output (so pan / focus
+    /// target the monitor the mouse is on), then screen->plane is inverted
+    /// through THAT output's viewport. winit has one output at the origin, so
+    /// `global` == output-local and behaviour is unchanged.
     fn pointer_moved(
         &mut self,
         global: smithay::utils::Point<f64, smithay::utils::Logical>,
@@ -798,57 +798,28 @@ impl AtlasState {
                         // binds — every key (press and release) goes straight to
                         // the focused lock surface so the user can type. ONE
                         // exception: a bind resolving to VtSwitch still fires
-                        // (allowed_while_locked), so a stuck or crashed locker
+                        // (`Config::escape_bind`), so a stuck or crashed locker
                         // can always be escaped from another TTY.
-                        if state.locked {
+                        // Shortcuts inhibited (FUNC-33) follow the same rule:
+                        // every key goes to the client except that escape; a
+                        // mouse click elsewhere also moves focus away.
+                        let raw = handle
+                            .raw_latin_sym_or_raw_current_sym()
+                            .unwrap_or_else(|| handle.modified_sym());
+                        if state.locked || inhibited {
                             if key_state == KeyState::Pressed {
-                                let raw = handle
-                                    .raw_latin_sym_or_raw_current_sym()
-                                    .unwrap_or_else(|| handle.modified_sym());
-                                if let Some(action) = state.config.lookup_bind(
+                                if let Some(action) = state.config.escape_bind(
                                     modifiers,
                                     press(raw),
                                     &state.key_table,
                                     state.is_session(),
                                 ) {
-                                    if action.allowed_while_locked() {
-                                        return FilterResult::Intercept(SubmapInput::Action(
-                                            action,
-                                        ));
-                                    }
-                                }
-                            }
-                            return FilterResult::Forward;
-                        }
-                        // Shortcuts inhibited (FUNC-33): same rule as the lock
-                        // screen. Every key goes to the client except the binds
-                        // allowed while locked (VT switch), so the session can
-                        // always be escaped; a mouse click elsewhere also moves
-                        // focus away.
-                        if inhibited {
-                            if key_state == KeyState::Pressed {
-                                let raw = handle
-                                    .raw_latin_sym_or_raw_current_sym()
-                                    .unwrap_or_else(|| handle.modified_sym());
-                                if let Some(action) = state.config.lookup_bind(
-                                    modifiers,
-                                    press(raw),
-                                    &state.key_table,
-                                    state.is_session(),
-                                ) {
-                                    if action.allowed_while_locked() {
-                                        return FilterResult::Intercept(SubmapInput::Action(
-                                            action,
-                                        ));
-                                    }
+                                    return FilterResult::Intercept(SubmapInput::Action(action));
                                 }
                             }
                             return FilterResult::Forward;
                         }
                         if key_state == KeyState::Pressed {
-                            let raw = handle
-                                .raw_latin_sym_or_raw_current_sym()
-                                .unwrap_or_else(|| handle.modified_sym());
                             // Escape closes the root cheatsheet (FUNC-08). In a
                             // submap, Escape exits it (help goes with it).
                             if state.help && state.active_submap.is_none() && raw == Keysym::Escape
@@ -2035,11 +2006,8 @@ impl AtlasState {
                 // Capture the displayed view before the op so the zoom (and the
                 // pan that moves with it) glide together from where it is now.
                 let now = self.start_time.elapsed();
-                let (old_pan, old_zoom) = {
-                    let Some(vp) = self.viewport() else {
-                        return;
-                    };
-                    (vp.animated_pan(now), vp.animated_zoom(now))
+                let Some((old_pan, old_zoom)) = self.displayed_view(now) else {
+                    return;
                 };
                 let f = {
                     let Some(vp) = self.viewport_mut() else {
@@ -2063,11 +2031,8 @@ impl AtlasState {
                 // fit centers on the content bbox — no scroll-to-focus.
                 let bbox = self.active_layout().content_bbox();
                 let now = self.start_time.elapsed();
-                let (old_pan, old_zoom) = {
-                    let Some(vp) = self.viewport() else {
-                        return;
-                    };
-                    (vp.animated_pan(now), vp.animated_zoom(now))
+                let Some((old_pan, old_zoom)) = self.displayed_view(now) else {
+                    return;
                 };
                 let f = {
                     let Some(vp) = self.viewport_mut() else {
@@ -2083,11 +2048,8 @@ impl AtlasState {
             }
             KeyAction::ZoomReset => {
                 let now = self.start_time.elapsed();
-                let (old_pan, old_zoom) = {
-                    let Some(vp) = self.viewport() else {
-                        return;
-                    };
-                    (vp.animated_pan(now), vp.animated_zoom(now))
+                let Some((old_pan, old_zoom)) = self.displayed_view(now) else {
+                    return;
                 };
                 if let Some(vp) = self.viewport_mut() {
                     vp.zoom_reset();
@@ -2101,37 +2063,10 @@ impl AtlasState {
             }
             KeyAction::FitToggle => {
                 // One key flips standard <-> fit-plane: reset to 100% if already
-                // fit, else fit (centers on the content bbox). Mirrors the
-                // ZoomFit / ZoomReset arms with the eased glide.
-                let now = self.start_time.elapsed();
-                let (old_pan, old_zoom) = {
-                    let Some(vp) = self.viewport() else {
-                        return;
-                    };
-                    (vp.animated_pan(now), vp.animated_zoom(now))
-                };
-                if self.viewport().is_some_and(|vp| vp.at_fit()) {
-                    if let Some(vp) = self.viewport_mut() {
-                        vp.zoom_reset();
-                    }
-                    self.settle_pan_to_focus();
-                    if self.trace.is_enabled() {
-                        self.trace.log("  -> fit-toggle: zoom 1.00");
-                    }
-                } else {
-                    let bbox = self.active_layout().content_bbox();
-                    let f = {
-                        let Some(vp) = self.viewport_mut() else {
-                            return;
-                        };
-                        vp.zoom_fit(bbox)
-                    };
-                    if self.trace.is_enabled() {
-                        self.trace.log(&format!("  -> fit-toggle: zoom fit {f:.2}"));
-                    }
-                }
-                self.animate_view_from(old_pan, old_zoom, now);
-                self.sync_layout();
+                // fit, else fit. Runs the ZoomReset / ZoomFit arm, glide included.
+                let at_fit = self.viewport().is_some_and(|vp| vp.at_fit());
+                let toggled = if at_fit { KeyAction::ZoomReset } else { KeyAction::ZoomFit };
+                self.dispatch_action(toggled, source);
             }
             KeyAction::GroupNext => {
                 self.active_layout_mut().group_next(true);

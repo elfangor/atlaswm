@@ -59,20 +59,7 @@ impl KeyTable {
     /// keymap the seat's keyboard uses. An uncompilable layout gives an empty
     /// table (keysym matching only).
     pub fn for_config(cfg: &Config) -> Self {
-        let ctx = xkb::Context::new(xkb::CONTEXT_NO_FLAGS);
-        let options = (!cfg.xkb_options.is_empty()).then(|| cfg.xkb_options.clone());
-        match xkb::Keymap::new_from_names(
-            &ctx,
-            "",
-            "",
-            &cfg.xkb_layout,
-            &cfg.xkb_variant,
-            options,
-            xkb::COMPILE_NO_FLAGS,
-        ) {
-            Some(keymap) => Self::from_keymap(&keymap),
-            None => Self::default(),
-        }
+        cfg.compile_keymap().map(|keymap| Self::from_keymap(&keymap)).unwrap_or_default()
     }
 
     /// For every keysym, the key that produces it: lowest layout, then lowest
@@ -1841,9 +1828,20 @@ impl Config {
         self.lookup_in(&self.binds, mods, press, keys, session)
     }
 
-    /// Never fails: a missing file is silently the defaults; a broken
-    /// file is the defaults plus the error to log. The session must
-    /// always come up.
+    /// The bind that may still fire while the session is locked or a client
+    /// inhibits shortcuts: only one allowed while locked (a VT switch), so a
+    /// stuck locker or a grabbing VM can always be escaped. Every other key
+    /// goes to the client.
+    pub fn escape_bind(
+        &self,
+        mods: &smithay::input::keyboard::ModifiersState,
+        press: KeyPress,
+        keys: &KeyTable,
+        session: bool,
+    ) -> Option<KeyAction> {
+        self.lookup_bind(mods, press, keys, session).filter(KeyAction::allowed_while_locked)
+    }
+
     /// Compile the configured XKB keymap (BUG-20). A misspelled layout or
     /// variant parses fine as a string, but `add_keyboard` can't build a
     /// keymap from it. Reload runs this so such a config is rejected
@@ -1851,7 +1849,18 @@ impl Config {
     /// keyboard at the next login. Kept out of `parse` because compiling a
     /// keymap costs milliseconds and `parse` runs hundreds of times in tests.
     pub fn check_xkb(&self) -> Result<(), String> {
-        use smithay::input::keyboard::xkb;
+        self.compile_keymap().map(|_| ()).ok_or_else(|| {
+            format!(
+                "input: xkb-layout {:?} / xkb-variant {:?} doesn't compile to a keymap",
+                self.xkb_layout, self.xkb_variant
+            )
+        })
+    }
+
+    /// The keymap the configured xkb names compile to: the one `check_xkb`
+    /// validates and the physical-key table is built from. `None` if the
+    /// names don't compile.
+    fn compile_keymap(&self) -> Option<xkb::Keymap> {
         let ctx = xkb::Context::new(xkb::CONTEXT_NO_FLAGS);
         let options = (!self.xkb_options.is_empty()).then(|| self.xkb_options.clone());
         xkb::Keymap::new_from_names(
@@ -1863,15 +1872,11 @@ impl Config {
             options,
             xkb::COMPILE_NO_FLAGS,
         )
-        .map(|_| ())
-        .ok_or_else(|| {
-            format!(
-                "input: xkb-layout {:?} / xkb-variant {:?} doesn't compile to a keymap",
-                self.xkb_layout, self.xkb_variant
-            )
-        })
     }
 
+    /// Never fails: a missing file is silently the defaults; a broken
+    /// file is the defaults plus the error to log. The session must
+    /// always come up.
     pub fn load_from(path: &std::path::Path) -> (Config, Option<String>) {
         match std::fs::read_to_string(path) {
             Err(_) => (Config::default(), None),
@@ -2161,16 +2166,17 @@ pub(crate) fn parse_key_pattern(s: &str) -> Result<KeyPattern, String> {
         }
         _ => key,
     };
-    p.sym = xkb::keysym_from_name(key, xkb::KEYSYM_CASE_INSENSITIVE);
-    if p.sym == Keysym::NoSymbol {
-        return Err(format!("unknown key {key:?} in {s:?}"));
-    }
-    // reject modifiers appearing after the key ("h+Mod")
+    // A modifier name in key position ("Shift+Mod"): checked before the keysym
+    // lookup, which would otherwise report a less helpful "unknown key".
     if matches!(
         key.to_ascii_lowercase().as_str(),
         "mod" | "shift" | "ctrl" | "control" | "alt" | "super" | "logo"
     ) {
         return Err(format!("the key must come last in {s:?}"));
+    }
+    p.sym = xkb::keysym_from_name(key, xkb::KEYSYM_CASE_INSENSITIVE);
+    if p.sym == Keysym::NoSymbol {
+        return Err(format!("unknown key {key:?} in {s:?}"));
     }
     Ok(p)
 }
@@ -2253,19 +2259,7 @@ pub(crate) fn parse_action(s: &str, pan_step: i32) -> Result<KeyAction, String> 
         "group-to-plane-next" => KeyAction::GroupToPlaneNext,
         "group-to-plane-prev" => KeyAction::GroupToPlanePrev,
         other if other.starts_with("group-to-plane:") => {
-            let n: usize = other["group-to-plane:".len()..]
-                .parse()
-                .map_err(|_| format!("group-to-plane: expected a number, got {other:?}"))?;
-            if n == 0 {
-                return Err("group-to-plane: planes are 1-based (use group-to-plane:1 …)".into());
-            }
-            if n > crate::state::MAX_PLANES {
-                return Err(format!(
-                    "group-to-plane: max plane is {} (got {n})",
-                    crate::state::MAX_PLANES
-                ));
-            }
-            KeyAction::GroupToPlane(n)
+            KeyAction::GroupToPlane(plane_arg(other, "group-to-plane:")?)
         }
         "group-tag-clear" => KeyAction::GroupTagClear,
         other if other.starts_with("group-tag-toggle:") => {
@@ -2287,19 +2281,7 @@ pub(crate) fn parse_action(s: &str, pan_step: i32) -> Result<KeyAction, String> 
             KeyAction::VtSwitch(n)
         }
         other if other.starts_with("plane-switch:") => {
-            let n: usize = other["plane-switch:".len()..]
-                .parse()
-                .map_err(|_| format!("plane-switch: expected a number, got {other:?}"))?;
-            if n == 0 {
-                return Err("plane-switch: planes are 1-based (use plane-switch:1 …)".into());
-            }
-            if n > crate::state::MAX_PLANES {
-                return Err(format!(
-                    "plane-switch: max plane is {} (got {n})",
-                    crate::state::MAX_PLANES
-                ));
-            }
-            KeyAction::PlaneSwitch(n)
+            KeyAction::PlaneSwitch(plane_arg(other, "plane-switch:")?)
         }
         // A spatial number, a direction or a connector name. No max or name
         // check: outputs are runtime, so the handler no-ops a miss.
@@ -2312,16 +2294,7 @@ pub(crate) fn parse_action(s: &str, pan_step: i32) -> Result<KeyAction, String> 
                 .map_err(|e| format!("window-to-output: {e}"))?,
         ),
         other if other.starts_with("window-to-plane:") => {
-            let n: usize = other["window-to-plane:".len()..]
-                .parse()
-                .map_err(|_| format!("window-to-plane: expected a number, got {other:?}"))?;
-            if n == 0 || n > crate::state::MAX_PLANES {
-                return Err(format!(
-                    "window-to-plane: planes are 1..={} (got {n})",
-                    crate::state::MAX_PLANES
-                ));
-            }
-            KeyAction::WindowToPlane(n)
+            KeyAction::WindowToPlane(plane_arg(other, "window-to-plane:")?)
         }
         other if other.starts_with("submap-enter:") => {
             let name = &other["submap-enter:".len()..];
@@ -2399,7 +2372,6 @@ pub(crate) fn parse_action(s: &str, pan_step: i32) -> Result<KeyAction, String> 
     })
 }
 
-/// The trimmed, non-empty argument from a `<verb>:<name>` action string.
 /// The resolved bind table as JSON (`atlasctl query binds`; FUNC-08):
 /// `{ "mod": "super"|"alt", "binds": [{key, verb}], "submaps": {name:
 /// {oneshot, binds: [{key, verb}]}} }`. Keys and verbs as written in the
@@ -2425,6 +2397,25 @@ pub fn binds_json(cfg: &Config, session: bool) -> serde_json::Value {
     serde_json::json!({ "mod": m, "binds": list(&cfg.binds), "submaps": submaps })
 }
 
+/// The 1-based plane number of a `<verb>:<n>` action (plane-switch,
+/// window-to-plane, group-to-plane), capped at `MAX_PLANES` so a typo can't
+/// make `ensure_plane` create planes without end.
+fn plane_arg(action: &str, prefix: &str) -> Result<usize, String> {
+    let verb = prefix.trim_end_matches(':');
+    let max = crate::state::MAX_PLANES;
+    let n: usize = action[prefix.len()..]
+        .parse()
+        .map_err(|_| format!("{verb}: expected a number, got {action:?}"))?;
+    if n == 0 {
+        return Err(format!("{verb}: planes are 1-based (use {verb}:1 …)"));
+    }
+    if n > max {
+        return Err(format!("{verb}: max plane is {max} (got {n})"));
+    }
+    Ok(n)
+}
+
+/// The trimmed, non-empty argument from a `<verb>:<name>` action string.
 fn verb_arg(action: &str, prefix: &str) -> Result<String, String> {
     let name = action[prefix.len()..].trim();
     if name.is_empty() {
@@ -2652,6 +2643,12 @@ mod tests {
         assert!(parse_key_pattern("Mod+").is_err());
         assert!(parse_key_pattern("Mod+NoSuchKey").is_err());
         assert!(parse_key_pattern("h+Mod").is_err()); // key must be last
+    }
+
+    #[test]
+    fn a_modifier_in_key_position_says_the_key_must_come_last() {
+        let err = parse_key_pattern("Shift+Mod").unwrap_err();
+        assert!(err.contains("the key must come last"), "{err}");
     }
 
     #[test]
@@ -3182,6 +3179,21 @@ mod tests {
     }
 
     #[test]
+    fn only_a_vt_switch_escapes_a_lock_or_an_inhibitor() {
+        let c = Config::parse(r#"binds { "Super+h" "window-focus:right" }"#).unwrap();
+        let empty = KeyTable::default();
+        let ctrl_alt = smithay::input::keyboard::ModifiersState {
+            ctrl: true,
+            alt: true,
+            ..Default::default()
+        };
+        let vt = c.escape_bind(&ctrl_alt, press(67, Keysym::F1), &empty, true);
+        assert_eq!(vt, Some(KeyAction::VtSwitch(1)));
+        let focus = c.escape_bind(&super_down(), press(43, Keysym::h), &empty, true);
+        assert_eq!(focus, None, "an ordinary bind must not fire while locked");
+    }
+
+    #[test]
     fn config_path_prefers_atlaswm_config_then_xdg_then_home() {
         let os = |s: &str| Some(std::ffi::OsString::from(s));
         let p = Config::path_from(os("/tmp/next.kdl"), os("/x"), os("/h"));
@@ -3526,6 +3538,17 @@ mod tests {
     fn plane_switch_rejects_bad_index() {
         assert!(parse_action("plane-switch:0", 200).is_err()); // 1-based
         assert!(parse_action("plane-switch:x", 200).is_err());
+    }
+
+    #[test]
+    fn plane_number_verbs_word_errors_the_same() {
+        let max = crate::state::MAX_PLANES;
+        for verb in ["plane-switch", "window-to-plane", "group-to-plane"] {
+            let zero = parse_action(&format!("{verb}:0"), 200).unwrap_err();
+            assert_eq!(zero, format!("{verb}: planes are 1-based (use {verb}:1 …)"));
+            let big = parse_action(&format!("{verb}:999"), 200).unwrap_err();
+            assert_eq!(big, format!("{verb}: max plane is {max} (got 999)"));
+        }
     }
 
     #[test]
