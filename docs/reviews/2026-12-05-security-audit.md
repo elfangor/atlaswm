@@ -1,4 +1,4 @@
-# Security audit — 2026-12-05 (`next` @ ddbe828)
+# Security audit — 2026-12-05 (`next` @ 14df42a)
 
 A deep security pass before the repository goes public. Two read-only
 reviewers covered one boundary each: what an untrusted **Wayland client**
@@ -38,13 +38,13 @@ tests:
 
 | ID | Fix | Commit |
 |---|---|---|
-| SEC-09 | A popup grab is granted only to the client with keyboard focus, the client whose surface the held button pressed, or a Top/Overlay layer surface's popup (`popup_grab_allowed`) | 879d802 |
-| SEC-10 | The soft fd limit is raised to the hard one; the Wayland listener logs accept errors and retries after 1 s instead of ending the loop | 0ae685d |
-| SEC-11 | `wp_security_context_v1`: screencopy, data-control, layer-shell, session-lock and the manager are hidden from sandboxed clients; their shortcut inhibitors are refused; a failing sandbox listener is closed, not fatal | a6ed543 |
-| SEC-12 | Exclusive keyboard only for a mapped surface on Top or Overlay (`takes_exclusive_focus`) | 879d802 |
-| SEC-13 | Every child goes through `child::command`: own session, stdin `/dev/null`, stdout to the session log, the original fd limit | 0ae685d |
-| SEC-14 | A client has at most one capture waiting per output (a second one fails); each frame serves at most 4 captures, in arrival order, and schedules another frame if more wait (`has_parked_copy`, `take_batch`) | d2306ce |
-| SEC-15 | atlaswm binds the abstract name `@/tmp/.X11-unix/XN` itself and holds it all session, and starts XWayland without abstract sockets. After an XWayland crash the name can't be taken (`EADDRINUSE`), and new X clients fail at once instead of reaching an impostor | f14c511 |
+| SEC-09 | A popup grab is granted only to the client with keyboard focus, the client whose surface the held button pressed, or a Top/Overlay layer surface's popup (`popup_grab_allowed`) | 61a6447 |
+| SEC-10 | The soft fd limit is raised to the hard one; the Wayland listener logs accept errors and retries after 1 s instead of ending the loop | f0e3df5 |
+| SEC-11 | `wp_security_context_v1`: screencopy, data-control, layer-shell, session-lock and the manager are hidden from sandboxed clients; their shortcut inhibitors are refused; a failing sandbox listener is closed, not fatal | 610c3a1 |
+| SEC-12 | Exclusive keyboard only for a mapped surface on Top or Overlay (`takes_exclusive_focus`) | 61a6447 |
+| SEC-13 | Every child goes through `child::command`: own session, stdin `/dev/null`, stdout to the session log, the original fd limit | f0e3df5 |
+| SEC-14 | A client has at most one capture waiting per output (a second one fails); each frame serves at most 4 captures, in arrival order, and schedules another frame if more wait (`has_parked_copy`, `take_batch`) | cbf0e83 |
+| SEC-15 | atlaswm binds the abstract name `@/tmp/.X11-unix/XN` itself and holds it all session, and starts XWayland without abstract sockets. After an XWayland crash the name can't be taken (`EADDRINUSE`), and new X clients fail at once instead of reaching an impostor | 48e0d57 |
 
 Partly addressed: **SEC-02** and **SEC-16** for sandboxed clients only (SEC-11);
 unsandboxed clients keep both. ext-idle-notify is still visible to sandboxed
