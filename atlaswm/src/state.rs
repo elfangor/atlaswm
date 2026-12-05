@@ -1517,6 +1517,13 @@ impl AtlasState {
             || self.window_open_anims.iter().any(|(id, a)| !a.finished(now) && on_plane(id))
     }
 
+    /// A complex view mode (overview / gather / summon / lock) may show any plane
+    /// on any output, so rendering and animation can't be localised to one
+    /// output: callers fall back to all outputs.
+    fn in_complex_view_mode(&self) -> bool {
+        self.overview || self.gather.is_some() || self.summon.is_some() || self.locked
+    }
+
     /// Whether the output at `output_idx` has a live animation at `now`: its own
     /// viewport is mid-glide, or a window on its attached plane is
     /// move/size/open-animating. In a complex view mode (overview/gather/summon/
@@ -1524,7 +1531,7 @@ impl AtlasState {
     /// `is_animating` — mirrors `schedule_commit_render`'s all-outputs fallback.
     /// Feeds the per-output frame-callback pacing decision (`on_present`).
     pub fn output_is_animating(&self, output_idx: usize, now: std::time::Duration) -> bool {
-        if self.overview || self.gather.is_some() || self.summon.is_some() || self.locked {
+        if self.in_complex_view_mode() {
             return self.is_animating(now);
         }
         let out = &self.outputs[output_idx];
@@ -1538,7 +1545,7 @@ impl AtlasState {
     /// nothing animating. Complex view modes return ALL outputs (can't localise),
     /// matching `schedule_commit_render`. Pair with `schedule_render_for_outputs`.
     pub fn animating_output_ids(&self, now: std::time::Duration) -> Vec<OutputId> {
-        if self.overview || self.gather.is_some() || self.summon.is_some() || self.locked {
+        if self.in_complex_view_mode() {
             return if self.is_animating(now) {
                 self.outputs.iter().map(|o| o.id).collect()
             } else {
@@ -3247,18 +3254,17 @@ impl AtlasState {
     pub fn schedule_commit_render(&mut self, surface: &WlSurface) {
         // In a complex view mode any plane may be on screen on any output; don't
         // try to localise — schedule everything (the prior behaviour).
-        let plane =
-            if self.overview || self.gather.is_some() || self.summon.is_some() || self.locked {
-                None
-            } else {
-                // Resolve the committing (sub)surface to its toplevel, then to the
-                // managed window's home plane.
-                let mut root = surface.clone();
-                while let Some(parent) = get_parent(&root) {
-                    root = parent;
-                }
-                self.id_for_surface(&root).and_then(|id| self.window_plane.get(&id).copied())
-            };
+        let plane = if self.in_complex_view_mode() {
+            None
+        } else {
+            // Resolve the committing (sub)surface to its toplevel, then to the
+            // managed window's home plane.
+            let mut root = surface.clone();
+            while let Some(parent) = get_parent(&root) {
+                root = parent;
+            }
+            self.id_for_surface(&root).and_then(|id| self.window_plane.get(&id).copied())
+        };
 
         match plane {
             Some(plane) => {
