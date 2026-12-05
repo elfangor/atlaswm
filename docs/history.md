@@ -9,6 +9,24 @@ through daily use**, not per-item checklists — so "shipped" here does not impl
 a formal acceptance pass.
 
 ## 2026-12-05
+- **SEC-14, SEC-15; reports published** — screencopy work is bounded (one
+  waiting capture per client and output, at most 4 per frame; unit tests only,
+  nested refuses capture), and atlaswm holds XWayland's abstract socket name
+  all session, so a crashed XWayland's display can't be taken over (nested: the
+  old build let another bind it; now `EADDRINUSE`). Both audit reports, with a
+  status section, are merged in `docs/reviews/`.
+- **Owner-triaged UX batch** — a quit with windows still open after 5 s is
+  cancelled and a banner names them (the config-error banner became a generic
+  `Banner`); the website changelog drops `### Security`
+  (`scripts/sync-website-changelog.sh`); `submap-exit` also cancels jump
+  letters and prompts; CSD resizes get the drag highlight and animation pause
+  (`PlaneDragGrab::start`); mouse resizes send xdg `Resizing`
+  (`resizing_now`, `end_resizing`); an empty-canvas click keeps focus (BUG-64);
+  a click gives an on-demand layer surface the keyboard (`layer_focus`, honoured
+  by `update_focus`); the first column's left / first row's top edge follows
+  the drag (`start_offset`); a plane drag keeps its starting output
+  (`motion_output`). Floats still use their fixed 50 px minimum, not
+  `min-size` (as documented; owner to decide).
 - **Audit fixes before going public** (`docs/reviews/2026-12-05-security-audit.md`):
   SEC-10 (fd limit raised to the hard limit; the Wayland listener backs off on
   accept errors instead of ending the loop), SEC-13 (children via
