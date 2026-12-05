@@ -9,6 +9,12 @@ through daily use**, not per-item checklists — so "shipped" here does not impl
 a formal acceptance pass.
 
 ## 2026-12-05
+- **External review (A5, A8)** — `query windows` builds each plane's
+  `placement_map` once instead of a `rect_of` walk per window (quadratic;
+  the review measured 12 ms at 512 windows). BUG-51: a subscriber left with a
+  backlog gets a level-triggered WRITE watch (`watch_backlogs`) that flushes
+  and removes itself once drained; nested, a stalled subscriber now gets
+  401/401 lines after resuming without a new event (was 278/401).
 - **Touchscreen gestures like the touchpad** (owner decision) — one or two
   fingers now go to the app (multi-touch forwarded per slot; before, a second
   finger was always atlaswm's pan/pinch). atlaswm's touch gestures start at a

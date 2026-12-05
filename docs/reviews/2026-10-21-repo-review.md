@@ -76,7 +76,7 @@ Plus a process gap: **nothing enforces the quality gate** (PROC-01).
 | BUG-48 | 🟢 low | layout/tabs | Open-as-tab from a nested tab group collapses the whole column | ☐ todo |
 | BUG-49 | 🟢 low | explicit-sync | Release points never signalled on syncobj-surface-first destroy | ☐ todo |
 | BUG-50 | 🟢 low | input/keys | Releases of intercepted presses forwarded to clients; Shift cancels label mode | ☐ todo |
-| BUG-51 | 🟢 low | ipc | Subscriber outbox only drains on the next emit | ☐ todo |
+| BUG-51 | 🟢 low | ipc | Subscriber outbox only drains on the next emit | ✅ fixed 2026-12-05 (a write watch while a backlog waits, `watch_backlogs` / `flush_backlog`; nested: a stalled subscriber now gets 401/401 lines after resuming, was 278/401) |
 | BUG-52 | 🟢 low | ipc | Pipelined requests >64 KiB cut; `write_all` on nonblocking drops client | ☐ todo |
 | BUG-53 | 🟢 low | screencopy | `copy` after unplug parks forever; parked captures matched by connector name | ☐ todo |
 | BUG-54 | 🟢 low | winit (dev) | Nested backend renders overview over the lock, then acks `locked` | ☐ todo |
