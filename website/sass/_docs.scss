@@ -23,7 +23,10 @@
   align-self: start;
 }
 @media (max-width: 920px) {
+  // In one column the sidebar (four families, ~20 links) goes after the
+  // page, so a phone shows the page first.
   .docs-sidebar {
+    order: 2;
     position: static;
     border: 1px solid var(--border);
     border-radius: var(--r-md);

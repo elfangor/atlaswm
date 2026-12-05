@@ -63,7 +63,7 @@ instalado entre foot, alacritty, kitty y weston-terminal.
 
 Antes de instalarlo como sesión de inicio, comprueba que el backend DRM
 funciona en tu hardware. Guarda antes tu trabajo: `scripts/test-drm.sh`
-(necesita Nix y sudo) detiene tu gestor de inicio de sesión, lo que cierra la
+(en NixOS, desde un clon del repositorio, con sudo) detiene tu gestor de inicio de sesión, lo que cierra la
 sesión de escritorio que había arrancado, ejecuta atlaswm sobre la GPU y vuelve
 a arrancar el gestor cuando atlaswm termina. Su registro va a
 `/tmp/atlas-drm.log`:
@@ -74,9 +74,9 @@ scripts/test-drm.sh          # 120 s; pasa un número para más, p. ej. 300
 
 Ejecútalo desde un **VT aparte** (`Ctrl+Alt+F3`), no desde tu escritorio. Sal
 con `Mod+Shift+e`, `Ctrl+C` o un cambio de VT. El script también detiene
-atlaswm cuando se acaba el tiempo, así que no puedes quedarte atascado. Para
-lanzarlo a mano, inicia sesión en un TTY sin entorno gráfico y ejecuta
-`atlaswm --session`.
+atlaswm cuando se acaba el tiempo, así que no puedes quedarte atascado. En otra
+distribución, o para lanzarlo a mano, inicia sesión en un TTY sin entorno
+gráfico y ejecuta `atlaswm --session`.
 
 El hardware distinto de las máquinas de la página
 [Compatibilidad](@/docs/compatibility.es.md) no está probado: conserva tu sesión
@@ -249,7 +249,9 @@ Instalar atlaswm no quita nada: tu sesión anterior sigue instalada.
   [Solución de problemas](@/docs/troubleshooting.es.md#logs-and-reporting)).
 - **Si la pantalla se queda negra o congelada**, cambia a una consola de texto
   (`Ctrl+Alt+F3`), inicia sesión y recupera la pantalla de inicio con
-  `sudo systemctl restart display-manager`.
+  `sudo systemctl restart display-manager`. Si nada responde (ese atajo es de
+  atlaswm), reinicia el equipo: tu sesión anterior sigue en la pantalla de
+  inicio de sesión.
 - **Para quitar la entrada de sesión**, en NixOS, saca el paquete de
   `services.displayManager.sessionPackages` y de `environment.systemPackages`, y
   reconstruye. En Debian y otras distribuciones, borra

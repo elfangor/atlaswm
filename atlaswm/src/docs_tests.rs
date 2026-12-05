@@ -508,3 +508,63 @@ fn old_troubleshooting_anchors_still_exist() {
     }
     assert!(missing.is_empty(), "headings without their id:\n{}", missing.join("\n"));
 }
+
+#[test]
+fn the_docs_sidebar_comes_after_the_page_on_a_phone() {
+    // On a narrow screen the four-family sidebar is about 1000 px tall: drawn
+    // first, it buried the page (the docs index's Start path began three
+    // screens down). In the single-column layout it goes after the page.
+    let css = repo_text("website/sass/_docs.scss");
+    let rule = css
+        .split("@media (max-width: 920px) {")
+        .skip(1)
+        .map(|rest| rest.split("\n}\n").next().unwrap())
+        .filter_map(|block| block.split(".docs-sidebar {").nth(1))
+        .map(|rest| rest.split('}').next().unwrap())
+        .next()
+        .expect("a narrow-screen .docs-sidebar rule");
+    assert!(rule.contains("order: 2;"), "{rule}");
+}
+
+/// The text of a docs page from its heading starting with `heading` up to
+/// the next `## ` heading.
+fn section_of(page: &str, heading: &str) -> String {
+    let text = repo_text(&format!("website/content/docs/{page}"));
+    let start =
+        text.find(&format!("\n## {heading}")).unwrap_or_else(|| panic!("{page}: ## {heading}"));
+    let rest = &text[start + 4..];
+    rest[..rest.find("\n## ").unwrap_or(rest.len())].to_string()
+}
+
+#[test]
+fn the_tty_test_says_it_needs_nixos_before_its_command() {
+    // test-drm.sh builds with `nix develop` and runs a Nix-built atlaswm as a
+    // session, which only works on NixOS: a reader elsewhere would stop their
+    // login manager (and their desktop) for nothing.
+    for (page, heading) in [
+        ("installation.md", "Quick TTY"),
+        ("installation.fr.md", "Test rapide"),
+        ("installation.es.md", "Prueba rápida"),
+    ] {
+        let section = section_of(page, heading);
+        let before = &section[..section.find("```sh\nscripts/test-drm.sh").expect("the command")];
+        assert!(before.contains("NixOS"), "{page}: say NixOS before the command:\n{before}");
+    }
+}
+
+#[test]
+fn going_back_ends_on_a_reboot_when_nothing_responds() {
+    // Ctrl+Alt+F3 is atlaswm's own bind: on a frozen screen it does nothing,
+    // so the way back must not stop there.
+    for (page, reboot) in [
+        ("installation.md", "reboot"),
+        ("installation.fr.md", "redémarrez"),
+        ("installation.es.md", "reinicia"),
+    ] {
+        let text = repo_text(&format!("website/content/docs/{page}"));
+        let start = text.find("{#going-back}").expect("the going-back heading");
+        let going_back = &text[start..];
+        let going_back = &going_back[..going_back.find("\n## ").unwrap_or(going_back.len())];
+        assert!(going_back.contains(reboot), "{page}: {reboot:?} missing from going back");
+    }
+}

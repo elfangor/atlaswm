@@ -62,8 +62,8 @@ kitty and weston-terminal that is installed.
 ## Quick TTY session test
 
 Before installing it as a login session, check that the DRM backend works on
-your hardware. Save your work first: `scripts/test-drm.sh` (it needs Nix and
-sudo) stops your login manager, which ends the desktop session it started, runs
+your hardware. Save your work first: `scripts/test-drm.sh` (on NixOS, from a
+clone of the repository, with sudo) stops your login manager, which ends the desktop session it started, runs
 atlaswm on the GPU, and starts the login manager again when atlaswm exits. Its
 log goes to `/tmp/atlas-drm.log`:
 
@@ -73,8 +73,9 @@ scripts/test-drm.sh          # 120s; pass a number for longer, e.g. 300
 
 Run it from a **separate VT** (`Ctrl+Alt+F3`), not from inside your desktop.
 Leave with `Mod+Shift+e`, `Ctrl+C` or a VT switch. The script also stops
-atlaswm when the time runs out, so you can't get stuck. To run it by hand
-instead, log in on a bare TTY and start `atlaswm --session`.
+atlaswm when the time runs out, so you can't get stuck. On another
+distribution, or to run it by hand, log in on a bare TTY and start
+`atlaswm --session`.
 
 Hardware other than the machines on the
 [Compatibility](@/docs/compatibility.md) page is untested: keep your current
@@ -237,7 +238,9 @@ Installing atlaswm removes nothing: your previous session stays installed.
   [Troubleshooting](@/docs/troubleshooting.md#logs-and-reporting)).
 - **If the screen stays black or frozen**, switch to a text console
   (`Ctrl+Alt+F3`), log in, and bring the login screen back with
-  `sudo systemctl restart display-manager`.
+  `sudo systemctl restart display-manager`. If nothing responds (that key
+  is atlaswm's own), reboot: your previous session is still at the login
+  screen.
 - **To remove the session entry**, on NixOS, take the package out of
   `services.displayManager.sessionPackages` and `environment.systemPackages`,
   then rebuild. On Debian and other distributions, delete

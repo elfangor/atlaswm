@@ -65,7 +65,7 @@ parmi foot, alacritty, kitty et weston-terminal.
 
 Avant de l'installer comme session de connexion, vérifiez que le backend DRM
 fonctionne sur votre matériel. Enregistrez d'abord votre travail :
-`scripts/test-drm.sh` (il demande Nix et sudo) arrête votre gestionnaire de
+`scripts/test-drm.sh` (sur NixOS, depuis un clone du dépôt, avec sudo) arrête votre gestionnaire de
 connexion, ce qui ferme la session de bureau qu'il a lancée, lance atlaswm sur
 le GPU, puis relance le gestionnaire de connexion quand atlaswm se termine. Son
 journal va dans `/tmp/atlas-drm.log` :
@@ -76,8 +76,9 @@ scripts/test-drm.sh          # 120 s ; passez un nombre pour plus, p. ex. 300
 
 Lancez-le depuis un **VT séparé** (`Ctrl+Alt+F3`), pas depuis votre bureau.
 Sortez avec `Mod+Shift+e`, `Ctrl+C` ou un changement de VT. Le script arrête
-aussi atlaswm à la fin du délai : vous ne pouvez pas rester bloqué. Pour le
-lancer à la main, connectez-vous sur un TTY nu et lancez `atlaswm --session`.
+aussi atlaswm à la fin du délai : vous ne pouvez pas rester bloqué. Sur une
+autre distribution, ou pour le lancer à la main, connectez-vous sur un TTY nu et
+lancez `atlaswm --session`.
 
 Le matériel autre que les machines de la page
 [Compatibilité](@/docs/compatibility.fr.md) n'est pas testé : gardez votre
@@ -250,7 +251,9 @@ Installer atlaswm ne retire rien : votre session précédente reste installée.
   [dépannage](@/docs/troubleshooting.fr.md#logs-and-reporting)).
 - **Si l'écran reste noir ou figé**, passez sur une console texte
   (`Ctrl+Alt+F3`), connectez-vous, et faites revenir l'écran de connexion avec
-  `sudo systemctl restart display-manager`.
+  `sudo systemctl restart display-manager`. Si rien ne répond (ce raccourci
+  appartient à atlaswm), redémarrez : votre session précédente vous attend à
+  l'écran de connexion.
 - **Pour retirer l'entrée de session**, sur NixOS, retirez le paquet de
   `services.displayManager.sessionPackages` et de `environment.systemPackages`,
   puis reconstruisez. Sur Debian et les autres distributions, supprimez
