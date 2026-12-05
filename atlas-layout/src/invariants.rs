@@ -272,12 +272,12 @@ fn check_window_size(r: Rect, _known: KnownBugs) -> Result<(), String> {
 fn check_tiling(
     slot: Rect,
     windows: &[(WindowId, Rect)],
-    strips: &[(Rect, bool)],
+    strips: &[(Rect, bool, WindowId)],
     _known: KnownBugs,
 ) -> Result<(), String> {
     let negative = slot.h < 0
         || windows.iter().any(|(_, r)| r.w < 0 || r.h < 0)
-        || strips.iter().any(|(r, _)| r.w < 0 || r.h < 0);
+        || strips.iter().any(|(r, ..)| r.w < 0 || r.h < 0);
     if negative {
         return Err(format!("negative size in slot {slot:?}: {windows:?}, strips {strips:?}"));
     }
@@ -287,7 +287,7 @@ fn check_tiling(
     if zero_px {
         return Err(format!("0-px slot {slot:?}: {windows:?}, strips {strips:?}"));
     }
-    let pieces = || windows.iter().map(|(_, r)| *r).chain(strips.iter().map(|(r, _)| *r));
+    let pieces = || windows.iter().map(|(_, r)| *r).chain(strips.iter().map(|(r, ..)| *r));
     if let Some(p) = pieces().find(|p| !slot.contains_rect(p)) {
         return Err(format!("{p:?} pokes out of its slot {slot:?}"));
     }

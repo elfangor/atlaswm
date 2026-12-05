@@ -42,7 +42,7 @@ pub enum Dir {
 const WIDTH_PRESETS: [f32; 3] = [1.0 / 3.0, 0.5, 2.0 / 3.0];
 
 /// Return type of the combined geometry walk: (placements, tab strips).
-type GeometryOut = (Vec<(WindowId, Rect)>, Vec<(Rect, bool)>);
+type GeometryOut = (Vec<(WindowId, Rect)>, Vec<(Rect, bool, WindowId)>);
 
 /// A column: a horizontal slot in a row holding a vertical stack of cells;
 /// a cell is a window or a tabbed group.
@@ -580,7 +580,7 @@ impl Layout {
         rows: &[Row],
         origin: Point,
         out: &mut Vec<(WindowId, Rect)>,
-        strips: &mut Vec<(Rect, bool)>,
+        strips: &mut Vec<(Rect, bool, WindowId)>,
     ) {
         let mut y = origin.y;
         for row in rows {
@@ -1683,6 +1683,12 @@ impl Layout {
     /// Every tab segment on the plane: (rect in plane coordinates,
     /// is_active), at any tree depth.
     pub fn tab_strips(&self) -> Vec<(Rect, bool)> {
+        self.layout_geometry().1.into_iter().map(|(r, active, _)| (r, active)).collect()
+    }
+
+    /// [`Self::tab_strips`], plus the window each segment's group shows (its
+    /// active tab), so a renderer can stack the strip with that window.
+    pub fn tab_strips_with_owner(&self) -> Vec<(Rect, bool, WindowId)> {
         self.layout_geometry().1
     }
 
@@ -2461,6 +2467,24 @@ mod tests {
         assert_eq!(l.rect_of(b), Some(Rect::new(0, 10, 640, 710)));
         assert_eq!(l.rect_of(a), None); // hidden behind the tab
         assert_eq!(l.focused(), Some(b));
+    }
+
+    #[test]
+    fn tab_strip_segments_belong_to_the_visible_tab() {
+        // The renderer draws a group's strip just above the window the group
+        // shows, so each segment names that window, whichever tab it labels.
+        let mut l = layout();
+        let a = l.insert_window();
+        let b = l.insert_window_below();
+        l.toggle_tabbed(); // [a, b], active b
+        let owners: Vec<WindowId> = l.tab_strips_with_owner().iter().map(|s| s.2).collect();
+        assert_eq!(owners, vec![b, b]);
+        l.tab_cycle(true); // active a
+        let segs = l.tab_strips_with_owner();
+        assert_eq!(segs.iter().map(|s| s.2).collect::<Vec<_>>(), vec![a, a]);
+        // Same segments, same order as `tab_strips`.
+        let plain: Vec<(Rect, bool)> = segs.iter().map(|s| (s.0, s.1)).collect();
+        assert_eq!(plain, l.tab_strips());
     }
 
     #[test]
