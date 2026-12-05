@@ -123,13 +123,13 @@ second-row move/eject** (`move` slides the row as a unit, `eject` pops a window
 into its own row).
 
 Open / watch:
-- **0.2.0 / going public (2026-12-05).** Versioning started: user-facing
-  changes go under `## [Unreleased]` in `CHANGELOG.md`, release steps are in
-  `CONTRIBUTING.md`, and a test keeps the website's Changelog pages identical
-  to it. Pre-publication audit done. History rewritten (no commit dated
-  Mon–Fri 09:00–19:00 Paris) and force-pushed 2026-12-05. Pending: the owner
-  makes the repo public; tag `v0.2.0` and create the GitHub release (each on
-  the owner's go). Once public, drop the GitHub `skip_prefixes` in
+- **0.2.0 and 0.2.1 released (2026-12-05).** User-facing changes go under
+  `## [Unreleased]` in `CHANGELOG.md`; release steps are in `CONTRIBUTING.md`;
+  `scripts/sync-website-changelog.sh` copies it to the website without the
+  `### Security` sections (a test checks). Both tags and GitHub releases
+  exist; the site was redeployed after 0.2.1. History rewritten (no commit
+  dated Mon–Fri 09:00–19:00 Paris). Pending: the owner makes the repo public.
+  Once public, drop the GitHub `skip_prefixes` in
   `website/config.toml`. Local Zola is 0.23 (nixpkgs), and it rejects the
   templates' top-level `set`; build with the pinned 0.22.1 image (see
   `website/README.md`).
