@@ -111,15 +111,21 @@ a minor release (0.x.0); everything else goes in a patch release (0.x.y).
 Every user-visible change adds a line under `## [Unreleased]` in
 `CHANGELOG.md`, in the same branch as the change. Write it for users: what they
 can now do, or what changed for them, with no commit hashes or review IDs.
-`docs/history.md` keeps the detailed development log.
+Security fixes go under `### Security`: they appear in `CHANGELOG.md` and the
+GitHub release notes, but not on the website. `docs/history.md` keeps the
+detailed development log.
+
+After editing `CHANGELOG.md`, run `scripts/sync-website-changelog.sh`: it
+copies the releases into the three `website/content/docs/changelog*.md` pages,
+without the Security sections. The `website_changelog_mirrors_changelog_md`
+test fails until they match.
 
 To release version X.Y.Z:
 
 1. In `CHANGELOG.md`, rename `## [Unreleased]` to `## [X.Y.Z] - <date>`, add a
    fresh empty `## [Unreleased]` above it, and update the links at the bottom.
-2. Copy everything from the first `## [` heading into the three
-   `website/content/docs/changelog*.md` pages, after their marker line. The
-   `website_changelog_mirrors_changelog_md` test fails until they match.
+2. Run `scripts/sync-website-changelog.sh` to copy the new entry to the
+   website pages.
 3. Set `version` under `[workspace.package]` in `Cargo.toml` (the flake reads
    it from there), then run `nix develop -c cargo check` to update
    `Cargo.lock`.
