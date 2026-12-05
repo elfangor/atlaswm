@@ -1871,7 +1871,7 @@ impl AtlasState {
                 }
             }
             KeyAction::Quit => {
-                self.shutdown();
+                self.quit();
             }
             KeyAction::VtSwitch(n) => {
                 // Switch VT via the libseat session (DRM only). atlaswm pauses
