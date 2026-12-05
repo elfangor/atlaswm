@@ -20,7 +20,13 @@ Para partir de una base documentada:
 atlasctl default-config > ~/.config/atlaswm/config.kdl
 ```
 
+`atlasctl default-config` pide el texto a la sesión en marcha. Antes de tu
+primera sesión, cópialo de la [referencia de
+configuración](https://github.com/elfangor/atlaswm/blob/master/docs/config-reference.md).
+
 ## Cómo se fusiona
+
+Un archivo ausente o vacío equivale a todos los valores por defecto.
 
 - **Las secciones sobrescriben.** Con `appearance { border-width 0 }` solo cambia
   esa clave; el resto de `appearance` conserva sus valores por defecto.
@@ -53,8 +59,8 @@ se usan sus valores por defecto.
 | `input { … }` | Distribución, variante y opciones de XKB, `repeat-delay` / `repeat-rate` del teclado, y los ajustes `mouse { }` / `touchpad { }`. Consulta [Dispositivos de entrada](@/docs/input.es.md). |
 | `pan-step 200` | Píxeles que avanza cada acción de paneo. |
 | `gaps 0` | Espacio (px) entre ventanas tiladas. Con `0` no hay espacio. |
-| `zoom-steps 1.0 0.5` | La escalera de zoom: factores descendentes en `(0, 1]`. El ajuste al plano se añade siempre como último peldaño. |
-| `resize { step-px step-share }` | Paso del redimensionado por teclado: en píxeles para los objetivos absolutos y como fracción de la proporción para los ponderados. |
+| `zoom-steps 1.0 0.5` | La escalera de zoom: factores descendentes en `(0, 1]`, al menos uno. El ajuste al plano se añade siempre como último peldaño. |
+| `resize { step-px step-share }` | Paso del redimensionado por teclado. `step-px`: en píxeles para los objetivos absolutos (ancho de columna, alto de fila, flotantes), mayor que 0. `step-share`: fracción de la proporción para los ponderados (divisiones, celdas), estrictamente entre 0 y 0,5. |
 | `animations { enable duration-ms curve }` | Suavizado del paneo, el zoom y el movimiento de ventanas. Con `enable #false` (o `duration-ms 0`) los cambios son instantáneos. |
 | `gestures { … }` | Cuántos dedos usan los gestos del touchpad y de la pantalla táctil para desplazar, cambiar de plano y hacer zoom. Consulta [Dispositivos de entrada](@/docs/input.es.md#gestos-del-touchpad). |
 | `layout { min-size }` | El ancho mínimo de columna y el alto mínimo de fila (px) que permite un redimensionado. |
@@ -107,7 +113,7 @@ defecto compilado y un comentario en línea. Es una copia literal de
 lista oficial:
 
 - En el repositorio: [`docs/config-reference.md`](https://github.com/elfangor/atlaswm/blob/master/docs/config-reference.md)
-- O en local, con `atlasctl default-config`
+- O desde una sesión en marcha, con `atlasctl default-config`
 
 Copia de la referencia la sintaxis exacta de `rules`, `anchors`, `outputs`,
 `idle`, los verbos de proporción de ancho y alto, las marcas, los grupos y lo

@@ -66,7 +66,11 @@ scripts/test-drm.sh          # 120 s ; passez un nombre pour plus, p. ex. 300
 
 Lancez-le depuis un **VT séparé** (`Ctrl+Alt+F3`), pas depuis votre bureau.
 Sortez avec `Mod+Shift+e`, `Ctrl+C` ou un changement de VT. Le script arrête
-aussi atlaswm à la fin du délai : vous ne pouvez pas rester bloqué.
+aussi atlaswm à la fin du délai : vous ne pouvez pas rester bloqué. Pour le
+lancer à la main, connectez-vous sur un TTY nu et lancez `atlaswm --session`.
+
+Le matériel autre que les machines citées sur cette page n'est pas testé :
+gardez votre session actuelle sur l'écran de connexion comme solution de repli.
 
 ## Installer comme session de greeter (flake NixOS)
 

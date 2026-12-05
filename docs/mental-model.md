@@ -2,7 +2,9 @@
 
 atlaswm is a tiling Wayland compositor built around an **infinite 2D plane**.
 Once the vocabulary clicks the rest of the keybinds follow. This page is the
-vocabulary. For keybinds and config see the [README](../README.md); for
+vocabulary. For keybinds and config see the website's
+[Keybindings](https://atlaswm.elfangor.fr/docs/keybindings/) and
+[Configuration](https://atlaswm.elfangor.fr/docs/configuration/) pages; for
 internals see [architecture.md](architecture.md).
 
 ## Plane and viewport

@@ -11,22 +11,24 @@ et elles se combinent entre elles.
 
 ## Plans
 
-Un **plan** est un canevas indépendant et complet, avec ses propres fenêtres, sa
-propre position de panoramique et son propre zoom. Un seul plan infini suffit
-rarement, et atlaswm en gère donc un **pool**. Il n'en affiche qu'un à la fois :
-le plan **actif** remplit la vue, les autres restent inactifs en arrière-plan.
-Le changement de plan est instantané et ne perd rien : chaque plan garde l'état
-où vous l'avez laissé, avec les mêmes fenêtres, le même panoramique et le même
-zoom. C'est l'équivalent des espaces de travail d'i3/sway ou des espaces nommés
-de niri, à ceci près que chaque plan est un atlas 2D complet et non un seul
-écran.
+Un **plan** est un canevas indépendant et complet, avec ses propres fenêtres. Un
+seul plan infini suffit rarement, et atlaswm en gère donc un **pool**. Il n'en
+affiche qu'un à la fois : le plan **actif** remplit la vue, les autres restent
+inactifs en arrière-plan. Le changement de plan est instantané et ne perd rien.
+Le panoramique et le zoom appartiennent à l'écran, pas au plan : un changement
+de plan garde le panoramique et le zoom de l'écran, puis fait défiler la vue
+jusqu'à la fenêtre ciblée du nouveau plan. C'est l'équivalent des espaces de
+travail d'i3/sway ou des espaces nommés de niri, à ceci près que chaque plan est
+un atlas 2D complet et non un seul écran. Le pool contient toujours au moins un
+plan, et fermer la dernière fenêtre d'un plan le laisse vide, sans le supprimer.
 
 Au quotidien, `Mod+1`…`Mod+0` vont au plan 1…10, `Mod+Shift+1`…`0` y envoient
 la fenêtre ciblée, et `Mod+semicolon` / `Mod+comma` passent au plan suivant /
 précédent. Le **sous-mode `planes`** (`Mod+p`) regroupe le reste : `l`/`h`
 changent de plan, `n` en crée un, `q` ferme un plan vide, et
 `Shift+l`/`Shift+h` déplacent la fenêtre ciblée vers le plan suivant/précédent
-puis la suivent.
+puis la suivent. Avec un seul plan, `Shift+l`/`Shift+h` créent d'abord le plan
+voisin.
 
 Deux autres actions sont disponibles, pour un raccourci ou pour
 `atlasctl action` :
@@ -37,7 +39,10 @@ Deux autres actions sont disponibles, pour un raccourci ou pour
   plans 2 et 3 et vous amène au plan 3.
 - `plane-close` : supprime le plan actif, **seulement s'il est vide**. Sur un
   plan non vide, l'action est sans effet : un plan qui contient des fenêtres
-  n'est jamais supprimé en silence.
+  n'est jamais supprimé en silence. Elle passe d'abord à un plan voisin et ne
+  vide jamais le pool. Lancée par `atlasctl` depuis un terminal de ce plan, elle
+  est sans effet, car ce terminal rend le plan non vide : passez plutôt sur le
+  plan vide et appuyez sur `q` dans le sous-mode `planes`.
 
 Les identifiants de fenêtre sont uniques sur l'ensemble des plans. Une fenêtre
 déplacée vers un autre plan garde son identifiant : c'est le même client, avec
@@ -51,21 +56,24 @@ nommer un ensemble de travail : `work`, `chat`, `mail`… Les étiquettes sont
 **indépendantes des plans** et de la géométrie de la disposition. Étiqueter une
 fenêtre ne la déplace jamais, et des fenêtres réparties sur plusieurs plans
 peuvent porter le même nom. Une fenêtre peut porter autant d'étiquettes que vous
-voulez. Elles sont liées à son identifiant : la déplacer, la rendre flottante ou
-la passer en plein écran ne les modifie pas. Elles disparaissent quand la
-fenêtre se ferme.
+voulez, triées et sans doublon. Elles sont liées à son identifiant : la
+déplacer, la rendre flottante ou la passer en plein écran ne les modifie pas.
+Elles disparaissent quand la fenêtre se ferme.
 
 Quatre verbes agissent sur la fenêtre **ciblée** :
 
 - `window-tag-toggle:<name>` : ajoute l'étiquette si elle est absente, la retire
   si elle est présente.
 - `window-tag-add:<name>` / `window-tag-remove:<name>` : ajoute / retire
-  explicitement.
+  explicitement, sans effet si l'étiquette est déjà dans cet état.
 - `window-tag-clear` : retire toutes les étiquettes d'un coup.
+
+Le nom de l'étiquette est tout ce qui suit le premier `:`, sans les espaces
+autour. Un nom vide est refusé.
 
 **Aucun raccourci d'étiquette n'est défini par défaut**, puisque la
 configuration ne peut pas deviner vos noms d'étiquettes. Définissez les vôtres
-(`"Mod+F2" "window-tag-toggle:work"`) ou passez par `atlasctl`. Les étiquettes
+(`"Mod+F4" "window-tag-toggle:work"`) ou passez par `atlasctl`. Les étiquettes
 sont aussi ce sur quoi agissent `gather`/`summon`, et les règles de fenêtre
 peuvent en poser à l'ouverture d'une fenêtre.
 
@@ -80,14 +88,16 @@ ne quitte son plan d'origine, et la fermeture remet tout exactement en l'état.
 
 `gather-toggle:<tag>` rassemble toutes les fenêtres portant `<tag>`, quel que
 soit leur plan, dans une vue tuilée temporaire qui **remplace** votre vue
-actuelle. Cette vue est **entièrement interactive** : focus,
+actuelle. Si aucune fenêtre ne porte l'étiquette, la bascule est sans effet (la
+trace le note). Cette vue est **entièrement interactive** : focus,
 redimensionnement, déplacement, onglets et plein écran y fonctionnent. Pour la
 fermer, basculez de nouveau la même étiquette ou utilisez `gather-dismiss` :
 chaque plan est restauré et chaque fenêtre retrouve sa place. Une application
 lancée pendant un gather s'ouvre sur le vrai plan actif, si bien qu'un terminal
 ouvert à ce moment n'est pas perdu à la fermeture. Fermer une fenêtre
 rassemblée la ferme partout, et tout changement de plan ferme d'abord le
-gather.
+gather. Basculer une autre étiquette pendant un gather rassemble le nouvel
+ensemble à la place.
 
 ### Summon
 
@@ -95,15 +105,41 @@ Gather *remplace* votre vue ; `summon-toggle:<tag>` se **superpose** à elle. Il
 fait flotter au-dessus du plan actuel toutes les fenêtres portant `<tag>` qui se
 trouvent **sur un autre plan**, ce qui permet de consulter l'ensemble de travail
 sans quitter l'endroit où vous êtes. Une fenêtre étiquetée déjà présente sur le
-plan actuel reste tuilée, et summon y ajoute les autres. Les fenêtres invoquées
-sont des fenêtres flottantes ordinaires, entièrement interactives. Basculez de
-nouveau la même étiquette (ou utilisez `summon-dismiss`) pour les masquer.
+plan actuel reste tuilée, et summon y ajoute les autres. S'il n'y en a aucune,
+la bascule est sans effet (la trace le note). Les fenêtres invoquées sont des
+fenêtres flottantes ordinaires, entièrement interactives. Elles apparaissent en
+cascade à partir du centre de la zone visible. Basculez de nouveau la même
+étiquette (ou utilisez `summon-dismiss`) pour les masquer. Fermer une fenêtre
+invoquée la ferme partout, fermer la dernière ferme le summon, et tout
+changement de plan le ferme aussi.
 
 {{ clip(name="recipe-scratchpad", alt="Un terminal étiqueté scratch, rangé sur un autre plan, apparaît en flottant par-dessus la vue, repart, puis revient depuis une autre colonne.") }}
 
 Gather et summon sont **mutuellement exclusifs** : une seule ardoise peut être
-affichée à la fois. Aucun des deux n'a de raccourci par défaut ; définissez les
-vôtres ou utilisez `atlasctl`.
+affichée à la fois, donc invoquer ferme un gather actif, et rassembler ferme un
+summon actif. Aucun des deux n'a de raccourci par défaut ; définissez les vôtres
+ou utilisez `atlasctl`.
+
+## Zoom
+
+La vue zoome le long d'une **échelle** fixe : `Mod+z` dézoome d'un cran
+(`100% → 50% → fit-plane`) et `Mod+Shift+z` revient en arrière. Les crans
+viennent de la clé de configuration `zoom-steps`. Chaque cran garde fixe le
+centre de la vue, puis la fait défiler si besoin pour garder la fenêtre ciblée
+visible. Le dernier échelon, le **fit-plane**, cadre toutes les fenêtres du
+plan, flottantes comprises, avec une petite marge, en se centrant sur elles. Un
+cran de plus ouvre l'aperçu.
+
+Le zoom est un simple niveau, pas un mode. Une fois dézoomé, vous continuez à
+travailler (focus, ouverture, fermeture, redimensionnement, glissement des
+fenêtres flottantes et des jointures), et rien de cela ne remet le zoom à 100 %.
+Seuls les verbes qui sautent vers une fenêtre précise (marques, `window-jump`,
+fenêtres récentes, `window-focus-back`) reviennent à 100 %, centrés sur cette
+fenêtre. Le fit-plane ne zoome jamais *en avant* : un plan qui tient déjà à
+l'écran reste à 100 %. C'est aussi un instantané : les fenêtres ajoutées ensuite
+ne sont pas recadrées tant que vous ne relancez pas l'ajustement. Le compositeur
+met lui-même l'image à l'échelle : les clients continuent de dessiner à leur
+taille native, et un cran de zoom ne leur demande aucun aller-retour.
 
 ## Aperçu
 
@@ -119,12 +155,15 @@ d'un cadre de couleur d'accent.
 
 L'aperçu sert uniquement à naviguer. **Cliquez sur une fenêtre** pour aller sur
 son plan avec le focus sur elle, ou **cliquez sur un plan vide** pour y aller :
-l'aperçu se ferme et vous arrivez sur un vrai plan. Tant qu'il est ouvert, les
-raccourcis normaux sont inactifs ; seules les actions de sortie agissent
-(Escape, zoom, ou `overview-toggle` de nouveau). Vous pouvez aussi **glisser une
-fenêtre de la cellule d'un plan vers celle d'un autre plan** pour l'y déplacer.
-La cellule de destination est surlignée pendant le glissement, et un simple
-clic continue de sauter vers le plan.
+l'aperçu se ferme et vous arrivez sur un vrai plan. Un clic en dehors de toute
+cellule ne fait rien. Tant qu'il est ouvert, les raccourcis normaux sont
+inactifs ; seules les actions de sortie agissent (Escape, zoom, ou
+`overview-toggle` de nouveau). Zoomer quitte l'aperçu pour le plan actif, au
+zoom que vous aviez avant : le fit-plane si vous êtes arrivé par l'échelle.
+Vous pouvez aussi **glisser une fenêtre de la cellule d'un plan vers celle d'un
+autre plan** pour l'y déplacer. La fenêtre ne suit pas le curseur : la cellule
+de destination surlignée est le seul repère. Un simple clic continue de sauter
+vers le plan.
 
 `Mod+o` bascule l'aperçu, et dézoomer au-delà du fit-plane l'ouvre aussi.
 

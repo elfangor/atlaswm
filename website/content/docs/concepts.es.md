@@ -11,20 +11,23 @@ salir, y todas se pueden combinar.
 
 ## Planos
 
-Un **plano** es un lienzo completo e independiente, con sus propias ventanas, su
-propio paneo y su propio zoom. Como un solo plano infinito rara vez basta, atlaswm
-mantiene un **pool** de planos y muestra exactamente uno a la vez: el plano
-**activo** ocupa la vista y los demás quedan inactivos en segundo plano. El cambio
-es instantáneo y no pierde nada. Cada plano recuerda dónde lo dejaste, así que
-vuelves a las mismas ventanas con el mismo paneo y el mismo zoom. Se parecen a los
-workspaces de i3/sway o a los workspaces con nombre de niri, pero cada uno es un
-atlas 2D completo y no una sola pantalla.
+Un **plano** es un lienzo completo e independiente, con sus propias ventanas.
+Como un solo plano infinito rara vez basta, atlaswm mantiene un **pool** de
+planos y muestra exactamente uno a la vez: el plano **activo** ocupa la vista y
+los demás quedan inactivos en segundo plano. El cambio es instantáneo y no
+pierde nada. El paneo y el zoom pertenecen a la pantalla, no al plano: al cambiar
+de plano se conservan el paneo y el zoom de la pantalla, y luego la vista se
+desplaza hasta la ventana enfocada del nuevo plano. Se parecen a los workspaces
+de i3/sway o a los workspaces con nombre de niri, pero cada uno es un atlas 2D
+completo y no una sola pantalla. El pool siempre tiene al menos un plano, y
+cerrar la última ventana de un plano lo deja vacío, sin eliminarlo.
 
 Para el día a día, `Mod+1`…`Mod+0` llevan a los planos 1…10, `Mod+Shift+1`…`0`
 envían allí la ventana enfocada, y `Mod+semicolon` / `Mod+comma` pasan al plano
 siguiente / anterior. El resto está en el **submodo `planes`** (`Mod+p`): `l`/`h`
 cambian de plano, `n` crea uno, `q` cierra un plano vacío, y `Shift+l`/`Shift+h`
-mueven la ventana enfocada al plano siguiente/anterior y la siguen.
+mueven la ventana enfocada al plano siguiente/anterior y la siguen. Con un solo
+plano, `Shift+l`/`Shift+h` crean antes el plano vecino.
 
 Hay dos acciones más, para usar en atajos o con `atlasctl action`:
 
@@ -33,6 +36,10 @@ Hay dos acciones más, para usar en atajos o con `atlasctl action`:
   con un solo plano, `plane-switch:3` crea el 2 y el 3 sin avisar y te lleva al 3.
 - `plane-close` destruye el plano activo, pero **solo si está vacío**. Si tiene
   ventanas no hace nada, así que un plano con ventanas nunca desaparece sin aviso.
+  Antes cambia a un plano vecino, y nunca vacía el pool. Lanzado con `atlasctl`
+  desde una terminal de ese plano, no hace nada, porque esa misma terminal hace
+  que el plano no esté vacío: cambia al plano vacío y pulsa `q` en el submodo
+  `planes`.
 
 Los ids de ventana son únicos en todos los planos, y una ventana conserva su id al
 cambiar de plano: sigue siendo el mismo cliente con el mismo contenido. Por IPC,
@@ -45,20 +52,23 @@ Una **etiqueta** es un nombre libre que le pones a una ventana para identificar 
 conjunto de trabajo: `work`, `chat`, `mail`… Las etiquetas son **independientes de
 los planos** y de la disposición. Etiquetar una ventana nunca la mueve, y ventanas
 de planos distintos pueden llevar el mismo nombre. Una ventana puede llevar
-cualquier número de etiquetas. Van ligadas a su id, así que moverla, hacerla
-flotante o ponerla a pantalla completa no las cambia, y desaparecen cuando la
-ventana se cierra.
+cualquier número de etiquetas, ordenadas y sin duplicados. Van ligadas a su id,
+así que moverla, hacerla flotante o ponerla a pantalla completa no las cambia, y
+desaparecen cuando la ventana se cierra.
 
 Cuatro verbos actúan sobre la ventana **enfocada**:
 
 - `window-tag-toggle:<name>`: añade la etiqueta si falta y la quita si ya está.
 - `window-tag-add:<name>` / `window-tag-remove:<name>`: la añaden o la quitan de
-  forma explícita.
+  forma explícita, y no hacen nada si la etiqueta ya está en ese estado.
 - `window-tag-clear`: quita todas las etiquetas de una vez.
+
+El nombre de la etiqueta es todo lo que va después del primer `:`, sin los
+espacios de alrededor. Un nombre vacío se rechaza.
 
 **No hay atajos de etiqueta por defecto**: los nombres los eliges tú y la
 configuración no puede adivinarlos. Define tus propios atajos
-(`"Mod+F2" "window-tag-toggle:work"`) o usa `atlasctl`. Las etiquetas son también
+(`"Mod+F4" "window-tag-toggle:work"`) o usa `atlasctl`. Las etiquetas son también
 aquello sobre lo que actúan `gather`/`summon`, y lo que las reglas de ventana
 pueden asignar cuando se abre una ventana.
 
@@ -72,13 +82,15 @@ su plano de origen, y al descartar la vista todo vuelve exactamente a como estab
 ### Gather
 
 `gather-toggle:<tag>` reúne todas las ventanas que llevan `<tag>`, estén donde
-estén, en una vista tilada temporal que **reemplaza** tu vista actual. Esa vista es
+estén, en una vista tilada temporal que **reemplaza** tu vista actual. Si ninguna
+ventana lleva la etiqueta, no hace nada (la traza lo registra). Esa vista es
 totalmente interactiva: puedes enfocar, redimensionar, mover, agrupar en pestañas y
 poner a pantalla completa. Para descartarla, repite la misma etiqueta o usa
 `gather-dismiss`: cada plano se restaura y cada ventana vuelve a su sitio. Lo que
 lances durante un gather se abre en el plano activo real, así que un terminal
 abierto a mitad de gather no se pierde al descartar. Cerrar una ventana reunida la
-cierra en todas partes, y cualquier cambio de plano descarta antes el gather.
+cierra en todas partes, y cualquier cambio de plano descarta antes el gather. Si
+activas otra etiqueta durante un gather, se reúne el nuevo conjunto en su lugar.
 
 ### Summon
 
@@ -86,14 +98,39 @@ Gather *reemplaza* tu vista; `summon-toggle:<tag>`, en cambio, se **superpone** 
 ella. Toma cada ventana que lleva `<tag>` y está en otro plano, y la hace flotar
 sobre tu plano actual, de modo que ves el conjunto de trabajo sin moverte de donde
 estás. Las ventanas etiquetadas que ya están en el plano actual siguen tiladas, y
-summon añade las demás. Las ventanas invocadas son flotantes normales y totalmente
-interactivas. Para ocultarlas, repite la misma etiqueta o usa `summon-dismiss`.
+summon añade las demás. Si no hay ninguna, no hace nada (la traza lo registra).
+Las ventanas invocadas son flotantes normales y totalmente interactivas, y
+aparecen en cascada desde el centro de la zona visible. Para ocultarlas, repite
+la misma etiqueta o usa `summon-dismiss`. Cerrar una ventana invocada la cierra
+en todas partes, cerrar la última descarta el summon, y cualquier cambio de
+plano también lo descarta.
 
 {{ clip(name="recipe-scratchpad", alt="Una terminal con la etiqueta scratch, que vive en otro plano, aparece flotando sobre la vista, se oculta y vuelve a aparecer desde otra columna.") }}
 
 Gather y summon son **mutuamente excluyentes**: solo puede haber una vista de bloc
-oculto a la vez. Ninguno de los dos tiene atajos por defecto; define los tuyos o
+oculto a la vez, así que invocar descarta un gather activo, y reunir descarta un
+summon activo. Ninguno de los dos tiene atajos por defecto; define los tuyos o
 usa `atlasctl`.
+
+## Zoom
+
+La vista hace zoom a lo largo de una **escalera** fija: `Mod+z` aleja un peldaño
+(`100% → 50% → ajuste`) y `Mod+Shift+z` vuelve a acercar. Los peldaños salen de
+la clave de configuración `zoom-steps`. Cada peldaño mantiene fijo el centro de
+la vista y, si hace falta, la desplaza para que la ventana enfocada siga
+visible. El último peldaño, el **ajuste al plano**, encuadra todas las ventanas
+del plano, flotantes incluidas, con un pequeño margen y centrado en ellas. Un
+peldaño más abre la vista general.
+
+El zoom es un simple nivel, no un modo. Con el zoom alejado sigues trabajando
+(enfocar, abrir, cerrar, redimensionar, arrastrar flotantes y uniones), y nada de
+eso devuelve el zoom al 100 %. Solo los verbos que saltan a una ventana concreta
+(marcas, `window-jump`, ventanas recientes, `window-focus-back`) vuelven al
+100 %, centrados en esa ventana. El ajuste nunca *acerca*: un plano que ya cabe
+en pantalla se queda al 100 %. Además es una instantánea: las ventanas que se
+añaden después no se reencuadran hasta que vuelves a ajustar. El compositor
+escala la imagen por su cuenta: los clientes siguen dibujando a su tamaño
+nativo, así que un peldaño de zoom no les exige ningún intercambio.
 
 ## Vista general
 
@@ -109,11 +146,14 @@ marco con el color de acento.
 
 Solo sirve para navegar. **Haz clic en una ventana** para saltar a su plano con
 ella enfocada, o en un plano vacío para ir a él. En los dos casos la vista general
-se cierra y llegas a un plano real. Mientras está abierta, los atajos normales no
-hacen nada; solo funcionan las salidas: Escape, `overview-toggle` otra vez o
-acercar el zoom. También puedes arrastrar una ventana desde la celda de un plano
-hasta la de otro plano para moverla allí. La celda de destino se resalta mientras
-arrastras, y un clic sin arrastrar sigue saltando.
+se cierra y llegas a un plano real. Un clic fuera de todas las celdas no hace
+nada. Mientras está abierta, los atajos normales no hacen nada; solo funcionan
+las salidas: Escape, `overview-toggle` otra vez o acercar el zoom. Acercar el
+zoom sale de la vista general al plano activo, con el zoom que tenías antes: el
+ajuste al plano si llegaste por la escalera. También puedes arrastrar una
+ventana desde la celda de un plano hasta la de otro plano para moverla allí. La
+ventana no sigue al cursor: la celda de destino resaltada es la única pista. Un
+clic sin arrastrar sigue saltando.
 
 `Mod+o` abre y cierra la vista general, y alejar el zoom más allá del ajuste al
 plano también lleva a ella.

@@ -64,7 +64,11 @@ scripts/test-drm.sh          # 120s; pass a number for longer, e.g. 300
 
 Run it from a **separate VT** (`Ctrl+Alt+F3`), not from inside your desktop.
 Leave with `Mod+Shift+e`, `Ctrl+C` or a VT switch. The script also stops
-atlaswm when the time runs out, so you can't get stuck.
+atlaswm when the time runs out, so you can't get stuck. To run it by hand
+instead, log in on a bare TTY and start `atlaswm --session`.
+
+Hardware other than the machines named on this page is untested: keep your
+current session at the login screen as a fallback.
 
 ## Install as a greeter session (NixOS flake)
 

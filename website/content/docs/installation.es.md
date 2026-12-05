@@ -64,7 +64,12 @@ scripts/test-drm.sh          # 120 s; pasa un número para más, p. ej. 300
 
 Ejecútalo desde un **VT aparte** (`Ctrl+Alt+F3`), no desde tu escritorio. Sal
 con `Mod+Shift+e`, `Ctrl+C` o un cambio de VT. El script también detiene
-atlaswm cuando se acaba el tiempo, así que no puedes quedarte atascado.
+atlaswm cuando se acaba el tiempo, así que no puedes quedarte atascado. Para
+lanzarlo a mano, inicia sesión en un TTY sin entorno gráfico y ejecuta
+`atlaswm --session`.
+
+El hardware distinto de las máquinas que cita esta página no está probado:
+conserva tu sesión actual en la pantalla de inicio como alternativa de reserva.
 
 ## Instalar como sesión de greeter (flake de NixOS)
 

@@ -19,7 +19,13 @@ To start from a documented baseline:
 atlasctl default-config > ~/.config/atlaswm/config.kdl
 ```
 
+`atlasctl default-config` asks the running session for the text. Before your
+first session, copy it from the [config reference](https://github.com/elfangor/atlaswm/blob/master/docs/config-reference.md)
+instead.
+
 ## How it merges
+
+A missing or empty file means all the defaults.
 
 - **Sections override.** Set `appearance { border-width 0 }` and only that key
   changes; the rest of `appearance` keeps its defaults.
@@ -51,8 +57,8 @@ one out to keep its defaults.
 | `input { … }` | XKB layout / variant / options, key `repeat-delay` / `repeat-rate`, and `mouse { }` / `touchpad { }` settings. See [Input devices](@/docs/input.md). |
 | `pan-step 200` | Pixels moved per pan action. |
 | `gaps 0` | Spacing (px) between tiled windows. `0` = gapless. |
-| `zoom-steps 1.0 0.5` | The zoom ladder: descending factors in `(0, 1]`. Fit-plane is always appended as the last rung. |
-| `resize { step-px step-share }` | Keyboard resize steps: pixels for absolute targets, a share fraction for weighted ones. |
+| `zoom-steps 1.0 0.5` | The zoom ladder: descending factors in `(0, 1]`, at least one. Fit-plane is always appended as the last rung. |
+| `resize { step-px step-share }` | Keyboard resize steps. `step-px`: pixels for absolute targets (column width, row height, floats), must be > 0. `step-share`: a share fraction for weighted targets (splits, cells), strictly between 0 and 0.5. |
 | `animations { enable duration-ms curve }` | Pan/zoom/window-move easing. `enable #false` (or `duration-ms 0`) = instant. |
 | `gestures { … }` | Finger counts for the touchpad and touchscreen pan, plane-switch and zoom gestures. See [Input devices](@/docs/input.md#touchpad-gestures). |
 | `layout { min-size }` | The smallest column width / row height (px) that resizing will leave. |
@@ -105,7 +111,7 @@ unit test keeps it from drifting from the code, so it is the authoritative
 list:
 
 - In the repo: [`docs/config-reference.md`](https://github.com/elfangor/atlaswm/blob/master/docs/config-reference.md)
-- Or print it locally: `atlasctl default-config`
+- Or print it from a running session: `atlasctl default-config`
 
 Copy the exact syntax for `rules`, `anchors`, `outputs`, `idle`, the
 width/height ratio verbs, marks, groups and the rest from the reference. They

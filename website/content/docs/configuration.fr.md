@@ -21,7 +21,13 @@ Pour partir d'une base documentée :
 atlasctl default-config > ~/.config/atlaswm/config.kdl
 ```
 
+`atlasctl default-config` demande le texte à la session en cours. Avant votre
+première session, copiez-le plutôt depuis la [référence de
+configuration](https://github.com/elfangor/atlaswm/blob/master/docs/config-reference.md).
+
 ## Comment la fusion s'opère
+
+Un fichier absent ou vide donne toutes les valeurs par défaut.
 
 - **Les sections remplacent.** Avec `appearance { border-width 0 }`, seule
   cette clé change ; le reste d'`appearance` garde ses valeurs par défaut.
@@ -55,8 +61,8 @@ bloc omis garde ses valeurs par défaut.
 | `input { … }` | Disposition / variante / options XKB, `repeat-delay` / `repeat-rate` des touches, et réglages `mouse { }` / `touchpad { }`. Voir [Périphériques d'entrée](@/docs/input.fr.md). |
 | `pan-step 200` | Pixels parcourus par action de panoramique. |
 | `gaps 0` | Espacement (px) entre les fenêtres tuilées. `0` = sans espace. |
-| `zoom-steps 1.0 0.5` | L'échelle de zoom : facteurs décroissants dans `(0, 1]`. Le « fit-plane » (ajustement au plan) est toujours ajouté comme dernier échelon. |
-| `resize { step-px step-share }` | Pas de redimensionnement au clavier : pixels pour les cibles absolues, fraction de part pour les cibles pondérées. |
+| `zoom-steps 1.0 0.5` | L'échelle de zoom : facteurs décroissants dans `(0, 1]`, au moins un. Le « fit-plane » (ajustement au plan) est toujours ajouté comme dernier échelon. |
+| `resize { step-px step-share }` | Pas de redimensionnement au clavier. `step-px` : pixels pour les cibles absolues (largeur de colonne, hauteur de rangée, fenêtres flottantes), strictement positif. `step-share` : fraction de part pour les cibles pondérées (divisions, cellules), strictement entre 0 et 0,5. |
 | `animations { enable duration-ms curve }` | Lissage du panoramique, du zoom et du déplacement des fenêtres. `enable #false` (ou `duration-ms 0`) = instantané. |
 | `gestures { … }` | Nombre de doigts des gestes du pavé tactile et de l'écran tactile pour le panoramique, le changement de plan et le zoom. Voir [Périphériques d'entrée](@/docs/input.fr.md#gestes-du-pave-tactile). |
 | `layout { min-size }` | La plus petite largeur de colonne ou hauteur de rangée (px) qu'un redimensionnement peut laisser. |
@@ -108,7 +114,7 @@ compilée et un commentaire. Elle reproduit mot pour mot `DEFAULT_CONFIG`, et un
 test unitaire l'empêche de s'écarter du code. C'est elle qui fait foi :
 
 - Dans le dépôt : [`docs/config-reference.md`](https://github.com/elfangor/atlaswm/blob/master/docs/config-reference.md)
-- Ou affichez-la en local : `atlasctl default-config`
+- Ou affichez-la depuis une session en cours : `atlasctl default-config`
 
 Copiez-y la syntaxe exacte de `rules`, `anchors`, `outputs`, `idle`, des verbes
 de ratio largeur/hauteur, des marques, des groupes et du reste : tout y figure

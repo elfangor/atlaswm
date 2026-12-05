@@ -32,7 +32,8 @@ unshifted. A single uppercase letter means Shift (`"Mod+L"` = `Mod+Shift+l`).
 The defaults come in three layers: `Mod` navigates, `Mod+Shift` moves the
 window, and `Mod+Ctrl` moves the viewport. Less common structural verbs live in
 submaps. Inside a submap, `F1` lists its keys at the bottom of the screen
-(press it again to hide them). `Mod+F1` shows every bind.
+(press it again to hide them). `Mod+F1` shows every bind, and
+`atlasctl query binds` prints them as JSON.
 
 {{ shot(name="cheatsheet", alt="The bind cheatsheet: every bind and its action, in columns over the desktop.", caption="`Mod+F1` lists every bind. Escape closes the list.") }}
 
@@ -53,7 +54,7 @@ submaps. Inside a submap, `F1` lists its keys at the bottom of the screen
 | `Mod+Ctrl+plus` / `minus` / `0` | zoom in / out / reset |
 | `Mod+Ctrl+f` | fit the whole plane on screen (toggle) |
 | `Mod+z` / `Mod+Shift+z` | zoom out / in along the ladder |
-| `Mod+scroll` | the same ladder by mouse wheel (down = out, up = in) |
+| `Mod+scroll` | the same ladder by mouse wheel (down = out, up = in); the app under the pointer never sees the scroll |
 | `Mod+s` / `Mod+Shift+s` | cycle column-width presets |
 | `Mod+t` | tab / untab the focused column |
 | `Mod+space` | float / re-tile the focused window |
@@ -89,6 +90,11 @@ colon: `spawn:<cmd>`, `window-tag-toggle:<name>`, `plane-switch:<n>`,
 [Configuration](@/docs/configuration.md) and the config reference for the full
 list.
 
+The zoom verbs: `view-zoom:out` / `view-zoom:in` step the ladder,
+`view-zoom:reset` jumps to 100% (`Mod+Ctrl+0`), `view-zoom:fit` jumps straight
+to fit-plane (no default bind), and `view-fit-toggle` (`Mod+Ctrl+f`) flips
+between fit-plane and 100%.
+
 ## Submaps
 
 A submap is a modal bind table, like Hyprland submaps or i3 modes. A bind with
@@ -115,16 +121,28 @@ outward when there isn't one.
 
 | Key (in the submap) | Action |
 |---|---|
-| `h` / `l` | shrink / grow horizontally (nearest split share, else the column width) |
+| `h` / `l` | shrink / grow horizontally (nearest split share, else the column width; later columns slide over) |
 | `j` / `k` | shrink / grow vertically (nearest split share, else the cell share, else the row height) |
-| `Shift+j` / `Shift+k` | shrink / grow the whole row |
+| `Shift+j` / `Shift+k` | shrink / grow the whole row (rows below slide) |
 | `s` | cycle column-width presets |
 | `Escape` / `Return` | leave the submap |
 
 While the resize submap is active, the region a resize will affect is
 **outlined on screen** in the `resize-highlight` colour, so you can always see
-which target innermost-first has picked. Step sizes come from
-`resize { step-px step-share }`.
+which target innermost-first has picked. Floats resize with the same keys, in
+pixel steps. Step sizes come from `resize { step-px step-share }`.
+
+Cell and split sizes are share **weights**, so they survive structure changes.
+A window spawned into a resized column gets an equal share and the others keep
+their ratios. Closing one child of a split keeps the others at their on-screen
+sizes.
+
+By mouse, `Mod+RightClick`-drag on a tiled window grabs the two seams nearest
+the press point, one per axis (the quadrant you press in picks them), so a
+diagonal drag resizes both at once. Where there is no seam, at the outer left
+edge of column 0 or the top edge of row 0, the drag resizes that column or row
+itself. On a float, the drag resizes from the corner nearest the pointer, and
+the app's own resize handles (CSD edges and corners) work too.
 
 ### The planes submap (`Mod+p`)
 
