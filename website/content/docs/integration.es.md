@@ -151,7 +151,8 @@ Ningún cliente puede dañar la sesión. Un suscriptor que deja de leer se
 desconecta, una línea mal formada recibe una respuesta `{"error":…}` sin que se
 cierre la conexión, y el compositor nunca se bloquea por el IPC. Los códigos de
 salida son `0` si todo va bien, `1` si el compositor responde con un error y `2`
-si hay un error de uso o de conexión.
+si hay un error de uso o de conexión, o si no responde en 5 s (`subscribe`
+espera lo que haga falta).
 
 Una acción que la sesión rechaza recibe un error, no un éxito: con la sesión
 bloqueada, sin ninguna pantalla conectada, o si la vista general no la ejecuta

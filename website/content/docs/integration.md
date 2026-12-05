@@ -143,7 +143,8 @@ subscribing. After that, events arrive as they happen:
 No client can harm the session. A subscriber that stops reading is
 disconnected, a garbage line gets an `{"error":…}` reply on a connection that
 stays open, and the compositor never blocks on IPC. Exit codes: `0` ok, `1`
-error response from the compositor, `2` usage / connection error.
+error response from the compositor, `2` usage / connection error, or no reply
+within 5 s (`subscribe` waits as long as it takes).
 
 An action the session refuses gets an error, not ok: while the session is
 locked, while no monitor is connected, or one the overview doesn't run (it runs

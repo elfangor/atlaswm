@@ -22,6 +22,9 @@ The development log from before the first release is in
   the action: while it is locked, while no monitor is connected, or in the
   overview for an action other than navigation. Before, it answered ok and
   nothing happened.
+- `atlasctl action` and `atlasctl query` give up after 5 seconds without an
+  answer (exit code 2). Before, a frozen compositor hung every script and bar
+  that called them. `atlasctl subscribe` still waits as long as it takes.
 
 ### Fixed
 - The experimental session scripts in `contrib/session/` (now labelled as
