@@ -14,6 +14,10 @@ update. This page mirrors
 
 ## [Unreleased]
 
+### Fixed
+- Nested (in a window): reloading the config no longer turns the output upside
+  down.
+
 ## [0.2.0] - 2026-12-05
 
 The first tagged release. atlaswm has been its author's everyday session since
