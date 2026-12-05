@@ -1,0 +1,4 @@
+{#- A screenshot in a docs page: {{ shot(name="overview", alt="…", caption="…") }}.
+    `name` is a file in static/img/shots/ (without .webp); the image links to itself at full size. -#}
+{%- set url = get_url(path="img/shots/" ~ name ~ ".webp") -%}
+<figure class="shot"><div class="viewport-frame"><div class="viewport-frame__inner"><a href="{{ url | safe }}"><img src="{{ url | safe }}" alt="{{ alt }}" width="{{ width | default(value=1920) }}" height="{{ height | default(value=1080) }}" loading="lazy"></a></div></div>{% if caption is defined %}<figcaption>{{ caption | markdown(inline=true) | safe }}</figcaption>{% endif %}</figure>
