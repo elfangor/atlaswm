@@ -7,8 +7,8 @@ weight = 130
 Esta es la que una tira no puede hacer. Coloca un **centro** de ventanas en medio
 de un plano, reparte conjuntos de trabajo **satélite** a su alrededor — correo a la
 derecha, una pila de referencia debajo, chat en una esquina — y viaja entre ellos
-por **nombre**, no paginando. Las [anclas](@/docs/concepts.md#anchors) son
-marcadores de vista; las [marcas](@/docs/concepts.md#marks) marcan ventanas.
+por **nombre**, no paginando. Las [anclas](@/docs/concepts.es.md#anclas) son
+marcadores de vista; las [marcas](@/docs/concepts.es.md#marcas) marcan ventanas.
 Juntas convierten el lienzo en un mapa que navegas espacialmente.
 
 ## Cómo se siente
@@ -85,7 +85,7 @@ siga a esa ventana incluso entre planos.
 
 > **Todavía no:** no existe «esta app siempre *se abre* en el ancla Y»
 > (spawn-at-anchor está aplazado). Lo más cercano hoy es una
-> [regla de ventana](@/docs/concepts.md#window-rules) que envía una app a un plano
+> [regla de ventana](@/docs/concepts.es.md#reglas-de-ventana) que envía una app a un plano
 > fijo más un atajo `anchor-jump` para llegar a ella.
 
 <figure class="viewport-frame" style="margin:1.5rem 0">
@@ -107,11 +107,11 @@ siga a esa ventana incluso entre planos.
 
 ## Combínala
 
-Empareja las anclas con [grupos](@/docs/concepts.md#groups) para que cada satélite
-sea un clúster reubicable; [etiqueta](@/docs/concepts.md#tags) los satélites y
+Empareja las anclas con [grupos](@/docs/concepts.es.md#grupos) para que cada satélite
+sea un clúster reubicable; [etiqueta](@/docs/concepts.es.md#etiquetas) los satélites y
 reúne/invoca un conjunto de trabajo en el centro bajo demanda; reparte los
-satélites por unos pocos [planos](@/docs/concepts.md#planes) si un lienzo no basta.
-Mira también [estilo niri](@/docs/recipe-niri-like.md),
-[estilo driftwm](@/docs/recipe-driftwm-like.md) y
-[estilo i3/sway](@/docs/recipe-i3-sway-like.md).
+satélites por unos pocos [planos](@/docs/concepts.es.md#planos) si un lienzo no basta.
+Mira también [estilo niri](@/docs/recipe-niri-like.es.md),
+[estilo driftwm](@/docs/recipe-driftwm-like.es.md) y
+[estilo i3/sway](@/docs/recipe-i3-sway-like.es.md).
 </content>

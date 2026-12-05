@@ -90,10 +90,10 @@ binds {
 ## Mélangez-les
 
 Restez unidimensionnel, ou allez plus loin : empilez les fenêtres à la verticale
-quand une colonne se remplit, ajoutez quelques [plans](@/docs/concepts.md#planes)
+quand une colonne se remplit, ajoutez quelques [plans](@/docs/concepts.fr.md#plans)
 comme rares espaces de travail « contexte différent », ou dézoomez (`Mod+z`) vers
 un aperçu fit-plane de tout le ruban. Voyez les autres recettes —
-[façon driftwm](@/docs/recipe-driftwm-like.md),
-[façon i3/sway](@/docs/recipe-i3-sway-like.md),
-[moyeu spatial](@/docs/recipe-spatial-hub.md) — ou
-[construisez la vôtre](@/docs/concepts.md).
+[façon driftwm](@/docs/recipe-driftwm-like.fr.md),
+[façon i3/sway](@/docs/recipe-i3-sway-like.fr.md),
+[moyeu spatial](@/docs/recipe-spatial-hub.fr.md) — ou
+[construisez la vôtre](@/docs/concepts.fr.md).

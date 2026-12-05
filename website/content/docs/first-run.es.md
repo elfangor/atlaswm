@@ -10,7 +10,7 @@ que la irás construyendo. (`Mod` es **Alt** anidado, **Super** en una sesión
 real; esta página escribe `Mod`.)
 
 Si el vocabulario de abajo — *plano*, *columna*, *celda* — todavía no te suena,
-lee primero el [modelo mental](@/docs/mental-model.md). Es corto, y hace obvia cada
+lee primero el [modelo mental](@/docs/mental-model.es.md). Es corto, y hace obvia cada
 tecla.
 
 ## 1. Lanzar una ventana
@@ -77,7 +77,7 @@ sitio.
 
 Un paso más allá del plano ajustado abre la **vista general global** — cada plano
 del conjunto como un mini-lienzo en vivo. Más sobre eso en
-[Conceptos](@/docs/concepts.md#overview).
+[Conceptos](@/docs/concepts.es.md#vista-general).
 
 ## 6. El resto de lo esencial
 
@@ -96,13 +96,13 @@ tilada (o la esquina de un flotante) con `Mod`+clic-derecho.
 
 ## A dónde ir después
 
-- **[Atajos](@/docs/keybindings.md)** — la tabla por defecto completa, cómo
+- **[Atajos](@/docs/keybindings.es.md)** — la tabla por defecto completa, cómo
   reasignar, y los submodos de redimensionar / planos.
-- **[Configuración](@/docs/configuration.md)** — la config KDL recargada en vivo:
+- **[Configuración](@/docs/configuration.es.md)** — la config KDL recargada en vivo:
   dónde vive y qué hace cada bloque.
-- **[Conceptos](@/docs/concepts.md)** — planos, etiquetas, blocs ocultos, anclas,
+- **[Conceptos](@/docs/concepts.es.md)** — planos, etiquetas, blocs ocultos, anclas,
   marcas, grupos: el modelo más profundo que compones en un flujo de trabajo.
-- **[Recetas de flujo de trabajo](@/docs/recipe-niri-like.md)** — configuraciones
+- **[Recetas de flujo de trabajo](@/docs/recipe-niri-like.es.md)** — configuraciones
   para copiar y pegar que moldean atlaswm en un montaje estilo niri, driftwm,
   i3/sway o espacial.
 </content>

@@ -7,7 +7,7 @@ weight = 110
 [driftwm](https://github.com/malbiruk/driftwm) coloca las ventanas en un lienzo
 infinito donde se agrupan en **grupos** implícitos — clústeres de trabajo
 relacionado por los que vagas desplazándote y haciendo zoom. atlaswm tiene
-[grupos](@/docs/concepts.md#groups) de primera clase: clústeres tilados
+[grupos](@/docs/concepts.es.md#grupos) de primera clase: clústeres tilados
 desconectados en un plano, además de una escalera de zoom y una vista general para
 viajar entre ellos.
 
@@ -91,11 +91,11 @@ hasta la vista general; `Mod+o` salta directo a la vista general.
 ## Combínala
 
 Etiqueta un clúster (`group-tag-toggle:work`) y podrás
-[reunirlo o invocarlo](@/docs/concepts.md#scratchpads-gather-and-summon) desde
+[reunirlo o invocarlo](@/docs/concepts.es.md#blocs-ocultos-gather-y-summon) desde
 cualquier sitio; mueve un clúster entero a un plano nuevo con `group-to-plane:<n>`
-cuando un lienzo se llene; deja [anclas](@/docs/concepts.md#anchors) en los
+cuando un lienzo se llene; deja [anclas](@/docs/concepts.es.md#anclas) en los
 clústeres que revisitas para saltar por nombre (esa es la
-[receta del centro espacial](@/docs/recipe-spatial-hub.md)). Mira también
-[estilo niri](@/docs/recipe-niri-like.md) y
-[estilo i3/sway](@/docs/recipe-i3-sway-like.md).
+[receta del centro espacial](@/docs/recipe-spatial-hub.es.md)). Mira también
+[estilo niri](@/docs/recipe-niri-like.es.md) y
+[estilo i3/sway](@/docs/recipe-i3-sway-like.es.md).
 </content>

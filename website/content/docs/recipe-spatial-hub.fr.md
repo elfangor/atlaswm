@@ -8,8 +8,8 @@ C'est celle qu'un ruban ne peut pas faire. Disposez un **moyeu central** de
 fenêtres au milieu d'un plan, dispersez des groupes de travail **satellites**
 autour — l'e-mail à droite, une pile de référence en dessous, la discussion dans
 un coin — et voyagez entre eux par **nom**, pas par pagination. Les
-[ancres](@/docs/concepts.md#anchors) sont des signets de vue ; les
-[marques](@/docs/concepts.md#marks) marquent des fenêtres. Ensemble, elles
+[ancres](@/docs/concepts.fr.md#ancres) sont des signets de vue ; les
+[marques](@/docs/concepts.fr.md#marques) marquent des fenêtres. Ensemble, elles
 transforment la toile en une carte que vous parcourez spatialement.
 
 ## La sensation
@@ -87,7 +87,7 @@ fenêtre même à travers les plans.
 
 > **Pas encore :** il n'y a pas de « cette application *s'ouvre* toujours à
 > l'ancre Y » (le spawn-at-anchor est reporté). Le plus proche aujourd'hui est une
-> [règle de fenêtre](@/docs/concepts.md#window-rules) envoyant une application vers
+> [règle de fenêtre](@/docs/concepts.fr.md#regles-de-fenetre) envoyant une application vers
 > un plan fixe, plus un raccourci `anchor-jump` pour l'atteindre.
 
 <figure class="viewport-frame" style="margin:1.5rem 0">
@@ -109,11 +109,11 @@ fenêtre même à travers les plans.
 
 ## Mélangez-les
 
-Associez les ancres aux [groupes](@/docs/concepts.md#groups) pour que chaque
-satellite soit une grappe relocalisable ; [étiquetez](@/docs/concepts.md#tags)
+Associez les ancres aux [groupes](@/docs/concepts.fr.md#groupes) pour que chaque
+satellite soit une grappe relocalisable ; [étiquetez](@/docs/concepts.fr.md#etiquettes)
 les satellites et gather/summon un groupe de travail dans le moyeu à la demande ;
-répartissez les satellites sur quelques [plans](@/docs/concepts.md#planes) si une
+répartissez les satellites sur quelques [plans](@/docs/concepts.fr.md#plans) si une
 toile ne suffit pas. Voyez aussi
-[façon niri](@/docs/recipe-niri-like.md),
-[façon driftwm](@/docs/recipe-driftwm-like.md) et
-[façon i3/sway](@/docs/recipe-i3-sway-like.md).
+[façon niri](@/docs/recipe-niri-like.fr.md),
+[façon driftwm](@/docs/recipe-driftwm-like.fr.md) et
+[façon i3/sway](@/docs/recipe-i3-sway-like.fr.md).

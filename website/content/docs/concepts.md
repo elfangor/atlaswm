@@ -193,7 +193,7 @@ tab). A bad regex is a config error — the last-good config keeps running, and 
 fix it via live reload. Rules match XWayland (X11) windows too, by their
 WM_CLASS / title.
 
-> **Not yet:** auto-tagging is the manual `tag-*` verbs plus these rules; there's
+> **Not yet:** auto-tagging is the manual `window-tag-*` verbs plus these rules; there's
 > no per-app "always open at anchor Y" yet (spawn-at-anchor is deferred). Use a
 > `plane <n>` rule plus an `anchor-jump` bind for the closest equivalent today.
 

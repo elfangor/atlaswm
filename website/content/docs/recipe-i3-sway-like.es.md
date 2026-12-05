@@ -7,7 +7,7 @@ weight = 120
 i3 y sway son tiladores manuales: divides contenedores en horizontal o vertical,
 los anidas, colapsas pilas en pestañas y paginas entre espacios de trabajo
 numerados. atlaswm tiene todas esas piezas — divisiones recursivas, pestañas a
-nivel del WM, y un conjunto de [planos](@/docs/concepts.md#planes) que puedes
+nivel del WM, y un conjunto de [planos](@/docs/concepts.es.md#planos) que puedes
 manejar como espacios de trabajo — así que encaja con la memoria muscular de i3 de
 forma limpia, con un plano infinito bajo cada espacio de trabajo en lugar de una
 pantalla fija.
@@ -97,12 +97,12 @@ binds {
 
 ## Combínala
 
-Añade [reglas de ventana](@/docs/concepts.md#window-rules) para enviar apps a un
+Añade [reglas de ventana](@/docs/concepts.es.md#reglas-de-ventana) para enviar apps a un
 plano fijo (`plane 2` para el navegador) como hace el `assign` de i3; usa
-[gather/summon](@/docs/concepts.md#scratchpads-gather-and-summon) como un bloc
+[gather/summon](@/docs/concepts.es.md#blocs-ocultos-gather-y-summon) como un bloc
 oculto de i3 con esteroides; o desplázate y haz zoom dentro de un espacio de
 trabajo cuando un plano se llene, en vez de abrir otro. Mira también
-[estilo niri](@/docs/recipe-niri-like.md),
-[estilo driftwm](@/docs/recipe-driftwm-like.md) y
-[centro espacial y satélites](@/docs/recipe-spatial-hub.md).
+[estilo niri](@/docs/recipe-niri-like.es.md),
+[estilo driftwm](@/docs/recipe-driftwm-like.es.md) y
+[centro espacial y satélites](@/docs/recipe-spatial-hub.es.md).
 </content>

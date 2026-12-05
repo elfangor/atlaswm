@@ -17,9 +17,13 @@ la instalación y ejecución de atlaswm, y las primitivas — planos, etiquetas,
 blocs ocultos, grupos, anclas, zoom/vista general, atajos, submodos y reglas de
 ventanas — que combinas para construir el flujo que quieras.
 
-¿Nuevo por aquí? Lee el [modelo mental](@/docs/mental-model.md) (el vocabulario
-que hace que todo resulte obvio), luego [instálalo](@/docs/installation.md) y
-prueba la [primera ejecución](@/docs/first-run.md). Cuando estés listo para
-moldearlo, las [recetas de flujo de trabajo](@/docs/recipe-niri-like.md) son
+¿Nuevo por aquí? Lee el [modelo mental](@/docs/mental-model.es.md) (el vocabulario
+que hace que todo resulte obvio), luego [instálalo](@/docs/installation.es.md) y
+prueba la [primera ejecución](@/docs/first-run.es.md). Cuando estés listo para
+moldearlo, las [recetas de flujo de trabajo](@/docs/recipe-niri-like.es.md) son
 configs listas para copiar y pegar para montajes estilo niri, driftwm, i3/sway o
 espaciales.
+
+Para un recorrido por todo lo que hace atlaswm, empieza por el
+[resumen de funciones](@/docs/features.es.md). Lo que cambió en cada versión está
+en el [registro de cambios](@/docs/changelog.es.md).

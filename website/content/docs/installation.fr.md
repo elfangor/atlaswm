@@ -18,7 +18,14 @@ tuilage, plans, zoom, l'ensemble. `Mod` vaut **Alt** par défaut en imbriqué (l
 possède Super), donc il n'entre jamais en conflit avec les raccourcis de votre
 hôte.
 
-Avec les flakes Nix :
+Pour l'essayer sans rien cloner (Nix le compile depuis les sources la première
+fois) :
+
+```sh
+nix run github:elfangor/atlaswm
+```
+
+Depuis un clone, avec les flakes Nix :
 
 ```sh
 nix develop -c cargo run -p atlaswm        # ouvre la fenêtre du compositeur imbriqué
@@ -99,7 +106,7 @@ Le `atlaswm` installé est un wrapper qui définit l'identité de session XDG
 (`XDG_CURRENT_DESKTOP=atlaswm` et compagnie) et pointe `LD_LIBRARY_PATH` vers les
 bibliothèques d'exécution avant d'exécuter le vrai compositeur avec `--session`.
 Cette identité de session importe pour les portails (c'est ce qui route le partage
-d'écran vers le bon backend — voir [Dépannage](@/docs/troubleshooting.md)). Le
+d'écran vers le bon backend — voir [Dépannage](@/docs/troubleshooting.fr.md)). Le
 wrapper redirige aussi la sortie d'erreur de la session vers
 `$XDG_STATE_HOME/atlaswm/session.log` (plus `.old`) pour que vous ayez un journal
 à lire quand quelque chose se comporte mal.
@@ -113,7 +120,7 @@ précise. L'EGL de NVIDIA est fourni par le pilote système via
 `nvidia-drm.modeset=1` devrait déjà être défini si vous exécutez un compositeur
 Wayland aujourd'hui. Si les clients GL ne démarrent pas avec des erreurs
 d'allocation EGL, voyez la [section NVIDIA du
-Dépannage](@/docs/troubleshooting.md#nvidia).
+Dépannage](@/docs/troubleshooting.fr.md#nvidia).
 
 ### Astuce thème de curseur
 
@@ -131,5 +138,5 @@ redimensionnement clavier et souris, une échelle de zoom se terminant par un
 aperçu fit-plane, **wlr-layer-shell** pour les barres/panneaux (waybar, eww,
 fuzzel), XWayland, le partage d'écran — tout configurable, tout rechargé à chaud.
 
-À suivre : le [premier lancement](@/docs/first-run.md), puis la
-[configuration](@/docs/configuration.md).
+À suivre : le [premier lancement](@/docs/first-run.fr.md), puis la
+[configuration](@/docs/configuration.fr.md).

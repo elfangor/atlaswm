@@ -16,7 +16,14 @@ compositor Wayland actual (Hyprland, sway, GNOME, …) y ejecuta todo dentro:
 tilado, planos, zoom, todo. `Mod` es **Alt** por defecto cuando está anidado (el
 anfitrión se queda Super), así que nunca pelea con los atajos de tu anfitrión.
 
-Con flakes de Nix:
+Para probarlo sin clonar nada (Nix lo compila desde el código fuente la primera
+vez):
+
+```sh
+nix run github:elfangor/atlaswm
+```
+
+Desde un clon, con flakes de Nix:
 
 ```sh
 nix develop -c cargo run -p atlaswm        # abre la ventana del compositor anidado
@@ -95,7 +102,7 @@ El `atlaswm` instalado es un wrapper que fija la identidad de sesión XDG
 librerías de tiempo de ejecución antes de ejecutar el compositor real con
 `--session`. Esa identidad de sesión importa para los portales (es lo que
 encamina compartir pantalla al backend correcto — mira
-[Solución de problemas](@/docs/troubleshooting.md)). El wrapper también redirige
+[Solución de problemas](@/docs/troubleshooting.es.md)). El wrapper también redirige
 el stderr de la sesión a `$XDG_STATE_HOME/atlaswm/session.log` (más `.old`) para
 que tengas un registro que leer cuando algo se porte mal.
 
@@ -107,7 +114,7 @@ El EGL de NVIDIA lo provee el driver del sistema vía `/run/opengl-driver`; no h
 falta envolver con `nixGL` en la sesión. `nvidia-drm.modeset=1` ya debería estar
 puesto si hoy ejecutas algún compositor Wayland. Si los clientes GL fallan al
 arrancar con errores de asignación de EGL, mira la
-[sección de NVIDIA de Solución de problemas](@/docs/troubleshooting.md#nvidia).
+[sección de NVIDIA de Solución de problemas](@/docs/troubleshooting.es.md#nvidia).
 
 ### Consejo sobre el tema de cursor
 
@@ -125,6 +132,6 @@ redimensionado con teclado y ratón, una escalera de zoom que termina en una vis
 general de plano ajustado, **wlr-layer-shell** para barras/paneles (waybar, eww,
 fuzzel), XWayland, compartir pantalla — todo configurable, todo recargado en vivo.
 
-Siguiente: la [primera ejecución](@/docs/first-run.md), luego
-[configuración](@/docs/configuration.md).
+Siguiente: la [primera ejecución](@/docs/first-run.es.md), luego
+[configuración](@/docs/configuration.es.md).
 </content>

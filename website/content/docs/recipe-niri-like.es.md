@@ -89,11 +89,11 @@ binds {
 ## Combínala
 
 Quédate en una dimensión, o ve a por más: apila ventanas en vertical cuando una
-columna se llene, añade unos pocos [planos](@/docs/concepts.md#planes) como ese
+columna se llene, añade unos pocos [planos](@/docs/concepts.es.md#planos) como ese
 raro espacio de trabajo de «contexto distinto», o aleja el zoom (`Mod+z`) hasta
 una vista general de plano ajustado de toda la tira. Mira las otras recetas —
-[estilo driftwm](@/docs/recipe-driftwm-like.md),
-[estilo i3/sway](@/docs/recipe-i3-sway-like.md),
-[centro espacial y satélites](@/docs/recipe-spatial-hub.md) — o
-[construye la tuya](@/docs/concepts.md).
+[estilo driftwm](@/docs/recipe-driftwm-like.es.md),
+[estilo i3/sway](@/docs/recipe-i3-sway-like.es.md),
+[centro espacial y satélites](@/docs/recipe-spatial-hub.es.md) — o
+[construye la tuya](@/docs/concepts.es.md).
 </content>
