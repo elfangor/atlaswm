@@ -48,6 +48,10 @@ update. This page mirrors
   that grabs the keyboard.
 - A bar or launcher takes the keyboard only once it is visible, and only on
   the top or overlay layer.
+- atlaswm now speaks the security-context protocol, which Flatpak uses to mark
+  its apps' connections. A sandboxed app no longer sees screen capture,
+  clipboard-manager access, layer shell (bars, launchers) or the lock-screen
+  protocol, and can't take every key away from atlaswm's shortcuts.
 
 ## [0.2.0] - 2026-12-05
 

@@ -11,6 +11,8 @@ use smithay::wayland::keyboard_shortcuts_inhibit::{
     KeyboardShortcutsInhibitHandler, KeyboardShortcutsInhibitState, KeyboardShortcutsInhibitor,
 };
 
+use smithay::reexports::wayland_server::Resource;
+
 use crate::state::AtlasState;
 
 impl KeyboardShortcutsInhibitHandler for AtlasState {
@@ -19,6 +21,16 @@ impl KeyboardShortcutsInhibitHandler for AtlasState {
     }
 
     fn new_inhibitor(&mut self, inhibitor: KeyboardShortcutsInhibitor) {
+        // A sandboxed app never gets every key (SEC-11): smithay's global
+        // takes no client filter, so refuse here; the inhibitor stays inactive.
+        let sandboxed = inhibitor
+            .wl_surface()
+            .client()
+            .is_some_and(|c| super::security_context::is_sandboxed(&c));
+        if sandboxed {
+            tracing::info!("keyboard shortcuts inhibit refused: sandboxed client");
+            return;
+        }
         tracing::info!("keyboard shortcuts inhibited by a client (granted)");
         inhibitor.activate();
     }

@@ -132,6 +132,11 @@ impl GlobalDispatch<ZwlrScreencopyManagerV1, ()> for AtlasState {
     ) {
         data_init.init(resource, ());
     }
+
+    /// Sandboxed clients don't see screencopy (SEC-11).
+    fn can_view(client: Client, _global_data: &()) -> bool {
+        crate::handlers::security_context::may_use_privileged(&client)
+    }
 }
 
 impl Dispatch<ZwlrScreencopyManagerV1, ()> for AtlasState {
