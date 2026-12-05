@@ -280,6 +280,10 @@ pub struct AtlasState {
     /// the server — we deliberately never `std::env::set_var` it mid-session
     /// (that's UB in a process with driver background threads).
     pub xdisplay: Option<String>,
+    /// The abstract socket name of XWayland's display, bound (never
+    /// listening) for the whole session so no other user can take it after
+    /// XWayland dies (SEC-15, `handlers::xwayland::reserve_abstract_x11_name`).
+    pub x11_abstract_name: Option<std::os::fd::OwnedFd>,
     /// The calloop loop handle, kept so handlers that need to register async
     /// transfers can reach it — notably `X11Wm::send_selection` (clipboard
     /// X11→Wayland), which drives the copy on the event loop.
@@ -871,6 +875,7 @@ impl AtlasState {
             xwm: None,
             xwayland_client: None,
             xdisplay: None,
+            x11_abstract_name: None,
             loop_handle: event_loop.handle(),
             idle_notifier,
             idle_inhibit_manager,

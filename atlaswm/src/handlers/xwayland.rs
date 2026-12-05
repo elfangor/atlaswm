@@ -97,21 +97,33 @@ pub fn start_xwayland(
     state: &mut AtlasState,
 ) {
     let dh = state.display_handle.clone();
-    let (xwayland, client) = match XWayland::spawn(
-        &dh,
-        None,
-        std::iter::empty::<(std::ffi::OsString, std::ffi::OsString)>(),
-        std::iter::empty::<std::ffi::OsString>(),
-        true,
-        std::process::Stdio::null(),
-        std::process::Stdio::null(),
-        |_| {},
-    ) {
-        Ok(pair) => pair,
-        Err(e) => {
-            tracing::warn!("failed to spawn XWayland (X11 apps disabled): {e}");
-            return;
+    // Pick the display ourselves: reserve its abstract socket name (SEC-15),
+    // then let smithay lock the display and give XWayland only the
+    // filesystem socket. A display whose name or lock is taken is skipped.
+    let mut spawned = None;
+    for number in 0..33 {
+        let Ok(name) = reserve_abstract_x11_name(number) else { continue };
+        match XWayland::spawn(
+            &dh,
+            Some(number),
+            std::iter::empty::<(std::ffi::OsString, std::ffi::OsString)>(),
+            std::iter::empty::<std::ffi::OsString>(),
+            false,
+            std::process::Stdio::null(),
+            std::process::Stdio::null(),
+            |_| {},
+        ) {
+            Ok(pair) => {
+                state.x11_abstract_name = Some(name);
+                spawned = Some(pair);
+                break;
+            }
+            Err(e) => tracing::debug!(number, "XWayland can't use this display: {e}"),
         }
+    }
+    let Some((xwayland, client)) = spawned else {
+        tracing::warn!("failed to spawn XWayland on any display (X11 apps disabled)");
+        return;
     };
     // Stash the client now — start_wm needs it on the Ready event, which only
     // carries the socket.
@@ -648,5 +660,47 @@ impl AtlasState {
     /// `X11Wm::start_wm` on the `Ready` event.
     fn client_for_xwayland(&self) -> smithay::reexports::wayland_server::Client {
         self.xwayland_client.clone().expect("XWayland client present once spawned")
+    }
+}
+
+/// Bind the abstract socket name X clients try first for `display`
+/// (`@/tmp/.X11-unix/XN`), without listening, and return the socket. Held for
+/// the session (SEC-15): smithay closes its copies of XWayland's listening
+/// sockets once XWayland starts, so when XWayland died the name was free, and
+/// another local user could bind it and receive every X client started with
+/// our `DISPLAY`. Nothing listens on the reserved name, so a connection gets
+/// ECONNREFUSED and libxcb falls back to the filesystem socket, which
+/// XWayland serves (and whose file, ours in the sticky `/tmp/.X11-unix`, no
+/// other user can replace).
+pub(crate) fn reserve_abstract_x11_name(display: u32) -> std::io::Result<std::os::fd::OwnedFd> {
+    use rustix::net::{AddressFamily, SocketAddrUnix, SocketFlags, SocketType};
+    let fd = rustix::net::socket_with(
+        AddressFamily::UNIX,
+        SocketType::STREAM,
+        SocketFlags::CLOEXEC,
+        None,
+    )?;
+    let addr = SocketAddrUnix::new_abstract_name(format!("/tmp/.X11-unix/X{display}").as_bytes())?;
+    rustix::net::bind(&fd, &addr)?;
+    Ok(fd)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::reserve_abstract_x11_name;
+    use std::os::linux::net::SocketAddrExt;
+    use std::os::unix::net::{SocketAddr, UnixStream};
+
+    // Display numbers far above any real X server's.
+    #[test]
+    fn a_reserved_x11_name_cannot_be_taken_and_refuses_connections() {
+        let held = reserve_abstract_x11_name(907).expect("display 907 is free");
+        assert!(reserve_abstract_x11_name(907).is_err(), "nobody else can bind the name");
+        let addr = SocketAddr::from_abstract_name(b"/tmp/.X11-unix/X907").expect("addr");
+        let err = UnixStream::connect_addr(&addr).expect_err("nothing listens on it");
+        // libxcb falls back to the filesystem socket on ECONNREFUSED.
+        assert_eq!(err.raw_os_error(), Some(libc::ECONNREFUSED));
+        drop(held);
+        assert!(reserve_abstract_x11_name(907).is_ok(), "released with the fd");
     }
 }
