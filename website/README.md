@@ -8,9 +8,7 @@ The marketing landing page + user documentation for
   visual device.
 - **Self-hosted fonts** (Space Grotesk / Inter / JetBrains Mono, subset woff2).
 - **i18n: English (default) / French / Spanish** — every UI string is translated;
-  a language switcher sits in the nav. (FR/ES *content* bodies currently mirror
-  the English copy, marked with `<!-- TODO: translate -->`; the real translations
-  are a follow-up.)
+  a language switcher sits in the nav. Every page exists in all three languages.
 - No external CDNs, no JS framework — one tiny vanilla `static/js/main.js` for the
   mobile menu and scroll-reveal, fully `prefers-reduced-motion`-safe.
 
@@ -77,8 +75,7 @@ public/            # English (default language) at the root
 └── sitemap.xml  robots.txt  404.html
 ```
 
-Set `base_url` in `config.toml` to the real domain before a production build
-(it's currently a placeholder, `https://atlaswm.example.org`).
+`base_url` in `config.toml` is the live domain; change it for any other deployment.
 
 ## Fonts
 
@@ -96,6 +93,9 @@ en/fr/es need), `font-display: swap`. They were produced on NixOS:
 To regenerate, see the `fonttools subset ... --flavor=woff2` recipe (needs
 `python3` with `fonttools` + `brotli`).
 
+All three are SIL OFL 1.1. Their licence texts ship next to them as
+`static/fonts/OFL-*.txt`, as the OFL requires.
+
 ## Docker (production)
 
 Multi-stage: Zola builds the site, nginx:alpine serves the static `public/`.
@@ -110,47 +110,26 @@ The final image is just nginx + the static files (a few MB). nginx is configured
 (`nginx.conf`) for gzip, long-lived cache headers on fonts/images, clean URLs,
 and a custom 404.
 
-## Deploy to OVH (live: https://atlaswm.elfangor.fr)
+## Deploy (live: https://atlaswm.elfangor.fr)
 
-Deployed as an isolated nginx container on the server's existing **`caddy_net`**
-network; the shared **Caddy** reverse proxy routes the domain to it (automatic
-Let's Encrypt TLS). No host ports, so it can't collide with the other services.
+The live site is this Docker image on a server, behind a reverse proxy that
+terminates TLS. `docker-compose.yml` runs it as the container `atlaswm-web` on
+an existing external Docker network (`caddy_net`), with no published port: the
+proxy reaches it as `atlaswm-web:80`. With Caddy, the route is:
 
-**Prerequisite — DNS:** `atlaswm.elfangor.fr` resolves to the server
-(`<server-ip>`) via a CNAME → `elfangor.fr`.
-
-**First deploy (what was done):**
-1. Sync the site to the server: `rsync -az --exclude public/ website/ ovh:atlaswm-web/`
-2. Build + run on `caddy_net`: `ssh ovh 'cd atlaswm-web && docker compose up -d --build'`
-   (`docker-compose.yml` joins the external `caddy_net`, container name `atlaswm-web`).
-3. Add the Caddy route — append to `<caddy-dir>/Caddyfile`:
-   ```
-   atlaswm.elfangor.fr {
-       reverse_proxy atlaswm-web:80
-   }
-   ```
-   then validate + reload (atomic; a bad config keeps the old one running):
-   ```sh
-   docker exec <caddy-container> caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
-   docker exec <caddy-container> caddy reload   --config /etc/caddy/Caddyfile --adapter caddyfile
-   ```
-
-**Update after content/site changes** (one command, route + cert persist):
-```sh
-rsync -az --exclude public/ website/ ovh:atlaswm-web/ && \
-  ssh ovh 'cd atlaswm-web && docker compose up -d --build'
 ```
-(`ovh` = the SSH alias for `<user>@<server>`.) If you change `base_url` or
-add languages, rebuild so absolute URLs (sitemap, social tags, the lang switcher)
-stay correct. CI auto-deploy is a later step.
+atlaswm.elfangor.fr {
+    reverse_proxy atlaswm-web:80
+}
+```
 
-## Phase status
+To update the site, copy `website/` (without `public/`) to the server and
+rebuild:
 
-**Phase 1 (this):** scaffold, design system, the full landing page (hero, idea,
-flagship workflow recipes, features, demos, get-started, docs entry), the docs
-section with one sample page, i18n in all three languages, Dockerfile/nginx.
+```sh
+rsync -az --exclude public/ website/ <server>:atlaswm-web/ && \
+  ssh <server> 'cd atlaswm-web && docker compose up -d --build'
+```
 
-**Deferred to Phase 2:** real GIF/screenshot captures (slots are placeholders),
-the remaining docs pages (installation, first-run, config reference, keybindings,
-concepts, full workflow recipes, bars/integration, troubleshooting), real FR/ES
-content translations, search, and OVH deploy automation.
+If you change `base_url` or add a language, rebuild, so the absolute URLs
+(sitemap, social tags, language switcher) stay correct.

@@ -1,7 +1,10 @@
 //! zwp_tablet_v2 (FUNC-34): drawing tablets with pressure / tilt for apps
 //! (Krita, GIMP, Xournal). The pen maps to the ACTIVE monitor (follows
 //! focus); its events are delivered to the surface under it, and the pointer
-//! follows the pen. Ported from smithay's anvil. Validate with a real tablet.
+//! follows the pen. Validate with a real tablet.
+//!
+//! Ported from smithay's anvil, MIT licence, Copyright (c) 2017 Victor Berger
+//! and Victoria Brekenfeld (<https://github.com/Smithay/smithay>).
 
 use smithay::backend::input::TabletToolDescriptor;
 use smithay::input::{pointer::CursorImageStatus, tablet::TabletSeatHandler};

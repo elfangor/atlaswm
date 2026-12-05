@@ -10,8 +10,8 @@
 
 ## Global Constraints
 
-- **Target box only:** the Debian laptop (Intel/eDP-1 under GDM). Repo path is `/home/vincent.paredes/src/atlaswm`. Session env for tools: `XDG_RUNTIME_DIR=/run/user/1001 WAYLAND_DISPLAY=wayland-1`.
-- **Source of truth lives in the repo:** all QML under `contrib/quickshell/`; run with `qs -p /home/vincent.paredes/src/atlaswm/contrib/quickshell/shell.qml`.
+- **Target box only:** the Debian laptop (Intel/eDP-1 under GDM). Repo path is `~/src/atlaswm`. Session env for tools: `XDG_RUNTIME_DIR=/run/user/1001 WAYLAND_DISPLAY=wayland-1`.
+- **Source of truth lives in the repo:** all QML under `contrib/quickshell/`; run with `qs -p ~/src/atlaswm/contrib/quickshell/shell.qml`.
 - **`AtlasIpc.qml` is reused as-is** — do not rewrite it. It exposes: `submap` (string), `mod` (string), `focused` (int), `activePlane` (int), `planes` (array), `outputs` (array of `{name,plane,active}`), `gather`/`summon` (string), `overview` (bool), `connected` (bool), and `planeFor(connector)`.
 - **Theme:** Tokyo Night. All colors/sizes/fonts come from `Theme.qml` — no hard-coded colors in widgets.
 - **Solid opaque background is intended** (the noctalia high-opacity blanking was noctalia-internal; plain Quickshell composites opaque content correctly here).
@@ -33,7 +33,7 @@ snap() {  # usage: snap <name>
 run_bar() {
   export XDG_RUNTIME_DIR=/run/user/1001 WAYLAND_DISPLAY=wayland-1
   pkill -f 'qs -p .*/contrib/quickshell' 2>/dev/null; sleep 0.3
-  setsid bash -c 'exec qs -p /home/vincent.paredes/src/atlaswm/contrib/quickshell/shell.qml' \
+  setsid bash -c 'exec qs -p ~/src/atlaswm/contrib/quickshell/shell.qml' \
     </dev/null >/tmp/qsbar.log 2>&1 &
   sleep 1.5; tail -5 /tmp/qsbar.log
 }
@@ -148,7 +148,7 @@ Expected: `/tmp/qsbar.log` shows no QML errors; a solid dark (`#1a1b26`) 30px ba
 - [ ] **Step 6: Commit**
 
 ```bash
-cd /home/vincent.paredes/src/atlaswm
+cd ~/src/atlaswm
 git add contrib/quickshell/shell.qml contrib/quickshell/Bar.qml contrib/quickshell/Theme.qml contrib/quickshell/qmldir
 git commit -m "contrib(quickshell): bar skeleton — one Tokyo Night panel per monitor"
 ```
@@ -1055,12 +1055,12 @@ git commit -m "contrib(quickshell): power menu (lock/logout/suspend/reboot/power
 This directory is a complete, standalone Quickshell bar for atlaswm (not a
 noctalia add-on). Run it directly:
 
-    qs -p /home/vincent.paredes/src/atlaswm/contrib/quickshell/shell.qml
+    qs -p ~/src/atlaswm/contrib/quickshell/shell.qml
 
 Autostart it from `config.kdl` instead of waybar:
 
     // spawn-at-startup "waybar"
-    spawn-at-startup "qs" "-p" "/home/vincent.paredes/src/atlaswm/contrib/quickshell/shell.qml"
+    spawn-at-startup "qs" "-p" "~/src/atlaswm/contrib/quickshell/shell.qml"
 
 Widgets: per-monitor plane indicator + submap (left); media, audio, brightness,
 network, battery, clock (calendar popup), tray (primary monitor), power menu
@@ -1078,7 +1078,7 @@ spawn-at-startup "waybar"
 to (comment waybar, add qs):
 ```kdl
 // spawn-at-startup "waybar"
-spawn-at-startup "qs" "-p" "/home/vincent.paredes/src/atlaswm/contrib/quickshell/shell.qml"
+spawn-at-startup "qs" "-p" "~/src/atlaswm/contrib/quickshell/shell.qml"
 ```
 
 - [ ] **Step 3: Kill waybar + launch the bar in-session, full-desktop screenshot**
