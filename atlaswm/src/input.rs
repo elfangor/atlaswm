@@ -601,11 +601,12 @@ impl AtlasState {
             return;
         }
         // The output containing the pointer becomes active (fall back to the
-        // current one if the point lands in a gap between outputs).
+        // current one if the point lands in a gap between outputs), except
+        // during a drag on the plane (`motion_output`).
         let prev = self.active_output;
-        let idx = self
-            .output_at_global(global)
-            .unwrap_or_else(|| self.index_of_output(self.active_output).unwrap_or(0));
+        let current = self.index_of_output(self.active_output).unwrap_or(0);
+        let dragging = self.plane_drag_output.and_then(|id| self.index_of_output(id));
+        let idx = motion_output(dragging, self.output_at_global(global), current);
         self.active_output = self.outputs[idx].id;
         // Phase 3d: crossing to a monitor that shows a DIFFERENT plane makes
         // that plane active (keyboard verbs act on the monitor the mouse is
@@ -2168,9 +2169,28 @@ impl AtlasState {
     }
 }
 
+/// The output a pointer motion belongs to (an index into the outputs): the
+/// one under the pointer (`under`), or the current one in a gap between
+/// outputs. A drag on the plane (`drag`, the output it started on) keeps its
+/// output: crossing to a monitor showing another plane would switch the
+/// active plane under it, and one showing the same plane at another pan or
+/// zoom would jump its plane coordinates. The pointer keeps that output's
+/// coordinates, extended past its edge, until the release.
+fn motion_output(drag: Option<usize>, under: Option<usize>, current: usize) -> usize {
+    drag.or(under).unwrap_or(current)
+}
+
 #[cfg(test)]
 mod tests {
     use super::KeyAction;
+
+    #[test]
+    fn a_drag_keeps_the_output_it_started_on() {
+        use super::motion_output;
+        assert_eq!(motion_output(None, Some(1), 0), 1, "no drag: the output under the pointer");
+        assert_eq!(motion_output(None, None, 0), 0, "in a gap: stay");
+        assert_eq!(motion_output(Some(0), Some(1), 0), 0, "a drag stays where it started");
+    }
 
     #[test]
     fn prompt_names_are_single_letters_or_digits_keeping_case() {

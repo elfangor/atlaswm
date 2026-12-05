@@ -503,6 +503,9 @@ pub struct AtlasState {
     /// The windows told the xdg `Resizing` state by the current resize drag
     /// (see `resizing_now`); `end_resizing` clears it when the drag ends.
     pub resizing: std::collections::HashSet<WindowId>,
+    /// The output a drag on the plane started on, while it lasts: pointer
+    /// motion stays on it (see `motion_output` in input.rs).
+    pub plane_drag_output: Option<OutputId>,
     /// The layer surface a click gave the keyboard (on-demand), if it still
     /// holds it; see `update_focus`.
     pub layer_focus: Option<crate::handlers::layer_shell::LayerFocus>,
@@ -984,6 +987,7 @@ impl AtlasState {
             pending_float_anchor: None,
             drag_resize: None,
             resizing: std::collections::HashSet::new(),
+            plane_drag_output: None,
             layer_focus: None,
 
             config,

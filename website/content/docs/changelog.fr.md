@@ -56,6 +56,9 @@ anglais ; cette page reprend
 - Dragging the left edge of the first column, or the top edge of the first
   row, with `Mod`+right-drag now moves that edge with the pointer. Before, the
   edge stayed put and the opposite edge moved the other way.
+- A mouse drag that moves or resizes a window now stays on the monitor it
+  started on. Crossing to another monitor mid-drag used to stall the drag, or
+  make the window jump when both monitors show the same plane.
 
 ## [0.2.0] - 2026-12-05
 
