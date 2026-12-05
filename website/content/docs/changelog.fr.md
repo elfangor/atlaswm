@@ -40,6 +40,11 @@ anglais ; cette page reprend
   of file descriptors.
 - Programs that atlaswm starts now run in their own session, with no access to
   the virtual terminal atlaswm runs on.
+- A background application can no longer take the keyboard by opening a menu.
+  Only the application in use, or a bar on the top layers, can open a menu
+  that grabs the keyboard.
+- A bar or launcher takes the keyboard only once it is visible, and only on
+  the top or overlay layer.
 
 ## [0.2.0] - 2026-12-05
 

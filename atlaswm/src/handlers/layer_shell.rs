@@ -144,24 +144,91 @@ pub fn handle_layer_commit(state: &mut AtlasState, surface: &WlSurface) {
         state.sync_layout();
     }
 
-    // Keyboard focus: an Exclusive layer surface (e.g. a launcher like
-    // fuzzel) grabs keyboard focus once it is up. Minimal policy — only
-    // Exclusive grabs on commit; OnDemand waits for a click (handled by the
-    // normal pointer-focus path), None never takes focus. Re-checked every
-    // commit so a surface that flips to Exclusive after mapping is honored;
-    // already-focused is a cheap no-op in smithay's set_focus.
+    // Keyboard focus: a mapped Exclusive layer surface on Top or Overlay
+    // (e.g. a launcher like fuzzel) takes keyboard focus once it is up (see
+    // `takes_exclusive_focus`). Re-checked every commit so a surface that
+    // flips to Exclusive after mapping is honored; already-focused is a cheap
+    // no-op in smithay's set_focus.
+    let mapped = smithay::backend::renderer::utils::with_renderer_surface_state(surface, |rss| {
+        rss.buffer().is_some()
+    })
+    .unwrap_or(false);
     let exclusive = layer_map_for_output(&output)
         .layer_for_surface(surface, smithay::desktop::WindowSurfaceType::TOPLEVEL)
-        .map(|l| l.cached_state().keyboard_interactivity == KeyboardInteractivity::Exclusive)
-        .unwrap_or(false);
-    // Never while the session is locked: an Exclusive layer surface committing
-    // during a lock would otherwise steal keyboard focus from the lock surface
-    // and receive the user's unlock password. (BUG-01: session-lock
-    // keyboard-focus escape.)
-    if exclusive && !state.locked {
+        .is_some_and(|l| {
+            let cached = l.cached_state();
+            takes_exclusive_focus(cached.keyboard_interactivity, cached.layer, mapped, state.locked)
+        });
+    if exclusive {
         if let Some(keyboard) = state.seat.get_keyboard() {
             let serial = smithay::utils::SERIAL_COUNTER.next_serial();
             keyboard.set_focus(state, Some(surface.clone().into()), serial);
         }
+    }
+}
+
+/// Whether a layer surface takes the keyboard on commit (SEC-12): only a
+/// mapped surface on the Top or Overlay layer that asks for Exclusive. The
+/// protocol lets Bottom and Background use normal focus semantics, and an
+/// unmapped surface would take keys while nothing shows. Never while locked:
+/// it would receive the unlock password (BUG-01).
+pub(crate) fn takes_exclusive_focus(
+    interactivity: KeyboardInteractivity,
+    layer: Layer,
+    mapped: bool,
+    locked: bool,
+) -> bool {
+    interactivity == KeyboardInteractivity::Exclusive
+        && matches!(layer, Layer::Top | Layer::Overlay)
+        && mapped
+        && !locked
+}
+
+#[cfg(test)]
+mod tests {
+    use super::takes_exclusive_focus;
+    use smithay::wayland::shell::wlr_layer::{KeyboardInteractivity, Layer};
+
+    #[test]
+    fn a_mapped_exclusive_launcher_on_top_or_overlay_takes_the_keyboard() {
+        assert!(takes_exclusive_focus(KeyboardInteractivity::Exclusive, Layer::Top, true, false));
+        assert!(takes_exclusive_focus(
+            KeyboardInteractivity::Exclusive,
+            Layer::Overlay,
+            true,
+            false
+        ));
+    }
+
+    #[test]
+    fn an_unmapped_surface_never_takes_the_keyboard() {
+        assert!(!takes_exclusive_focus(KeyboardInteractivity::Exclusive, Layer::Top, false, false));
+    }
+
+    #[test]
+    fn bottom_and_background_surfaces_never_take_the_keyboard() {
+        assert!(!takes_exclusive_focus(
+            KeyboardInteractivity::Exclusive,
+            Layer::Bottom,
+            true,
+            false
+        ));
+        assert!(!takes_exclusive_focus(
+            KeyboardInteractivity::Exclusive,
+            Layer::Background,
+            true,
+            false
+        ));
+    }
+
+    #[test]
+    fn only_exclusive_interactivity_and_never_while_locked() {
+        assert!(!takes_exclusive_focus(KeyboardInteractivity::OnDemand, Layer::Top, true, false));
+        assert!(!takes_exclusive_focus(
+            KeyboardInteractivity::Exclusive,
+            Layer::Overlay,
+            true,
+            true
+        ));
     }
 }
