@@ -123,7 +123,8 @@ second-row move/eject** (`move` slides the row as a unit, `eject` pops a window
 into its own row).
 
 Open / watch:
-- **Screen-share regression fix (2026-12-05), awaiting rebuild + relogin.**
+- **Screen-share regression fix (2026-12-05), awaiting a reboot.** A relogin
+  keeps the old build, because greetd holds its boot-time session list.
   xdg-desktop-portal now requires `graphical-session.target`, so atlaswm
   starts and stops a shipped `atlaswm-session.target`. This needs the package
   in `environment.systemPackages`. To check: `systemctl --user is-active
