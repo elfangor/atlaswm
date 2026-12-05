@@ -123,12 +123,13 @@ second-row move/eject** (`move` slides the row as a unit, `eject` pops a window
 into its own row).
 
 Open / watch:
-- **Screen-share regression fix (2026-12-05), awaiting a reboot.** A relogin
-  keeps the old build, because greetd holds its boot-time session list.
-  xdg-desktop-portal now requires `graphical-session.target`, so atlaswm
-  starts and stops a shipped `atlaswm-session.target`. This needs the package
-  in `environment.systemPackages`. To check: `systemctl --user is-active
-  xdg-desktop-portal` after login, and a real share.
+- **Screen-share regression fix, deployed 2026-12-05.** xdg-desktop-portal now
+  requires `graphical-session.target`, so atlaswm starts and stops a shipped
+  `atlaswm-session.target`. This needs the package in
+  `environment.systemPackages`. After the reboot the portal started on its
+  own. Still to confirm: a real share, and the stop at logout (look for
+  `Stopped target atlaswm compositor session` in `journalctl --user -b -1`).
+  Deploying needs a **reboot**: a relogin keeps the old build.
 - **2026-12-04 improvement reviews** (owner-triaged):
   `docs/reviews/2026-12-04-{technical,functional}-review.md`. Plane mirroring
   across monitors is **intentional**. TECH-01 (the `nix flake check` gate) is
