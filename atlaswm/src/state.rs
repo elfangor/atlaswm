@@ -1796,7 +1796,7 @@ impl AtlasState {
 
     /// Ensure at least `n` planes exist (1-based), creating empty planes to
     /// fill any gap, and return the n-th plane's id. Does NOT switch the
-    /// active plane (unlike [`switch_plane_n`]) — window rules use this to
+    /// active plane (unlike [`Self::switch_plane_n`]) — window rules use this to
     /// place a window on a target plane in the background. `n` is assumed
     /// >= 1 (callers validate).
     pub fn ensure_plane(&mut self, n: usize) -> PlaneId {
