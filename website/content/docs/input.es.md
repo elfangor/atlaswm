@@ -110,8 +110,12 @@ activo, y el puntero sigue al lápiz. No hay nada que configurar.
 ## Pantallas táctiles
 
 Un toque actúa como un puntero sobre la ventana que está bajo tu dedo, en el
-monitor activo. Todavía no se admiten gestos táctiles como pellizcar para hacer
-zoom.
+monitor activo. Uno o dos dedos van a la app, así que puedes desplazarte y
+pellizcar para hacer zoom en ella. Con más dedos, la pantalla táctil usa los
+gestos del touchpad y los mismos números de `gestures { }`: por defecto, tres
+dedos desplazan el plano y pellizcan para hacer zoom; deslizar cuatro dedos a
+izquierda o derecha cambia de plano, y hacia arriba o hacia abajo abre o cierra
+la vista general.
 
 ## Apps que se adueñan del teclado
 

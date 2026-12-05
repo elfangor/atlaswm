@@ -54,7 +54,7 @@ one out to keep its defaults.
 | `zoom-steps 1.0 0.5` | The zoom ladder: descending factors in `(0, 1]`. Fit-plane is always appended as the last rung. |
 | `resize { step-px step-share }` | Keyboard resize steps: pixels for absolute targets, a share fraction for weighted ones. |
 | `animations { enable duration-ms curve }` | Pan/zoom/window-move easing. `enable #false` (or `duration-ms 0`) = instant. |
-| `gestures { … }` | Finger counts for the touchpad pan, plane-switch and zoom gestures. See [Input devices](@/docs/input.md#touchpad-gestures). |
+| `gestures { … }` | Finger counts for the touchpad and touchscreen pan, plane-switch and zoom gestures. See [Input devices](@/docs/input.md#touchpad-gestures). |
 | `layout { min-size }` | The smallest column width / row height (px) that resizing will leave. |
 | `debug { trace #false }` | When on, appends every action and its resolved target to `~/.local/state/atlaswm/trace.log`. |
 | `appearance { … }` | Tab strip colours, window border width/colours, the resize-target highlight, and the jump-to-window label font/size/colours/keys. See [Look and animations](@/docs/appearance.md). |

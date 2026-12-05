@@ -15,6 +15,14 @@ anglais ; cette page reprend
 
 ## [Unreleased]
 
+### Changed
+- Touchscreens now work like the touchpad. One or two fingers go to the app,
+  so scrolling and pinch-to-zoom work in a browser, a map or a PDF reader
+  (before, a second finger was always taken by atlaswm). atlaswm's touch
+  gestures use the `gestures { }` finger counts: by default, three fingers
+  pan and zoom the plane, and four fingers swipe to switch plane or open the
+  overview.
+
 ### Fixed
 - A launcher such as fuzzel keeps the keyboard while it is open. Before, any
   layout change (a window opening or resizing, a config reload) gave the

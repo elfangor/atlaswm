@@ -58,6 +58,35 @@ pub fn classify_pinch(fingers: u32, cfg: GestureConfig, zoom: f32) -> GestureMod
     }
 }
 
+/// A touchscreen gesture atlaswm keeps, picked by how many fingers are down.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum TouchKind {
+    /// Direct manipulation: the canvas follows the fingers (`pan`) and/or
+    /// zooms with their spread (`zoom`).
+    Manipulate { pan: bool, zoom: bool },
+    /// Accumulate the swipe; decide plane/overview when the fingers lift.
+    Switch { dx: f64, dy: f64 },
+}
+
+/// Which touchscreen gesture `fingers` down make, with the touchpad's
+/// counts. None: the touch stays with the app (one or two fingers always,
+/// and any count the config doesn't claim). A touchscreen can't tell a
+/// swipe from a pan, so a count shared by both pans, as on the touchpad.
+pub fn classify_touch(fingers: usize, cfg: GestureConfig) -> Option<TouchKind> {
+    if fingers < 3 {
+        return None;
+    }
+    let claims = |count: u32| count != 0 && count as usize == fingers;
+    let (pan, zoom) = (claims(cfg.pan_fingers), claims(cfg.zoom_fingers));
+    if pan || zoom {
+        Some(TouchKind::Manipulate { pan, zoom })
+    } else if claims(cfg.switch_fingers) {
+        Some(TouchKind::Switch { dx: 0.0, dy: 0.0 })
+    } else {
+        None
+    }
+}
+
 /// What a finished switch swipe does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SwitchOutcome {
@@ -114,6 +143,40 @@ mod tests {
         assert_eq!(classify_pinch(3, cfg, 0.5), GestureMode::Zoom { start: 0.5 });
         assert_eq!(classify_pinch(2, cfg, 0.5), GestureMode::Forward); // Firefox pinch
         assert_eq!(classify_pinch(4, cfg, 0.5), GestureMode::Forward);
+    }
+
+    #[test]
+    fn on_a_touchscreen_one_or_two_fingers_belong_to_the_app() {
+        let cfg = GestureConfig::default();
+        assert_eq!(classify_touch(1, cfg), None);
+        assert_eq!(classify_touch(2, cfg), None); // pinch-zoom in Firefox
+    }
+
+    #[test]
+    fn touchscreen_gestures_use_the_touchpad_finger_counts() {
+        let cfg = GestureConfig::default();
+        assert_eq!(classify_touch(3, cfg), Some(TouchKind::Manipulate { pan: true, zoom: true }));
+        assert_eq!(classify_touch(4, cfg), Some(TouchKind::Switch { dx: 0.0, dy: 0.0 }));
+        assert_eq!(classify_touch(5, cfg), None, "a count nobody claims");
+    }
+
+    #[test]
+    fn a_touch_count_shared_by_pan_and_switch_pans() {
+        // A touchscreen can't tell a swipe from a pan: the touchpad's order
+        // (pan before switch) decides.
+        let cfg = GestureConfig { pan_fingers: 3, switch_fingers: 3, zoom_fingers: 0 };
+        assert_eq!(classify_touch(3, cfg), Some(TouchKind::Manipulate { pan: true, zoom: false }));
+    }
+
+    #[test]
+    fn zero_disables_a_touch_gesture_and_two_is_never_taken() {
+        let cfg = GestureConfig { pan_fingers: 0, switch_fingers: 4, zoom_fingers: 3 };
+        assert_eq!(classify_touch(3, cfg), Some(TouchKind::Manipulate { pan: false, zoom: true }));
+        let off = GestureConfig { pan_fingers: 0, switch_fingers: 0, zoom_fingers: 0 };
+        assert_eq!(classify_touch(3, off), None);
+        assert_eq!(classify_touch(4, off), None);
+        let two = GestureConfig { pan_fingers: 2, switch_fingers: 2, zoom_fingers: 2 };
+        assert_eq!(classify_touch(2, two), None);
     }
 
     #[test]

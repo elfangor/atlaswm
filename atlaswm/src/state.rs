@@ -523,17 +523,21 @@ pub struct AtlasState {
     /// session. Cleared on any activity and on unlock.
     pub autolock_fired: bool,
 
-    /// Active touchscreen points (output-local), for phase-2 two-finger gesture
-    /// recognition (pan / pinch-zoom). Tracked only in normal view.
+    /// Active touchscreen points (output-local), to count fingers and run
+    /// atlaswm's touch gestures (`gestures::classify_touch`). Tracked only in
+    /// normal view.
     pub touch_points: std::collections::HashMap<
         smithay::backend::input::TouchSlot,
         smithay::utils::Point<f64, smithay::utils::Logical>,
     >,
-    /// Two-finger gesture baseline; `Some` while >=2 fingers are down.
+    /// Touch gesture baseline; `Some` while a gesture runs with >=2 fingers.
     pub touch_gesture: Option<crate::input::TouchGesture>,
-    /// Latched once a 2-finger gesture engages, cleared when all fingers lift —
-    /// suppresses single-finger client forwarding in the gesture's aftermath
-    /// (e.g. lifting one finger of a pinch while the other stays down).
+    /// Which touch gesture runs (picked by finger count when one lands);
+    /// `None` while latched means the touch is inert until every finger lifts.
+    pub touch_kind: Option<crate::gestures::TouchKind>,
+    /// Latched once atlaswm takes a touch gesture (the app's sequence is
+    /// cancelled), cleared when all fingers lift — so no finger goes back to
+    /// the app in the gesture's aftermath (one finger of a pinch still down).
     pub touch_latched: bool,
 
     /// Per-session action trace (no-op unless `debug { trace #true }`).
@@ -996,6 +1000,7 @@ impl AtlasState {
             autolock_fired: false,
             touch_points: std::collections::HashMap::new(),
             touch_gesture: None,
+            touch_kind: None,
             touch_latched: false,
 
             trace,
