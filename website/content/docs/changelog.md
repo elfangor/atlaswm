@@ -54,6 +54,8 @@ update. This page mirrors
   protocol, and can't take every key away from atlaswm's shortcuts.
 - An application can no longer freeze the session by asking for many screen
   captures at once.
+- If XWayland crashes, another user on the same machine can no longer take
+  over its X display and receive the X applications you start afterwards.
 
 ## [0.2.0] - 2026-12-05
 
