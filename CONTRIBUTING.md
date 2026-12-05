@@ -46,8 +46,15 @@ atlaswm splits cleanly into "pure, provable" and "needs a running compositor"
   the layout math, the wire format, and the config grammar. It runs without
   Wayland, so correctness is *proven* here. Prefer pushing behavior into these
   crates and testing it directly. Write the failing test first.
-- **The compositor shell → manual acceptance.** Rendering, real Wayland
-  clients, input feel, multi-monitor, and the DRM backend cannot be
+- **The compositor shell → a nested smoke test, then manual acceptance.**
+  [`scripts/smoke-nested.sh`](scripts/smoke-nested.sh) (run it with
+  `nix develop -c scripts/smoke-nested.sh` from a graphical session) starts a
+  nested atlaswm on a blank config and checks the basics end to end through
+  `atlasctl`: test windows map and take focus, the camera pans away and focus
+  brings it back, planes switch and come back, the overview refuses other
+  actions, a window closes, the event stream reports it, and quit ends the
+  session. It sends no input, so keys and clicks stay manual. Rendering, real
+  Wayland clients, input feel, multi-monitor, and the DRM backend cannot be
   unit-tested. They are validated by running:
   - **nested** under another compositor (`cargo run -p atlaswm`) — the
     everyday path; test with the keyboard layout you use

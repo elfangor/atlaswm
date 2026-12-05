@@ -155,6 +155,8 @@
             rust-analyzer
             cargo-audit # RUSTSEC advisory scan (run `cargo audit` periodically)
             pkg-config
+            jq # scripts/smoke-nested.sh, contrib/session
+            (python3.withPackages (ps: [ ps.pywayland ])) # scripts/smoke/window.py
           ];
 
           buildInputs = with pkgs; [
