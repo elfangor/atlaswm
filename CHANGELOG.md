@@ -11,6 +11,11 @@ The development log from before the first release is in
 
 ## [Unreleased]
 
+### Fixed
+- A launcher such as fuzzel keeps the keyboard while it is open. Before, any
+  layout change (a window opening or resizing, a config reload) gave the
+  keyboard back to the window behind it, and the keys typed next went there.
+
 ## [0.2.1] - 2026-12-05
 
 ### Changed
