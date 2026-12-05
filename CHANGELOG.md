@@ -27,6 +27,13 @@ The development log from before the first release is in
 - Nested (in a window): reloading the config no longer turns the output upside
   down.
 
+### Security
+- A client that opened many connections could make atlaswm stop working. atlaswm
+  now raises its open-file limit at startup and keeps serving after running out
+  of file descriptors.
+- Programs that atlaswm starts now run in their own session, with no access to
+  the virtual terminal atlaswm runs on.
+
 ## [0.2.0] - 2026-12-05
 
 The first tagged release. atlaswm has been its author's everyday session since

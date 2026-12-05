@@ -3,6 +3,7 @@
 mod anchors;
 mod autolock;
 mod backend;
+mod child;
 mod config;
 mod cursor;
 mod focus;
@@ -100,7 +101,7 @@ fn redirect_session_log() {
 /// session continues (screen-share just stays broken). `--systemd` updates both
 /// the D-Bus activation env and the systemd user manager env.
 fn update_activation_environment() {
-    let status = std::process::Command::new("dbus-update-activation-environment")
+    let status = child::command("dbus-update-activation-environment")
         .arg("--systemd")
         .args(["WAYLAND_DISPLAY", "XDG_CURRENT_DESKTOP", "XDG_SESSION_TYPE", "XDG_SESSION_DESKTOP"])
         .status();
@@ -125,7 +126,7 @@ fn update_activation_environment() {
 /// portal activated by a startup client still waits for it, and a slow
 /// `graphical-session-pre` unit can't stall login or logout. Best-effort.
 fn session_target(action: &str) {
-    let status = std::process::Command::new("systemctl")
+    let status = child::command("systemctl")
         .args(["--user", "--no-block", action, "atlaswm-session.target"])
         .status();
     match status {
@@ -188,6 +189,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // A panic report is followed by the last trace lines (TECH-03).
     trace::install_panic_hook();
     log_build_identity();
+    // Before anything opens fds or starts a thread (SEC-10).
+    child::raise_fd_limit();
 
     let mut event_loop: EventLoop<AtlasState> = EventLoop::try_new()?;
 

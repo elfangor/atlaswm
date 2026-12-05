@@ -64,9 +64,10 @@ pub(crate) const OVERVIEW_DRAG_THRESHOLD: i32 = 10;
 /// (`display` = `AtlasState.xdisplay`). WAYLAND_DISPLAY / ATLASWM_SOCKET are
 /// inherited from our own env (set by the backend), so only DISPLAY needs
 /// explicit plumbing — we never `set_var` it mid-session (UB with driver
-/// threads).
+/// threads). Built on [`crate::child::command`]: own session, no terminal
+/// input, the original fd limit.
 fn command_with_display(program: &str, display: Option<&str>) -> std::process::Command {
-    let mut cmd = std::process::Command::new(program);
+    let mut cmd = crate::child::command(program);
     if let Some(d) = display {
         cmd.env("DISPLAY", d);
     }
