@@ -94,20 +94,20 @@ are in brackets.
 - **XWayland input positioning** [06-24] — X11 windows are configured at their
   output-local position, not their unbounded plane position, so the fixed
   1920×1080 X screen can reach them. Includes the fullscreen screen-space
-  hit-test. `ea9c1dd..830204c`, `634d4d3`. `…/2026-06-24-xwayland-input-positioning*`
+  hit-test. `6d85640..ec46dd7`, `9f64b61`. `…/2026-06-24-xwayland-input-positioning*`
 - **XWayland globally-active keyboard focus** [07-01] — keyboard focus is now a
   `KeyboardFocusTarget` enum, so X11 windows are focused as an `X11Surface` and
-  get `WM_TAKE_FOCUS`. Before this, PoE2 got the mouse but no keyboard. `49c5069`
+  get `WM_TAKE_FOCUS`. Before this, PoE2 got the mouse but no keyboard. `92e0cfc`
 - **Output logical position** [07-01] — each output advertises its `global_pos`
   as its xdg-output logical position, which fixes `grim -g "$(slurp)"` across
-  two monitors. `Space` mapping is untouched. `5ae3757`
+  two monitors. `Space` mapping is untouched. `8afdc45`
 - **Tiled states honor slot size** [07-01] — tiled toplevels get
   `Tiled{Left,Right,Top,Bottom}`, so self-sizing clients such as Firefox
-  restoring a session fill their slot. `6622097`
+  restoring a session fill their slot. `329d738`
 - **Review fixes 07-02** — client connect/dispatch failures no longer panic;
   the last good config is kept on any read error; zombies are reaped; `DISPLAY`
   is passed via `Command::env`; IPC logs why it drops a client; docs for the
-  trust model and the panic policy; `none` unbind verb. `6d5e768..2a812d1`
+  trust model and the panic policy; `none` unbind verb. `5ee8ee9..fd85c75`
 - **Critical review fixes 07-04** — BUG-01..08 from
   `docs/reviews/2026-07-04-repo-review.md`:
   - lock focus escape;
@@ -117,12 +117,12 @@ are in brackets.
     not home-plane tracking);
   - lock surface sized logically.
 
-  `be3db9e`, `46e64fd`, `98f304a`
+  `60ca2b1`, `b6ff254`, `cd407df`
 - **Review + perf batch 07-15** — SMELL-A refactor, PERF-01/02/03/05/06/14,
-  BUG-09/11..19. See `docs/reviews/2026-07-15-*`. `767529e..f27f921`
+  BUG-09/11..19. See `docs/reviews/2026-07-15-*`. `3344e3c..aa853c5`
 - **Pointer acceleration config** [07-06] — `input { mouse {} touchpad {} }`
   `accel-speed`/`accel-profile`, applied at device add and on live reload.
-  `f58ba3b..f9cfff1`. `…/2026-07-06-pointer-accel-config*`
+  `4732ee3..19722fc`. `…/2026-07-06-pointer-accel-config*`
 
 Still held: HiDPI output scale (never exercised), the Quickshell bar (not in
 use), and the 2026-11-30 upgrade batch (less than 2 weeks old).
@@ -139,17 +139,17 @@ use), and the 2026-11-30 upgrade batch (less than 2 weeks old).
   ack barrier are unchanged. Not unit-testable (needs a real seat) — live
   test: open a GTK/Firefox menu, lock with it open, confirm the menu dismisses
   and typing reaches only the locker.
-- **Popup grabs** (`ce39e00`) — the M2-era TODO closed: xdg popup grabs now go
+- **Popup grabs** (`b96fc59`) — the M2-era TODO closed: xdg popup grabs now go
   through smithay's PopupKeyboardGrab/PopupPointerGrab, so context menus
   dismiss on an outside click and keyboard input routes into menus (nested
   menus re-grab; foreign grabs dismiss the chain). Never granted while the
   session is locked. Needs nested + daily-use validation.
 - **Tooling decisions** (user-picked): rustfmt adopted with
-  `use_small_heuristics = "Max"` + one-time reformat (`54cc458`); committed
-  `.githooks/pre-push` runs test/clippy/fmt via the flake (`3f9394a` —
+  `use_small_heuristics = "Max"` + one-time reformat (`308f295`); committed
+  `.githooks/pre-push` runs test/clippy/fmt via the flake (`952a5d8` —
   `git config core.hooksPath .githooks` once per clone); memmap2 bumped +
   cargo-audit in the dev shell with the two build-time-only quick-xml
-  advisories as justified ignores in `.cargo/audit.toml` (`14340e8`).
+  advisories as justified ignores in `.cargo/audit.toml` (`e907cc3`).
   Idle-inhibit visibility deliberately left as-is (user decision).
 - **External-review hardening pass** — six fixes from a verified third-party
   review (analysis in session; each with a TDD'd pure core where one exists):
@@ -158,21 +158,21 @@ use), and the 2026-11-30 upgrade batch (less than 2 weeks old).
     module; DRM tags the queued frame and confirms on its vblank, winit on
     submit, teardown drains). Previously it was acked instantly with no render
     scheduled, so a stalled locker could leave the desktop visible while
-    "locked". `00eb643`
+    "locked". `713a9b8`
   - **VT-switch works while locked** — `KeyAction::allowed_while_locked`
     (VtSwitch only) carved through both locked guards; the promised stuck-locker
-    recovery now actually exists. `3ba1808`
+    recovery now actually exists. `22546b0`
   - **Hotplug connectivity ≠ crtc assignability** — `hotplug_rescan` no longer
     treats "got no crtc assignment" as "unplugged" (it tore down live monitors
     when connected ≥ free crtcs, and could flake bringing up an extra monitor);
     pure `hotplug_diff` by connector name, vanished torn down before newcomers
-    are assigned, survivors never re-assigned. `ca35445`
+    are assigned, survivors never re-assigned. `895b872`
   - **restore-session.sh injection** — client-controlled app-ids no longer
     reach `sh -c`; default path demands a plain executable name and execs
-    directly (verified with a crafted malicious session file). `fc7d29b`
-  - **Screencopy: unplug fails parked captures** (`3bad120`) and **checked
+    directly (verified with a crafted malicious session file). `806f2a5`
+  - **Screencopy: unplug fails parked captures** (`ef843eb`) and **checked
     region arithmetic** (adversarial i32 coords panicked debug builds; a
-    wrapped sum could *pass* release bounds) (`b420a82`).
+    wrapped sum could *pass* release bounds) (`cbb010c`).
   - Deliberately deferred: idle-inhibit visibility semantics (design question —
     what does "visible" mean on an infinite canvas?), winit render unwraps
     (dev-only fail-fast), CI + rustfmt decision, lockfile refresh.
@@ -180,17 +180,17 @@ use), and the 2026-11-30 upgrade batch (less than 2 weeks old).
   and found four follow-ups on the new code, all confirmed and fixed:
   - **Client cursor over the lock screen** — `lock()` now resets
     `cursor_status` to the trusted named cursor (a pre-lock client cursor
-    surface composited over the lock frame and was acked as secure). `c122c58`
+    surface composited over the lock frame and was acked as secure). `aec194b`
   - **Locker death pre-ack soft-brick** — smithay fires no handler for a
     pre-locked destroy/disconnect; the ack paths refuse dead lockers and a
     1 Hz `maybe_cancel_dead_lock` cancels + restores. Post-ack death still
-    keeps the session locked (protocol requirement). `c122c58`
+    keeps the session locked (protocol requirement). `aec194b`
   - **Lock barrier × hotplug** — `LockAck::output_added` registers incoming
     connectors before teardown so a monitor swap can't complete the ack early;
-    failed bring-ups are drained. `8649bf9`
+    failed bring-ups are drained. `d4ecdb2`
   - **DRM read errors ≠ disconnection** — `connected_connectors` returns
     `Result`; an incomplete enumeration aborts the rescan instead of blanking
-    live monitors. `8649bf9`
+    live monitors. `d4ecdb2`
 
 ## 2026-06-26
 - **Monitor hotplug** — connector add/remove now handled at runtime. The model
@@ -205,7 +205,7 @@ use), and the 2026-11-30 upgrade batch (less than 2 weeks old).
 - **Watchdog VT-pause fix** — the GPU-hang watchdog no longer counts render
   failures while the DRM session is paused (VT switched away), so sitting on a
   TTY no longer accumulates failures and trips the "GPU unrecoverable" exit to
-  greetd. `050fdcf`
+  greetd. `a4d1ae9`
 
 ## 2026-06-24
 - **Fullscreen pointer hit-test fix** — a fullscreen window is rendered
@@ -213,27 +213,27 @@ use), and the 2026-11-30 upgrade batch (less than 2 weeks old).
   it through the plane transform `(local - content_offset)/zoom`, so clicks /
   text selection landed ~a waybar-height too high. Now hit-tested in
   output-local `screen` coords like a layer surface (also fixes the zoomed
-  case). `634d4d3`
+  case). `9f64b61`
 - **`focus-output:N` verb** — keyboard "select screen N" (1-based): sets the
   active output so focus/spawn/pan/zoom act on it, mirroring a pointer-cross
-  (active plane follows) without warping the cursor. `f353de3`
+  (active plane follows) without warping the cursor. `65b6b9f`
 - **Keyboard LEDs (Num/Caps/Scroll Lock)** — the DRM session now drives the
   physical keyboard LEDs: `SeatHandler::led_state_changed` (was a no-op) →
   libinput `led_update` on keyboards tracked via DeviceAdded/Removed. winit
-  no-ops (host owns LEDs). `168b8a5`
+  no-ops (host owns LEDs). `4b1feb0`
 
 ## 2026-06-23
 - **Per-output render scheduling** — a client committing on one monitor no
   longer forces every monitor into a 60 fps empty-frame loop. Per-output
   `committed_since_render` + `schedule_commit_render` (resolves a surface to its
-  window's plane, arms only the outputs showing it). `85086be`
+  window's plane, arms only the outputs showing it). `05a6da4`
 - **Multi-column second-row move/eject** — `move` (Mod+Shift+h/l) slides a
   two-window second row as a unit under the top columns; `eject`/force pops a
-  window out into its own row. Generalised `snap_row_offset`. `3d400ec`
+  window out into its own row. Generalised `snap_row_offset`. `b14903f`
 - **Overview wallpaper backdrop** — the global overview now renders the
   Background layer (swaybg) full-size behind the plane mini-canvases, so empty
   planes / gaps / behind-windows show the wallpaper instead of black
-  (`render::overview_backdrop`). `bd5d34c`
+  (`render::overview_backdrop`). `983f3ae`
 - **`fit-toggle` verb** — one key flips standard ↔ per-plane fit-plane (fit if
   not fit, else reset to 100%). Documented in DEFAULT_CONFIG; pairs with
   `overview-toggle` for a clean two-key overview UX.
