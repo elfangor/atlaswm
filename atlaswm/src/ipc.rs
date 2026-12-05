@@ -516,10 +516,15 @@ fn handle_request(
             match crate::config::parse_action(&action, state.config.pan_step) {
                 Ok(a) => match action_rejection(&a, &state.config) {
                     Some(error) => Some(Response::Err { error }),
-                    None => {
-                        state.handle_action(a, crate::input::ActionSource::Ipc);
-                        Some(Response::Ok { ok: serde_json::Value::Null })
-                    }
+                    // The session state refuses it (locked, no monitor,
+                    // overview): say so instead of OK (external review A3).
+                    None => match state.action_blocked(&a) {
+                        Some(reason) => Some(Response::Err { error: reason.into() }),
+                        None => {
+                            state.handle_action(a, crate::input::ActionSource::Ipc);
+                            Some(Response::Ok { ok: serde_json::Value::Null })
+                        }
+                    },
                 },
                 Err(e) => Some(Response::Err { error: e }),
             }

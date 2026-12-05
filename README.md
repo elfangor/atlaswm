@@ -447,7 +447,9 @@ as they happen:
 plane data — see [Planes](#planes).)
 
 Exit codes: 0 ok, 1 error response from the compositor, 2 usage or
-connection error. `atlasctl default-config` prints the annotated
+connection error. An action the session refuses gets an error, not ok:
+while the session is locked, while no monitor is connected, or one the
+overview doesn't run (it runs only navigation). `atlasctl default-config` prints the annotated
 default config (the KDL above) — pipe it into
 `~/.config/atlaswm/config.kdl` to start from a documented baseline.
 No client can hurt the session: a subscriber that stops reading is

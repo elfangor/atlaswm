@@ -153,6 +153,10 @@ cierre la conexión, y el compositor nunca se bloquea por el IPC. Los códigos d
 salida son `0` si todo va bien, `1` si el compositor responde con un error y `2`
 si hay un error de uso o de conexión.
 
+Una acción que la sesión rechaza recibe un error, no un éxito: con la sesión
+bloqueada, sin ninguna pantalla conectada, o si la vista general no la ejecuta
+(solo ejecuta la navegación). Un script puede comprobar el código de salida.
+
 `atlasctl default-config` imprime la configuración por defecto con comentarios.
 Redirígela a `~/.config/atlaswm/config.kdl` para partir de una base documentada.
 
