@@ -9,6 +9,16 @@ through daily use**, not per-item checklists — so "shipped" here does not impl
 a formal acceptance pass.
 
 ## 2026-12-05
+- **External review (A1, A4): contrib session scripts** — labelled
+  experimental. Save writes a versioned envelope (`{version:1, planes,
+  windows}` from `query planes` + `query windows`), validated with jq into a
+  private `mktemp` file before the rename, so a bad answer never replaces the
+  last good snapshot. Restore maps plane ids to saved positions (no id+1),
+  goes plane by plane in reading order (y, x), checks each `plane-switch` (exit
+  code + active position) and stops on a refusal, and prints a summary. No
+  protocol change. Stub suite 15/15 (old scripts 2/15); nested round trip with
+  an id gap and a reordered pair restores correctly (old: wrong plane, pair
+  swapped, "done").
 - **External review (A3)** — an IPC action the session refuses (locked, no
   output, not navigation in the overview) answers an error instead of
   `{"ok":null}`. The guards moved from `dispatch_action` into the pure

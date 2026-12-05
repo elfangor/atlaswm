@@ -1,15 +1,22 @@
 #!/usr/bin/env bash
-# atlas-restore-session — relaunch the apps from the saved session onto their
-# saved planes, in order, so the tiled slots line up.
+# atlas-restore-session — EXPERIMENTAL: relaunch the apps of the saved session
+# on their saved planes. Placement within a plane is approximate.
 #
 # Wire it up in config.kdl:
 #   spawn-at-startup "sh" "/path/to/restore-session.sh"
 #
-# How it works: for each saved window (in order) it switches the active plane to
-# that window's plane, launches the app, and WAITS for it to map before the next
-# one — so each app tiles onto the right plane in the right order. This is also
-# how duplicate *separate-process* windows (e.g. several terminals) land in the
-# right slots.
+# How it works: it reads the file save-session.sh wrote (format version 1),
+# maps each window's plane to that plane's saved position, and goes through the
+# windows plane by plane in reading order (top to bottom, left to right). For
+# each one it switches the active plane to that position (plane-switch:N,
+# creating planes as needed), checks it got there, launches the app, and WAITS
+# for its window to map before the next one. New windows open to the right of
+# the focused one, so each plane comes back as ONE row in reading order: rows,
+# sizes and floats are not restored.
+#
+# If a plane switch is refused (the session is locked, say) or lands on the
+# wrong plane, it stops there. It ends with a summary: launched, no window,
+# skipped, not tried.
 #
 # ── THE HARD LIMIT: multi-window SINGLE-INSTANCE apps ────────────────────────
 # Chrome, multi-window Firefox, and Electron apps (Discord/Slack/VS Code) run
@@ -24,14 +31,23 @@
 # (Terminals and other one-process-per-window apps restore fine.)
 #
 # Other known limits: terminals come back as a FRESH shell (cwd / running
-# program lost — use tmux/zellij); floating/fullscreen/float-rect are not
-# restored yet (plane + tiling order only); apps whose app-id != their binary
-# need a mapping in cmd_for().
+# program lost — use tmux/zellij); rows, sizes, floating/fullscreen and plane
+# names are not restored; apps whose app-id != their binary need a mapping in
+# cmd_for(). The app-id is client-chosen: by default it only runs as a plain
+# executable name, never through a shell (see cmd_for).
 set -u
 SESSION="${ATLAS_SESSION_FILE:-$HOME/.atlas-session.json}"
 [ -f "$SESSION" ] || { echo "restore-session: no $SESSION"; exit 0; }
-command -v jq       >/dev/null 2>&1 || { echo "restore-session: jq required";       exit 0; }
-command -v atlasctl >/dev/null 2>&1 || { echo "restore-session: atlasctl required"; exit 0; }
+command -v jq       >/dev/null 2>&1 || { echo "restore-session: jq required";       exit 1; }
+command -v atlasctl >/dev/null 2>&1 || { echo "restore-session: atlasctl required"; exit 1; }
+
+# Only the format save-session.sh writes now. An older file (a bare window
+# list, whose plane ids can't be mapped to positions) is refused, not guessed.
+version=$(jq -r 'if type == "object" then (.version // "none") else "none" end' "$SESSION" 2>/dev/null)
+if [ "$version" != 1 ]; then
+  echo "restore-session: $SESSION is not a session file this script can read (format '$version', expected 1); nothing restored. The next save writes the new format."
+  exit 1
+fi
 
 # app-ids that are single-instance (one process, many windows): launch once and
 # let the app place its own windows. Space-separated; extend for your apps.
@@ -57,21 +73,54 @@ count_app() {
   atlasctl query windows 2>/dev/null | jq -r --arg a "$1" '[.[] | select(.app_id==$a)] | length' 2>/dev/null
 }
 
-# Let the compositor + its auto-spawned terminal settle first.
+# The position (1-based) of the active plane, as plane-switch:N counts.
+active_position() {
+  atlasctl query planes 2>/dev/null | jq -r 'map(.active) | index(true) | if . == null then "" else . + 1 end' 2>/dev/null
+}
+
+# Let the compositor settle first.
 sleep 2
 
 launched=" "   # set of single-instance app-ids already launched this run
+n_launched=0 n_nowindow=0 n_skipped=0 n_app=0 n_left=0 stopped=""
 
-jq -c '.[]' "$SESSION" | while read -r w; do
-  app=$(printf '%s' "$w" | jq -r '.app_id // empty')
-  plane=$(printf '%s' "$w" | jq -r '.plane // 0')   # query plane is 0-based
-  [ -n "$app" ] || continue
-  # The plane feeds $(( )) below — keep it strictly numeric even if the
-  # session file was tampered with.
-  case "$plane" in *[!0-9]*|"") plane=0 ;; esac
+# One JSON line per window to restore: its plane position ("pos", 1-based)
+# and app-id, plane by plane in reading order. -c keeps a client-chosen
+# app-id with a newline in it on one line.
+entries=$(jq -c '
+  (.planes | map(.id)) as $ids
+  | [ .windows[]
+      | { pos: ((.plane as $p | $ids | index($p)) | if . == null then null else . + 1 end),
+          app: (.app_id // ""), y: (.y // 0), x: (.x // 0) } ]
+  | sort_by(.pos, .y, .x) | .[]' "$SESSION" 2>/dev/null) || {
+  echo "restore-session: $SESSION could not be read; nothing restored"
+  exit 1
+}
+
+while read -r w <&3; do
+  [ -n "$w" ] || continue
+  if [ -n "$stopped" ]; then
+    n_left=$((n_left + 1))
+    continue
+  fi
+  app=$(printf '%s' "$w" | jq -r '.app')
+  pos=$(printf '%s' "$w" | jq -r '.pos // empty')
+  if [ -z "$app" ]; then
+    echo "restore-session: skipping a window with no app-id"
+    n_skipped=$((n_skipped + 1))
+    continue
+  fi
+  # The position goes into an action string: strictly a positive number.
+  case "$pos" in
+    *[!0-9]*|""|0)
+      echo "restore-session: skipping '$app': its plane isn't in the saved plane list"
+      n_skipped=$((n_skipped + 1))
+      continue ;;
+  esac
 
   # Single-instance app already launched? skip — its own restore opens the rest.
   if is_single_instance "$app" && [ "${launched#*" $app "}" != "$launched" ]; then
+    n_app=$((n_app + 1))
     continue
   fi
 
@@ -85,6 +134,7 @@ jq -c '.[]' "$SESSION" | while read -r w; do
     case "$app" in
       *[!A-Za-z0-9._-]*)
         echo "restore-session: refusing app-id '$app' (not a plain executable name) — add it to cmd_for()"
+        n_skipped=$((n_skipped + 1))
         continue ;;
     esac
     use_shell=0
@@ -93,12 +143,23 @@ jq -c '.[]' "$SESSION" | while read -r w; do
   fi
   if ! command -v "$bin" >/dev/null 2>&1; then
     echo "restore-session: no command for app-id '$app' (tried '$bin') — add it to cmd_for()"
+    n_skipped=$((n_skipped + 1))
     continue
   fi
 
-  # Switch to the target plane (verb is 1-based; autocreates the plane), so the
-  # launched app tiles there.
-  atlasctl action "plane-switch:$((plane + 1))" >/dev/null 2>&1
+  # Switch to the target plane (creating planes up to it), so the launched app
+  # tiles there, and check it worked before launching anything.
+  if ! err=$(atlasctl action "plane-switch:$pos" 2>&1 >/dev/null); then
+    echo "restore-session: plane-switch:$pos was refused (${err:-no reason}); stopping"
+    stopped=1 n_left=$((n_left + 1))
+    continue
+  fi
+  now_on=$(active_position)
+  if [ "$now_on" != "$pos" ]; then
+    echo "restore-session: asked for plane $pos but plane ${now_on:-?} is active; stopping"
+    stopped=1 n_left=$((n_left + 1))
+    continue
+  fi
 
   before=$(count_app "$app"); before=${before:-0}
   if [ "$use_shell" = 1 ]; then
@@ -107,18 +168,28 @@ jq -c '.[]' "$SESSION" | while read -r w; do
     setsid -- "$cmd" >/dev/null 2>&1 &
   fi
   launched="$launched$app "
+  n_launched=$((n_launched + 1))
 
   # Wait up to ~15s for a new window of this app-id to map before continuing,
   # so the per-plane order stays deterministic and we don't race the next switch.
+  mapped=""
   for _ in $(seq 1 60); do
     now=$(count_app "$app"); now=${now:-0}
-    [ "$now" -gt "$before" ] && break
+    if [ "$now" -gt "$before" ]; then mapped=1; break; fi
     sleep 0.25
   done
-done
+  if [ -z "$mapped" ]; then
+    echo "restore-session: '$app' started but no window appeared within 15 s"
+    n_nowindow=$((n_nowindow + 1))
+  fi
+done 3<<<"$entries"
 
-# Park the view on the first saved window's plane.
-first_plane=$(jq -r '.[0].plane // 0' "$SESSION" 2>/dev/null)
-case "${first_plane:-}" in *[!0-9]*|"") first_plane= ;; esac
-[ -n "${first_plane:-}" ] && atlasctl action "plane-switch:$((first_plane + 1))" >/dev/null 2>&1
-echo "restore-session: done"
+# Go back to the plane that was active when the session was saved.
+if [ -z "$stopped" ]; then
+  back=$(jq -r '.planes | map(.active) | index(true) | if . == null then "" else . + 1 end' "$SESSION" 2>/dev/null)
+  case "${back:-}" in *[!0-9]*|"") ;; *) atlasctl action "plane-switch:$back" >/dev/null 2>&1 ;; esac
+fi
+
+echo "restore-session: $n_launched launched ($n_nowindow without a window), $n_skipped skipped, $n_app left to their app (single-instance), $n_left not tried"
+[ -z "$stopped" ] && [ "$n_skipped" -eq 0 ] && [ "$n_nowindow" -eq 0 ]
+

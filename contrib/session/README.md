@@ -1,13 +1,15 @@
-# Session save / restore (contrib)
+# Session save / restore (contrib, experimental)
 
-Best-effort "reopen my apps where they were" for atlaswm, built entirely on
-`atlasctl` — no compositor code. Three small scripts:
+**Experimental.** These scripts relaunch your apps on the planes they were on.
+They don't restore a layout: each plane comes back as one row of windows, in
+reading order. Built entirely on `atlasctl`, no compositor code. Three small
+scripts:
 
 | Script | Role |
 | --- | --- |
-| `save-session.sh` | snapshot the open windows (`atlasctl query windows` → `~/.atlas-session.json`) |
+| `save-session.sh` | snapshot the planes and windows (`atlasctl query planes` + `query windows` → `~/.atlas-session.json`) |
 | `auto-save-session.sh` | re-run the save every 30 s, so a reboot/crash always has a recent snapshot |
-| `restore-session.sh` | at startup, relaunch each app onto its saved plane, in order |
+| `restore-session.sh` | at startup, relaunch each app on its saved plane |
 
 ## Install
 
@@ -35,11 +37,28 @@ snapshot before the first new save overwrites it.
 Tunables: `$ATLAS_SESSION_FILE` (snapshot path), `$ATLAS_SAVE_INTERVAL` (seconds),
 `$ATLAS_SINGLE_INSTANCE` (app-ids launched once — see below).
 
+## What it does when something goes wrong
+
+- **Save** writes the file only if the answer is a real window and plane list.
+  An error, a crashed or locked-up session, or anything unexpected leaves the
+  previous snapshot as it was. An empty session is saved as empty. The file is
+  private (mode 600).
+- **Restore** reads only the format the current `save-session.sh` writes
+  (`"version": 1`). A file from an older version is refused, and nothing is
+  launched; the next save writes the new format.
+- Before each app, restore switches to its plane and checks it got there. If a
+  switch is refused (the session is locked, for example), it stops.
+- It ends with a summary line in the session log, for example
+  `restore-session: 5 launched (0 without a window), 1 skipped, 2 left to their app (single-instance), 0 not tried`,
+  with a line above it for each window it skipped and why.
+
 ## What it restores — and the limits
 
 **Works well:** one-process-per-window apps (terminals, most native apps) and
-single-window apps come back on the right **plane**, in the right per-plane
-tiling order.
+single-window apps come back on the right **plane**: the plane at the same
+position (first, second…) as when you saved, even if other planes were closed
+in between. On each plane they open in reading order (top to bottom, left to
+right) as one row.
 
 **Inherent limits (true of any relaunch-based restore, not just atlaswm):**
 
@@ -47,8 +66,8 @@ tiling order.
   Run `tmux`/`zellij` inside them if you want those to survive.
 - **App internal state is the app's job** — Firefox restores its own tabs,
   Discord reconnects.
-- **Floating / fullscreen / exact float-rect are not restored yet** — plane +
-  tiling order only.
+- **The layout is not restored**: rows, column widths, splits, tabs, floating,
+  fullscreen and plane names. Each plane comes back as one row.
 - **Multi-window single-instance apps (Chrome, multi-window Firefox, Electron
   apps like Discord/Slack/VS Code)** can't have their individual windows placed.
   Launching the command again doesn't make a controllable new window — it

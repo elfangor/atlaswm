@@ -28,6 +28,15 @@ esta página reproduce
   nothing happened.
 
 ### Fixed
+- The experimental session scripts in `contrib/session/` (now labelled as
+  such). `save-session.sh` no longer replaces the last good snapshot with a
+  failed or unexpected answer. `restore-session.sh` puts each app back on the
+  plane at the same position, even after planes were closed (before, a closed
+  plane shifted windows onto the wrong one). It opens each plane's apps in
+  screen order rather than opening order, stops if a plane switch is refused,
+  and ends with a summary instead of always printing "done". The snapshot
+  format changed: a file saved by the old script is refused (the next save
+  writes the new one).
 - A status bar or script reading `atlasctl subscribe` that fell behind now
   gets the events it missed as soon as it reads again. Before, the last ones
   waited for the next event, which on an idle desktop could be a long time.
