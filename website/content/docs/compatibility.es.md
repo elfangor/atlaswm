@@ -34,8 +34,8 @@ gestiona los monitores y el hardware.
 
 | Máquina | Versión | Sistema | Gráficos | Sesión | Comprobado |
 |---|---|---|---|---|---|
-| Sobremesa | v0.2.1 | NixOS | NVIDIA RTX 3080, módulo de kernel abierto 615.78.08 | DRM a diario, dos monitores; anidado bajo Hyprland | Todas las filas de arriba |
-| Portátil | v0.2.1 | Debian (forky/sid) | Intel integrada (Mesa) | DRM, iniciada desde GDM | La sesión arranca y funciona |
+| Sobremesa | v0.2.1 | NixOS | NVIDIA RTX 3080, módulo de kernel abierto | DRM a diario, dos monitores; anidado bajo Hyprland | Todas las filas de arriba |
+| Portátil | v0.2.1 | Debian (forky/sid) | Intel integrada (Mesa) | DRM, iniciada desde GDM | Uso diario, compartir pantalla, suspensión y reanudación, bloqueo |
 
 ## Límites conocidos
 

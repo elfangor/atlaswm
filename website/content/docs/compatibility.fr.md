@@ -34,8 +34,8 @@ gère les écrans et le matériel.
 
 | Machine | Version | Système | Graphique | Session | Vérifié |
 |---|---|---|---|---|---|
-| Ordinateur de bureau | v0.2.1 | NixOS | NVIDIA RTX 3080, module noyau ouvert 615.78.08 | DRM au quotidien, deux moniteurs ; imbriqué sous Hyprland | Toutes les lignes ci-dessus |
-| Portable | v0.2.1 | Debian (forky/sid) | Intel intégré (Mesa) | DRM, lancé depuis GDM | La session démarre et fonctionne |
+| Ordinateur de bureau | v0.2.1 | NixOS | NVIDIA RTX 3080, module noyau ouvert | DRM au quotidien, deux moniteurs ; imbriqué sous Hyprland | Toutes les lignes ci-dessus |
+| Portable | v0.2.1 | Debian (forky/sid) | Intel intégré (Mesa) | DRM, lancé depuis GDM | Usage quotidien, partage d'écran, mise en veille et reprise, verrouillage |
 
 ## Limites connues
 

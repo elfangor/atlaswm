@@ -34,8 +34,8 @@ monitors and the hardware.
 
 | Machine | Version | System | Graphics | Session | Checked |
 |---|---|---|---|---|---|
-| Desktop | v0.2.1 | NixOS | NVIDIA RTX 3080, open kernel module 615.78.08 | DRM every day, two monitors; nested under Hyprland | Every row above |
-| Laptop | v0.2.1 | Debian (forky/sid) | Intel integrated (Mesa) | DRM, started from GDM | The session starts and runs |
+| Desktop | v0.2.1 | NixOS | NVIDIA RTX 3080, open kernel module | DRM every day, two monitors; nested under Hyprland | Every row above |
+| Laptop | v0.2.1 | Debian (forky/sid) | Intel integrated (Mesa) | DRM, started from GDM | Daily use, screen sharing, suspend and resume, lock screen |
 
 ## Known limits
 
