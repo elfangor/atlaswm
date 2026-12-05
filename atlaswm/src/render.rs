@@ -431,9 +431,9 @@ pub fn output_elements(
     };
 
     // OR menus/tooltips: above normal windows, below the overlay/top layer
-    // surfaces and the cursor. Plane-space (pan+zoom), NOT screen-space — see
-    // `override_redirect_elements`. No-op (empty Vec) when there are none, so
-    // the common case is byte-identical.
+    // surfaces and the cursor. Screen-space at their output-local X position,
+    // no pan/zoom — see `override_redirect_elements`. No-op (empty Vec) when
+    // there are none, so the common case is byte-identical.
     let or_elements = override_redirect_elements(renderer, override_redirect, scale);
 
     let mut elements: Vec<LayerElement> = Vec::new();
