@@ -80,11 +80,53 @@ impl WlrLayerShellHandler for AtlasState {
                 break;
             }
         }
+        if self.layer_focus.as_ref().is_some_and(|f| &f.surface == surface.wl_surface()) {
+            self.layer_focus = None;
+        }
         if let Some(output) = affected {
             self.recompute_usable_area_for(&output);
             self.sync_layout();
         }
     }
+}
+
+/// A layer surface holding the keyboard because it was clicked (an
+/// on-demand bar or panel, see `takes_keyboard_on_click`), and the window
+/// focus at that moment. `update_focus` keeps the keyboard on it while
+/// `layer_keeps_keyboard` holds.
+pub struct LayerFocus {
+    pub surface: WlSurface,
+    pub focus_at_click: Option<atlas_layout::WindowId>,
+}
+
+/// Whether a press on a layer surface gives it the keyboard: only an
+/// on-demand one asks for it on a click (an exclusive one has it already, a
+/// bar with none never takes keys), and not a press in one of its menus,
+/// which holds the keyboard through its own popup grab.
+pub(crate) fn takes_keyboard_on_click(
+    interactivity: KeyboardInteractivity,
+    on_its_menu: bool,
+) -> bool {
+    interactivity == KeyboardInteractivity::OnDemand && !on_its_menu
+}
+
+/// Whether the layer surface a click gave the keyboard keeps it: it is still
+/// up, and the window focus hasn't moved since the click (a focus key, a new
+/// window). A click on a window ends it directly (input.rs).
+pub(crate) fn layer_keeps_keyboard(
+    mapped: bool,
+    focus_at_click: Option<atlas_layout::WindowId>,
+    focus_now: Option<atlas_layout::WindowId>,
+) -> bool {
+    mapped && focus_at_click == focus_now
+}
+
+/// Whether a surface has a buffer attached (is shown).
+pub(crate) fn is_mapped(surface: &WlSurface) -> bool {
+    smithay::backend::renderer::utils::with_renderer_surface_state(surface, |rss| {
+        rss.buffer().is_some()
+    })
+    .unwrap_or(false)
 }
 
 /// Is this surface a (root) layer surface? Layer surfaces carry
@@ -149,10 +191,7 @@ pub fn handle_layer_commit(state: &mut AtlasState, surface: &WlSurface) {
     // `takes_exclusive_focus`). Re-checked every commit so a surface that
     // flips to Exclusive after mapping is honored; already-focused is a cheap
     // no-op in smithay's set_focus.
-    let mapped = smithay::backend::renderer::utils::with_renderer_surface_state(surface, |rss| {
-        rss.buffer().is_some()
-    })
-    .unwrap_or(false);
+    let mapped = is_mapped(surface);
     let exclusive = layer_map_for_output(&output)
         .layer_for_surface(surface, smithay::desktop::WindowSurfaceType::TOPLEVEL)
         .is_some_and(|l| {
@@ -160,6 +199,9 @@ pub fn handle_layer_commit(state: &mut AtlasState, surface: &WlSurface) {
             takes_exclusive_focus(cached.keyboard_interactivity, cached.layer, mapped, state.locked)
         });
     if exclusive {
+        // It outranks a surface a click gave the keyboard: once it closes,
+        // the keyboard goes back to the focused window.
+        state.layer_focus = None;
         if let Some(keyboard) = state.seat.get_keyboard() {
             let serial = smithay::utils::SERIAL_COUNTER.next_serial();
             keyboard.set_focus(state, Some(surface.clone().into()), serial);
@@ -186,8 +228,31 @@ pub(crate) fn takes_exclusive_focus(
 
 #[cfg(test)]
 mod tests {
-    use super::takes_exclusive_focus;
+    use super::{layer_keeps_keyboard, takes_exclusive_focus, takes_keyboard_on_click};
+    use atlas_layout::WindowId;
     use smithay::wayland::shell::wlr_layer::{KeyboardInteractivity, Layer};
+
+    #[test]
+    fn only_an_on_demand_surface_takes_the_keyboard_on_a_click() {
+        assert!(takes_keyboard_on_click(KeyboardInteractivity::OnDemand, false));
+        // A bar that takes no keys stays out; an exclusive one has them.
+        assert!(!takes_keyboard_on_click(KeyboardInteractivity::None, false));
+        assert!(!takes_keyboard_on_click(KeyboardInteractivity::Exclusive, false));
+    }
+
+    #[test]
+    fn a_click_in_a_bars_menu_leaves_the_keyboard_to_the_menu() {
+        assert!(!takes_keyboard_on_click(KeyboardInteractivity::OnDemand, true));
+    }
+
+    #[test]
+    fn a_clicked_surface_keeps_the_keyboard_until_it_goes_or_the_focus_moves() {
+        let (a, b) = (Some(WindowId::from_raw(1)), Some(WindowId::from_raw(2)));
+        assert!(layer_keeps_keyboard(true, a, a), "still up, same window focus");
+        assert!(layer_keeps_keyboard(true, None, None), "no window at all");
+        assert!(!layer_keeps_keyboard(false, a, a), "unmapped or gone");
+        assert!(!layer_keeps_keyboard(true, a, b), "the focus moved (a key, a new window)");
+    }
 
     #[test]
     fn a_mapped_exclusive_launcher_on_top_or_overlay_takes_the_keyboard() {
