@@ -2709,6 +2709,25 @@ impl AtlasState {
         })
     }
 
+    /// `submap-exit`: leave every key mode, whichever is up: the submap, the
+    /// jump letters (window-jump, recent windows) and a prompt waiting for
+    /// its name. IPC can send it any time; only a mode actually left is
+    /// traced (and a submap's exit emitted).
+    pub fn exit_key_modes(&mut self) {
+        if self.active_submap.is_some() {
+            self.trace.log("submap exit");
+            self.ipc.emit(&atlas_ipc::Event::Submap { state: "exit".into(), name: None });
+        }
+        self.set_active_submap(None);
+        if self.labels.is_some() {
+            self.trace.log("labels cancelled");
+            self.exit_labels();
+        }
+        if self.key_prompt.take().is_some() {
+            self.trace.log("prompt cancelled");
+        }
+    }
+
     /// Leave label mode (redraws without the badges).
     pub fn exit_labels(&mut self) {
         if self.labels.take().is_some() {

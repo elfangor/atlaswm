@@ -109,6 +109,7 @@ fn without_security_sections(text: &str) -> String {
 
 #[test]
 fn the_site_changelog_drops_only_the_security_sections() {
-    let text = "## [1.1.0]\n\n### Fixed\n- a\n\n### Security\n- b\n\n## [1.0.0]\n\n### Security\n- c\n";
+    let text =
+        "## [1.1.0]\n\n### Fixed\n- a\n\n### Security\n- b\n\n## [1.0.0]\n\n### Security\n- c\n";
     assert_eq!(without_security_sections(text), "## [1.1.0]\n\n### Fixed\n- a\n\n## [1.0.0]\n\n");
 }
