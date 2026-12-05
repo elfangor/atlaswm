@@ -50,6 +50,7 @@ global bug sequence as **BUG-60..62** (renamed from the reviewer's NEW-01..03).
 | TECH-17 | Shell mints `WindowId`s instead of the layout | S–M | ☐ todo |
 | TECH-18 | Reuse decoration buffers instead of per-sync `SolidColorBuffer`s | S | ☐ todo |
 | TECH-19 | Small cleanups | S | ☐ todo |
+| TECH-20 | 2026-12-05 code-quality pass (fresh-eyes agent review, see the end of this file) | S | ✅ items 1–9 done 2026-12-05 (branch `chore/review-cleanups`); item 10 + small duplicates left |
 | BUG-60 | Wayland windows on the non-active monitor's plane never get their slot-size configure | — | ◐ on local master 2026-12-04, awaiting TTY batch test (testing-checklist §0) |
 | BUG-61 | Inactive outputs stay mapped in the `Space` at a stale pan → wrong enter/leave | — | ☐ todo (impact unmeasured) |
 | BUG-62 | Non-active monitor draws floats beneath tiles | — | ◐ on local master 2026-12-04, awaiting TTY batch test (testing-checklist §0) |
@@ -769,3 +770,51 @@ Quick wins worth doing in the same breath:
     window is not raised. They pop to the front when the pointer crosses.
   - This path also ignores open animations, slide positions, and popups (documented).
   - Fix: TECH-04 step 2.
+
+---
+
+## TECH-20: 2026-12-05 code-quality pass
+
+A fresh-eyes agent review, scoped to small fixes not already in any tracker.
+Most of it is code written after the review base `3e12e31`. Each claim was
+checked against the code before acting.
+
+Done on branch `chore/review-cleanups` (tests added where behaviour is
+involved):
+1. **xdg-activation tokens pruned.** Tokens nobody redeemed piled up for the
+   whole session. They are now dropped after `TOKEN_TTL` (10 min), which is far
+   past the 10 s hand-off window because smithay ignores unknown tokens, so a
+   pruned token can't even mark urgency. The policy is a tested pure fn.
+2. **One lock/inhibitor escape filter.** The locked and shortcuts-inhibited key
+   branches were identical copies. Both now call `Config::escape_bind`, with a
+   test (VT switch escapes, an ordinary bind doesn't).
+3. **Six doc comments back on their items.** These included `sync_layout`'s,
+   which sat on `emit_output_plane_changes`. A stale "outputs is non-empty"
+   invariant was dropped, and one broken rustdoc link fixed.
+4. **`in_complex_view_mode()`.** One predicate replaces three copies in the
+   render/animation fallbacks.
+5. **`parse_key_pattern`.** The "the key must come last" error could never fire
+   (the keysym lookup failed first). Now checked first, and tested.
+6. **Consolidations:**
+   - `plane_arg`, for three verbs whose messages had drifted; the wording is
+     now pinned by a test.
+   - `compile_keymap`, so `--check-config` validates the keymap binds use.
+   - `displayed_view()`, replacing five glide-capture copies; `fit-toggle`
+     dispatches to the ZoomFit/ZoomReset arm.
+   - `tags::apply`, so window and group tagging share one tested function.
+
+Left on purpose, worth doing only while working in the area:
+- **Item 10:** per-frame overlay/banner rebuilds and the never-trimmed label
+  cache. Unmeasured.
+- **Small duplicates:**
+  - TouchCancel vs `reset_touch_tracking`;
+  - touch-overview tap vs `overview_jump`;
+  - two Wayland/X11 close matches;
+  - a redundant `type_complexity` allow on `tablet_move`;
+  - an unused `_vp` in `sync_layout`;
+  - three neighbour-plane modulo sites;
+  - two 4-edge border builders;
+  - about 15 `planes.iter().find(|p| p.id == X)` sites, which a
+    `plane(id)`/`plane_mut(id)` helper would cover;
+  - two X11 slot lookups;
+  - a 4th copy of the 0.01 zoom floor at `gestures.rs:95`.

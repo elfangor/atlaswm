@@ -9,6 +9,10 @@ through daily use**, not per-item checklists — so "shipped" here does not impl
 a formal acceptance pass.
 
 ## 2026-12-05
+- **Code-quality pass (TECH-20)** — unused xdg-activation tokens are pruned;
+  one tested lock/inhibitor escape filter; doc comments back on their items;
+  five small consolidations (plane args, keymap compile, view glide capture,
+  tagging, view-mode predicate). Branch `chore/review-cleanups`.
 - **Screen-sharing regression fix** — since the 2026-11-30 nixpkgs bump,
   xdg-desktop-portal requires an active `graphical-session.target`, which
   atlaswm never activated. As a result the portal failed to start in every
