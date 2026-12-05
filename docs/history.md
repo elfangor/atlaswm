@@ -25,6 +25,12 @@ a formal acceptance pass.
   code corrected (mark defaults, examples overriding default binds, the IPC
   event table, the GPU-freeze note), and a Debian install section (cargo
   build + `start-atlaswm-debian`). Deployed the same day.
+- **Decorations stack with their window** — borders and tab strips were one
+  batch above every window, so a float showed the tile borders under it.
+  `render::stack_strips` now puts a float's strips right in front of it and
+  gives a run of tiles one shared layer (`fix/decoration-stacking`).
+- **Nested reload no longer flips the output** — `apply_output_config` reset
+  the winit `Flipped180` to the config default (`fix/nested-reload-flip`).
 - **Code-quality pass (TECH-20)** — unused xdg-activation tokens are pruned;
   one tested lock/inhibitor escape filter; doc comments back on their items;
   five small consolidations (plane args, keymap compile, view glide capture,
