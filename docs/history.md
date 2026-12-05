@@ -9,6 +9,11 @@ through daily use**, not per-item checklists — so "shipped" here does not impl
 a formal acceptance pass.
 
 ## 2026-12-05
+- **Nested smoke test** — `scripts/smoke-nested.sh` (+ `scripts/smoke/window.py`,
+  pywayland and jq in the dev shell): 20 IPC-driven checks on a blank config
+  (map/focus, pan + focus brings the camera back, planes, overview refusal,
+  close, event stream, quit). Passes 20/20; the pre-A3 build fails the
+  overview check. No input injection, so keys/clicks stay manual.
 - **atlasctl reply timeout** — one-shot requests (`reply_line`) wait at most
   5 s, then exit 2; `subscribe` is unchanged. Nested: a SIGSTOPped compositor
   gives exit 2 at 5 s while a running `subscribe` keeps waiting; after
