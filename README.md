@@ -463,7 +463,8 @@ as they happen:
 plane data — see [Planes](#planes).)
 
 Exit codes: 0 ok, 1 error response from the compositor, 2 usage or
-connection error. An action the session refuses gets an error, not ok:
+connection error, or no reply within 5 s (a frozen compositor no longer hangs
+the scripts that call `atlasctl`; `subscribe` waits as long as it takes). An action the session refuses gets an error, not ok:
 while the session is locked, while no monitor is connected, or one the
 overview doesn't run (it runs only navigation). `atlasctl default-config` prints the annotated
 default config (the text of

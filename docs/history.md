@@ -9,6 +9,10 @@ through daily use**, not per-item checklists — so "shipped" here does not impl
 a formal acceptance pass.
 
 ## 2026-12-05
+- **atlasctl reply timeout** — one-shot requests (`reply_line`) wait at most
+  5 s, then exit 2; `subscribe` is unchanged. Nested: a SIGSTOPped compositor
+  gives exit 2 at 5 s while a running `subscribe` keeps waiting; after
+  SIGCONT everything answers.
 - **External review (A6): README first session** — the stale Alt table is
   gone; "Try it in a window first" leads (`nix run` pinned to the newest tag,
   five steps, a 7-row table). Two docs tests: each table row is a

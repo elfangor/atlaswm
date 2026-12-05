@@ -153,7 +153,8 @@ Un client ne peut pas perturber la session : un abonné qui cesse de lire est
 déconnecté, une ligne mal formée reçoit une réponse `{"error":…}` et la
 connexion reste ouverte, et le compositeur ne se bloque jamais sur l'IPC. Codes
 de sortie : `0` succès, `1` erreur renvoyée par le compositeur, `2` erreur
-d'usage ou de connexion.
+d'usage ou de connexion, ou pas de réponse en 5 s (`subscribe` attend aussi
+longtemps qu'il faut).
 
 Une action que la session refuse reçoit une erreur, pas un succès : quand la
 session est verrouillée, quand aucun écran n'est branché, ou quand la vue
