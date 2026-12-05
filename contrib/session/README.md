@@ -18,12 +18,15 @@ from the repo; make sure they're `chmod +x`. `auto-save-session.sh` finds
 ## Wire it up (`config.kdl`)
 
 ```kdl
-# keep a fresh snapshot, and restore on startup:
+// keep a fresh snapshot, and restore on startup:
 spawn-at-startup "sh" "/path/to/auto-save-session.sh"
 spawn-at-startup "sh" "/path/to/restore-session.sh"
 
-# optional: a key to save the exact current state on demand
-"Mod+Shift+s" "spawn:/path/to/save-session.sh"
+// optional: a key to save the exact current state on demand
+// (Mod+Shift+s is taken by column-width-cycle-back)
+binds {
+    "Mod+Ctrl+Shift+s" "spawn:/path/to/save-session.sh"
+}
 ```
 
 The ordering is safe: the auto-saver sleeps first, so restore reads the previous
