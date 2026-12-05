@@ -27,7 +27,8 @@
         default = self.packages.${pkgs.stdenv.hostPlatform.system}.atlaswm;
         atlaswm = pkgs.rustPlatform.buildRustPackage {
           pname = "atlaswm";
-          version = "0.1.0";
+          # One version, in Cargo.toml: a release bumps it there only.
+          version = (builtins.fromTOML (builtins.readFile ./Cargo.toml)).workspace.package.version;
           src = ./.;
           # Build identity (TECH-03): logged at startup and returned by
           # `atlasctl query version`, so a session.log ties to a commit.

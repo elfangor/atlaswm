@@ -1,0 +1,83 @@
++++
+title = "Changelog"
+description = "What changed in each atlaswm release, newest first."
+weight = 200
++++
+
+Each release of atlaswm, newest first. Versions follow
+[Semantic Versioning](https://semver.org/): until 1.0, a minor release (0.x.0)
+may change the config format or the action names, and its entry says what to
+update. This page mirrors
+[`CHANGELOG.md`](https://github.com/elfangor/atlaswm/blob/master/CHANGELOG.md).
+
+<!-- CHANGELOG.md from here on, kept identical by a test -->
+
+## [Unreleased]
+
+## [0.1.0] - 2026-12-05
+
+The first tagged release. atlaswm has been its author's everyday session on a
+two-monitor desktop since June 2026.
+
+### Layout
+- An infinite 2D plane: rows of columns of cells, with recursive splits, tabs,
+  floating windows and fullscreen.
+- Pan the view in any direction and zoom along a ladder that ends with the
+  whole plane on screen.
+- Several planes, like workspaces, and an overview of all of them.
+- Groups: separate clusters of windows on the same plane.
+- Tags, and two scratchpads built on them: gather (tile every window with a
+  tag) and summon (float them over the current view).
+- Anchors (named places on a plane) and marks (named windows, per plane or
+  global).
+- Window rules by app id or title: plane, tags, floating, size, open as a tab.
+  Dialogs and fixed-size windows float by default.
+- Resize with the keyboard or the mouse, with column-width presets and a
+  configurable minimum size.
+
+### Multiple monitors
+- Place monitors by connector name, rotate them, give each its own plane.
+- Choose a display mode (for example 1920x1080 at 144 Hz) and variable refresh
+  rate per monitor.
+- Hotplug: unplugging a monitor never moves the other one's view, and plugging
+  it back restores the view it had.
+- Move focus or a window to another monitor by direction, number or name.
+
+### Input
+- Keybinds match the physical key, so the defaults work on any keyboard layout.
+  Three layers of defaults, plus modal submaps that list their keys on demand.
+- Mouse and touchpad settings: acceleration, tap-to-click, natural scroll,
+  disable-while-typing, click method.
+- Touchpad gestures to pan, zoom, switch planes and open the overview.
+- Drawing tablets, with pressure and tilt.
+- Apps such as virtual machines can take over the keyboard shortcuts; the
+  virtual-terminal switch keys still work.
+
+### Session
+- Secure screen locking through ext-session-lock (swaylock, hyprlock), and a
+  built-in auto-lock after a period without input. Video and games can keep
+  the screen awake.
+- XWayland for X11 apps and games, with pointer lock and relative motion.
+- Screen sharing of a whole monitor, through xdg-desktop-portal-wlr.
+- Focus hand-off: a link clicked in one app brings the browser forward. Other
+  requests for attention mark the window urgent instead of stealing focus.
+- Starts `atlaswm-session.target`, which brings up `graphical-session.target`
+  for the services that need it, such as xdg-desktop-portal.
+
+### Look and feel
+- Animated pan, zoom, window moves and resizes, and window opening, with a
+  choice of easing curve.
+- Gaps, border colours (focused, unfocused, floating, urgent) and tab colours.
+- The overview shows your wallpaper behind the planes.
+
+### Tools
+- One KDL config file, reloaded as you save. A mistake keeps the last good
+  config running and shows the error on screen; `atlaswm --check-config`
+  checks a file without applying it.
+- On-screen help: `F1` in a submap lists its keys, `Mod+F1` lists every bind.
+- `atlasctl`: run any action, query the state, subscribe to events. Ready-made
+  waybar modules show the current plane and submap.
+- `atlaswm --version` prints the version and the commit it was built from.
+
+[Unreleased]: https://github.com/elfangor/atlaswm/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/elfangor/atlaswm/releases/tag/v0.1.0
