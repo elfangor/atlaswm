@@ -21,3 +21,7 @@ makes everything obvious), then [install it](@/docs/installation.md) and try the
 [first run](@/docs/first-run.md). When you're ready to shape it, the
 [workflow recipes](@/docs/recipe-niri-like.md) are copy-paste configs for niri-,
 driftwm-, i3/sway-like and spatial setups.
+
+For a tour of everything atlaswm does, start with the
+[feature overview](@/docs/features.md). What changed in each release is in the
+[changelog](@/docs/changelog.md).

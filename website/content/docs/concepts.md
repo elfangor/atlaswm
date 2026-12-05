@@ -103,7 +103,7 @@ real plane. While it's open the normal binds are inert; only the exits act
 one plane's cell to another plane's cell** to move it there — the drop-target
 cell highlights as you drag; a plain click still jumps.
 
-There's no default bind: zooming out past fit-plane is the discoverable path.
+`Mod+o` toggles it, and zooming out past fit-plane gets there too.
 
 ## Anchors
 
