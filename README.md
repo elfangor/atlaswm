@@ -517,7 +517,7 @@ entry, with the runtime libraries wrapped in:
 
 ```nix
 # flake inputs:
-inputs.atlaswm.url = "github:elfangor/atlaswm";
+inputs.atlaswm.url = "github:elfangor/atlaswm/v0.2.1"; # remove /v0.2.1 to follow master
 
 # in your NixOS configuration:
 services.displayManager.sessionPackages = [

@@ -157,18 +157,70 @@ fn the_readme_quick_start_teaches_the_default_binds() {
     );
 }
 
+/// A file of the repository, by its path from the repository root.
+fn repo_text(rel: &str) -> String {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join(rel);
+    std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
+}
+
+/// The newest released version in CHANGELOG.md (the first `## [x.y.z]`
+/// heading that isn't `Unreleased`).
+fn newest_release() -> String {
+    repo_text("CHANGELOG.md")
+        .lines()
+        .filter_map(|l| l.strip_prefix("## ["))
+        .map(|l| l.split(']').next().unwrap().to_string())
+        .find(|v| v != "Unreleased")
+        .expect("a released version in CHANGELOG.md")
+}
+
+/// The site's docs pages in every language, as paths from the repository
+/// root, without the section indexes and the changelog (a mirror of
+/// CHANGELOG.md, whose old entries may quote old versions).
+fn site_docs_pages() -> Vec<String> {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../website/content/docs");
+    let mut pages: Vec<String> = std::fs::read_dir(dir)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .filter(|n| n.ends_with(".md") && !n.starts_with("_index") && !n.starts_with("changelog"))
+        .map(|n| format!("website/content/docs/{n}"))
+        .collect();
+    pages.sort();
+    pages
+}
+
 #[test]
 fn the_readme_try_command_runs_the_newest_release() {
     // The README's `nix run` line is pinned to a tag; a release must move it.
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
-    let changelog = std::fs::read_to_string(root.join("CHANGELOG.md")).unwrap();
-    let newest = changelog
-        .lines()
-        .filter_map(|l| l.strip_prefix("## ["))
-        .map(|l| l.split(']').next().unwrap())
-        .find(|v| *v != "Unreleased")
-        .expect("a released version in CHANGELOG.md");
-    let readme = std::fs::read_to_string(root.join("README.md")).unwrap();
-    let want = format!("nix run github:elfangor/atlaswm/v{newest}\n");
-    assert!(readme.contains(&want), "README.md should say `{}`", want.trim_end());
+    let want = format!("nix run github:elfangor/atlaswm/v{}\n", newest_release());
+    assert!(repo_text("README.md").contains(&want), "README.md should say `{}`", want.trim_end());
+}
+
+#[test]
+fn every_pinned_atlaswm_reference_names_the_newest_release() {
+    // The site documents the release it is deployed with, so every install
+    // path (nix run, the flake input, the source checkout) names that tag:
+    // an untagged one would install master instead.
+    let newest = newest_release();
+    let tagged = format!("github:elfangor/atlaswm/v{newest}");
+    let checkout = format!("git checkout v{newest}");
+    let mut files = vec!["README.md".to_string(), "website/templates/index.html".to_string()];
+    files.extend(site_docs_pages());
+    let mut wrong = Vec::new();
+    for file in &files {
+        for (n, line) in repo_text(file).lines().enumerate() {
+            let flake_refs = line.matches("github:elfangor/atlaswm").count();
+            let checkouts = line.matches("git checkout v").count();
+            if line.matches(&tagged).count() != flake_refs
+                || line.matches(&checkout).count() != checkouts
+            {
+                wrong.push(format!("{file}:{}: {}", n + 1, line.trim()));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "not pinned to v{newest}:\n{}", wrong.join("\n"));
+    assert!(
+        repo_text("website/templates/index.html").contains(&tagged),
+        "the home page should show `nix run {tagged}`"
+    );
 }
