@@ -42,6 +42,9 @@ pub struct Ipc {
     /// no-change path must not call `Output::name()`, which locks the Output
     /// mutex and clones a String per output per sync (cf. PERF-11).
     pub last_output_planes: Vec<(crate::state::OutputId, crate::state::PlaneId)>,
+    /// The event loop, to watch a subscriber's socket for writability while
+    /// it has a backlog (BUG-51). Set by `init`; None in unit tests.
+    handle: Option<LoopHandle<'static, AtlasState>>,
 }
 
 struct Subscriber {
@@ -52,6 +55,19 @@ struct Subscriber {
     /// a multibyte UTF-8 char (window titles/tags are UTF-8) panics. Bytes make
     /// the advance (`drain(..n)`) always valid.
     outbox: VecDeque<Vec<u8>>,
+    /// A write watch is registered for this subscriber's backlog.
+    write_watch: bool,
+}
+
+/// What a backlog flush left (`Ipc::flush_backlog`).
+#[derive(Debug, PartialEq, Eq)]
+enum Backlog {
+    /// Bytes still wait for the socket.
+    Pending,
+    /// Everything went out; the write watch can go.
+    Drained,
+    /// The subscriber was dropped (or already gone).
+    Gone,
 }
 
 impl Ipc {
@@ -69,6 +85,56 @@ impl Ipc {
             Err(_) => return,
         };
         self.subscribers.retain_mut(|s| s.push_line(&line));
+        self.watch_backlogs();
+    }
+
+    /// Watch the socket of each subscriber left with a backlog (WouldBlock or
+    /// a partial write) for writability, so its tail goes out as soon as it
+    /// reads again, not on the next event (BUG-51). The watch flushes and
+    /// removes itself once the backlog is empty, so an idle session has none.
+    fn watch_backlogs(&mut self) {
+        let Some(handle) = self.handle.as_ref() else {
+            return;
+        };
+        for sub in &mut self.subscribers {
+            if sub.write_watch || sub.outbox.is_empty() {
+                continue;
+            }
+            let Ok(stream) = sub.stream.try_clone() else {
+                continue;
+            };
+            let id = sub.id;
+            let source = Generic::new(stream, Interest::WRITE, Mode::Level);
+            if handle
+                .insert_source(source, move |_, _, data: &mut AtlasState| {
+                    Ok(match data.ipc.flush_backlog(id) {
+                        Backlog::Pending => PostAction::Continue,
+                        Backlog::Drained | Backlog::Gone => PostAction::Remove,
+                    })
+                })
+                .is_ok()
+            {
+                sub.write_watch = true;
+            }
+        }
+    }
+
+    /// Flush subscriber `id`'s backlog (its socket became writable).
+    fn flush_backlog(&mut self, id: u64) -> Backlog {
+        let Some(i) = self.subscribers.iter().position(|s| s.id == id) else {
+            return Backlog::Gone;
+        };
+        let sub = &mut self.subscribers[i];
+        if !sub.flush() {
+            self.subscribers.remove(i);
+            return Backlog::Gone;
+        }
+        if sub.outbox.is_empty() {
+            sub.write_watch = false;
+            Backlog::Drained
+        } else {
+            Backlog::Pending
+        }
     }
 
     fn drop_subscriber(&mut self, id: u64) {
@@ -151,12 +217,17 @@ pub fn windows_json(
     focused: Option<WindowId>,
     fullscreen: Option<WindowId>,
 ) -> serde_json::Value {
+    // One placement walk per plane, not one `rect_of` walk per window (that
+    // was quadratic in the window count: ~12 ms at 512 windows).
+    let placed: Vec<(u64, &Layout, std::collections::HashMap<WindowId, atlas_layout::Rect>)> =
+        layouts.iter().map(|(plane, l)| (*plane, *l, l.placement_map())).collect();
     let rows: Vec<WindowInfo> = entries
         .iter()
         .map(|(id, title, app_id, plane, tags)| {
             let id = *id;
-            let layout = layouts.iter().find(|entry| entry.0 == *plane).map(|entry| entry.1);
-            let rect = layout.and_then(|l| l.rect_of(id));
+            let home = placed.iter().find(|entry| entry.0 == *plane);
+            let layout = home.map(|entry| entry.1);
+            let rect = home.and_then(|entry| entry.2.get(&id).copied());
             WindowInfo {
                 id: id.raw(),
                 x: rect.map(|r| r.x),
@@ -210,6 +281,7 @@ pub fn viewport_json(viewport: &atlas_layout::Viewport) -> serde_json::Value {
 /// Bind the socket and register the accept source. Failures warn and
 /// leave IPC disabled — never the session's problem.
 pub fn init(state: &mut AtlasState, loop_handle: &LoopHandle<'static, AtlasState>) {
+    state.ipc.handle = Some(loop_handle.clone());
     let name = state.socket_name.to_string_lossy().into_owned();
     let Some(path) = atlas_ipc::socket_path(&name) else {
         tracing::warn!("XDG_RUNTIME_DIR unset: IPC disabled");
@@ -457,11 +529,13 @@ fn handle_request(
             let Ok(clone) = stream.try_clone() else {
                 return Some(Response::Err { error: "cannot clone stream".into() });
             };
-            let mut sub = Subscriber { id, stream: clone, outbox: VecDeque::new() };
+            let mut sub =
+                Subscriber { id, stream: clone, outbox: VecDeque::new(), write_watch: false };
             let snap = snapshot(state);
             let line = serde_json::to_string(&snap).expect("Event serializes");
             if sub.push_line(&line) {
                 state.ipc.subscribers.push(sub);
+                state.ipc.watch_backlogs();
             }
             *subscribed = true;
             None
@@ -780,7 +854,7 @@ mod tests {
         let (a, b) = std::os::unix::net::UnixStream::pair().unwrap();
         a.set_nonblocking(true).unwrap();
         b.set_nonblocking(true).unwrap();
-        let mut sub = Subscriber { id: 0, stream: a, outbox: VecDeque::new() };
+        let mut sub = Subscriber { id: 0, stream: a, outbox: VecDeque::new(), write_watch: false };
 
         // A small line writes straight through the kernel buffer.
         assert!(sub.push_line("{\"hello\":1}"));
@@ -832,6 +906,63 @@ mod tests {
     }
 
     #[test]
+    fn a_backlog_drains_when_the_reader_resumes_without_a_new_event() {
+        // BUG-51: a subscriber that stopped reading (WouldBlock) used to get
+        // its queued tail only on the NEXT event. Once it reads again, a
+        // flush (driven by the write watch) must deliver everything.
+        let (a, b) = std::os::unix::net::UnixStream::pair().unwrap();
+        a.set_nonblocking(true).unwrap();
+        b.set_nonblocking(true).unwrap();
+        let mut ipc = Ipc::new();
+        ipc.subscribers.push(Subscriber {
+            id: 7,
+            stream: a,
+            outbox: VecDeque::new(),
+            write_watch: false,
+        });
+        let big = "x".repeat(8 * 1024);
+        let mut sent = 0usize;
+        while ipc.subscribers[0].outbox.is_empty() {
+            ipc.emit(&Event::Plane { change: big.clone(), id: 0 });
+            sent += 1;
+            assert!(sent < 10_000, "the kernel buffer should fill");
+        }
+        // The reader resumes: read until it would block, then flush.
+        let mut reader: &std::os::unix::net::UnixStream = &b;
+        let mut chunk = [0u8; 64 * 1024];
+        let mut got: Vec<u8> = Vec::new();
+        let mut read_all = |got: &mut Vec<u8>| loop {
+            match reader.read(&mut chunk) {
+                Ok(0) => break,
+                Ok(n) => got.extend_from_slice(&chunk[..n]),
+                Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => break,
+                Err(e) => panic!("unexpected read error: {e}"),
+            }
+        };
+        let mut rounds = 0;
+        loop {
+            read_all(&mut got);
+            match ipc.flush_backlog(7) {
+                Backlog::Pending => {}
+                Backlog::Drained => break,
+                Backlog::Gone => panic!("the subscriber must survive"),
+            }
+            rounds += 1;
+            assert!(rounds < 10_000, "the backlog must drain");
+        }
+        read_all(&mut got);
+        let lines = got.iter().filter(|&&c| c == b'\n').count();
+        assert_eq!(lines, sent, "every emitted line arrives, the last one whole");
+        assert!(!ipc.subscribers[0].write_watch, "the watch is off once drained");
+    }
+
+    #[test]
+    fn flushing_a_gone_subscriber_reports_it() {
+        let mut ipc = Ipc::new();
+        assert_eq!(ipc.flush_backlog(42), Backlog::Gone);
+    }
+
+    #[test]
     fn subscriber_outbox_multibyte_partial_write_no_panic() {
         // Regression for the `String[n..]` byte-slice panic: a partial
         // nonblocking write returns a BYTE count that can land inside a
@@ -840,7 +971,7 @@ mod tests {
         let (a, b) = std::os::unix::net::UnixStream::pair().unwrap();
         a.set_nonblocking(true).unwrap();
         b.set_nonblocking(true).unwrap();
-        let mut sub = Subscriber { id: 0, stream: a, outbox: VecDeque::new() };
+        let mut sub = Subscriber { id: 0, stream: a, outbox: VecDeque::new(), write_watch: false };
 
         // All 3-byte chars (U+20AC '€' = E2 82 AC): a partial write at any byte
         // offset not divisible by 3 splits a char. Push until the kernel buffer
