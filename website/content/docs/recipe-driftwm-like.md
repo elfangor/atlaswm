@@ -1,28 +1,28 @@
 +++
 title = "Recipe: driftwm-like"
-description = "Disconnected clusters scattered on the canvas; pan, zoom and overview between them — the driftwm working-set model on a 2D plane."
+description = "Disconnected clusters spread over the canvas, with pan, zoom and the overview to move between them: the driftwm working-set model on a 2D plane."
 weight = 110
 +++
 
 [driftwm](https://github.com/malbiruk/driftwm) puts windows on an infinite canvas
-where they snap into implicit **groups** — clusters of related work you roam
-between by panning and zooming. atlaswm has first-class
-[groups](@/docs/concepts.md#groups): disconnected tiled clusters on one plane,
-plus a zoom ladder and an overview to travel between them.
+where they snap into implicit **groups**: clusters of related work that you move
+between by panning and zooming. atlaswm has built-in
+[groups](@/docs/concepts.md#groups) (disconnected tiled clusters on one plane),
+plus a zoom ladder and an overview for moving between them.
 
 ## What it feels like
 
-Instead of switching workspaces, you **move around space**. A cluster of
-terminals here, a browser-and-notes cluster over there, a chat cluster off to the
-side — all on the same canvas. You pan to one, zoom out to see them all, zoom
-back into another. Work is *placed*, not *paged*. Each cluster keeps its own
-focus, so coming back lands you where you left off.
+Instead of switching workspaces, you move around the canvas. A cluster of
+terminals sits in one place, a browser-and-notes cluster in another, a chat
+cluster off to the side, all on the same canvas. You pan to one, zoom out to see
+them all, and zoom back in on another. Each cluster keeps its own focus, so
+when you come back you land where you left off.
 
 ## The atlaswm primitives it uses
 
-- **Disconnected groups** — multiple tiled clusters on one plane
+- **Disconnected groups**: several tiled clusters on one plane
   (`terminal-spawn:group`, `group-next` / `group-prev`).
-- **Pan in X and Y** to roam the canvas.
+- **Pan in X and Y** to move around the canvas.
 - **The zoom ladder** (`100% → 50% → fit-plane`) to pull back and see the whole
   set.
 - **The overview** for a bird's-eye grid (here, a grid of planes if you also use
@@ -63,21 +63,14 @@ submaps {
 ```
 
 `Mod+g n` starts a fresh cluster at the viewport top-left; `Mod+g l` / `Mod+g h`
-cycle between the clusters on the plane. `Mod+z` repeatedly pulls back to
-fit-plane (every cluster at once) and one more step to the overview; `Mod+o`
-jumps straight to the overview.
+cycle between the clusters on the plane. Pressing `Mod+z` repeatedly zooms out
+to fit-plane (every cluster at once), and one more step opens the overview;
+`Mod+o` goes straight to the overview.
 
-> `Mod+o` is the overview by default, the driftwm-shaped move; the planes
-> submap is on `Mod+p`.
+> `Mod+o` opens the overview by default, which is the closest move to driftwm;
+> the planes submap is on `Mod+p`.
 
-<figure class="viewport-frame" style="margin:1.5rem 0">
-  <figcaption class="viewport-frame__tab">GIF</figcaption>
-  <div class="viewport-frame__inner">
-    <div class="media-slot" role="img" aria-label="driftwm-like clusters: panning between disconnected groups on the plane, then zooming out to a fit-plane overview of all of them.">
-      <span><b>GIF</b>driftwm-like clusters — panning between groups, then zoom-out to the overview.</span>
-    </div>
-  </div>
-</figure>
+{{ clip(name="recipe-driftwm", alt="The view cycles between separate groups of windows, zooms out to fit them all, then zooms back in.") }}
 
 ## When to use it
 
@@ -89,9 +82,9 @@ jumps straight to the overview.
 
 Tag a cluster (`group-tag-toggle:work`) and you can
 [gather or summon](@/docs/concepts.md#scratchpads-gather-and-summon) it from
-anywhere; move a whole cluster to a fresh plane with `group-to-plane:<n>` when one
-canvas gets crowded; drop [anchors](@/docs/concepts.md#anchors) on the clusters
-you revisit to jump by name (that's the
+anywhere. Move a whole cluster to a fresh plane with `group-to-plane:<n>` when
+one canvas gets crowded. Drop [anchors](@/docs/concepts.md#anchors) on the
+clusters you revisit to jump to them by name (that is the
 [spatial hub recipe](@/docs/recipe-spatial-hub.md)). See also
 [niri-like](@/docs/recipe-niri-like.md) and
 [i3/sway-like](@/docs/recipe-i3-sway-like.md).

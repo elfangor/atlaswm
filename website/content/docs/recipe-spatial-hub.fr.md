@@ -1,40 +1,40 @@
 +++
 title = "Recette : moyeu spatial et satellites"
-description = "Un moyeu central avec des satellites dispersés sur un grand plan ; sautez entre eux par ancre nommée ou marque de fenêtre. Le flux que seul un plan infini rend possible."
+description = "Un moyeu central et des satellites dispersés sur un grand plan, entre lesquels vous sautez par ancre nommée ou par marque de fenêtre. Ce flux n'est possible qu'avec un plan infini."
 weight = 130
 +++
 
-C'est celle qu'un ruban ne peut pas faire. Disposez un **moyeu central** de
-fenêtres au milieu d'un plan, dispersez des groupes de travail **satellites**
-autour — l'e-mail à droite, une pile de référence en dessous, la discussion dans
-un coin — et voyagez entre eux par **nom**, pas par pagination. Les
-[ancres](@/docs/concepts.fr.md#ancres) sont des signets de vue ; les
-[marques](@/docs/concepts.fr.md#marques) marquent des fenêtres. Ensemble, elles
-transforment la toile en une carte que vous parcourez spatialement.
+Cette recette est impossible avec un ruban défilant. Disposez un **moyeu
+central** de fenêtres au milieu d'un plan, dispersez autour des groupes de
+travail **satellites** (l'e-mail à droite, une pile de référence en dessous, la
+discussion dans un coin), puis passez de l'un à l'autre par leur **nom**, sans
+pagination. Les [ancres](@/docs/concepts.fr.md#ancres) sont des signets de
+vue ; les [marques](@/docs/concepts.fr.md#marques) repèrent des fenêtres.
+Ensemble, elles font de la toile une carte que vous parcourez dans l'espace.
 
 ## La sensation
 
-Vous ne changez pas d'espace de travail ; vous *allez quelque part*. `Mod+a`
-ramène la vue au moyeu. `Mod+e` file vers le satellite e-mail. Une marque de
-fenêtre saute directement à un terminal précis où qu'il se trouve. Le plan a une
-géographie stable — les mêmes choses sont toujours au même endroit — si bien que
-la navigation devient une mémoire musculaire orientée vers des *lieux*, comme les
-pièces d'une maison, plutôt que vers des onglets indexés.
+Au lieu de changer d'espace de travail, vous *allez quelque part*. `Mod+a`
+ramène la vue au moyeu, `Mod+i` l'envoie vers le satellite e-mail, et une
+marque de fenêtre mène directement à un terminal précis, où qu'il se trouve. La
+géographie du plan reste stable (les mêmes choses sont toujours au même
+endroit), et la mémoire musculaire s'attache donc à des *lieux*, comme les
+pièces d'une maison, plutôt qu'à des onglets numérotés.
 
 ## Les primitives atlaswm utilisées
 
-- **Ancres** — positions de vue nommées, amorcées depuis la config et atteintes
-  par raccourci (`anchor-set` / `anchor-jump`).
-- **Marques** — signets façon vim sur les fenêtres ; minuscule = par plan,
-  MAJUSCULE = global à travers les plans.
-- **Un grand plan** (ou quelques-uns en option) comme géographie stable.
+- **Ancres** : positions de vue nommées, définies dans la configuration et
+  atteintes par raccourci (`anchor-set` / `anchor-jump`).
+- **Marques** : signets façon vim sur les fenêtres ; en minuscule, propres à un
+  plan, en MAJUSCULE, globaux à tous les plans.
+- **Un grand plan** (ou quelques-uns, au choix) comme géographie stable.
 - **Déplacement et zoom** pour aller d'un endroit à l'autre et survoler la
   disposition.
 
 ## Config
 
-Amorcez le moyeu et ses satellites comme ancres sur le plan 1, puis assignez les
-sauts :
+Définissez le moyeu et ses satellites comme ancres sur le plan 1, puis assignez
+les sauts :
 
 ```kdl
 mod "super"
@@ -49,71 +49,51 @@ anchors {
 binds {
     // File vers un lieu par nom.
     "Mod+a" "anchor-jump:hub"
-    "Mod+e" "anchor-jump:mail"
+    "Mod+i" "anchor-jump:mail"
     "Mod+x" "anchor-jump:ref"
     "Mod+c" "anchor-jump:chat"
 
-    // Dépose une nouvelle ancre sur la vue actuelle, ou en efface une.
+    // Place l'ancre du moyeu sur la vue actuelle.
     "Mod+Shift+a" "anchor-set:hub"
-
-    // Marques de fenêtre : un sous-mode « mark » pour poser, un sous-mode « jump » pour sauter.
-    "Mod+m" "submap-enter:mark"
-    "Mod+apostrophe" "submap-enter:jump"
 
     // Dézoome pour survoler toute la carte, re-zoome pour atterrir.
     "Mod+z" "view-zoom:out"
     "Mod+Shift+z" "view-zoom:in"
 }
-
-submaps {
-    mark oneshot=#true {
-        "h" "mark-set:h"
-        "m" "mark-set:m"
-        "Escape" "submap-exit"
-    }
-    jump oneshot=#true {
-        "h" "mark-jump:h"
-        "m" "mark-jump:m"
-        "Escape" "submap-exit"
-    }
-}
 ```
 
-`Mod+a`/`Mod+e`/`Mod+x`/`Mod+c` recentrent la vue sur chaque ancre (les ancres
-stockent une coordonnée de plan, donc le saut est indépendant du zoom). `Mod+m h`
-marque la fenêtre focalisée comme `h` ; `Mod+' h` y revient plus tard. Utilisez un
-nom de marque en MAJUSCULE (`mark-set:H`) si vous voulez que le saut suive cette
-fenêtre même à travers les plans.
+`Mod+a`/`Mod+i`/`Mod+x`/`Mod+c` recentrent la vue sur l'ancre correspondante ;
+comme une ancre enregistre une coordonnée du plan, le saut ne dépend pas du
+zoom. Les marques de fenêtre passent par les raccourcis par défaut : `Mod+m h` pose
+la marque `h` sur la fenêtre focalisée, et `Mod+Shift+m h` y ramène plus tard.
+Avec `Shift+h` au lieu de `h`, la marque est globale (`H`), et le saut suit la
+fenêtre même sur un autre plan.
 
-> **Pas encore :** il n'y a pas de « cette application *s'ouvre* toujours à
-> l'ancre Y » (le spawn-at-anchor est reporté). Le plus proche aujourd'hui est une
-> [règle de fenêtre](@/docs/concepts.fr.md#regles-de-fenetre) envoyant une application vers
-> un plan fixe, plus un raccourci `anchor-jump` pour l'atteindre.
+> **Pas encore :** impossible pour l'instant d'indiquer « cette application
+> *s'ouvre* toujours à l'ancre Y » (le spawn-at-anchor est reporté). La solution
+> la plus proche aujourd'hui combine une
+> [règle de fenêtre](@/docs/concepts.fr.md#regles-de-fenetre) qui envoie
+> l'application vers un plan fixe et un raccourci `anchor-jump` pour s'y rendre.
 
-<figure class="viewport-frame" style="margin:1.5rem 0">
-  <figcaption class="viewport-frame__tab">GIF</figcaption>
-  <div class="viewport-frame__inner">
-    <div class="media-slot" role="img" aria-label="Moyeu spatial et satellites : un moyeu central sur le plan avec des groupes de travail satellites autour, sautant entre eux par ancre nommée et dézoomant pour survoler toute la carte.">
-      <span><b>GIF</b>Moyeu spatial et satellites — sauts entre un moyeu et ses satellites par ancre.</span>
-    </div>
-  </div>
-</figure>
+{{ clip(name="recipe-spatial", alt="La vue saute entre trois zones ancrées, dézoome pour les montrer toutes, puis revient au moyeu.") }}
 
 ## Quand l'utiliser
 
-- Vous avez un ensemble fixe de contextes auxquels vous revenez constamment et
-  vous les voulez à des *lieux* fixes.
-- Vous pensez en géographie, pas en listes — « l'e-mail est à droite du moyeu ».
-- Vous voulez le seul flux de travail qu'un ruban défilant 1D ne peut
-  fondamentalement pas offrir.
+- Vous avez un ensemble fixe de contextes auxquels vous revenez constamment, et
+  vous voulez les retrouver à des *lieux* fixes.
+- Vous raisonnez en géographie plutôt qu'en listes : « l'e-mail est à droite du
+  moyeu ».
+- Vous voulez précisément le flux de travail qu'un ruban défilant 1D ne peut
+  pas offrir.
 
 ## Mélangez-les
 
-Associez les ancres aux [groupes](@/docs/concepts.fr.md#groupes) pour que chaque
-satellite soit une grappe relocalisable ; [étiquetez](@/docs/concepts.fr.md#etiquettes)
-les satellites et gather/summon un groupe de travail dans le moyeu à la demande ;
-répartissez les satellites sur quelques [plans](@/docs/concepts.fr.md#plans) si une
-toile ne suffit pas. Voyez aussi
+Associez les ancres aux [groupes](@/docs/concepts.fr.md#groupes) pour que
+chaque satellite forme sa propre grappe de fenêtres.
+[Étiquetez](@/docs/concepts.fr.md#etiquettes) les satellites pour amener un
+groupe de travail dans le moyeu à la demande avec gather/summon. Répartissez les
+satellites sur quelques [plans](@/docs/concepts.fr.md#plans) si une seule toile
+ne suffit pas. Voir aussi
 [façon niri](@/docs/recipe-niri-like.fr.md),
 [façon driftwm](@/docs/recipe-driftwm-like.fr.md) et
 [façon i3/sway](@/docs/recipe-i3-sway-like.fr.md).

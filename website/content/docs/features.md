@@ -56,7 +56,7 @@ what you use it for, and links to the page with the details.
 
 ## Multiple monitors
 
-Each monitor shows a plane of its own. Place them by connector name, rotate
+Each monitor has its own view and can show any plane. Place them by connector name, rotate
 them, pick a display mode such as 144 Hz, and turn on variable refresh rate.
 Keys move focus or a window to another monitor. Unplugging one never disturbs
 the other, and plugging it back restores its view. See

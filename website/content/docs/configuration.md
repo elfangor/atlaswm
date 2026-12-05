@@ -1,15 +1,17 @@
 +++
 title = "Configuration"
-description = "One live-reloaded KDL file drives everything: the mod key, input, binds, submaps, appearance, animations, rules and more."
+description = "One live-reloaded KDL file sets the mod key, input, binds, submaps, appearance, animations, rules and more."
 weight = 40
 +++
 
 atlaswm reads one file: `$XDG_CONFIG_HOME/atlaswm/config.kdl` (i.e.
-`~/.config/atlaswm/config.kdl`). It's [KDL](https://kdl.dev), it's
-**live-reloaded** within a second of saving, and a mistake never takes the session
-down: the last good config keeps running, and the error shows in a red banner
-at the top of the screen for ten seconds. Your file only needs the lines you
-want to change; everything else falls back to the compiled-in defaults.
+`~/.config/atlaswm/config.kdl`). The file is written in [KDL](https://kdl.dev)
+and is **live-reloaded** within a second of saving. A mistake never takes the
+session down: the last good config keeps running, and the error shows in a red
+banner at the top of the screen for ten seconds. Your file only needs the lines
+you want to change; everything else falls back to the compiled-in defaults.
+
+{{ shot(name="config-error", alt="A red banner at the top of the screen reports a config error.", caption="A typo in the config. The banner names the problem, and the previous config stays active.") }}
 
 To start from a documented baseline:
 
@@ -21,15 +23,16 @@ atlasctl default-config > ~/.config/atlaswm/config.kdl
 
 - **Sections override.** Set `appearance { border-width 0 }` and only that key
   changes; the rest of `appearance` keeps its defaults.
-- **Binds merge.** Same key pattern as a default = override it; a new pattern =
-  added on top. You don't have to re-list every default bind.
-- **Bad config is inert.** A typo, an unknown verb, a broken regex or a keyboard
-  layout that doesn't exist → the reload fails, the error shows on screen and
-  in the log, and the previously-loaded config keeps running. Fix the file and
-  save to re-apply. To check a file without applying it, run
-  `atlaswm --check-config [path]`.
+- **Binds merge.** A bind with the same key pattern as a default overrides it;
+  a new pattern is added on top. You don't have to list every default bind
+  again.
+- **Bad config is inert.** If the file has a typo, an unknown verb, a broken
+  regex or a keyboard layout that doesn't exist, the reload fails. The error
+  shows on screen and in the log, and the previously loaded config keeps
+  running. Fix the file and save to apply it again. To check a file without
+  applying it, run `atlaswm --check-config [path]`.
 
-Two things about keys:
+Two points about keys:
 
 - Binds match the **physical key** that carries the symbol: `Mod+1` is the key
   with 1 on it, even on azerty, and `Mod+q` is the key that types `q` in your
@@ -39,8 +42,8 @@ Two things about keys:
 
 ## The main blocks
 
-A quick map of what lives where. Each is optional; omit a block to take its
-defaults.
+The table below shows what each block controls. Every block is optional; leave
+one out to keep its defaults.
 
 | Block | What it controls |
 |---|---|
@@ -55,7 +58,7 @@ defaults.
 | `layout { min-size }` | The smallest column width / row height (px) that resizing will leave. |
 | `debug { trace #false }` | When on, appends every action and its resolved target to `~/.local/state/atlaswm/trace.log`. |
 | `appearance { … }` | Tab strip colours, window border width/colours, the resize-target highlight, and the jump-to-window label font/size/colours/keys. See [Look and animations](@/docs/appearance.md). |
-| `binds { … }` | The keybind table — `"<pattern>" "<action>"` per line. See [Keybindings](@/docs/keybindings.md). |
+| `binds { … }` | The keybind table, one `"<pattern>" "<action>"` per line. See [Keybindings](@/docs/keybindings.md). |
 | `submaps { … }` | Modal bind tables (resize / planes / pan / your own). See [Keybindings](@/docs/keybindings.md#submaps). |
 | `rules { … }` | Window rules: match by app-id/title (regex), override target plane / tags / float / size / open-as-tab. See [Concepts](@/docs/concepts.md#window-rules). |
 | `anchors { … }` | Named viewport bookmarks seeded onto plane 1. See [Concepts](@/docs/concepts.md#anchors). |
@@ -65,7 +68,7 @@ defaults.
 
 ## A minimal config
 
-You rarely need more than a handful of lines. A common starting point:
+A handful of lines is usually enough. A common starting point:
 
 ```kdl
 mod "super"
@@ -90,19 +93,20 @@ binds {
 }
 ```
 
-That keeps every default bind, adds two of your own, picks Super as the mod,
-turns on 8 px gaps and animations, sets azerty, and autostarts a bar and
-wallpaper.
+This keeps every default bind, adds two of your own, picks Super as the mod,
+turns on 8 px gaps and animations, sets azerty, and starts a bar and a
+wallpaper with the session.
 
 ## The full reference
 
-Every key, with its compiled-in default value and an inline comment, lives in
-the configuration reference — reproduced verbatim from `DEFAULT_CONFIG` (a unit
-test keeps it from drifting from the code). It's the authoritative list:
+The configuration reference lists every key with its compiled-in default value
+and an inline comment. It is reproduced verbatim from `DEFAULT_CONFIG`, and a
+unit test keeps it from drifting from the code, so it is the authoritative
+list:
 
 - In the repo: [`docs/config-reference.md`](https://github.com/elfangor/atlaswm/blob/master/docs/config-reference.md)
 - Or print it locally: `atlasctl default-config`
 
-The reference is the place to copy exact syntax for `rules`, `anchors`,
-`outputs`, `idle`, the width/height ratio verbs, marks, groups and the rest —
-all shown as commented examples you can uncomment and edit.
+Copy the exact syntax for `rules`, `anchors`, `outputs`, `idle`, the
+width/height ratio verbs, marks, groups and the rest from the reference. They
+are all shown as commented examples that you can uncomment and edit.

@@ -57,8 +57,8 @@ l'écran se rafraîchisse quand une nouvelle image est prête plutôt qu'à cade
 fixe :
 
 - `vrr="on-demand"` seulement quand une fenêtre plein écran est sur ce
-  moniteur : les jeux et la vidéo en profitent, le bureau non. Un bon choix par
-  défaut.
+  moniteur : les jeux et la vidéo en profitent, le bureau non. C'est un bon
+  choix par défaut.
 - `vrr="always"` dès que le moniteur est allumé.
 - `vrr="off"` est la valeur par défaut.
 

@@ -1,36 +1,35 @@
 +++
 title = "Receta: estilo driftwm"
-description = "Clústeres desconectados repartidos por el lienzo; desplaza, haz zoom y vista general entre ellos — el modelo de grupos de trabajo de driftwm en un plano 2D."
+description = "Clústeres separados repartidos por el lienzo, con desplazamiento, zoom y vista general para moverte entre ellos: el modelo de grupos de trabajo de driftwm en un plano 2D."
 weight = 110
 +++
 
 [driftwm](https://github.com/malbiruk/driftwm) coloca las ventanas en un lienzo
-infinito donde se agrupan en **grupos** implícitos — clústeres de trabajo
-relacionado por los que vagas desplazándote y haciendo zoom. atlaswm tiene
-[grupos](@/docs/concepts.es.md#grupos) de primera clase: clústeres tilados
-desconectados en un plano, además de una escalera de zoom y una vista general para
-viajar entre ellos.
+infinito donde se reúnen en **grupos** implícitos: clústeres de trabajo
+relacionado entre los que te mueves desplazando la vista y haciendo zoom. En
+atlaswm, los [grupos](@/docs/concepts.es.md#grupos) son un concepto propio:
+clústeres tilados separados dentro de un plano, con una escalera de zoom y una
+vista general para ir de uno a otro.
 
 ## Cómo se siente
 
-En lugar de cambiar de espacios de trabajo, **te mueves por el espacio**. Un
-clúster de terminales aquí, un clúster de navegador y notas allá, un clúster de
-chat hacia un lado — todo en el mismo lienzo. Te desplazas a uno, alejas el zoom
-para verlos todos, vuelves a acercarte a otro. El trabajo está *colocado*, no
-*paginado*. Cada clúster mantiene su propio foco, así que al volver aterrizas donde
-lo dejaste.
+En lugar de cambiar de espacio de trabajo, **te mueves por el espacio**. Hay un
+clúster de terminales aquí, otro de navegador y notas allá y otro de chat a un
+lado, todos en el mismo lienzo. Vas hasta uno, alejas el zoom para verlos todos y
+vuelves a acercarte a otro. El trabajo ocupa un *lugar* en el lienzo en vez de
+repartirse en *páginas*. Cada clúster conserva su propio foco, así que al volver
+lo encuentras como lo dejaste.
 
 ## Las primitivas de atlaswm que usa
 
-- **Grupos desconectados** — múltiples clústeres tilados en un plano
+- **Grupos separados**: varios clústeres tilados en un plano
   (`terminal-spawn:group`, `group-next` / `group-prev`).
-- **Desplazamiento en X y en Y** para vagar por el lienzo.
-- **La escalera de zoom** (`100% → 50% → plano ajustado`) para alejarte y ver todo
-  el conjunto.
-- **La vista general** para una rejilla a vista de pájaro (aquí, una rejilla de
-  planos si además usas varios).
-- **Etiquetas de grupo** para que un clúster pueda reunirse/invocarse como una
-  unidad.
+- **Desplazamiento en X y en Y** para recorrer el lienzo.
+- **La escalera de zoom** (`100% → 50% → plano ajustado`) para alejarte y ver
+  todo el conjunto.
+- **La vista general**, una rejilla a vista de pájaro (aquí, una rejilla de
+  planos, si además usas varios).
+- **Etiquetas de grupo**, para reunir o invocar un clúster como una unidad.
 
 ## Config
 
@@ -65,37 +64,30 @@ submaps {
 }
 ```
 
-`Mod+g n` inicia un clúster nuevo en la esquina superior izquierda de la vista;
-`Mod+g l` / `Mod+g h` ciclan entre los clústeres del plano. `Mod+z` te aleja
-repetidamente hasta el plano ajustado (todos los clústeres a la vez) y un paso más
-hasta la vista general; `Mod+o` salta directo a la vista general.
+`Mod+g n` inicia un clúster nuevo en la esquina superior izquierda de la vista, y
+`Mod+g l` / `Mod+g h` pasan de un clúster a otro del plano. Pulsando `Mod+z`
+varias veces llegas al plano ajustado (todos los clústeres a la vez), y un paso
+más abre la vista general; `Mod+o` va directamente a la vista general.
 
-> `Mod+o` es la vista general por defecto, el gesto propio de driftwm; el submodo
-> planes está en `Mod+p`.
+> `Mod+o` es el atajo por defecto de la vista general, el gesto característico de
+> driftwm; el submodo planes está en `Mod+p`.
 
-<figure class="viewport-frame" style="margin:1.5rem 0">
-  <figcaption class="viewport-frame__tab">GIF</figcaption>
-  <div class="viewport-frame__inner">
-    <div class="media-slot" role="img" aria-label="Clústeres estilo driftwm: desplazándote entre grupos desconectados en el plano, luego alejando el zoom hasta una vista general de plano ajustado con todos ellos.">
-      <span><b>GIF</b>clústeres estilo driftwm — desplazándote entre grupos, luego alejando el zoom hasta la vista general.</span>
-    </div>
-  </div>
-</figure>
+{{ clip(name="recipe-driftwm", alt="La vista pasa de un grupo de ventanas a otro, se aleja hasta mostrarlos todos y vuelve a acercarse.") }}
 
 ## Cuándo usarla
 
-- Piensas espacialmente: «lo del correo está *allá*, el código está *aquí*».
+- Piensas en el espacio: «lo del correo está *allá*, el código está *aquí*».
 - Quieres grupos de trabajo sin la rigidez de los espacios de trabajo numerados.
-- Te gusta el zoom-a-vista-general como navegación principal, al estilo de driftwm.
+- Te gusta navegar sobre todo alejando el zoom hasta la vista general, como en
+  driftwm.
 
 ## Combínala
 
-Etiqueta un clúster (`group-tag-toggle:work`) y podrás
+Si etiquetas un clúster (`group-tag-toggle:work`), puedes
 [reunirlo o invocarlo](@/docs/concepts.es.md#blocs-ocultos-gather-y-summon) desde
-cualquier sitio; mueve un clúster entero a un plano nuevo con `group-to-plane:<n>`
-cuando un lienzo se llene; deja [anclas](@/docs/concepts.es.md#anclas) en los
-clústeres que revisitas para saltar por nombre (esa es la
-[receta del centro espacial](@/docs/recipe-spatial-hub.es.md)). Mira también
+cualquier sitio. Cuando un lienzo se llene, mueve un clúster entero a un plano
+nuevo con `group-to-plane:<n>`. Deja [anclas](@/docs/concepts.es.md#anclas) en los
+clústeres a los que vuelves a menudo para saltar a ellos por nombre (es la
+[receta del centro espacial](@/docs/recipe-spatial-hub.es.md)). Consulta también
 [estilo niri](@/docs/recipe-niri-like.es.md) y
 [estilo i3/sway](@/docs/recipe-i3-sway-like.es.md).
-</content>

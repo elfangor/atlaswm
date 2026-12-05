@@ -4,9 +4,9 @@ description = "The default binds, how to rebind them, the resize / planes submap
 weight = 50
 +++
 
-Every bind is a line in the `binds` block: `"<key pattern>" "<action>"`. Every
-bind below is rebindable; nothing here is hard-wired except **Escape always
-exits a submap** (it can't be rebound into a trap).
+Each bind is a line in the `binds` block: `"<key pattern>" "<action>"`. Every
+bind below can be rebound. The only hard-wired behaviour is that **Escape
+always exits a submap** (it can't be rebound, so a submap can never trap you).
 
 ## The mod key
 
@@ -16,23 +16,25 @@ mod "auto"
 
 `Mod` is the modifier every bind references. `auto` (the default) resolves to
 **Alt when running nested** (the host compositor owns Super) and **Super on a
-real session** (the DRM backend) — so you don't need a different config for
-nested vs session. Override it explicitly with `mod "alt"` or `mod "super"`; an
+real session** (the DRM backend), so the same config works both nested and in
+a session. Override it explicitly with `mod "alt"` or `mod "super"`; an
 explicit value always wins. Throughout the docs, `Mod` means whatever this
 resolves to.
 
 Key patterns combine modifiers with `+`: `Mod`, `Shift`, `Ctrl`, `Alt`, `Super`,
 then the key (`Return`, `space`, `Tab`, `period`, a letter, …). Binds follow the
-**physical key that carries the symbol** (on any level of your layout) —
-`Mod+q` on azerty is the key that types `q`, and `Mod+1` is the `&`/`1` key,
+**physical key that carries the symbol** (on any level of your layout). On
+azerty, `Mod+q` is the key that types `q`, and `Mod+1` is the `&`/`1` key,
 unshifted. A single uppercase letter means Shift (`"Mod+L"` = `Mod+Shift+l`).
 
 ## Default binds
 
-Three layers: `Mod` navigates, `Mod+Shift` moves the thing, `Mod+Ctrl` moves
-the camera. Rarer structural verbs live in submaps; inside one, `F1` lists its keys at
-the bottom of the screen (press it again to hide them). `Mod+F1` shows every
-bind.
+The defaults come in three layers: `Mod` navigates, `Mod+Shift` moves the
+window, and `Mod+Ctrl` moves the viewport. Less common structural verbs live in
+submaps. Inside a submap, `F1` lists its keys at the bottom of the screen
+(press it again to hide them). `Mod+F1` shows every bind.
+
+{{ shot(name="cheatsheet", alt="The bind cheatsheet: every bind and its action, in columns over the desktop.", caption="`Mod+F1` lists every bind. Escape closes the list.") }}
 
 | Keys | Action |
 |---|---|
@@ -66,23 +68,22 @@ bind.
 
 ## Rebinding
 
-Drop the lines you want into your `binds` block. Same pattern as a default =
-override; new pattern = added. You don't re-list the rest.
+Put the lines you want in your `binds` block. A line with the same pattern as a
+default overrides it; a new pattern is added. You don't need to list the rest
+again.
 
 ```kdl
 binds {
     // override a default: make Mod+Return spawn your launcher instead
     "Mod+Return" "spawn:wofi --show drun"
-    // add new ones (these have no default — the action exists, the bind doesn't)
+    // add binds for actions that have none by default
     "Mod+Print" "spawn:grim -g \"$(slurp)\" ~/shot.png"
     "Mod+slash" "window-jump"
-    "Mod+1" "plane-switch:1"
-    "Mod+2" "plane-switch:2"
 }
 ```
 
-The action string is the same vocabulary `atlasctl action` accepts — anything
-bindable is invocable from a script too. Actions that take an argument use a
+Action strings use the same vocabulary as `atlasctl action`, so anything you
+can bind you can also run from a script. Actions that take an argument use a
 colon: `spawn:<cmd>`, `window-tag-toggle:<name>`, `plane-switch:<n>`,
 `column-width-set:<ratio>`, `mark-jump:<name>`. See
 [Configuration](@/docs/configuration.md) and the config reference for the full
@@ -90,23 +91,27 @@ list.
 
 ## Submaps
 
-A submap is a modal bind table (Hyprland submaps / i3 modes). A bind with the
-`"submap-enter:<name>"` action enters the mode; while it's active **its table replaces
-the normal binds** (typically bare keys — no chords), unbound keys are swallowed
-instead of reaching the focused app, and **Escape always exits**. The shortcut
-that *entered* a submap also exits it (toggle), on top of Escape.
+A submap is a modal bind table, like Hyprland submaps or i3 modes. A bind with
+the `"submap-enter:<name>"` action enters the mode. While it is active, **its
+table replaces the normal binds** (usually bare keys, without chords), unbound
+keys are swallowed instead of reaching the focused app, and **Escape always
+exits**. The shortcut that *entered* a submap also exits it (as a toggle), in
+addition to Escape.
 
-Try the default `pan` submap: `Mod+w`, then pan around with bare `h/j/k/l`,
-`Escape` to leave.
+To try the default `pan` submap, press `Mod+w`, pan around with bare `h/j/k/l`,
+and press `Escape` to leave.
 
-> No on-screen indicator ships in the compositor, but the `atlas-submap` waybar
-> module (see [Integration](@/docs/integration.md)) shows the active submap so
-> you never get stuck in one unaware.
+> In a submap, `F1` lists its keys on screen. For an indicator that stays
+> visible, the `atlas-submap` waybar module (see
+> [Integration](@/docs/integration.md)) shows the active submap in your bar.
 
 ### The resize submap (`Mod+r`)
 
-Resize verbs target **innermost-first**: they resize the closest thing around the
-focused window that flexes on that axis, falling outward when there isn't one.
+Resize verbs target **innermost-first**: they resize the nearest part of the
+layout around the focused window that can change size on that axis, and move
+outward when there isn't one.
+
+{{ shot(name="submap-help", alt="Inside the resize submap, F1 shows the submap's keys at the bottom of the screen.", caption="In a submap, `F1` lists its keys. This is the resize submap.") }}
 
 | Key (in the submap) | Action |
 |---|---|
@@ -116,9 +121,10 @@ focused window that flexes on that axis, falling outward when there isn't one.
 | `s` | cycle column-width presets |
 | `Escape` / `Return` | leave the submap |
 
-While the resize submap is active, the region a resize will affect is **outlined
-on screen** (the `resize-highlight` colour), so the innermost-first target is
-never a surprise. Steps come from `resize { step-px step-share }`.
+While the resize submap is active, the region a resize will affect is
+**outlined on screen** in the `resize-highlight` colour, so you can always see
+which target innermost-first has picked. Step sizes come from
+`resize { step-px step-share }`.
 
 ### The planes submap (`Mod+p`)
 
@@ -132,9 +138,9 @@ never a surprise. Steps come from `resize { step-px step-share }`.
 
 ### Your own submaps
 
-Declare a submap and an enter-bind for it. Add `oneshot=#true` to make it exit
-after its first action (handy for a "do one thing then get out of the way"
-mode); the default is sticky.
+Declare a submap and a bind that enters it. Add `oneshot=#true` to make the
+submap exit after its first action, which suits a mode for a single command.
+Without it, a submap stays active until you leave it.
 
 ```kdl
 binds {
@@ -155,4 +161,5 @@ submaps {
 
 Binds match the physical key that carries a symbol, so the defaults work on
 any layout: `Mod+1` is the `&`/`1` key on azerty, unshifted, and punctuation
-binds follow the key that types the character. Nothing to rebind.
+binds follow the key that types the character. You don't need to rebind
+anything.

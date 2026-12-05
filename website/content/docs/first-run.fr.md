@@ -1,17 +1,17 @@
 +++
 title = "Premier lancement"
-description = "Lancer, focus, déplacer, parcourir, zoomer — la poignée de touches qui rend le plan évident dès les premières minutes."
+description = "Lancer, cibler, déplacer, parcourir et zoomer : les quelques touches qui suffisent pour prendre en main le plan dès les premières minutes."
 weight = 30
 +++
 
-Vous y êtes. L'écran est vide — c'est le plan, une toile sans limites, et votre
-écran en est une vue. Voici la mémoire musculaire, dans l'ordre où vous la
-construirez. (`Mod` vaut **Alt** en imbriqué, **Super** sur une vraie session ;
-cette page écrit `Mod`.)
+Au départ, l'écran est vide : vous regardez le plan, une toile sans limites
+dont votre écran est une vue. Cette page présente les touches de base dans
+l'ordre où vous les apprendrez. (`Mod` vaut **Alt** en imbriqué et **Super** sur
+une vraie session ; cette page écrit `Mod`.)
 
-Si le vocabulaire ci-dessous — *plan*, *colonne*, *cellule* — ne vous est pas
-encore familier, lisez d'abord le [modèle mental](@/docs/mental-model.fr.md). Il est
-court, et il rend chaque touche évidente.
+Si les termes *plan*, *colonne* et *cellule* ne vous sont pas encore familiers,
+lisez d'abord le [modèle mental](@/docs/mental-model.fr.md). La page est courte
+et explique la logique de chaque touche.
 
 ## 1. Lancer une fenêtre
 
@@ -20,10 +20,10 @@ Mod+Return            nouveau terminal dans une nouvelle colonne
 Mod+Shift+Return      nouveau terminal empilé en dessous dans la même colonne
 ```
 
-Appuyez quelques fois sur `Mod+Return` — les terminaux se tuilent en colonnes, de
-gauche à droite. `Mod+Shift+Return` empile le suivant **en dessous** de la fenêtre
-focalisée dans la même colonne. C'est toute la primitive de tuilage : colonnes en
-travers, cellules vers le bas.
+Appuyez plusieurs fois sur `Mod+Return` : les terminaux se placent en colonnes,
+de gauche à droite. `Mod+Shift+Return` empile le suivant **en dessous** de la
+fenêtre focalisée, dans la même colonne. Tout le tuilage repose sur ce
+principe : les colonnes à l'horizontale, les cellules à la verticale.
 
 ## 2. Déplacer le focus
 
@@ -31,10 +31,10 @@ travers, cellules vers le bas.
 Mod+h / Mod+j / Mod+k / Mod+l     focus gauche / bas / haut / droite
 ```
 
-Directions vim. Le focus est une seule fenêtre ; celle focalisée porte une
-bordure vive. Déplacer le focus vers une fenêtre qui est hors du bord de votre
-écran **déplace la vue pour la ramener à l'écran** — vous ne perdez jamais la
-fenêtre focalisée derrière le bord de l'écran.
+Les directions sont celles de vim. Le focus porte sur une seule fenêtre,
+signalée par une bordure vive. Déplacer le focus vers une fenêtre située au-delà
+du bord de l'écran **déplace la vue pour la ramener à l'écran** : la fenêtre
+focalisée ne reste jamais cachée derrière le bord de l'écran.
 
 ## 3. Déplacer la fenêtre
 
@@ -42,10 +42,10 @@ fenêtre focalisée derrière le bord de l'écran.
 Mod+Shift+h/j/k/l     déplace la fenêtre focalisée gauche / bas / haut / droite
 ```
 
-Les mêmes touches, plus Shift, déplacent la *fenêtre* plutôt que le focus.
-Poussez une fenêtre au-delà du bord **haut ou bas** de la feuille et elle démarre
-une **nouvelle rangée** — c'est la seconde dimension. Les rangées s'empilent à la
-verticale, les colonnes courent à l'horizontale au sein d'une rangée.
+Avec Shift en plus, les mêmes touches déplacent la *fenêtre* au lieu du focus.
+Une fenêtre poussée au-delà du bord **haut ou bas** de la feuille démarre une
+**nouvelle rangée** : c'est la seconde dimension. Les rangées s'empilent à la
+verticale, et dans une rangée les colonnes se suivent à l'horizontale.
 
 ## 4. Déplacer la vue
 
@@ -53,11 +53,10 @@ verticale, les colonnes courent à l'horizontale au sein d'une rangée.
 Mod+Ctrl+h/j/k/l      déplace la vue gauche / bas / haut / droite
 ```
 
-Le focus vous suit automatiquement, mais vous pouvez aussi piloter la vue
-directement. Déplacez-vous dans l'une des quatre directions pour regarder une
-autre partie du plan sans bouger aucune fenêtre. (Il y a aussi un sous-mode `pan`
-sur `Mod+w` pour vous déplacer avec `h/j/k/l` seuls — appuyez sur `Escape` pour
-le quitter.)
+La vue suit le focus d'elle-même, mais vous pouvez aussi la piloter
+directement : déplacez-la dans l'une des quatre directions pour regarder une
+autre partie du plan sans bouger aucune fenêtre. (Le sous-mode `pan`, sur
+`Mod+w`, permet aussi de se déplacer avec `h/j/k/l` seuls ; `Escape` le quitte.)
 
 ## 5. Dézoomer pour tout voir
 
@@ -67,15 +66,15 @@ Mod+Shift+z           re-zoome
 Mod+scroll            parcourt la même échelle à la molette
 ```
 
-La vue ne fait pas que se déplacer — elle zoome, le long d'une échelle fixe :
+La vue zoome aussi, le long d'une échelle fixe :
 `100% → 50% → fit-plane → (aperçu)`. Le cran **fit-plane** montre toutes les
-fenêtres du plan à la fois, centrées — c'est l'aperçu par plan, et c'est un simple
-niveau de zoom, donc vous continuez à travailler en zoomé : cliquez pour
-focaliser, lancez, redimensionnez, glissez. Chaque cran garde le centre visible
-fixe, donc ce que vous regardiez reste en place.
+fenêtres du plan à la fois, centrées. C'est l'aperçu du plan, mais il s'agit
+d'un simple niveau de zoom : vous continuez à travailler dézoomé (cliquer pour
+focaliser, lancer, redimensionner, faire glisser). Chaque cran garde fixe le
+centre de l'écran, donc ce que vous regardiez reste en place.
 
-Un cran au-delà de fit-plane ouvre l'**aperçu global** — chaque plan du réservoir
-comme mini-toile en direct. Plus de détails dans
+Un cran au-delà de fit-plane ouvre l'**aperçu global**, qui montre chaque plan
+du réservoir comme une mini-toile en direct. Les détails se trouvent dans
 [Concepts](@/docs/concepts.fr.md#apercu).
 
 ## 6. Le reste de l'essentiel
@@ -90,17 +89,18 @@ Mod+q                 ferme la fenêtre focalisée
 Mod+Shift+e           quitte atlaswm
 ```
 
-Glissez une fenêtre flottante avec `Mod`+clic gauche ; redimensionnez une jointure
-de tuiles (ou le coin d'un flottant) avec `Mod`+clic droit.
+`Mod`+clic gauche fait glisser une fenêtre flottante ; `Mod`+clic droit
+redimensionne une jointure entre tuiles (ou une fenêtre flottante par son coin).
 
 ## Où aller ensuite
 
-- **[Raccourcis](@/docs/keybindings.fr.md)** — la table complète par défaut, comment
-  réassigner, et les sous-modes de redimensionnement / plans.
-- **[Configuration](@/docs/configuration.fr.md)** — la config KDL rechargée à chaud :
-  où elle vit et ce que fait chaque bloc.
-- **[Concepts](@/docs/concepts.fr.md)** — plans, étiquettes, ardoises, ancres,
-  marques, groupes : le modèle plus profond que vous composez en flux de travail.
-- **[Recettes de flux de travail](@/docs/recipe-niri-like.fr.md)** — des configs à
-  copier-coller qui façonnent atlaswm en une configuration façon niri, driftwm,
-  i3/sway ou spatiale.
+- **[Raccourcis](@/docs/keybindings.fr.md)** : la table complète des raccourcis
+  par défaut, leur réassignation, et les sous-modes de redimensionnement et de
+  plans.
+- **[Configuration](@/docs/configuration.fr.md)** : le fichier KDL rechargé à
+  chaud, son emplacement et le rôle de chaque bloc.
+- **[Concepts](@/docs/concepts.fr.md)** : plans, étiquettes, ardoises, ancres,
+  marques et groupes, les primitives à combiner en flux de travail.
+- **[Recettes de flux de travail](@/docs/recipe-niri-like.fr.md)** : des
+  configurations à copier-coller pour faire d'atlaswm un environnement façon
+  niri, driftwm, i3/sway ou spatial.

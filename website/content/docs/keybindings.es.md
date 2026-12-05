@@ -1,13 +1,13 @@
 +++
 title = "Atajos de teclado"
-description = "Los atajos por defecto, cómo reasignarlos, los submodos resize / planes, y cómo mod \"auto\" elige Alt o Super."
+description = "Los atajos por defecto, cómo reasignarlos, los submodos resize y planes, y cómo mod \"auto\" elige Alt o Super."
 weight = 50
 +++
 
-Cada atajo es una línea en el bloque `binds`: `"<key pattern>" "<action>"`. Cada
-atajo de abajo es reasignable; nada aquí está cableado de forma fija salvo que
-**Escape siempre sale de un submodo** (no se puede reasignar para caer en una
-trampa).
+Cada atajo es una línea del bloque `binds`: `"<key pattern>" "<action>"`. Todos
+los atajos de esta página se pueden reasignar. Lo único fijo es que **Escape
+siempre sale de un submodo**, y no se puede reasignar para que te quedes
+atrapado.
 
 ## La tecla mod
 
@@ -15,26 +15,28 @@ trampa).
 mod "auto"
 ```
 
-`Mod` es el modificador al que hace referencia cada atajo. `auto` (el valor por
-defecto) se resuelve como **Alt cuando se ejecuta anidado** (el compositor
-anfitrión se queda con Super) y **Super en una sesión real** (el backend DRM) —
-así no necesitas una configuración distinta para anidado y sesión. Sobrescríbelo
-explícitamente con `mod "alt"` o `mod "super"`; un valor explícito siempre gana.
-A lo largo de la documentación, `Mod` significa lo que esto resuelva.
+`Mod` es el modificador que usan todos los atajos. `auto` (el valor por defecto)
+equivale a **Alt en modo anidado**, porque el compositor anfitrión se queda con
+Super, y a **Super en una sesión real** (el backend DRM). Así no necesitas una
+configuración distinta para cada caso. Puedes fijarlo con `mod "alt"` o
+`mod "super"`; un valor explícito siempre tiene prioridad. En toda la
+documentación, `Mod` es la tecla que resulte de este ajuste.
 
-Los patrones de tecla combinan modificadores con `+`: `Mod`, `Shift`, `Ctrl`,
-`Alt`, `Super`, y luego la tecla (`Return`, `space`, `Tab`, `period`, una letra,
-…). Los atajos siguen la **tecla física que lleva el
-símbolo** (en cualquier nivel de tu distribución) — `Mod+q` en azerty es la
-tecla que escribe `q`, y `Mod+1` es la tecla `&`/`1`, sin Shift. Una sola letra
-mayúscula significa Shift (`"Mod+L"` = `Mod+Shift+l`).
+Los patrones de tecla unen con `+` los modificadores (`Mod`, `Shift`, `Ctrl`,
+`Alt`, `Super`) y la tecla (`Return`, `space`, `Tab`, `period`, una letra…). Los
+atajos siguen la **tecla física que lleva el símbolo**, en cualquier nivel de tu
+distribución: en azerty, `Mod+q` es la tecla que escribe `q`, y `Mod+1` es la
+tecla `&`/`1`, sin Shift. Una letra mayúscula sola implica Shift (`"Mod+L"`
+equivale a `Mod+Shift+l`).
 
 ## Atajos por defecto
 
-Tres capas: `Mod` navega, `Mod+Shift` mueve el objeto, `Mod+Ctrl` mueve la
-cámara. Los verbos estructurales menos frecuentes viven en submodos; dentro de uno,
-`F1` muestra sus teclas en la parte inferior de la pantalla (otra vez para
-ocultarlas). `Mod+F1` muestra todos los atajos.
+Los atajos se organizan en tres capas: `Mod` navega, `Mod+Shift` mueve el objeto
+y `Mod+Ctrl` mueve la cámara. Los verbos estructurales menos frecuentes están en
+submodos. Dentro de un submodo, `F1` muestra sus teclas en la parte inferior de la
+pantalla, y al pulsarla otra vez se ocultan. `Mod+F1` muestra todos los atajos.
+
+{{ shot(name="cheatsheet", alt="La chuleta: cada atajo y su acción, en columnas sobre el escritorio.", caption="`Mod+F1` lista todos los atajos. Escape cierra la lista.") }}
 
 | Teclas | Acción |
 |---|---|
@@ -52,8 +54,8 @@ ocultarlas). `Mod+F1` muestra todos los atajos.
 | `Mod+Ctrl+h/j/k/l` | desplazar la vista |
 | `Mod+Ctrl+plus` / `minus` / `0` | acercar / alejar / restablecer el zoom |
 | `Mod+Ctrl+f` | ajustar todo el plano a la pantalla (alterna) |
-| `Mod+z` / `Mod+Shift+z` | alejar / acercar a lo largo de la escala |
-| `Mod+scroll` | la misma escala con la rueda (abajo = alejar, arriba = acercar) |
+| `Mod+z` / `Mod+Shift+z` | alejar / acercar a lo largo de la escalera |
+| `Mod+scroll` | la misma escalera con la rueda (abajo = alejar, arriba = acercar) |
 | `Mod+s` / `Mod+Shift+s` | recorrer los anchos de columna predefinidos |
 | `Mod+t` | poner / quitar la columna en pestañas |
 | `Mod+space` | hacer flotante / volver a mosaico |
@@ -68,50 +70,51 @@ ocultarlas). `Mod+F1` muestra todos los atajos.
 
 ## Reasignar
 
-Mete las líneas que quieras en tu bloque `binds`. El mismo patrón que un valor
-por defecto = lo sobrescribe; un patrón nuevo = se añade. No vuelves a listar el
-resto.
+Añade a tu bloque `binds` las líneas que quieras. Un patrón igual al de un atajo
+por defecto lo sobrescribe, y un patrón nuevo se añade. No hace falta repetir los
+demás.
 
 ```kdl
 binds {
     // sobrescribe un valor por defecto: que Mod+Return lance tu lanzador
     "Mod+Return" "spawn:wofi --show drun"
-    // añade nuevos (estos no tienen valor por defecto — la acción existe, el atajo no)
+    // añade atajos para acciones que no tienen uno por defecto
     "Mod+Print" "spawn:grim -g \"$(slurp)\" ~/shot.png"
     "Mod+slash" "window-jump"
-    "Mod+1" "plane-switch:1"
-    "Mod+2" "plane-switch:2"
 }
 ```
 
-La cadena de acción es el mismo vocabulario que acepta `atlasctl action` —
-cualquier cosa asignable es también invocable desde un script. Las acciones que
-toman un argumento usan dos puntos: `spawn:<cmd>`, `window-tag-toggle:<name>`,
-`plane-switch:<n>`, `column-width-set:<ratio>`, `mark-jump:<name>`. Consulta
-[Configuración](@/docs/configuration.es.md) y la referencia de configuración para la
-lista completa.
+La cadena de acción usa el mismo vocabulario que `atlasctl action`, así que todo
+lo que se puede asignar a una tecla también se puede invocar desde un script. Las
+acciones con argumento lo separan con dos puntos: `spawn:<cmd>`,
+`window-tag-toggle:<name>`, `plane-switch:<n>`, `column-width-set:<ratio>`,
+`mark-jump:<name>`. La lista completa está en
+[Configuración](@/docs/configuration.es.md) y en la referencia de configuración.
 
 ## Submodos
 
-Un submodo es una tabla de atajos modal (submaps de Hyprland / modes de i3). Un
-atajo con la acción `"submap-enter:<name>"` entra en el modo; mientras está activo **su
-tabla reemplaza a los atajos normales** (normalmente teclas sueltas — sin
-combinaciones), las teclas sin asignar se absorben en lugar de llegar a la app
-enfocada, y **Escape siempre sale**. El atajo que *entró* en un submodo también
-lo sale (alternar), además de Escape.
+Un submodo es una tabla de atajos modal, como los submaps de Hyprland o los modes
+de i3. Un atajo con la acción `"submap-enter:<name>"` entra en el submodo.
+Mientras está activo, **su tabla reemplaza a los atajos normales** (suelen ser
+teclas sueltas, sin combinaciones), las teclas sin asignar no llegan a la app
+enfocada, y Escape siempre sale. Además de Escape, el atajo que *abrió* el
+submodo también lo cierra, como un interruptor.
 
-Prueba el submodo `pan` por defecto: `Mod+w`, luego panea con `h/j/k/l` sueltas,
-`Escape` para salir.
+Para probarlo, usa el submodo `pan` por defecto: pulsa `Mod+w`, desplaza la vista
+con `h/j/k/l` sin modificadores y sal con `Escape`.
 
-> El compositor no incluye ningún indicador en pantalla, pero el módulo de waybar
-> `atlas-submap` (consulta [Integración](@/docs/integration.es.md)) muestra el
-> submodo activo para que nunca te quedes atrapado en uno sin saberlo.
+> Dentro de un submodo, `F1` muestra sus teclas en pantalla. Para un indicador
+> siempre visible, el módulo de waybar `atlas-submap` (consulta
+> [Integración](@/docs/integration.es.md)) muestra el submodo activo en tu
+> barra.
 
 ### El submodo resize (`Mod+r`)
 
-Los verbos de redimensionado apuntan **de dentro hacia fuera**: redimensionan lo
-más cercano a la ventana enfocada que flexiona en ese eje, retrocediendo hacia
-fuera cuando no hay nada.
+Los verbos de redimensionado buscan su objetivo **de dentro hacia fuera**:
+redimensionan el elemento más cercano a la ventana enfocada que pueda ajustarse en
+ese eje, y si no hay ninguno, pasan al siguiente nivel hacia fuera.
+
+{{ shot(name="submap-help", alt="En el submodo resize, F1 muestra sus teclas en la parte inferior de la pantalla.", caption="En un submodo, `F1` lista sus teclas. Aquí, el submodo resize.") }}
 
 | Tecla (en el submodo) | Acción |
 |---|---|
@@ -121,9 +124,9 @@ fuera cuando no hay nada.
 | `s` | recorre los presets de ancho de columna |
 | `Escape` / `Return` | sale del submodo |
 
-Mientras el submodo resize está activo, la región que afectará el redimensionado
-queda **delineada en pantalla** (el color `resize-highlight`), de modo que el
-objetivo de-dentro-hacia-fuera nunca es una sorpresa. Los pasos provienen de
+Mientras el submodo resize está activo, la zona que va a cambiar de tamaño
+aparece **remarcada en pantalla** (con el color `resize-highlight`), así que
+siempre sabes qué objetivo se ha elegido. El tamaño de cada paso se define en
 `resize { step-px step-share }`.
 
 ### El submodo planes (`Mod+p`)
@@ -138,9 +141,9 @@ objetivo de-dentro-hacia-fuera nunca es una sorpresa. Los pasos provienen de
 
 ### Tus propios submodos
 
-Declara un submodo y un atajo para entrar en él. Añade `oneshot=#true` para que
-salga tras su primera acción (útil para un modo de "haz una cosa y quítate de en
-medio"); el valor por defecto es pegajoso (sticky).
+Declara un submodo y un atajo para entrar en él. Con `oneshot=#true`, el submodo
+se cierra tras su primera acción, algo útil para un modo de «haz una cosa y
+apártate». Por defecto el submodo es persistente (sticky).
 
 ```kdl
 binds {
@@ -159,7 +162,7 @@ submaps {
 
 ## Una nota sobre azerty
 
-Los atajos coinciden con la tecla física que lleva un símbolo, así que los
-valores por defecto funcionan en cualquier distribución: `Mod+1` es la tecla
-`&`/`1` en azerty, sin Shift, y los atajos de puntuación siguen a la tecla que
-escribe el carácter. Nada que reasignar.
+Los atajos se asocian a la tecla física que lleva un símbolo, así que los atajos
+por defecto funcionan con cualquier distribución: en azerty, `Mod+1` es la tecla
+`&`/`1`, sin Shift, y los atajos de puntuación siguen a la tecla que escribe el
+carácter. No hay nada que reasignar.

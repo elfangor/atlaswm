@@ -1,40 +1,40 @@
 +++
 title = "Recette : façon niri"
-description = "Une rangée, défilement des colonnes en X — atlaswm comme niri, en 2D. Le ruban défilant horizontal, avec la seconde dimension prête quand vous la voulez."
+description = "Une seule rangée, des colonnes qui défilent en X : atlaswm utilisé comme niri, sur un plan 2D. Le ruban défilant horizontal, avec la seconde dimension disponible au besoin."
 weight = 100
 +++
 
-[niri](https://github.com/niri-wm/niri) a libéré le tuileur d'une grille fixe
-d'espaces de travail : les fenêtres vivent dans un **ruban horizontal** sans fin
-de colonnes, et vous défilez le long de celui-ci. atlaswm, c'est ça — et plus
-encore, car le ruban n'est qu'une rangée d'un plan 2D. Utilisez le plan comme le
-ruban de niri et vous retrouvez la sensation niri ; l'axe vertical est là dès que
-vous le voulez.
+[niri](https://github.com/niri-wm/niri) a affranchi le tuileur de la grille
+fixe d'espaces de travail : les fenêtres se placent sur un **ruban horizontal**
+de colonnes sans fin, que vous faites défiler. Dans atlaswm, ce ruban n'est
+qu'une rangée d'un plan 2D. Utilisez le plan comme le ruban de niri pour
+retrouver la même sensation ; l'axe vertical reste disponible dès que vous en
+avez besoin.
 
 ## La sensation
 
-Vous lancez des fenêtres dans des colonnes qui s'avancent vers la droite. Le
-focus gauche/droite déplace la vue pour garder la colonne focalisée visible ; il
-n'y a jamais de « bord d'écran » où la disposition s'arrête. Le nouveau travail
-ne fait qu'étendre le ruban. Quand une colonne se remplit, vous y empilez des
-fenêtres (l'axe vertical), mais le mouvement par défaut est horizontal : une
-longue suite défilante de colonnes.
+Les fenêtres s'ouvrent dans des colonnes qui s'ajoutent vers la droite.
+Déplacer le focus à gauche ou à droite fait suivre la vue pour garder la colonne
+focalisée visible, et aucun « bord d'écran » n'arrête la disposition. Chaque
+nouvelle fenêtre allonge le ruban. Quand une colonne se remplit, vous y empilez
+des fenêtres (l'axe vertical), mais le mouvement principal reste horizontal :
+une longue suite de colonnes qui défile.
 
 ## Les primitives atlaswm utilisées
 
-- **Un plan**, utilisé comme une seule rangée — colonnes en travers, déplacement
-  le long de X.
-- **Un focus qui déplace la vue** — déplacer le focus vers une colonne hors écran
-  s'y déplace (intégré ; aucune config nécessaire).
+- **Un plan**, utilisé comme une seule rangée : les colonnes côte à côte, le
+  déplacement le long de X.
+- **Un focus qui déplace la vue** : déplacer le focus vers une colonne hors
+  écran y amène la vue (comportement intégré, sans configuration).
 - **Le déplacement en X** pour défiler librement sans bouger le focus.
-- **Les préréglages de largeur de colonne** (`column-width-cycle`) pour la sensation
-  « définir la largeur de colonne » de niri.
+- **Les préréglages de largeur de colonne** (`column-width-cycle`) pour
+  retrouver le « réglage de la largeur de colonne » de niri.
 
 ## Config
 
-Copiez-collez dans `~/.config/atlaswm/config.kdl`. Ceci conserve tous les défauts
-et ne fait que renforcer le flux horizontal avec des raccourcis explicites et
-ergonomiques :
+À copier dans `~/.config/atlaswm/config.kdl`. Cette configuration garde toutes
+les valeurs par défaut et renforce seulement le flux horizontal avec des
+raccourcis explicites et pratiques :
 
 ```kdl
 mod "super"
@@ -65,35 +65,29 @@ binds {
     // Cale une colonne sur une fraction de l'écran.
     "Mod+u" "column-width-set:1/3"
     "Mod+i" "column-width-set:2/3"
-    "Mod+p" "column-width-set:1"
+    "Mod+Shift+f" "column-width-set:1"
 }
 ```
 
-<figure class="viewport-frame" style="margin:1.5rem 0">
-  <figcaption class="viewport-frame__tab">GIF</figcaption>
-  <div class="viewport-frame__inner">
-    <div class="media-slot" role="img" aria-label="Défilement horizontal façon niri : lancement de colonnes vers la droite et défilement de la vue suivant le focus le long d'une seule rangée du plan.">
-      <span><b>GIF</b>Défilement horizontal façon niri — lancement de colonnes et défilement suivant le focus le long d'une rangée.</span>
-    </div>
-  </div>
-</figure>
+{{ clip(name="recipe-niri", alt="Le focus avance vers la droite le long d'une rangée de colonnes, une colonne change de largeur, puis une fenêtre part à gauche.") }}
 
 ## Quand l'utiliser
 
-- Vous pensez déjà en termes de ruban défilant de niri et vous le voulez sur
-  Wayland avec un cœur Smithay.
-- Vous préférez *un long espace de travail* à de nombreux petits — étendre vers
-  la droite plutôt que de changer.
-- Vous voulez l'option de la seconde dimension (pousser une fenêtre au-delà du
-  bord haut/bas pour démarrer une rangée) sans vous y engager.
+- Vous raisonnez déjà avec le ruban défilant de niri et vous le voulez sur
+  Wayland, avec un cœur Smithay.
+- Vous préférez *un long espace de travail* à plusieurs petits : vous l'étendez
+  vers la droite au lieu de changer d'espace.
+- Vous voulez pouvoir utiliser la seconde dimension (pousser une fenêtre
+  au-delà du bord haut ou bas pour démarrer une rangée) sans y être obligé.
 
 ## Mélangez-les
 
-Restez unidimensionnel, ou allez plus loin : empilez les fenêtres à la verticale
-quand une colonne se remplit, ajoutez quelques [plans](@/docs/concepts.fr.md#plans)
-comme rares espaces de travail « contexte différent », ou dézoomez (`Mod+z`) vers
-un aperçu fit-plane de tout le ruban. Voyez les autres recettes —
-[façon driftwm](@/docs/recipe-driftwm-like.fr.md),
+Vous pouvez rester sur une seule dimension ou aller plus loin : empiler les
+fenêtres à la verticale quand une colonne se remplit, ajouter quelques
+[plans](@/docs/concepts.fr.md#plans) comme espaces de travail occasionnels pour
+un « contexte différent », ou dézoomer (`Mod+z`) jusqu'à un aperçu fit-plane de
+tout le ruban. Voir aussi les autres recettes
+([façon driftwm](@/docs/recipe-driftwm-like.fr.md),
 [façon i3/sway](@/docs/recipe-i3-sway-like.fr.md),
-[moyeu spatial](@/docs/recipe-spatial-hub.fr.md) — ou
+[moyeu spatial](@/docs/recipe-spatial-hub.fr.md)), ou
 [construisez la vôtre](@/docs/concepts.fr.md).

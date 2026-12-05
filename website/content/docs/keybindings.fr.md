@@ -5,9 +5,9 @@ weight = 50
 +++
 
 Chaque raccourci est une ligne du bloc `binds` : `"<motif de touche>" "<action>"`.
-Tous les raccourcis ci-dessous sont réassignables ; rien ici n'est figé sauf que
-**Escape quitte toujours un sous-mode** (impossible de le réassigner pour en faire
-un piège).
+Tous les raccourcis ci-dessous sont réassignables. Une seule règle est figée :
+**Escape quitte toujours un sous-mode**, et ne peut pas être réassigné pour vous
+y enfermer.
 
 ## La touche mod
 
@@ -15,27 +15,29 @@ un piège).
 mod "auto"
 ```
 
-`Mod` est le modificateur que chaque raccourci référence. `auto` (la valeur par
-défaut) se résout en **Alt en exécution imbriquée** (le compositor hôte possède
-Super) et en **Super sur une vraie session** (le backend DRM) — vous n'avez donc
-pas besoin d'une configuration différente selon que vous êtes imbriqué ou en
-session. Redéfinissez-le explicitement avec `mod "alt"` ou `mod "super"` ; une
-valeur explicite l'emporte toujours. Dans toute la documentation, `Mod` désigne ce
-en quoi il se résout.
+`Mod` est le modificateur qu'utilisent tous les raccourcis. `auto` (la valeur
+par défaut) vaut **Alt en exécution imbriquée**, puisque le compositeur hôte se
+réserve Super, et **Super sur une vraie session** (le backend DRM). La même
+configuration sert donc en imbriqué comme en session. Pour imposer une valeur,
+écrivez `mod "alt"` ou `mod "super"` ; une valeur explicite l'emporte toujours.
+Dans toute la documentation, `Mod` désigne la touche ainsi choisie.
 
 Les motifs de touche combinent des modificateurs avec `+` : `Mod`, `Shift`,
 `Ctrl`, `Alt`, `Super`, puis la touche (`Return`, `space`, `Tab`, `period`, une
 lettre, …). Les raccourcis suivent la **touche physique qui porte le
-symbole** (à n'importe quel niveau de votre disposition) — `Mod+q` sur azerty
+symbole**, à n'importe quel niveau de votre disposition : en azerty, `Mod+q`
 est la touche qui tape `q`, et `Mod+1` est la touche `&`/`1`, sans Shift. Une
-seule lettre majuscule signifie Shift (`"Mod+L"` = `Mod+Shift+l`).
+lettre majuscule seule implique Shift (`"Mod+L"` = `Mod+Shift+l`).
 
 ## Raccourcis par défaut
 
-Trois couches : `Mod` navigue, `Mod+Shift` déplace l'objet, `Mod+Ctrl` déplace
-la caméra. Les verbes structurels plus rares sont dans des sous-modes ; dans l'un d'eux,
-`F1` affiche ses touches en bas de l'écran (une seconde fois pour les masquer).
-`Mod+F1` affiche tous les raccourcis.
+Les raccourcis forment trois couches : `Mod` navigue, `Mod+Shift` déplace
+l'objet, `Mod+Ctrl` déplace la caméra. Les verbes structurels moins fréquents
+sont rangés dans des sous-modes. Dans un sous-mode, `F1` affiche ses touches en
+bas de l'écran, et un second appui les masque. `Mod+F1` affiche tous les
+raccourcis.
+
+{{ shot(name="cheatsheet", alt="L'aide-mémoire : chaque raccourci et son action, en colonnes par-dessus le bureau.", caption="`Mod+F1` liste tous les raccourcis. Échap ferme la liste.") }}
 
 | Touches | Action |
 |---|---|
@@ -69,50 +71,54 @@ la caméra. Les verbes structurels plus rares sont dans des sous-modes ; dans l'
 
 ## Réassignation
 
-Déposez les lignes que vous voulez dans votre bloc `binds`. Même motif qu'un
-raccourci par défaut = remplacement ; nouveau motif = ajout. Vous ne ré-énumérez
-pas le reste.
+Ajoutez les lignes voulues dans votre bloc `binds`. Un motif identique à celui
+d'un raccourci par défaut le remplace ; un nouveau motif s'ajoute. Les autres
+raccourcis restent en place sans que vous ayez à les recopier.
 
 ```kdl
 binds {
     // remplacer un raccourci par défaut : faire que Mod+Return lance votre lanceur
     "Mod+Return" "spawn:wofi --show drun"
-    // en ajouter de nouveaux (sans valeur par défaut — l'action existe, pas le raccourci)
+    // ajouter des raccourcis pour des actions qui n'en ont pas par défaut
     "Mod+Print" "spawn:grim -g \"$(slurp)\" ~/shot.png"
     "Mod+slash" "window-jump"
-    "Mod+1" "plane-switch:1"
-    "Mod+2" "plane-switch:2"
 }
 ```
 
-La chaîne d'action est le même vocabulaire qu'accepte `atlasctl action` — tout ce
-qui est assignable à un raccourci est aussi invocable depuis un script. Les actions
-qui prennent un argument utilisent un deux-points : `spawn:<cmd>`,
-`window-tag-toggle:<name>`, `plane-switch:<n>`, `column-width-set:<ratio>`, `mark-jump:<name>`.
-Voir [Configuration](@/docs/configuration.fr.md) et la référence de configuration pour
-la liste complète.
+Les chaînes d'action sont celles qu'accepte `atlasctl action` : tout ce qui
+s'assigne à un raccourci peut aussi s'invoquer depuis un script. Les actions qui
+prennent un argument l'introduisent par un deux-points : `spawn:<cmd>`,
+`window-tag-toggle:<name>`, `plane-switch:<n>`, `column-width-set:<ratio>`,
+`mark-jump:<name>`. La liste complète se trouve dans
+[Configuration](@/docs/configuration.fr.md) et dans la référence de
+configuration.
 
 ## Sous-modes
 
-Un sous-mode est une table de raccourcis modale (sous-modes Hyprland / modes i3).
-Un raccourci avec l'action `"submap-enter:<name>"` entre dans le mode ; tant qu'il est
-actif **sa table remplace les raccourcis normaux** (typiquement des touches simples
-— pas d'accords), les touches non assignées sont absorbées au lieu d'atteindre
+Un sous-mode est une table de raccourcis modale, l'équivalent des sous-modes de
+Hyprland ou des modes d'i3. Un raccourci dont l'action est
+`"submap-enter:<name>"` y fait entrer. Tant que le sous-mode est actif, **sa
+table remplace les raccourcis normaux** (en général des touches simples, sans
+accords), les touches non assignées sont absorbées au lieu d'atteindre
 l'application ciblée, et **Escape quitte toujours**. Le raccourci qui a *fait
-entrer* dans un sous-mode le quitte aussi (bascule), en plus d'Escape.
+entrer* dans le sous-mode permet aussi d'en sortir, comme une bascule.
 
-Essayez le sous-mode `pan` par défaut : `Mod+w`, puis déplacez-vous avec les
-touches simples `h/j/k/l`, `Escape` pour quitter.
+Pour essayer, utilisez le sous-mode `pan` fourni par défaut : `Mod+w`, puis
+`h/j/k/l` seuls pour vous déplacer, et `Escape` pour quitter.
 
-> Aucun indicateur à l'écran n'est fourni par le compositor, mais le module waybar
-> `atlas-submap` (voir [Intégration](@/docs/integration.fr.md)) affiche le sous-mode
-> actif pour que vous ne restiez jamais coincé dans l'un d'eux sans le savoir.
+> Dans un sous-mode, `F1` affiche ses touches à l'écran. Pour un indicateur
+> toujours visible, le module waybar `atlas-submap` (voir
+> [Intégration](@/docs/integration.fr.md)) affiche le sous-mode actif dans
+> votre barre.
 
 ### Le sous-mode resize (`Mod+r`)
 
-Les verbes de redimensionnement ciblent **du plus interne vers l'extérieur** : ils
-redimensionnent l'élément le plus proche autour de la fenêtre ciblée qui peut
-fléchir sur cet axe, en s'élargissant vers l'extérieur quand il n'y en a aucun.
+Les verbes de redimensionnement ciblent **du plus interne vers l'extérieur** :
+ils redimensionnent l'élément le plus proche de la fenêtre ciblée qui peut
+changer de taille sur cet axe, et remontent vers l'extérieur quand il n'y en a
+aucun.
+
+{{ shot(name="submap-help", alt="Dans le sous-mode resize, F1 affiche ses touches en bas de l'écran.", caption="Dans un sous-mode, `F1` liste ses touches. Ici, le sous-mode resize.") }}
 
 | Touche (dans le sous-mode) | Action |
 |---|---|
@@ -122,10 +128,10 @@ fléchir sur cet axe, en s'élargissant vers l'extérieur quand il n'y en a aucu
 | `s` | faire défiler les préréglages de largeur de colonne |
 | `Escape` / `Return` | quitter le sous-mode |
 
-Tant que le sous-mode resize est actif, la région qu'un redimensionnement
-affectera est **surlignée à l'écran** (la couleur `resize-highlight`), pour que la
-cible « du plus interne vers l'extérieur » ne soit jamais une surprise. Les pas
-proviennent de `resize { step-px step-share }`.
+Tant que le sous-mode resize est actif, la région que le redimensionnement va
+modifier est **surlignée à l'écran** (couleur `resize-highlight`) : vous voyez à
+l'avance quelle cible la règle « du plus interne vers l'extérieur » a choisie.
+Les pas sont définis par `resize { step-px step-share }`.
 
 ### Le sous-mode planes (`Mod+p`)
 
@@ -139,9 +145,9 @@ proviennent de `resize { step-px step-share }`.
 
 ### Vos propres sous-modes
 
-Déclarez un sous-mode et un raccourci d'entrée pour lui. Ajoutez `oneshot=#true`
-pour qu'il quitte après sa première action (pratique pour un mode « faire une chose
-puis dégager ») ; par défaut, un sous-mode est persistant.
+Déclarez le sous-mode, puis un raccourci pour y entrer. Avec `oneshot=#true`, le
+sous-mode se ferme après sa première action, ce qui convient à un mode « une
+action, puis sortie » ; par défaut, un sous-mode reste actif.
 
 ```kdl
 binds {
@@ -161,6 +167,6 @@ submaps {
 ## Une note sur azerty
 
 Les raccourcis correspondent à la touche physique qui porte un symbole, donc
-les valeurs par défaut fonctionnent sur toute disposition : `Mod+1` est la
-touche `&`/`1` en azerty, sans Shift, et les raccourcis de ponctuation suivent
-la touche qui tape le caractère. Rien à réassigner.
+les valeurs par défaut fonctionnent avec toutes les dispositions : `Mod+1` est
+la touche `&`/`1` en azerty, sans Shift, et les raccourcis de ponctuation
+suivent la touche qui tape le caractère. Vous n'avez rien à réassigner.

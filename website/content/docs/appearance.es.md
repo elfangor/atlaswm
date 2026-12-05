@@ -4,8 +4,8 @@ description = "Espacios, bordes y colores, la barra de pestañas, el fondo de pa
 weight = 66
 +++
 
-atlaswm no dibuja barras de título: una ventana es su contenido más un borde. El
-aspecto sale de un puñado de ajustes del bloque `appearance`, de `gaps` y del
+atlaswm no dibuja barras de título: una ventana es su contenido y un borde. El
+aspecto depende de unos pocos ajustes del bloque `appearance`, de `gaps` y del
 bloque `animations`.
 
 ## Espacios y bordes
@@ -22,16 +22,17 @@ appearance {
 }
 ```
 
-- `gaps` es el espacio entre ventanas tiladas, en píxeles. El valor por defecto,
-  0, las tila borde con borde; con espacios, el borde queda dentro del espacio.
+- `gaps` es el espacio entre ventanas tiladas, en píxeles. Con el valor por
+  defecto, 0, las ventanas quedan pegadas; con espacios, el borde se dibuja
+  dentro del espacio.
 - `border-width 0` desactiva los bordes.
-- La ventana enfocada recibe `border-focus`. Una ventana flotante sin foco
-  recibe `border-float`, y cualquier otra ventana sin foco `border-unfocused`.
+- La ventana enfocada lleva `border-focus`. Una ventana flotante sin foco lleva
+  `border-float`, y cualquier otra ventana sin foco, `border-unfocused`.
 - `border-urgent` marca una ventana que pide tu atención, por ejemplo haciendo
   sonar la campana, hasta que la enfocas. `window-focus-urgent` salta a la más
   antigua. Consulta [Apps y juegos](@/docs/apps-and-games.es.md#foco-y-atencion).
 
-Los colores se escriben `"#rrggbb"`.
+Los colores se escriben en formato `"#rrggbb"`.
 
 ## Pestañas, resaltados e insignias
 
@@ -49,19 +50,19 @@ appearance {
 
 - `tab-active` y `tab-inactive` colorean la barra de pestañas de una columna con
   pestañas.
-- En el submodo resize (`Mod+r`), la parte del diseño que cambiará un
-  redimensionado queda delineada en `resize-highlight`. Pon
-  `resize-highlight-width 0` para ocultarla.
+- En el submodo resize (`Mod+r`), la parte de la disposición que va a cambiar de
+  tamaño se remarca con el color `resize-highlight`. Con
+  `resize-highlight-width 0` el remarcado no se muestra.
 - Las letras que `window-jump` y las ventanas recientes (`Mod+Tab`) muestran
-  sobre las ventanas usan `label-size`, `label-fg` y `label-bg`. `font` toma la
-  ruta de un archivo TTF u OTF (vacío significa la fuente incluida), y
+  sobre las ventanas usan `label-size`, `label-fg` y `label-bg`. `font` acepta la
+  ruta de un archivo TTF u OTF (si está vacío, se usa la fuente incluida), y
   `label-keys` es el alfabeto del que se toman las letras, en orden.
 
 ## Fondo de pantalla
 
-atlaswm no dibuja un fondo de pantalla por sí mismo. Arranca una herramienta de
-fondo de pantalla con la sesión, y se verá detrás de tus ventanas y detrás de
-los planos en la vista general:
+atlaswm no dibuja ningún fondo de pantalla. Lanza una herramienta de fondos al
+iniciar la sesión, y el fondo se verá detrás de tus ventanas y detrás de los
+planos en la vista general:
 
 ```kdl
 spawn-at-startup "swaybg" "-i" "/path/to/wallpaper.png"
@@ -80,19 +81,20 @@ animations {
 }
 ```
 
-Esto se desliza con suavidad en lugar de saltar:
+Con las animaciones activadas, estos cambios son suaves en lugar de bruscos:
 
-- desplazar la vista y hacer zoom, incluido cuando sigue al foco;
-- las ventanas que se mueven a un sitio nuevo y cambian de tamaño;
-- una ventana nueva al aparecer, con un breve fundido y escalado.
+- desplazar la vista y hacer zoom, también cuando la vista sigue al foco;
+- las ventanas que se mueven a otro sitio o cambian de tamaño;
+- la aparición de una ventana nueva, con un breve fundido y escalado.
 
-`curve` es `"linear"`, `"ease-out-cubic"` (arranque rápido, parada suave, el
-valor por defecto) o `"ease-in-out-cubic"`. `enable #false`, o `duration-ms 0`,
-lo hace todo instantáneo. Cerrar ventanas todavía no tiene animación.
+`curve` admite `"linear"`, `"ease-out-cubic"` (arranque rápido y parada suave; es
+el valor por defecto) o `"ease-in-out-cubic"`. Con `enable #false` o
+`duration-ms 0`, todo es instantáneo. El cierre de ventanas todavía no tiene
+animación.
 
 ## Cursor
 
-El tema del cursor viene de las variables de entorno habituales
+El tema del cursor se toma de las variables de entorno habituales
 `XCURSOR_THEME` y `XCURSOR_SIZE`. Si el cursor parece una simple flecha de X,
 consulta
 [Solución de problemas](@/docs/troubleshooting.es.md#el-cursor-parece-una-simple-flecha-de-x).

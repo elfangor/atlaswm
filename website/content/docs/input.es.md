@@ -4,10 +4,10 @@ description = "Distribución de teclado y atajos, ajustes de ratón y touchpad, 
 weight = 64
 +++
 
-Todo lo de esta página vive en el bloque `input`, en el bloque `gestures` o en
-tus atajos. Los ajustes de puntero y touchpad se aplican a la sesión real;
-cuando atlaswm se ejecuta anidado, el compositor anfitrión gestiona esos
-dispositivos.
+Todo lo que describe esta página se configura en el bloque `input`, en el bloque
+`gestures` o en tus atajos. Los ajustes de puntero y touchpad se aplican a la
+sesión real; cuando atlaswm se ejecuta anidado, esos dispositivos los gestiona el
+compositor anfitrión.
 
 ## Teclado
 
@@ -22,19 +22,19 @@ input {
 ```
 
 - `xkb-layout`, `xkb-variant` y `xkb-options` aceptan los nombres XKB
-  habituales. Si se dejan vacíos, recurren a las variables de entorno
+  habituales. Si se dejan vacíos, se usan las variables de entorno
   `XKB_DEFAULT_*`. Un nombre que no existe se notifica como error de
   configuración, y se mantiene la última distribución válida.
-- `repeat-delay` es cuánto tiempo hay que mantener pulsada una tecla antes de
-  que se repita, en milisegundos; `repeat-rate` es cuántas repeticiones por
+- `repeat-delay` es el tiempo, en milisegundos, que hay que mantener pulsada una
+  tecla antes de que se repita; `repeat-rate` es el número de repeticiones por
   segundo.
-- Las luces de Bloq Mayús, Bloq Num y Bloq Despl siguen su estado.
+- Los indicadores de Bloq Mayús, Bloq Num y Bloq Despl reflejan su estado.
 
-**Los atajos coinciden con la tecla física.** `Mod+1` es la tecla con el 1, en
-cualquier distribución. En azerty escribe `&`, y aun así escribes `Mod+1`. Las
-letras funcionan igual: `Mod+q` es la tecla que escribe `q` en tu distribución.
-Bloq Mayús y Bloq Num nunca cambian con qué coincide un atajo. Consulta
-[Atajos de teclado](@/docs/keybindings.es.md).
+**Los atajos se asocian a la tecla física.** `Mod+1` es la tecla con el 1 en
+cualquier distribución. En azerty esa tecla escribe `&`, pero el atajo se sigue
+escribiendo `Mod+1`. Con las letras ocurre lo mismo: `Mod+q` es la tecla que
+escribe `q` en tu distribución. Bloq Mayús y Bloq Num nunca cambian a qué tecla
+corresponde un atajo. Consulta [Atajos de teclado](@/docs/keybindings.es.md).
 
 ## Ratón y touchpad
 
@@ -59,14 +59,14 @@ input {
 
 - `accel-speed` va de -1.0 (lo más lento) a 1.0 (lo más rápido); 0.0 es el
   valor por defecto del dispositivo.
-- `accel-profile` es `"adaptive"` (los movimientos más rápidos llegan más
-  lejos, el valor por defecto) o `"flat"` (sin curva de aceleración, lo que
-  prefieren muchos jugadores).
+- `accel-profile` es `"adaptive"` (los movimientos rápidos llegan más lejos; es
+  el valor por defecto) o `"flat"` (sin curva de aceleración, como prefieren
+  muchos jugadores).
 - `tap` activa o desactiva tocar para hacer clic.
 - `natural-scroll` hace que el contenido siga a tus dedos, como en un teléfono.
 - `dwt` desactiva el touchpad mientras escribes.
 - `click-method` es `"clickfinger"` (uno, dos o tres dedos hacen clic izquierdo,
-  derecho o central) o `"button-areas"` (las esquinas inferiores son los
+  derecho o central) o `"button-areas"` (las esquinas inferiores hacen de
   botones).
 
 Los ajustes que omitas conservan el valor por defecto del propio dispositivo.
@@ -79,8 +79,8 @@ Los ajustes que omitas conservan el valor por defecto del propio dispositivo.
   la esquina más cercana al puntero.
 - `Mod` + arrastrar con el botón derecho sobre una ventana tilada mueve los
   bordes más cercanos al puntero.
-- `Mod` + rueda del ratón hace zoom por la escalera de zoom: hacia abajo aleja,
-  hacia arriba acerca.
+- `Mod` + rueda del ratón recorre la escalera de zoom: hacia abajo aleja y hacia
+  arriba acerca.
 
 ## Gestos del touchpad
 
@@ -92,32 +92,31 @@ gestures {
 }
 ```
 
-- Deslizar con `pan-fingers` dedos desplaza el plano; el contenido sigue a tus
-  dedos.
-- Deslizar con `switch-fingers` dedos a izquierda o derecha cambia de plano;
-  hacia arriba o hacia abajo abre o cierra la vista general.
+- Deslizar `pan-fingers` dedos desplaza el plano; el contenido sigue a tus dedos.
+- Deslizar `switch-fingers` dedos a izquierda o derecha cambia de plano; hacia
+  arriba o hacia abajo, abre o cierra la vista general.
 - Pellizcar con `zoom-fingers` dedos hace zoom alrededor del puntero.
 - `Mod` + desplazamiento con dos dedos también hace zoom.
 
-Pon un número de dedos a 0 para desactivar ese gesto. El desplazamiento y el
-pellizco con dos dedos siempre van a la app bajo el puntero.
+Para desactivar un gesto, pon su número de dedos a 0. El desplazamiento y el
+pellizco con dos dedos siempre van a la app que está bajo el puntero.
 
 ## Tabletas de dibujo
 
 Las tabletas gráficas funcionan en las apps que las admiten (Krita, GIMP,
-Xournal++), con presión e inclinación. El lápiz cubre el monitor activo, y el
-puntero lo sigue. No hay nada que configurar.
+Xournal++), con presión e inclinación. El área del lápiz corresponde al monitor
+activo, y el puntero sigue al lápiz. No hay nada que configurar.
 
 ## Pantallas táctiles
 
-Un toque actúa como un puntero sobre la ventana bajo tu dedo, en el monitor
-activo. Los gestos táctiles como pellizcar para hacer zoom todavía no se
-admiten.
+Un toque actúa como un puntero sobre la ventana que está bajo tu dedo, en el
+monitor activo. Todavía no se admiten gestos táctiles como pellizcar para hacer
+zoom.
 
 ## Apps que se adueñan del teclado
 
 Las máquinas virtuales, los escritorios remotos y algunos juegos pueden pedir
-recibir todas las teclas, incluidas las que atlaswm asigna. Mientras una ventana
-así tiene el foco, los atajos de atlaswm le llegan a ella. Solo los cambios de
-terminal virtual (`Ctrl+Alt+F1`…`F6`) siguen actuando. Haz clic en otra ventana
-para recuperar tus atajos.
+recibir todas las teclas, incluidas las que atlaswm tiene asignadas. Mientras una
+de esas ventanas tiene el foco, los atajos de atlaswm le llegan a ella. Solo los
+cambios de terminal virtual (`Ctrl+Alt+F1`…`F6`) siguen funcionando. Haz clic en
+otra ventana para recuperar tus atajos.

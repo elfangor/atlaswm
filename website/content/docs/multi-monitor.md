@@ -55,7 +55,7 @@ and keeps the preferred one. A mode change applies as soon as you save.
 when a new frame is ready instead of on a fixed clock:
 
 - `vrr="on-demand"` only while a fullscreen window is on that monitor: games
-  and video get it, the desktop doesn't. A good default.
+  and video get it, the desktop doesn't. This is a good default.
 - `vrr="always"` whenever the monitor is on.
 - `vrr="off"` is the default.
 

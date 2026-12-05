@@ -1,29 +1,29 @@
 +++
 title = "Documentación"
-description = "Todo lo necesario para instalar, configurar y moldear atlaswm a tu flujo de trabajo."
+description = "Cómo instalar y configurar atlaswm y adaptarlo a tu flujo de trabajo."
 template = "docs/section.html"
 page_template = "docs/page.html"
 sort_by = "weight"
 weight = 0
 +++
 
-Bienvenido a la documentación de atlaswm. atlaswm es un compositor Wayland
-construido en torno a un **plano 2D infinito**: las ventanas se colocan en
-cualquier lugar de un lienzo sin límites, y tu monitor es una vista que desplazas
-sobre él, en X y en Y.
+atlaswm es un compositor Wayland construido en torno a un **plano 2D infinito**:
+las ventanas se colocan en cualquier lugar de un lienzo sin límites, y tu monitor
+es una vista que desplazas sobre él, en X y en Y.
 
-Esta es la **caja de herramientas**. Las páginas aquí recorren el modelo mental,
-la instalación y ejecución de atlaswm, y las primitivas — planos, etiquetas,
-blocs ocultos, grupos, anclas, zoom/vista general, atajos, submodos y reglas de
-ventanas — que combinas para construir el flujo que quieras.
+Estas páginas explican el modelo mental, cómo instalar y ejecutar atlaswm, y las
+primitivas que combinas para construir el flujo de trabajo que quieras: planos,
+etiquetas, blocs ocultos, grupos, anclas, zoom y vista general, atajos, submodos y
+reglas de ventana.
 
-¿Nuevo por aquí? Lee el [modelo mental](@/docs/mental-model.es.md) (el vocabulario
-que hace que todo resulte obvio), luego [instálalo](@/docs/installation.es.md) y
-prueba la [primera ejecución](@/docs/first-run.es.md). Cuando estés listo para
-moldearlo, las [recetas de flujo de trabajo](@/docs/recipe-niri-like.es.md) son
-configs listas para copiar y pegar para montajes estilo niri, driftwm, i3/sway o
-espaciales.
+Si empiezas, lee el [modelo mental](@/docs/mental-model.es.md), que presenta el
+vocabulario con el que se entiende todo lo demás. Después,
+[instálalo](@/docs/installation.es.md) y sigue la
+[primera ejecución](@/docs/first-run.es.md). Para adaptarlo a tu manera de
+trabajar, las [recetas de flujo de trabajo](@/docs/recipe-niri-like.es.md) traen
+configuraciones listas para copiar y pegar al estilo de niri, driftwm o i3/sway, o
+con una organización espacial.
 
-Para un recorrido por todo lo que hace atlaswm, empieza por el
-[resumen de funciones](@/docs/features.es.md). Lo que cambió en cada versión está
-en el [registro de cambios](@/docs/changelog.es.md).
+El [resumen de funciones](@/docs/features.es.md) recorre todo lo que hace atlaswm,
+y el [registro de cambios](@/docs/changelog.es.md) recoge lo que cambió en cada
+versión.

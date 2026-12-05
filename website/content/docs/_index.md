@@ -1,27 +1,26 @@
 +++
 title = "Documentation"
-description = "Everything you need to install, configure and shape atlaswm into your workflow."
+description = "How to install and configure atlaswm, and how to shape it to your workflow."
 template = "docs/section.html"
 page_template = "docs/page.html"
 sort_by = "weight"
 weight = 0
 +++
 
-Welcome to the atlaswm documentation. atlaswm is a Wayland compositor built around
-an **infinite 2D plane**: windows are placed anywhere on an unbounded canvas, and
+This is the documentation for atlaswm, a Wayland compositor built around an
+**infinite 2D plane**: windows are placed anywhere on an unbounded canvas, and
 your monitor is a viewport you pan across it in both X and Y.
 
-This is the **toolbox**. The pages here walk through the mental model, installing
-and running atlaswm, and the primitives — planes, tags, scratchpads, groups,
-anchors, zoom/overview, binds, submaps and window rules — that you compose into the
-workflow you want.
+The pages here cover the mental model, installing and running atlaswm, and the
+primitives you combine into the workflow you want: planes, tags, scratchpads,
+groups, anchors, zoom and the overview, binds, submaps and window rules.
 
-New here? Read the [mental model](@/docs/mental-model.md) (the vocabulary that
-makes everything obvious), then [install it](@/docs/installation.md) and try the
-[first run](@/docs/first-run.md). When you're ready to shape it, the
-[workflow recipes](@/docs/recipe-niri-like.md) are copy-paste configs for niri-,
-driftwm-, i3/sway-like and spatial setups.
+If you are new to atlaswm, read the [mental model](@/docs/mental-model.md)
+first: it defines the terms the rest of the documentation uses. Then
+[install it](@/docs/installation.md) and follow the
+[first run](@/docs/first-run.md). When you want to shape it, the
+[workflow recipes](@/docs/recipe-niri-like.md) are configs you can copy for
+niri-like, driftwm-like, i3/sway-like and spatial setups.
 
-For a tour of everything atlaswm does, start with the
-[feature overview](@/docs/features.md). What changed in each release is in the
-[changelog](@/docs/changelog.md).
+The [feature overview](@/docs/features.md) is a tour of everything atlaswm
+does. The [changelog](@/docs/changelog.md) lists what changed in each release.

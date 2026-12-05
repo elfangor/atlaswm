@@ -134,4 +134,3 @@ fuzzel), XWayland, compartir pantalla — todo configurable, todo recargado en v
 
 Siguiente: la [primera ejecución](@/docs/first-run.es.md), luego
 [configuración](@/docs/configuration.es.md).
-</content>

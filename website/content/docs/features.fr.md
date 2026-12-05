@@ -61,7 +61,7 @@ la page qui donne les détails.
 
 ## Plusieurs moniteurs
 
-Chaque moniteur affiche son propre plan. Placez-les par nom de connecteur,
+Chaque moniteur a sa propre vue et peut afficher n'importe quel plan. Placez-les par nom de connecteur,
 faites-les pivoter, choisissez un mode d'affichage comme 144 Hz, et activez la
 fréquence de rafraîchissement variable. Des touches déplacent le focus ou une
 fenêtre vers un autre moniteur. Débrancher un moniteur ne dérange jamais
@@ -71,9 +71,9 @@ l'autre, et le rebrancher restaure sa vue. Voir
 ## Périphériques d'entrée
 
 Les raccourcis correspondent à la touche physique, donc ceux par défaut
-fonctionnent avec n'importe quelle disposition de clavier. Souris et pavés
-tactiles acceptent l'accélération, le clic par tapotement, le défilement naturel
-et plus encore. Les gestes du pavé tactile déplacent la vue, zooment, changent de
+fonctionnent avec n'importe quelle disposition de clavier. Les réglages des
+souris et des pavés tactiles couvrent l'accélération, le clic par tapotement et
+le défilement naturel, entre autres. Les gestes du pavé tactile déplacent la vue, zooment, changent de
 plan et ouvrent l'aperçu. Les tablettes graphiques transmettent la pression et
 l'inclinaison. Voir [Périphériques d'entrée](@/docs/input.fr.md).
 
@@ -117,8 +117,8 @@ qu'attendent les services de bureau. Voir
 
 ## Protocoles pris en charge
 
-Pour les barres, les lanceurs et les autres outils, voici les protocoles Wayland
-qu'implémente atlaswm :
+atlaswm implémente les protocoles Wayland suivants, utiles aux barres, aux
+lanceurs et aux autres outils :
 
 - **Fenêtres :** xdg-shell, xdg-decoration (les bordures sont dessinées par
   atlaswm), xdg-activation, wlr-layer-shell, XWayland.

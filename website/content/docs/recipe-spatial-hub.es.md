@@ -1,38 +1,39 @@
 +++
 title = "Receta: centro espacial y satélites"
-description = "Un centro con satélites repartidos por un gran plano; salta entre ellos por ancla nombrada o marca de ventana. El flujo que solo un plano infinito hace posible."
+description = "Un centro con satélites repartidos por un plano grande, entre los que saltas por el nombre de un ancla o con una marca de ventana. Un flujo que solo es posible con un plano infinito."
 weight = 130
 +++
 
-Esta es la que una tira no puede hacer. Coloca un **centro** de ventanas en medio
-de un plano, reparte conjuntos de trabajo **satélite** a su alrededor — correo a la
-derecha, una pila de referencia debajo, chat en una esquina — y viaja entre ellos
-por **nombre**, no paginando. Las [anclas](@/docs/concepts.es.md#anclas) son
-marcadores de vista; las [marcas](@/docs/concepts.es.md#marcas) marcan ventanas.
-Juntas convierten el lienzo en un mapa que navegas espacialmente.
+Esta receta no es posible con una tira. Colocas un **centro** de ventanas en
+medio de un plano, repartes a su alrededor conjuntos de trabajo satélite (el
+correo a la derecha, una pila de referencia debajo, el chat en una esquina) y vas
+de uno a otro por su nombre, sin pasar páginas. Las
+[anclas](@/docs/concepts.es.md#anclas) señalan posiciones de la vista, y las
+[marcas](@/docs/concepts.es.md#marcas) señalan ventanas. Juntas convierten el
+lienzo en un mapa en el que te orientas por la posición de cada cosa.
 
 ## Cómo se siente
 
-No cambias de espacios de trabajo; *vas a algún sitio*. `Mod+a` lleva la vista de
-vuelta al centro. `Mod+e` vuela al satélite de correo. Una marca de ventana salta
-directo a una terminal concreta esté donde esté. El plano tiene una geografía
-estable — las mismas cosas están siempre en el mismo lugar — así que la navegación
-se vuelve memoria muscular apuntada a *lugares*, como las habitaciones de una casa,
-en vez de pestañas indexadas.
+En vez de cambiar de espacio de trabajo, *vas a un sitio*. `Mod+a` devuelve la
+vista al centro y `Mod+i` la lleva al satélite del correo. Una marca de ventana
+salta directamente a una terminal concreta, esté donde esté. El plano tiene una
+geografía estable, con cada cosa siempre en el mismo lugar, así que la memoria
+muscular se asocia a *lugares*, como las habitaciones de una casa, y no a
+pestañas numeradas.
 
 ## Las primitivas de atlaswm que usa
 
-- **Anclas** — posiciones de vista con nombre, sembradas desde la config y a las
-  que saltas por atajo (`anchor-set` / `anchor-jump`).
-- **Marcas** — marcadores estilo vim sobre ventanas; minúscula = por plano,
-  MAYÚSCULA = global entre planos.
-- **Un plano grande** (opcionalmente unos pocos) como la geografía estable.
-- **Desplazamiento y zoom** para moverte entre ellos y otear la disposición.
+- **Anclas**: posiciones de vista con nombre, definidas en la configuración, a
+  las que saltas con un atajo (`anchor-set` / `anchor-jump`).
+- **Marcas**: marcadores al estilo de vim sobre ventanas. En minúscula son por
+  plano; en MAYÚSCULA, globales a todos los planos.
+- **Un plano grande** (o unos pocos) como geografía estable.
+- **Desplazamiento y zoom** para moverte entre ellos y ver la disposición de un
+  vistazo.
 
 ## Config
 
-Siembra el centro y sus satélites como anclas en el plano 1, luego asigna los
-saltos:
+Define el centro y sus satélites como anclas del plano 1 y asigna los saltos:
 
 ```kdl
 mod "super"
@@ -47,71 +48,48 @@ anchors {
 binds {
     // Vuela a un lugar por nombre.
     "Mod+a" "anchor-jump:hub"
-    "Mod+e" "anchor-jump:mail"
+    "Mod+i" "anchor-jump:mail"
     "Mod+x" "anchor-jump:ref"
     "Mod+c" "anchor-jump:chat"
 
-    // Deja una nueva ancla en la vista actual, o borra una.
+    // Mueve el ancla del centro a la vista actual.
     "Mod+Shift+a" "anchor-set:hub"
-
-    // Marcas de ventana: un submodo mark para marcar, un submodo jump para saltar.
-    "Mod+m" "submap-enter:mark"
-    "Mod+apostrophe" "submap-enter:jump"
 
     // Aleja el zoom para otear el mapa entero, acércalo para aterrizar.
     "Mod+z" "view-zoom:out"
     "Mod+Shift+z" "view-zoom:in"
 }
-
-submaps {
-    mark oneshot=#true {
-        "h" "mark-set:h"
-        "m" "mark-set:m"
-        "Escape" "submap-exit"
-    }
-    jump oneshot=#true {
-        "h" "mark-jump:h"
-        "m" "mark-jump:m"
-        "Escape" "submap-exit"
-    }
-}
 ```
 
-`Mod+a`/`Mod+e`/`Mod+x`/`Mod+c` recentran la vista sobre cada ancla (las anclas
-guardan una coordenada de plano, así que el salto es independiente del zoom).
-`Mod+m h` marca la ventana enfocada como `h`; `Mod+' h` salta de vuelta a ella más
-tarde. Usa un nombre de marca en MAYÚSCULA (`mark-set:H`) si quieres que el salto
-siga a esa ventana incluso entre planos.
+`Mod+a`/`Mod+i`/`Mod+x`/`Mod+c` centran la vista en cada ancla. Las anclas
+guardan una coordenada del plano, así que el salto no depende del zoom.
+Las marcas de ventana usan los atajos por defecto: `Mod+m h` marca la ventana
+enfocada como `h`, y más tarde `Mod+Shift+m h` vuelve a ella. Con `Shift+h` en
+lugar de `h`, la marca es global (`H`) y el salto sigue a la ventana aunque
+cambie de plano.
 
-> **Todavía no:** no existe «esta app siempre *se abre* en el ancla Y»
-> (spawn-at-anchor está aplazado). Lo más cercano hoy es una
-> [regla de ventana](@/docs/concepts.es.md#reglas-de-ventana) que envía una app a un plano
-> fijo más un atajo `anchor-jump` para llegar a ella.
+> **Todavía no:** no se puede indicar que una app *se abra* siempre en el ancla Y
+> (spawn-at-anchor está aplazado). Por ahora, lo más parecido es una
+> [regla de ventana](@/docs/concepts.es.md#reglas-de-ventana) que envíe la app a
+> un plano fijo, junto con un atajo `anchor-jump` para llegar a ella.
 
-<figure class="viewport-frame" style="margin:1.5rem 0">
-  <figcaption class="viewport-frame__tab">GIF</figcaption>
-  <div class="viewport-frame__inner">
-    <div class="media-slot" role="img" aria-label="Centro espacial y satélites: un centro en el plano con conjuntos de trabajo satélite a su alrededor, saltando entre ellos por ancla nombrada y alejando el zoom para otear el mapa entero.">
-      <span><b>GIF</b>centro espacial y satélites — saltando entre un centro y sus satélites por ancla.</span>
-    </div>
-  </div>
-</figure>
+{{ clip(name="recipe-spatial", alt="La vista salta entre tres zonas con ancla, se aleja para mostrarlas todas y vuelve al centro.") }}
 
 ## Cuándo usarla
 
 - Tienes un conjunto fijo de contextos a los que vuelves constantemente y los
   quieres en *lugares* fijos.
-- Piensas en geografía, no en listas — «el correo está a la derecha del centro».
-- Quieres el único flujo que una tira desplazable 1D fundamentalmente no puede
-  ofrecer.
+- Piensas en términos de geografía y no de listas: «el correo está a la derecha
+  del centro».
+- Quieres justo el flujo que una tira desplazable 1D no puede ofrecer.
 
 ## Combínala
 
-Empareja las anclas con [grupos](@/docs/concepts.es.md#grupos) para que cada satélite
-sea un clúster reubicable; [etiqueta](@/docs/concepts.es.md#etiquetas) los satélites y
-reúne/invoca un conjunto de trabajo en el centro bajo demanda; reparte los
-satélites por unos pocos [planos](@/docs/concepts.es.md#planos) si un lienzo no basta.
-Mira también [estilo niri](@/docs/recipe-niri-like.es.md),
+Combina las anclas con [grupos](@/docs/concepts.es.md#grupos) para que cada
+satélite sea su propio clúster de ventanas. Pon una
+[etiqueta](@/docs/concepts.es.md#etiquetas) a los satélites para reunir o invocar
+un conjunto de trabajo en el centro cuando lo necesites. Si un lienzo no basta,
+reparte los satélites entre unos pocos [planos](@/docs/concepts.es.md#planos).
+Consulta también [estilo niri](@/docs/recipe-niri-like.es.md),
 [estilo driftwm](@/docs/recipe-driftwm-like.es.md) y
 [estilo i3/sway](@/docs/recipe-i3-sway-like.es.md).
-</content>

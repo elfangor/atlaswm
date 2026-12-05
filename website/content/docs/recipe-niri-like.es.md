@@ -1,39 +1,39 @@
 +++
 title = "Receta: estilo niri"
-description = "Una fila, desplazamiento de columnas en X — atlaswm como niri, en 2D. La tira desplazable horizontal, con la segunda dimensión lista cuando la quieras."
+description = "Una sola fila de columnas que se desplaza en X: atlaswm al estilo de niri, pero en 2D. La tira horizontal desplazable, con la segunda dimensión disponible cuando la necesites."
 weight = 100
 +++
 
-[niri](https://github.com/niri-wm/niri) liberó al tilador de una rejilla fija de
-espacios de trabajo: las ventanas viven en una **tira horizontal** sin fin de
-columnas, y te desplazas a lo largo de ella. atlaswm es eso — y algo más, porque
-la tira es una fila de un plano 2D. Usa el plano como la tira de niri y obtienes
-la sensación de niri; el eje vertical está ahí en cuanto lo quieras.
+[niri](https://github.com/niri-wm/niri) sacó el tilado de la rejilla fija de
+espacios de trabajo: las ventanas están en una **tira horizontal** de columnas
+sin fin, y te desplazas a lo largo de ella. atlaswm hace lo mismo, y además la
+tira es una fila dentro de un plano 2D. Si usas el plano como la tira de niri, el
+manejo es el de niri, y el eje vertical sigue ahí para cuando lo necesites.
 
 ## Cómo se siente
 
-Lanzas ventanas a columnas que avanzan hacia la derecha. Enfocar a izquierda o
-derecha desplaza la vista para mantener la columna enfocada visible; nunca hay un
-«borde de pantalla» donde la disposición se detenga. El trabajo nuevo simplemente
-extiende la tira. Cuando una columna se llena, apilas ventanas en ella (el eje
-vertical), pero el movimiento por defecto es horizontal: una larga secuencia
-desplazable de columnas.
+Las ventanas que lanzas se abren en columnas que avanzan hacia la derecha. Al
+mover el foco a izquierda o derecha, la vista se desplaza para que la columna
+enfocada siga visible; no hay ningún «borde de pantalla» en el que la disposición
+se detenga. Cada trabajo nuevo alarga la tira. Cuando una columna se llena,
+apilas ventanas en ella (el eje vertical), pero el movimiento habitual es
+horizontal, a lo largo de una larga secuencia de columnas.
 
 ## Las primitivas de atlaswm que usa
 
-- **Un plano**, usado como una sola fila — columnas a lo ancho, desplazamiento en
+- **Un plano** usado como una sola fila: columnas a lo ancho y desplazamiento en
   X.
-- **Foco que desplaza la vista** — mover el foco a una columna fuera de pantalla
-  hace que la vista se desplace hacia ella (integrado; sin configuración).
+- **El foco desplaza la vista**: al mover el foco a una columna fuera de
+  pantalla, la vista se desplaza hasta ella. Viene integrado y no requiere
+  configuración.
 - **Desplazamiento en X** para moverte libremente sin mover el foco.
-- **Presets de ancho de columna** (`column-width-cycle`) para la sensación de «fijar el
-  ancho de columna» de niri.
+- **Presets de ancho de columna** (`column-width-cycle`) para fijar el ancho de
+  columna como en niri.
 
 ## Config
 
-Copia y pega en `~/.config/atlaswm/config.kdl`. Esto mantiene todos los valores
-por defecto y solo refuerza el flujo horizontal con atajos explícitos y
-ergonómicos:
+Copia esto en `~/.config/atlaswm/config.kdl`. Conserva todos los valores por
+defecto y solo refuerza el flujo horizontal con atajos explícitos y cómodos:
 
 ```kdl
 mod "super"
@@ -64,36 +64,28 @@ binds {
     // Ajusta una columna a una fracción de la pantalla.
     "Mod+u" "column-width-set:1/3"
     "Mod+i" "column-width-set:2/3"
-    "Mod+p" "column-width-set:1"
+    "Mod+Shift+f" "column-width-set:1"
 }
 ```
 
-<figure class="viewport-frame" style="margin:1.5rem 0">
-  <figcaption class="viewport-frame__tab">GIF</figcaption>
-  <div class="viewport-frame__inner">
-    <div class="media-slot" role="img" aria-label="Desplazamiento horizontal estilo niri: lanzando columnas hacia la derecha y desplazando la vista por foco a lo largo de una sola fila del plano.">
-      <span><b>GIF</b>desplazamiento horizontal estilo niri — lanzando columnas y desplazando por foco a lo largo de una fila.</span>
-    </div>
-  </div>
-</figure>
+{{ clip(name="recipe-niri", alt="El foco avanza a la derecha por una fila de columnas, una columna cambia de ancho y una ventana se mueve a la izquierda.") }}
 
 ## Cuándo usarla
 
-- Ya piensas en la tira desplazable de niri y la quieres en Wayland con un núcleo
-  Smithay.
-- Prefieres *un espacio de trabajo largo* en lugar de muchos pequeños — extiende a
-  la derecha en vez de cambiar.
-- Quieres la opción de la segunda dimensión (empuja una ventana más allá del borde
-  superior o inferior para iniciar una fila) sin comprometerte con ella.
+- Ya te organizas con la tira desplazable de niri y la quieres en un compositor
+  Wayland basado en Smithay.
+- Prefieres *un espacio de trabajo largo* a muchos pequeños: amplías hacia la
+  derecha en lugar de cambiar de espacio.
+- Quieres tener a mano la segunda dimensión (empujar una ventana más allá del
+  borde superior o inferior crea una fila) sin tener que usarla.
 
 ## Combínala
 
-Quédate en una dimensión, o ve a por más: apila ventanas en vertical cuando una
-columna se llene, añade unos pocos [planos](@/docs/concepts.es.md#planos) como ese
-raro espacio de trabajo de «contexto distinto», o aleja el zoom (`Mod+z`) hasta
-una vista general de plano ajustado de toda la tira. Mira las otras recetas —
-[estilo driftwm](@/docs/recipe-driftwm-like.es.md),
+Puedes quedarte en una dimensión o ir más allá: apilar ventanas en vertical
+cuando una columna se llene, añadir algunos [planos](@/docs/concepts.es.md#planos)
+para el espacio de trabajo ocasional de «otro contexto», o alejar el zoom
+(`Mod+z`) hasta ver toda la tira con el plano ajustado. Consulta también las
+otras recetas ([estilo driftwm](@/docs/recipe-driftwm-like.es.md),
 [estilo i3/sway](@/docs/recipe-i3-sway-like.es.md),
-[centro espacial y satélites](@/docs/recipe-spatial-hub.es.md) — o
+[centro espacial y satélites](@/docs/recipe-spatial-hub.es.md)) o
 [construye la tuya](@/docs/concepts.es.md).
-</content>

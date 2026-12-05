@@ -1,6 +1,6 @@
 +++
 title = "Apps y juegos"
-description = "Apps y juegos X11 a través de XWayland, el bloqueo del puntero para mover la cámara con el ratón, los diálogos, qué app recibe el foco cuando otra lo pide, compartir pantalla y el portapapeles."
+description = "Apps y juegos X11 con XWayland, el bloqueo del puntero para mover la cámara con el ratón, los diálogos, qué app recibe el foco cuando otra lo pide, compartir pantalla y el portapapeles."
 weight = 67
 +++
 
@@ -12,22 +12,21 @@ reciben `DISPLAY`, así que `echo $DISPLAY` en una terminal imprime algo como
 `:1`.
 
 Las ventanas X11 se tilan como cualquier otra. Una ventana tilada no puede
-moverse ni redimensionarse por sí misma, porque el diseño decide su tamaño;
-hazla flotante (`Mod+space`, o una regla `float #true`) cuando una app lo
-necesite. Consulta
-[Solución de problemas](@/docs/troubleshooting.es.md#problemas-con-apps-de-xwayland)
-si una app X11 se porta mal.
+moverse ni redimensionarse por sí misma, porque su tamaño lo decide la
+disposición. Si una app lo necesita, hazla flotante (`Mod+space` o una regla
+`float #true`). Si una app X11 da problemas, consulta
+[Solución de problemas](@/docs/troubleshooting.es.md#problemas-con-apps-de-xwayland).
 
 ## Juegos
 
-- **Pantalla completa.** `Mod+f` la alterna. Con `vrr="on-demand"` en el
-  monitor, la frecuencia de actualización variable se activa mientras un juego
-  está a pantalla completa (consulta
+- **Pantalla completa.** `Mod+f` la activa y la desactiva. Con `vrr="on-demand"`
+  en el monitor, la frecuencia de actualización variable se activa mientras un
+  juego está a pantalla completa (consulta
   [Varios monitores](@/docs/multi-monitor.es.md#modo-de-pantalla-y-frecuencia-de-actualizacion)).
 - **Cámara con el ratón.** Los juegos pueden bloquear el puntero y leer el
-  movimiento relativo, como esperan. El bloqueo se libera cuando el foco pasa a
-  otra ventana. Para liberar el puntero de un juego que no lo suelta, asigna
-  `pointer-unlock`:
+  movimiento relativo, que es lo que esperan. El bloqueo se libera cuando el foco
+  pasa a otra ventana. Para recuperar el puntero de un juego que no lo suelta,
+  asigna `pointer-unlock`:
 
   ```kdl
   binds {
@@ -36,17 +35,17 @@ si una app X11 se porta mal.
   ```
 
 - **Pantalla activa.** Un juego o un reproductor de vídeo que inhibe la
-  inactividad impide que salte el autobloqueo.
+  inactividad impide que salte el bloqueo automático.
 - **Entrada del ratón sin procesar.** `accel-profile "flat"` desactiva la
   aceleración del puntero; consulta
   [Dispositivos de entrada](@/docs/input.es.md#raton-y-touchpad).
-- **Aún no:** tearing (presentación inmediata) para una latencia menor.
+- **Aún no:** tearing (presentación inmediata) para reducir la latencia.
 
 ## Diálogos y ventanas pequeñas
 
-Los diálogos, los selectores de archivos, las pantallas de presentación y las
-ventanas de tamaño fijo flotan, centrados, al tamaño que piden, en lugar de
-reorganizar tus ventanas tiladas. Para mantener uno tilado, añade una regla con
+Los diálogos, los selectores de archivos, las pantallas de inicio y las ventanas
+de tamaño fijo flotan centrados y con el tamaño que piden, en lugar de reorganizar
+tus ventanas tiladas. Para mantener uno tilado, añade una regla con
 `float #false`:
 
 ```kdl
@@ -62,13 +61,13 @@ rules {
 
 Las apps piden el foco en dos situaciones, y atlaswm las distingue:
 
-- **Traspaso.** Haces clic en un enlace en Discord, y el navegador debería pasar
-  al frente. Cuando la petición viene de la app que estabas usando, en los diez
-  segundos siguientes a tu clic, atlaswm enfoca la ventana de destino, y cambia
-  de plano o de monitor si hace falta.
+- **Traspaso.** Haces clic en un enlace en Discord y el navegador debería pasar
+  al frente. Si la petición llega de la app que estabas usando en los diez
+  segundos siguientes a tu clic, atlaswm enfoca la ventana de destino y, si hace
+  falta, cambia de plano o de monitor.
 - **Todo lo demás.** Una app en segundo plano que pide el foco, o que hace sonar
-  la campana, no se lo queda. Su ventana recibe el color `border-urgent` hasta
-  que la visitas.
+  la campana, no lo obtiene. Su ventana recibe el color `border-urgent` hasta que
+  la visitas.
 
 `window-focus-urgent` salta a la ventana que lleva más tiempo esperando
 atención, en cualquier plano o monitor:
@@ -86,15 +85,15 @@ Consulta [Integración](@/docs/integration.es.md).
 ## Compartir pantalla y capturas
 
 Los navegadores, OBS y las apps de videollamada pueden compartir un monitor
-completo, a través de xdg-desktop-portal-wlr. Cuando lo piden, un selector te
-deja elegir el monitor. Compartir una sola ventana todavía no se admite: para
-compartir una app, ponla a pantalla completa y comparte su monitor. La
-configuración y las soluciones están en
+completo mediante xdg-desktop-portal-wlr. Cuando lo piden, un selector te permite
+elegir el monitor. Todavía no se puede compartir una sola ventana: para compartir
+una app, ponla a pantalla completa y comparte su monitor. La configuración y las
+soluciones están en
 [Solución de problemas](@/docs/troubleshooting.es.md#compartir-pantalla).
 
-Las herramientas de captura y grabación que usan wlr-screencopy funcionan
-directamente, como `grim`, `grim -g "$(slurp)"` para una región y `wf-recorder`.
-Asigna una con `spawn:`:
+Las herramientas de captura y grabación que usan wlr-screencopy funcionan sin
+configuración: por ejemplo `grim`, `grim -g "$(slurp)"` para una región y
+`wf-recorder`. Para asignar una a una tecla, usa `spawn:`:
 
 ```kdl
 binds {
