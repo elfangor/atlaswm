@@ -2,7 +2,15 @@
 title = "Installation"
 description = "Lancez atlaswm imbriqué dans une fenêtre pour l'essayer, puis installez-le comme session de connexion : avec le flake sur NixOS, ou compilé avec cargo sur Debian et les autres distributions."
 weight = 20
+
+[extra]
+family = "start"
 +++
+
+Gardez votre session actuelle disponible pendant que vous essayez atlaswm :
+lancez-le d'abord en imbriqué, testez une fois la session de connexion depuis
+une console texte, et gardez votre session précédente sur l'écran de connexion.
+[Revenir à votre session précédente](#going-back) explique comment y revenir.
 
 atlaswm se lance de deux façons. **Imbriqué**, il s'ouvre dans une fenêtre sous
 votre compositeur actuel : c'est le moyen le plus rapide de l'essayer, et la
@@ -56,9 +64,11 @@ parmi foot, alacritty, kitty et weston-terminal.
 ## Test rapide de session TTY
 
 Avant de l'installer comme session de connexion, vérifiez que le backend DRM
-fonctionne sur votre matériel. `scripts/test-drm.sh` (il demande Nix) arrête
-votre gestionnaire de connexion, lance atlaswm sur le GPU, puis relance le
-gestionnaire de connexion quand atlaswm se termine :
+fonctionne sur votre matériel. Enregistrez d'abord votre travail :
+`scripts/test-drm.sh` (sur NixOS, depuis un clone du dépôt, avec sudo) arrête votre gestionnaire de
+connexion, ce qui ferme la session de bureau qu'il a lancée, lance atlaswm sur
+le GPU, puis relance le gestionnaire de connexion quand atlaswm se termine. Son
+journal va dans `/tmp/atlas-drm.log` :
 
 ```sh
 scripts/test-drm.sh          # 120 s ; passez un nombre pour plus, p. ex. 300
@@ -66,11 +76,14 @@ scripts/test-drm.sh          # 120 s ; passez un nombre pour plus, p. ex. 300
 
 Lancez-le depuis un **VT séparé** (`Ctrl+Alt+F3`), pas depuis votre bureau.
 Sortez avec `Mod+Shift+e`, `Ctrl+C` ou un changement de VT. Le script arrête
-aussi atlaswm à la fin du délai : vous ne pouvez pas rester bloqué. Pour le
-lancer à la main, connectez-vous sur un TTY nu et lancez `atlaswm --session`.
+aussi atlaswm à la fin du délai : vous ne pouvez pas rester bloqué. Sur une
+autre distribution, ou pour le lancer à la main, connectez-vous sur un TTY nu et
+lancez `atlaswm --session`.
 
-Le matériel autre que les machines citées sur cette page n'est pas testé :
-gardez votre session actuelle sur l'écran de connexion comme solution de repli.
+Le matériel autre que les machines de la page
+[Compatibilité](@/docs/compatibility.fr.md) n'est pas testé : gardez votre
+session actuelle sur l'écran de connexion comme solution de repli
+([revenir en arrière](#going-back)).
 
 ## Installer comme session de greeter (flake NixOS)
 
@@ -225,6 +238,26 @@ configuration du portail ; voir
 Un atlaswm compilé par Nix ne fonctionne pas comme session de connexion en
 dehors de NixOS : il cherche le backend GBM du GPU sous `/run/opengl-driver`,
 qui n'existe que sur NixOS, et l'écran de connexion revient aussitôt.
+
+## Revenir à votre session précédente {#going-back}
+
+Installer atlaswm ne retire rien : votre session précédente reste installée.
+
+- **À l'écran de connexion**, choisissez votre session précédente au lieu
+  d'atlaswm.
+- **Si la session atlaswm ne démarre pas**, l'écran de connexion revient :
+  choisissez votre session précédente, puis lisez
+  `~/.local/state/atlaswm/session.log` (voir le
+  [dépannage](@/docs/troubleshooting.fr.md#logs-and-reporting)).
+- **Si l'écran reste noir ou figé**, passez sur une console texte
+  (`Ctrl+Alt+F3`), connectez-vous, et faites revenir l'écran de connexion avec
+  `sudo systemctl restart display-manager`. Si rien ne répond (ce raccourci
+  appartient à atlaswm), redémarrez : votre session précédente vous attend à
+  l'écran de connexion.
+- **Pour retirer l'entrée de session**, sur NixOS, retirez le paquet de
+  `services.displayManager.sessionPackages` et de `environment.systemPackages`,
+  puis reconstruisez. Sur Debian et les autres distributions, supprimez
+  `/usr/local/share/wayland-sessions/atlaswm.desktop`.
 
 ## Ce que vous obtenez dans les deux cas
 

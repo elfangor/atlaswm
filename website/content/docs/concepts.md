@@ -1,7 +1,10 @@
 +++
 title = "Concepts"
 description = "Planes, tags, gather/summon scratchpads, the overview, anchors, marks, window rules and groups: the primitives you combine into a workflow."
-weight = 60
+weight = 180
+
+[extra]
+family = "reference"
 +++
 
 The [mental model](@/docs/mental-model.md) covers a single plane: rows, columns,

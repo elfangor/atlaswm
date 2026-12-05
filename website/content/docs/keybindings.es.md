@@ -1,7 +1,10 @@
 +++
 title = "Atajos de teclado"
 description = "Los atajos por defecto, cómo reasignarlos, los submodos resize y planes, y cómo mod \"auto\" elige Alt o Super."
-weight = 50
+weight = 100
+
+[extra]
+family = "reference"
 +++
 
 Cada atajo es una línea del bloque `binds`: `"<key pattern>" "<action>"`. Todos

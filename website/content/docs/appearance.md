@@ -1,7 +1,10 @@
 +++
 title = "Look and animations"
 description = "Gaps, borders and colours, the tab strip, wallpaper, and the animations for panning, zooming, moving and opening windows."
-weight = 66
+weight = 140
+
+[extra]
+family = "reference"
 +++
 
 atlaswm draws no title bars: a window is its content plus a border. The look

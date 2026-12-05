@@ -1,7 +1,10 @@
 +++
 title = "Applications et jeux"
 description = "Les applications et jeux X11 via XWayland, le verrouillage du pointeur pour la visée à la souris, les boîtes de dialogue, quelle application reçoit le focus quand une autre le demande, le partage d'écran et le presse-papiers."
-weight = 67
+weight = 150
+
+[extra]
+family = "reference"
 +++
 
 ## Applications X11

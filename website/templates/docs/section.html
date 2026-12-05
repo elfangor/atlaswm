@@ -15,14 +15,6 @@
     {% if section.description %}<p class="docs-lede">{{ section.description }}</p>{% endif %}
     {{ section.content | safe }}
 
-    {% if section.pages | length > 0 %}
-    <h2>{{ trans(key="docs_in_this_section", lang=lang) }}</h2>
-    <ul>
-      {% for p in section.pages %}
-      <li><a href="{{ p.permalink }}">{{ p.title }}</a>{% if p.description %} — {{ p.description }}{% endif %}</li>
-      {% endfor %}
-    </ul>
-    {% endif %}
 
     <p class="docs-note">{{ trans(key="docs_edit_note", lang=lang) }}</p>
   </article>

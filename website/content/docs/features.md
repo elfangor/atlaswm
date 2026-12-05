@@ -1,8 +1,14 @@
 +++
 title = "Feature overview"
 description = "A tour of everything atlaswm does, grouped by what you use it for, with links to the details."
-weight = 15
+weight = 190
+
+[extra]
+family = "reference"
 +++
+
+Before you install, [Compatibility](@/docs/compatibility.md) says what was
+checked, nested and as a login session, and on which machines.
 
 atlaswm is a tiling Wayland compositor whose desktop is one infinite 2D plane.
 Windows tile into rows and columns anywhere on it, and each monitor is a view

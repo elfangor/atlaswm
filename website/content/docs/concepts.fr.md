@@ -1,7 +1,10 @@
 +++
 title = "Concepts"
 description = "Plans, étiquettes, ardoises gather/summon, aperçu, ancres, marques, règles de fenêtre et groupes : les primitives à combiner pour construire un flux de travail."
-weight = 60
+weight = 180
+
+[extra]
+family = "reference"
 +++
 
 Le [modèle mental](@/docs/mental-model.fr.md) décrit un seul plan : rangées,

@@ -1,7 +1,10 @@
 +++
 title = "Recette : moyeu spatial et satellites"
 description = "Un moyeu central et des satellites dispersés sur un grand plan, entre lesquels vous sautez par ancre nommée ou par marque de fenêtre. Ce flux n'est possible qu'avec un plan infini."
-weight = 130
+weight = 50
+
+[extra]
+family = "learn"
 +++
 
 Cette recette est impossible avec un ruban défilant. Disposez un **moyeu

@@ -1,7 +1,10 @@
 +++
 title = "Modèle mental"
 description = "Plan, vue, rangées, colonnes, cellules, onglets, divisions et fenêtres flottantes : le vocabulaire sur lequel reposent les raccourcis."
-weight = 10
+weight = 40
+
+[extra]
+family = "learn"
 +++
 
 atlaswm est un compositeur Wayland en tuiles construit autour d'un **plan 2D

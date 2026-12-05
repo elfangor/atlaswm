@@ -1,27 +1,41 @@
 +++
 title = "Documentation"
-description = "Installer atlaswm, le configurer et l'adapter à votre façon de travailler."
+description = "Essayer atlaswm dans une fenêtre, comprendre son fonctionnement, trouver un réglage ou résoudre un problème."
 template = "docs/section.html"
 page_template = "docs/page.html"
 sort_by = "weight"
 weight = 0
 +++
 
-Cette documentation porte sur atlaswm, un compositeur Wayland construit autour
-d'un **plan 2D infini** : les fenêtres sont placées n'importe où sur une toile
-sans limites, et votre écran est une vue que vous déplacez dessus, en X et en Y.
+atlaswm est un compositeur Wayland construit autour d'un **plan 2D infini** :
+les fenêtres s'y placent n'importe où, et votre écran en montre une partie, la
+**vue**, que vous déplacez et sur laquelle vous zoomez.
 
-Les pages expliquent le modèle mental, l'installation et le lancement
-d'atlaswm, puis les primitives à assembler pour obtenir le flux de travail
-voulu : plans, étiquettes, ardoises, groupes, ancres, zoom et aperçu,
-raccourcis, sous-modes et règles de fenêtre.
+## Pour commencer
 
-Pour commencer, lisez le [modèle mental](@/docs/mental-model.fr.md), qui pose le
-vocabulaire, puis [installez atlaswm](@/docs/installation.fr.md) et suivez le
-[premier lancement](@/docs/first-run.fr.md). Pour l'adapter ensuite, les
-[recettes de flux de travail](@/docs/recipe-niri-like.fr.md) fournissent des
-configurations à copier-coller façon niri, driftwm, i3/sway ou spatiales.
+1. [Premier lancement](@/docs/first-run.fr.md) : cinq minutes dans une fenêtre
+   de votre bureau actuel. Rien ne remplace votre session.
+2. [Installation](@/docs/installation.fr.md) : utiliser atlaswm comme session de
+   connexion, et [revenir à la précédente](@/docs/installation.fr.md#going-back)
+   si besoin.
+3. [Compatibilité](@/docs/compatibility.fr.md) : ce qui a été vérifié, en
+   imbriqué et en session, et sur quelles machines.
 
-Le [tour d'horizon des fonctionnalités](@/docs/features.fr.md) passe en revue
-tout ce que fait atlaswm. Le [journal des modifications](@/docs/changelog.fr.md)
-indique ce qui a changé à chaque version.
+## Les quatre parties de la documentation
+
+- **Démarrer** : essayer atlaswm, voir ce qui a été vérifié, puis l'installer.
+  Les pages ci-dessus.
+- **Apprendre** : le [modèle mental](@/docs/mental-model.fr.md), puis quatre
+  recettes à copier : le [moyeu spatial](@/docs/recipe-spatial-hub.fr.md), et
+  des configurations façon [niri](@/docs/recipe-niri-like.fr.md),
+  [i3 ou sway](@/docs/recipe-i3-sway-like.fr.md) et
+  [driftwm](@/docs/recipe-driftwm-like.fr.md).
+- **Référence** : une page par sujet, comme les
+  [raccourcis clavier](@/docs/keybindings.fr.md), la
+  [configuration](@/docs/configuration.fr.md),
+  [plusieurs moniteurs](@/docs/multi-monitor.fr.md) et le
+  [partage d'écran](@/docs/apps-and-games.fr.md#partage-d-ecran-et-captures-d-ecran).
+  Le [tour d'horizon](@/docs/features.fr.md) passe tout en revue.
+- **Résoudre** : le [dépannage](@/docs/troubleshooting.fr.md), et le
+  [journal des modifications](@/docs/changelog.fr.md) pour ce qui a changé à
+  chaque version.

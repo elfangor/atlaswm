@@ -1,7 +1,10 @@
 +++
 title = "Recipe: driftwm-like"
 description = "Disconnected clusters spread over the canvas, with pan, zoom and the overview to move between them: the driftwm working-set model on a 2D plane."
-weight = 110
+weight = 80
+
+[extra]
+family = "learn"
 +++
 
 [driftwm](https://github.com/malbiruk/driftwm) puts windows on an infinite canvas

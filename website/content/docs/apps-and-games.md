@@ -1,7 +1,10 @@
 +++
 title = "Apps and games"
 description = "X11 apps and games through XWayland, pointer lock for mouse-look, dialogs, which app gets focus when another asks for it, screen sharing and the clipboard."
-weight = 67
+weight = 150
+
+[extra]
+family = "reference"
 +++
 
 ## X11 apps

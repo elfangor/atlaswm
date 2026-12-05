@@ -1,7 +1,10 @@
 +++
 title = "Conceptos"
 description = "Planos, etiquetas, blocs ocultos gather y summon, vista general, anclas, marcas, reglas de ventana y grupos: las primitivas con las que armas un flujo de trabajo."
-weight = 60
+weight = 180
+
+[extra]
+family = "reference"
 +++
 
 El [modelo mental](@/docs/mental-model.es.md) describe un solo plano: filas,

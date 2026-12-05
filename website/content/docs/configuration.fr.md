@@ -1,7 +1,10 @@
 +++
 title = "Configuration"
 description = "Un seul fichier KDL, rechargé à chaud, règle la touche mod, l'entrée, les raccourcis, les sous-modes, l'apparence, les animations, les règles, etc."
-weight = 40
+weight = 110
+
+[extra]
+family = "reference"
 +++
 
 atlaswm lit un seul fichier : `$XDG_CONFIG_HOME/atlaswm/config.kdl`

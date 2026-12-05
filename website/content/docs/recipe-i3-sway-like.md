@@ -1,7 +1,10 @@
 +++
 title = "Recipe: i3 / sway-like"
 description = "Planes as numbered workspaces, recursive h/v splits, WM-level tabs and familiar i3 binds: manual tiling on an infinite canvas."
-weight = 120
+weight = 70
+
+[extra]
+family = "learn"
 +++
 
 i3 and sway are manual tilers: you split containers horizontally or vertically,

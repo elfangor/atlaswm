@@ -1,7 +1,10 @@
 +++
 title = "Configuration"
 description = "One live-reloaded KDL file sets the mod key, input, binds, submaps, appearance, animations, rules and more."
-weight = 40
+weight = 110
+
+[extra]
+family = "reference"
 +++
 
 atlaswm reads one file: `$XDG_CONFIG_HOME/atlaswm/config.kdl` (i.e.

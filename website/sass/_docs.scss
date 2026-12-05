@@ -23,7 +23,10 @@
   align-self: start;
 }
 @media (max-width: 920px) {
+  // In one column the sidebar (four families, ~20 links) goes after the
+  // page, so a phone shows the page first.
   .docs-sidebar {
+    order: 2;
     position: static;
     border: 1px solid var(--border);
     border-radius: var(--r-md);
@@ -113,6 +116,14 @@
   margin: 0 0 var(--sp-2);
   font-size: 14px;
 }
+// On a phone a wide table (the Compatibility matrix) scrolls sideways
+// inside its own box instead of widening the whole page.
+@media (max-width: 600px) {
+  .docs-content table {
+    display: block;
+    overflow-x: auto;
+  }
+}
 .docs-content th,
 .docs-content td {
   text-align: left;
@@ -191,4 +202,9 @@
   font-size: 0.9rem;
   line-height: 1.5;
   color: var(--subtext0);
+}
+
+// Family headings after the first group get some room above them.
+.docs-sidebar .docs-nav + h2 {
+  margin-top: var(--sp-3);
 }

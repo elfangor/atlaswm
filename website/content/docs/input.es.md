@@ -1,7 +1,10 @@
 +++
 title = "Dispositivos de entrada"
 description = "Distribución de teclado y atajos, ajustes de ratón y touchpad, gestos del touchpad, tabletas de dibujo, pantallas táctiles y apps que se adueñan del teclado."
-weight = 64
+weight = 130
+
+[extra]
+family = "reference"
 +++
 
 Todo lo que describe esta página se configura en el bloque `input`, en el bloque

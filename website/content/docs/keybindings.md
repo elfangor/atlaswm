@@ -1,7 +1,10 @@
 +++
 title = "Keybindings"
 description = "The default binds, how to rebind them, the resize / planes submaps, and how mod \"auto\" picks Alt or Super."
-weight = 50
+weight = 100
+
+[extra]
+family = "reference"
 +++
 
 Each bind is a line in the `binds` block: `"<key pattern>" "<action>"`. Every

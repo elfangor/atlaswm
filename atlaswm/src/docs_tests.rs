@@ -390,3 +390,181 @@ fn a_video_with_controls_is_not_sent_fullscreen_on_click() {
     let body = handler.split("});").next().unwrap();
     assert!(body.contains("if (this.controls) return;"), "click handler:\n{body}");
 }
+
+/// A docs page's front matter value for `key` (e.g. `weight`, `family`).
+fn front_matter(page: &str, key: &str) -> Vec<String> {
+    let text = repo_text(page);
+    let fm = text.split("+++").nth(1).unwrap_or("");
+    fm.lines()
+        .filter_map(|l| l.split_once(" = "))
+        .filter(|(k, _)| k.trim() == key)
+        .map(|(_, v)| v.trim().trim_matches('"').to_string())
+        .collect()
+}
+
+#[test]
+fn every_docs_page_exists_in_three_languages_with_one_family() {
+    // The sidebar groups pages by `family`, and the language switcher needs
+    // each page in all three languages: a page missing either would vanish
+    // from the sidebar or send the switcher to the home page.
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../website/content/docs");
+    let mut pages: Vec<String> = std::fs::read_dir(dir)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .filter(|n| n.ends_with(".md") && !n.starts_with("_index"))
+        .filter(|n| !n.ends_with(".fr.md") && !n.ends_with(".es.md"))
+        .collect();
+    pages.sort();
+    assert!(pages.len() >= 19, "found only {} docs pages", pages.len());
+    let mut wrong = Vec::new();
+    for page in &pages {
+        let stem = page.trim_end_matches(".md");
+        let en = format!("website/content/docs/{page}");
+        let family = front_matter(&en, "family");
+        if family.len() != 1
+            || !["start", "learn", "reference", "resolve"].contains(&family[0].as_str())
+        {
+            wrong.push(format!("{page}: family {family:?}"));
+            continue;
+        }
+        for lang in ["fr", "es"] {
+            let other = format!("website/content/docs/{stem}.{lang}.md");
+            if !std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join(&other).exists() {
+                wrong.push(format!("{page}: no {lang} version"));
+                continue;
+            }
+            if front_matter(&other, "family") != family
+                || front_matter(&other, "weight") != front_matter(&en, "weight")
+            {
+                wrong.push(format!("{stem}.{lang}.md: family or weight differs from {page}"));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "docs pages:\n{}", wrong.join("\n"));
+}
+
+#[test]
+fn docs_tables_scroll_inside_their_box_on_a_phone() {
+    // The Compatibility matrix is wider than a 390 px screen: on a phone a
+    // docs table scrolls sideways inside its own box, not the whole page.
+    let css = repo_text("website/sass/_docs.scss");
+    let phone = css
+        .split("@media (max-width: 600px)")
+        .nth(1)
+        .expect("a phone-width media block in _docs.scss");
+    let rule = phone.split(".docs-content table {").nth(1).expect("a table rule in it");
+    let rule = rule.split('}').next().unwrap();
+    assert!(rule.contains("display: block;") && rule.contains("overflow-x: auto;"), "{rule}");
+}
+
+#[test]
+fn old_troubleshooting_anchors_still_exist() {
+    // Troubleshooting's headings name symptoms now; every anchor other pages
+    // (and bookmarks) point at keeps its old id with Zola's `{#id}`. The
+    // going-back section of Installation has one fixed id the home page
+    // links to.
+    let pages: [(&str, &[&str]); 6] = [
+        (
+            "troubleshooting.md",
+            &[
+                "nvidia",
+                "screen-sharing",
+                "xwayland-app-issues",
+                "cursor-looks-like-a-plain-x-arrow",
+            ],
+        ),
+        (
+            "troubleshooting.fr.md",
+            &[
+                "nvidia",
+                "partage-d-ecran",
+                "problemes-d-applications-xwayland",
+                "le-curseur-ressemble-a-une-simple-fleche-x",
+            ],
+        ),
+        (
+            "troubleshooting.es.md",
+            &[
+                "nvidia",
+                "compartir-pantalla",
+                "problemas-con-apps-de-xwayland",
+                "el-cursor-parece-una-simple-flecha-de-x",
+            ],
+        ),
+        ("installation.md", &["going-back"]),
+        ("installation.fr.md", &["going-back"]),
+        ("installation.es.md", &["going-back"]),
+    ];
+    let mut missing = Vec::new();
+    for (page, ids) in pages {
+        let text = repo_text(&format!("website/content/docs/{page}"));
+        for id in ids {
+            let heading =
+                text.lines().any(|l| l.starts_with("## ") && l.ends_with(&format!(" {{#{id}}}")));
+            if !heading {
+                missing.push(format!("{page}: ## … {{#{id}}}"));
+            }
+        }
+    }
+    assert!(missing.is_empty(), "headings without their id:\n{}", missing.join("\n"));
+}
+
+#[test]
+fn the_docs_sidebar_comes_after_the_page_on_a_phone() {
+    // On a narrow screen the four-family sidebar is about 1000 px tall: drawn
+    // first, it buried the page (the docs index's Start path began three
+    // screens down). In the single-column layout it goes after the page.
+    let css = repo_text("website/sass/_docs.scss");
+    let rule = css
+        .split("@media (max-width: 920px) {")
+        .skip(1)
+        .map(|rest| rest.split("\n}\n").next().unwrap())
+        .filter_map(|block| block.split(".docs-sidebar {").nth(1))
+        .map(|rest| rest.split('}').next().unwrap())
+        .next()
+        .expect("a narrow-screen .docs-sidebar rule");
+    assert!(rule.contains("order: 2;"), "{rule}");
+}
+
+/// The text of a docs page from its heading starting with `heading` up to
+/// the next `## ` heading.
+fn section_of(page: &str, heading: &str) -> String {
+    let text = repo_text(&format!("website/content/docs/{page}"));
+    let start =
+        text.find(&format!("\n## {heading}")).unwrap_or_else(|| panic!("{page}: ## {heading}"));
+    let rest = &text[start + 4..];
+    rest[..rest.find("\n## ").unwrap_or(rest.len())].to_string()
+}
+
+#[test]
+fn the_tty_test_says_it_needs_nixos_before_its_command() {
+    // test-drm.sh builds with `nix develop` and runs a Nix-built atlaswm as a
+    // session, which only works on NixOS: a reader elsewhere would stop their
+    // login manager (and their desktop) for nothing.
+    for (page, heading) in [
+        ("installation.md", "Quick TTY"),
+        ("installation.fr.md", "Test rapide"),
+        ("installation.es.md", "Prueba rápida"),
+    ] {
+        let section = section_of(page, heading);
+        let before = &section[..section.find("```sh\nscripts/test-drm.sh").expect("the command")];
+        assert!(before.contains("NixOS"), "{page}: say NixOS before the command:\n{before}");
+    }
+}
+
+#[test]
+fn going_back_ends_on_a_reboot_when_nothing_responds() {
+    // Ctrl+Alt+F3 is atlaswm's own bind: on a frozen screen it does nothing,
+    // so the way back must not stop there.
+    for (page, reboot) in [
+        ("installation.md", "reboot"),
+        ("installation.fr.md", "redémarrez"),
+        ("installation.es.md", "reinicia"),
+    ] {
+        let text = repo_text(&format!("website/content/docs/{page}"));
+        let start = text.find("{#going-back}").expect("the going-back heading");
+        let going_back = &text[start..];
+        let going_back = &going_back[..going_back.find("\n## ").unwrap_or(going_back.len())];
+        assert!(going_back.contains(reboot), "{page}: {reboot:?} missing from going back");
+    }
+}

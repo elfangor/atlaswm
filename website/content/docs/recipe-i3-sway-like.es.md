@@ -1,7 +1,10 @@
 +++
 title = "Receta: estilo i3 / sway"
 description = "Planos como espacios de trabajo numerados, divisiones h/v recursivas, pestañas del propio WM y los atajos habituales de i3: el tilado manual sobre un lienzo infinito."
-weight = 120
+weight = 70
+
+[extra]
+family = "learn"
 +++
 
 i3 y sway son gestores de tilado manual: divides contenedores en horizontal o en

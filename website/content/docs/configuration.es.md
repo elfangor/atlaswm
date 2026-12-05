@@ -1,7 +1,10 @@
 +++
 title = "Configuración"
 description = "Un solo archivo KDL, recargado en vivo, controla la tecla mod, la entrada, los atajos, los submodos, la apariencia, las animaciones, las reglas y más."
-weight = 40
+weight = 110
+
+[extra]
+family = "reference"
 +++
 
 atlaswm lee un solo archivo: `$XDG_CONFIG_HOME/atlaswm/config.kdl` (es decir,

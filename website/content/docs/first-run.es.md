@@ -1,7 +1,10 @@
 +++
 title = "Primer arranque"
 description = "Cinco minutos en una ventana de tu escritorio actual: dos terminales, una fila nueva, alejar el zoom hasta ver todo el plano y volver, y salir. Sin configuración que escribir."
-weight = 30
+weight = 10
+
+[extra]
+family = "start"
 +++
 
 Esta página ejecuta atlaswm en una ventana de tu escritorio actual: nada

@@ -1,7 +1,10 @@
 +++
 title = "Receta: centro espacial y satélites"
 description = "Un centro con satélites repartidos por un plano grande, entre los que saltas por el nombre de un ancla o con una marca de ventana. Un flujo que solo es posible con un plano infinito."
-weight = 130
+weight = 50
+
+[extra]
+family = "learn"
 +++
 
 Esta receta no es posible con una tira. Colocas un **centro** de ventanas en

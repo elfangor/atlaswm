@@ -2,7 +2,15 @@
 title = "Installation"
 description = "Run atlaswm nested in a window to try it, then install it as a login session: with the flake on NixOS, or with a cargo build on Debian and other distributions."
 weight = 20
+
+[extra]
+family = "start"
 +++
+
+Keep your current session available while you try atlaswm: run it nested
+first, test the login session once from a text console, and keep your previous
+session at the login screen. [Going back](#going-back) says how to return to
+it.
 
 atlaswm runs in two ways. **Nested**, it opens as a window under your current
 compositor, which is the quickest way to try it and the usual way to develop
@@ -54,9 +62,10 @@ kitty and weston-terminal that is installed.
 ## Quick TTY session test
 
 Before installing it as a login session, check that the DRM backend works on
-your hardware. `scripts/test-drm.sh` (it needs Nix) stops your display manager,
-runs atlaswm on the GPU, and starts the display manager again when atlaswm
-exits:
+your hardware. Save your work first: `scripts/test-drm.sh` (on NixOS, from a
+clone of the repository, with sudo) stops your login manager, which ends the desktop session it started, runs
+atlaswm on the GPU, and starts the login manager again when atlaswm exits. Its
+log goes to `/tmp/atlas-drm.log`:
 
 ```sh
 scripts/test-drm.sh          # 120s; pass a number for longer, e.g. 300
@@ -64,11 +73,13 @@ scripts/test-drm.sh          # 120s; pass a number for longer, e.g. 300
 
 Run it from a **separate VT** (`Ctrl+Alt+F3`), not from inside your desktop.
 Leave with `Mod+Shift+e`, `Ctrl+C` or a VT switch. The script also stops
-atlaswm when the time runs out, so you can't get stuck. To run it by hand
-instead, log in on a bare TTY and start `atlaswm --session`.
+atlaswm when the time runs out, so you can't get stuck. On another
+distribution, or to run it by hand, log in on a bare TTY and start
+`atlaswm --session`.
 
-Hardware other than the machines named on this page is untested: keep your
-current session at the login screen as a fallback.
+Hardware other than the machines on the
+[Compatibility](@/docs/compatibility.md) page is untested: keep your current
+session at the login screen as a fallback ([going back](#going-back)).
 
 ## Install as a greeter session (NixOS flake)
 
@@ -216,6 +227,24 @@ needs `xdg-desktop-portal-wlr` and a small portal config file; see
 A Nix-built atlaswm doesn't work as a login session outside NixOS: it looks
 for the GPU's GBM backend under `/run/opengl-driver`, which exists only on
 NixOS, so the login screen comes straight back.
+
+## Going back to your previous session {#going-back}
+
+Installing atlaswm removes nothing: your previous session stays installed.
+
+- **At the login screen**, pick your previous session instead of atlaswm.
+- **If the atlaswm session doesn't start**, the login screen comes back: pick
+  your previous session, then read `~/.local/state/atlaswm/session.log` (see
+  [Troubleshooting](@/docs/troubleshooting.md#logs-and-reporting)).
+- **If the screen stays black or frozen**, switch to a text console
+  (`Ctrl+Alt+F3`), log in, and bring the login screen back with
+  `sudo systemctl restart display-manager`. If nothing responds (that key
+  is atlaswm's own), reboot: your previous session is still at the login
+  screen.
+- **To remove the session entry**, on NixOS, take the package out of
+  `services.displayManager.sessionPackages` and `environment.systemPackages`,
+  then rebuild. On Debian and other distributions, delete
+  `/usr/local/share/wayland-sessions/atlaswm.desktop`.
 
 ## What you get either way
 

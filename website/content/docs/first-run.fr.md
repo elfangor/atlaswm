@@ -1,7 +1,10 @@
 +++
 title = "Premier lancement"
 description = "Cinq minutes dans une fenêtre de votre bureau actuel : deux terminaux, une nouvelle rangée, un zoom arrière sur tout le plan puis retour, et on quitte. Aucune config à écrire."
-weight = 30
+weight = 10
+
+[extra]
+family = "start"
 +++
 
 Cette page lance atlaswm dans une fenêtre de votre bureau actuel : rien ne

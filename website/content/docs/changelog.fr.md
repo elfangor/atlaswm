@@ -1,7 +1,10 @@
 +++
 title = "Journal des modifications"
 description = "Ce qui a changé à chaque version d'atlaswm, de la plus récente à la plus ancienne."
-weight = 200
+weight = 210
+
+[extra]
+family = "resolve"
 +++
 
 Chaque version d'atlaswm, de la plus récente à la plus ancienne. Les numéros
