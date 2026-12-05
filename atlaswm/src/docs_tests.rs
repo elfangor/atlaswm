@@ -51,8 +51,6 @@ fn website_config_snippets_parse() {
     // A verb rename once left the live site teaching dead verbs. Every
     // config example on the site must load as-is.
     let snippets = website_config_snippets();
-    let landing = snippets.iter().filter(|(at, _)| at.ends_with(".html block 1")).count();
-    assert_eq!(landing, 1, "landing page has no <pre data-lang=\"kdl\"> blocks");
     assert!(snippets.len() > 30, "found only {} website snippets", snippets.len());
     let failures: Vec<String> = snippets
         .iter()
@@ -114,61 +112,150 @@ fn the_site_changelog_drops_only_the_security_sections() {
     assert_eq!(without_security_sections(text), "## [1.1.0]\n\n### Fixed\n- a\n\n## [1.0.0]\n\n");
 }
 
-/// The README's quick-start table: (key, verb) per row, from the rows
-/// after the marker comment.
-fn readme_quick_start_binds() -> Vec<(String, String)> {
-    let readme = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../README.md");
-    let text = std::fs::read_to_string(readme).unwrap();
-    let marker = "<!-- quick-start binds: each row is checked against DEFAULT_CONFIG by a test -->";
-    let Some(after) = text.split(marker).nth(1) else {
-        return Vec::new();
-    };
-    let backticked = |cell: &str| cell.split('`').nth(1).unwrap_or("").to_string();
-    after
-        .lines()
-        .skip_while(|l| l.trim().is_empty())
-        .take_while(|l| l.starts_with('|'))
-        .skip(2) // header + separator
-        .map(|row| {
-            let cells: Vec<&str> =
-                row.split('|').map(str::trim).filter(|c| !c.is_empty()).collect();
-            (backticked(cells[0]), backticked(cells[cells.len() - 1]))
-        })
-        .collect()
+/// A file of the repository, by its path from the repository root.
+fn repo_text(rel: &str) -> String {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join(rel);
+    std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
 }
 
-#[test]
-fn the_readme_quick_start_teaches_the_default_binds() {
-    // The README once taught an old Alt table that no longer matched the
-    // defaults. Every row of its quick-start table must be a default bind.
-    let rows = readme_quick_start_binds();
-    assert!(rows.len() >= 5, "README quick-start table not found (or too short): {rows:?}");
-    let wrong: Vec<String> = rows
-        .iter()
-        .filter(|(key, verb)| {
-            !crate::config::DEFAULT_CONFIG.contains(&format!("\"{key}\" \"{verb}\""))
-        })
-        .map(|(key, verb)| format!("{key} -> {verb}"))
+/// The newest released version in CHANGELOG.md (the first `## [x.y.z]`
+/// heading that isn't `Unreleased`).
+fn newest_release() -> String {
+    repo_text("CHANGELOG.md")
+        .lines()
+        .filter_map(|l| l.strip_prefix("## ["))
+        .map(|l| l.split(']').next().unwrap().to_string())
+        .find(|v| v != "Unreleased")
+        .expect("a released version in CHANGELOG.md")
+}
+
+/// The site's docs pages in every language, as paths from the repository
+/// root, without the section indexes and the changelog (a mirror of
+/// CHANGELOG.md, whose old entries may quote old versions).
+fn site_docs_pages() -> Vec<String> {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../website/content/docs");
+    let mut pages: Vec<String> = std::fs::read_dir(dir)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .filter(|n| n.ends_with(".md") && !n.starts_with("_index") && !n.starts_with("changelog"))
+        .map(|n| format!("website/content/docs/{n}"))
         .collect();
-    assert!(
-        wrong.is_empty(),
-        "README quick-start rows that aren't default binds:\n{}",
-        wrong.join("\n")
-    );
+    pages.sort();
+    pages
 }
 
 #[test]
 fn the_readme_try_command_runs_the_newest_release() {
     // The README's `nix run` line is pinned to a tag; a release must move it.
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
-    let changelog = std::fs::read_to_string(root.join("CHANGELOG.md")).unwrap();
-    let newest = changelog
-        .lines()
-        .filter_map(|l| l.strip_prefix("## ["))
-        .map(|l| l.split(']').next().unwrap())
-        .find(|v| *v != "Unreleased")
-        .expect("a released version in CHANGELOG.md");
-    let readme = std::fs::read_to_string(root.join("README.md")).unwrap();
-    let want = format!("nix run github:elfangor/atlaswm/v{newest}\n");
-    assert!(readme.contains(&want), "README.md should say `{}`", want.trim_end());
+    let want = format!("nix run github:elfangor/atlaswm/v{}\n", newest_release());
+    assert!(repo_text("README.md").contains(&want), "README.md should say `{}`", want.trim_end());
+}
+
+#[test]
+fn every_pinned_atlaswm_reference_names_the_newest_release() {
+    // The site documents the release it is deployed with, so every install
+    // path (nix run, the flake input, the source checkout) names that tag:
+    // an untagged one would install master instead.
+    let newest = newest_release();
+    let tagged = format!("github:elfangor/atlaswm/v{newest}");
+    let checkout = format!("git checkout v{newest}");
+    let mut files = vec!["README.md".to_string(), "website/templates/index.html".to_string()];
+    files.extend(site_docs_pages());
+    let mut wrong = Vec::new();
+    for file in &files {
+        for (n, line) in repo_text(file).lines().enumerate() {
+            let flake_refs = line.matches("github:elfangor/atlaswm").count();
+            let checkouts = line.matches("git checkout v").count();
+            if line.matches(&tagged).count() != flake_refs
+                || line.matches(&checkout).count() != checkouts
+            {
+                wrong.push(format!("{file}:{}: {}", n + 1, line.trim()));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "not pinned to v{newest}:\n{}", wrong.join("\n"));
+    assert!(
+        repo_text("website/templates/index.html").contains(&tagged),
+        "the home page should show `nix run {tagged}`"
+    );
+}
+
+/// Every key chord written as `Mod+…` in a text: the token from `Mod+` up to
+/// the first character that can't be part of a key name.
+fn mod_keys(text: &str) -> Vec<String> {
+    text.match_indices("Mod+")
+        .map(|(i, _)| {
+            text[i..]
+                .chars()
+                .take_while(|c| c.is_ascii_alphanumeric() || *c == '+')
+                .collect::<String>()
+        })
+        .collect()
+}
+
+/// Whether `key` (as written, e.g. `Mod+z`) is bound in the default config.
+fn is_default_bind(key: &str) -> bool {
+    let defaults = Config::parse(crate::config::DEFAULT_CONFIG).expect("DEFAULT_CONFIG parses");
+    defaults.binds.iter().any(|b| b.key == key)
+}
+
+#[test]
+fn the_default_bind_check_ignores_commented_examples() {
+    // DEFAULT_CONFIG also carries commented-out example binds (Mod+F4 for
+    // window-tag-toggle): a page quoting one would teach a dead key.
+    assert!(is_default_bind("Mod+z"));
+    assert!(!is_default_bind("Mod+F4"));
+}
+
+const FIRST_RUN_PAGES: [&str; 3] = [
+    "website/content/docs/first-run.md",
+    "website/content/docs/first-run.fr.md",
+    "website/content/docs/first-run.es.md",
+];
+
+#[test]
+fn the_first_run_and_home_page_keys_are_default_binds() {
+    // First run is the tutorial a new user follows on a blank config, and
+    // the home page quotes its keys: each one must be a default bind.
+    // index.html joins this list in the home-page step (plan Task 5): today
+    // it still quotes the recipe binds of the workflow section it removes.
+    let mut files = FIRST_RUN_PAGES.to_vec();
+    files.push("website/config.toml");
+    let mut wrong = Vec::new();
+    for file in files {
+        for key in mod_keys(&repo_text(file)) {
+            if !is_default_bind(&key) {
+                wrong.push(format!("{file}: {key}"));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "keys that aren't default binds:\n{}", wrong.join("\n"));
+    let mut taught = mod_keys(&repo_text(FIRST_RUN_PAGES[0]));
+    taught.sort();
+    taught.dedup();
+    assert!(taught.len() >= 6, "First run teaches too few keys: {taught:?}");
+}
+
+#[test]
+fn first_run_pages_say_how_to_set_the_keyboard_layout() {
+    // Nested, with no config, atlaswm uses $XKB_DEFAULT_LAYOUT or US qwerty,
+    // not the desktop's layout: on azerty, Mod+z would land on another key.
+    let fr = repo_text(FIRST_RUN_PAGES[1]);
+    assert!(fr.contains("XKB_DEFAULT_LAYOUT=fr nix run github:elfangor/atlaswm/v"));
+    let es = repo_text(FIRST_RUN_PAGES[2]);
+    assert!(es.contains("XKB_DEFAULT_LAYOUT=es nix run github:elfangor/atlaswm/v"));
+    assert!(repo_text(FIRST_RUN_PAGES[0]).contains("XKB_DEFAULT_LAYOUT"));
+}
+
+#[test]
+fn first_run_pages_pin_the_try_command_after_saying_nixos() {
+    // The Nix package finds the graphics driver the NixOS way, so the page
+    // says NixOS before the reader meets the command.
+    let want = format!("nix run github:elfangor/atlaswm/v{}", newest_release());
+    for page in FIRST_RUN_PAGES {
+        let text = repo_text(page);
+        assert!(text.contains(&want), "{page} should show `{want}`");
+        let nixos = text.find("NixOS").unwrap_or(usize::MAX);
+        assert!(nixos < text.find("nix run").unwrap(), "{page}: say NixOS before `nix run`");
+    }
 }

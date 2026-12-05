@@ -86,8 +86,9 @@ Both scripts have full setup notes in
 
 ## IPC: `atlasctl`
 
-The compositor listens on a Unix socket (newline-delimited JSON, one object per
-line) and exports its full path as **`ATLASWM_SOCKET`** to everything it
+The compositor listens on a Unix socket at
+`$XDG_RUNTIME_DIR/atlaswm/<wayland-socket>.sock` (newline-delimited JSON, one
+object per line) and exports its full path as **`ATLASWM_SOCKET`** to everything it
 spawns. `atlasctl` therefore works from any terminal inside the session, and
 from outside it after `export ATLASWM_SOCKET=…`. It has three verbs:
 
@@ -110,12 +111,21 @@ to script the compositor or to connect it to external tools.
 
 ```text
 windows  focused  viewport  submap  mod  planes  tags
-gather   summon   overview  anchors marks version
+gather   summon   overview  anchors marks binds  version
 ```
 
 `atlasctl query windows | jq` gives you each window with its `id`, `app_id`,
 `title`, `plane`, `tags`, and float/fullscreen flags. That is enough to group,
-count or target windows from a script.
+count or target windows from a script. Some other result shapes:
+
+- `planes`: the pool in order, each plane with its `id`, `name` (or null),
+  `active`, `windows` (a count) and `focused` (a window id or null).
+- `tags`: `{name, windows}` rows sorted by name. A tag exists only while some
+  window carries it.
+- `viewport`: `x`, `y`, `w`, `h` and the current `zoom` factor.
+- `overview` returns `true` or `false`; `gather` and `summon` return the active
+  tag, or `null`.
+- `binds`: the resolved bind table (`mod`, `binds`, `submaps`) as JSON.
 
 ### `subscribe`
 
@@ -123,7 +133,9 @@ count or target windows from a script.
 of the current state
 (`{"event":"snapshot","submap":null,"mod":"super","focused":3,"active_plane":0,…}`),
 so a bar starts with the right state and doesn't need a query before
-subscribing. After that, events arrive as they happen:
+subscribing. The snapshot also carries `gather`, `summon` and `overview` (the
+same values as the queries), `planes` (the pool's ids) and `outputs` (each
+monitor's plane). After that, events arrive as they happen:
 
 | event | payload | `change` values |
 |---|---|---|
@@ -140,6 +152,9 @@ subscribing. After that, events arrive as they happen:
 | `mark` | `{"change":…,"scope":"local","name":"a"}` | `set`, `cleared` |
 | `config` | `{"change":"reloaded"}` / `{"change":"error","message":"…"}` | `reloaded`, `error` |
 
+`window-tag-clear` emits one `removed` event per tag it drops. Closing a window
+emits no `tag` events: its `window` `closed` event covers them.
+
 No client can harm the session. A subscriber that stops reading is
 disconnected, a garbage line gets an `{"error":…}` reply on a connection that
 stays open, and the compositor never blocks on IPC. Exit codes: `0` ok, `1`
@@ -151,7 +166,10 @@ locked, while no monitor is connected, or one the overview doesn't run (it runs
 only navigation). Scripts can check the exit code.
 
 `atlasctl default-config` prints the annotated default config. Pipe it into
-`~/.config/atlaswm/config.kdl` to start from a documented baseline.
+`~/.config/atlaswm/config.kdl` to start from a documented baseline. It asks the
+running session; before your first session, copy the text from the [config
+reference](https://github.com/elfangor/atlaswm/blob/master/docs/config-reference.md)
+instead.
 
 ## Diagnostics: the action trace
 

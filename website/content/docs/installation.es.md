@@ -17,10 +17,11 @@ sway, GNOME, …) y ejecuta todo dentro de ella: tilado, planos, zoom y lo demá
 En modo anidado, `Mod` es **Alt**, porque el compositor anfitrión se queda con
 Super; así los atajos de atlaswm no chocan con los del anfitrión.
 
-Con Nix, sin clonar nada (la primera vez se compila desde el código fuente):
+En NixOS, sin clonar nada (la primera vez se compila desde el código fuente; en
+otra distribución, consulta la nota más abajo):
 
 ```sh
-nix run github:elfangor/atlaswm
+nix run github:elfangor/atlaswm/v0.2.1
 ```
 
 Desde un clon, con flakes de Nix:
@@ -63,7 +64,12 @@ scripts/test-drm.sh          # 120 s; pasa un número para más, p. ej. 300
 
 Ejecútalo desde un **VT aparte** (`Ctrl+Alt+F3`), no desde tu escritorio. Sal
 con `Mod+Shift+e`, `Ctrl+C` o un cambio de VT. El script también detiene
-atlaswm cuando se acaba el tiempo, así que no puedes quedarte atascado.
+atlaswm cuando se acaba el tiempo, así que no puedes quedarte atascado. Para
+lanzarlo a mano, inicia sesión en un TTY sin entorno gráfico y ejecuta
+`atlaswm --session`.
+
+El hardware distinto de las máquinas que cita esta página no está probado:
+conserva tu sesión actual en la pantalla de inicio como alternativa de reserva.
 
 ## Instalar como sesión de greeter (flake de NixOS)
 
@@ -82,7 +88,7 @@ Añádelo como entrada del flake y ponlo en `sessionPackages`:
 
 ```nix
 # entradas del flake:
-inputs.atlaswm.url = "github:elfangor/atlaswm";
+inputs.atlaswm.url = "github:elfangor/atlaswm/v0.2.1"; # quita la etiqueta de versión para seguir master
 
 # en tu configuración de NixOS:
 services.displayManager.sessionPackages = [
@@ -166,6 +172,7 @@ Compila e instala:
 
 ```sh
 git clone https://github.com/elfangor/atlaswm && cd atlaswm
+git checkout v0.2.1   # la versión publicada; omite esta línea para compilar master
 ATLASWM_GIT_REV=$(git rev-parse --short HEAD) cargo build --release
 sudo install -m755 target/release/atlaswm target/release/atlasctl /usr/local/bin/
 ```

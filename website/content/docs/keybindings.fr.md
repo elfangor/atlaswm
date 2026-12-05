@@ -35,7 +35,7 @@ Les raccourcis forment trois couches : `Mod` navigue, `Mod+Shift` déplace
 l'objet, `Mod+Ctrl` déplace la caméra. Les verbes structurels moins fréquents
 sont rangés dans des sous-modes. Dans un sous-mode, `F1` affiche ses touches en
 bas de l'écran, et un second appui les masque. `Mod+F1` affiche tous les
-raccourcis.
+raccourcis, et `atlasctl query binds` les donne en JSON.
 
 {{ shot(name="cheatsheet", alt="L'aide-mémoire : chaque raccourci et son action, en colonnes par-dessus le bureau.", caption="`Mod+F1` liste tous les raccourcis. Échap ferme la liste.") }}
 
@@ -56,7 +56,7 @@ raccourcis.
 | `Mod+Ctrl+plus` / `minus` / `0` | zoomer / dézoomer / réinitialiser |
 | `Mod+Ctrl+f` | ajuster tout le plan à l'écran (bascule) |
 | `Mod+z` / `Mod+Shift+z` | dézoomer / zoomer le long de l'échelle |
-| `Mod+scroll` | la même échelle à la molette (bas = dézoom, haut = zoom) |
+| `Mod+scroll` | la même échelle à la molette (bas = dézoom, haut = zoom) ; l'application sous le pointeur ne reçoit pas le défilement |
 | `Mod+s` / `Mod+Shift+s` | parcourir les largeurs de colonne prédéfinies |
 | `Mod+t` | mettre / retirer la colonne en onglets |
 | `Mod+space` | rendre flottante / réintégrer la fenêtre |
@@ -93,6 +93,11 @@ prennent un argument l'introduisent par un deux-points : `spawn:<cmd>`,
 [Configuration](@/docs/configuration.fr.md) et dans la référence de
 configuration.
 
+Les verbes de zoom : `view-zoom:out` / `view-zoom:in` parcourent l'échelle,
+`view-zoom:reset` revient à 100 % (`Mod+Ctrl+0`), `view-zoom:fit` passe
+directement au fit-plane (sans raccourci par défaut), et `view-fit-toggle`
+(`Mod+Ctrl+f`) bascule entre le fit-plane et 100 %.
+
 ## Sous-modes
 
 Un sous-mode est une table de raccourcis modale, l'équivalent des sous-modes de
@@ -122,16 +127,33 @@ aucun.
 
 | Touche (dans le sous-mode) | Action |
 |---|---|
-| `h` / `l` | rétrécir / agrandir horizontalement (la part de division la plus proche, sinon la largeur de colonne) |
+| `h` / `l` | rétrécir / agrandir horizontalement (la part de division la plus proche, sinon la largeur de colonne ; les colonnes suivantes se décalent) |
 | `j` / `k` | rétrécir / agrandir verticalement (la part de division la plus proche, sinon la part de cellule, sinon la hauteur de rangée) |
-| `Shift+j` / `Shift+k` | rétrécir / agrandir toute la rangée |
+| `Shift+j` / `Shift+k` | rétrécir / agrandir toute la rangée (les rangées du dessous se décalent) |
 | `s` | faire défiler les préréglages de largeur de colonne |
 | `Escape` / `Return` | quitter le sous-mode |
 
 Tant que le sous-mode resize est actif, la région que le redimensionnement va
 modifier est **surlignée à l'écran** (couleur `resize-highlight`) : vous voyez à
 l'avance quelle cible la règle « du plus interne vers l'extérieur » a choisie.
-Les pas sont définis par `resize { step-px step-share }`.
+Les fenêtres flottantes se redimensionnent avec les mêmes touches, par pas en
+pixels. Les pas sont définis par `resize { step-px step-share }`.
+
+Les tailles des cellules et des divisions sont des **poids** relatifs, si bien
+qu'elles survivent aux changements de structure. Une fenêtre ouverte dans une
+colonne redimensionnée reçoit une part égale, et les autres gardent leurs
+proportions. Fermer un enfant d'une division laisse les autres à leur taille à
+l'écran.
+
+À la souris, `Mod+RightClick` glissé sur une fenêtre en mosaïque saisit les deux
+jointures les plus proches du point de clic, une par axe (le quart de la
+fenêtre où vous cliquez les choisit) : un glissement en diagonale
+redimensionne donc les deux à la fois. Là où il n'y a pas de jointure, au bord
+gauche extérieur de la colonne 0 ou au bord haut de la rangée 0, le glissement
+redimensionne la colonne ou la rangée elle-même. Sur une fenêtre flottante, il
+redimensionne depuis le coin le plus proche du pointeur, et les poignées de
+redimensionnement de l'application elle-même (bords et coins CSD) fonctionnent
+aussi.
 
 ### Le sous-mode planes (`Mod+p`)
 
@@ -169,4 +191,7 @@ submaps {
 Les raccourcis correspondent à la touche physique qui porte un symbole, donc
 les valeurs par défaut fonctionnent avec toutes les dispositions : `Mod+1` est
 la touche `&`/`1` en azerty, sans Shift, et les raccourcis de ponctuation
-suivent la touche qui tape le caractère. Vous n'avez rien à réassigner.
+suivent la touche qui tape le caractère. Vous n'avez rien à réassigner, dès
+qu'atlaswm utilise votre disposition : `input { xkb-layout "fr" }` dans la
+config ou, en imbriqué sans config, un lancement avec `XKB_DEFAULT_LAYOUT=fr`.
+Sans l'un ou l'autre, atlaswm lit les touches en qwerty américain.

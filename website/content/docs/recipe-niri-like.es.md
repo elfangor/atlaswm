@@ -36,8 +36,6 @@ Copia esto en `~/.config/atlaswm/config.kdl`. Conserva todos los valores por
 defecto y solo refuerza el flujo horizontal con atajos explícitos y cómodos:
 
 ```kdl
-mod "super"
-
 // Lanza en una nueva columna a la derecha; apila en vertical solo cuando lo pidas.
 binds {
     "Mod+Return" "terminal-spawn"

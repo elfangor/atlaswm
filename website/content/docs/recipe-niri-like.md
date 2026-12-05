@@ -33,8 +33,6 @@ Copy this into `~/.config/atlaswm/config.kdl`. It keeps every default and adds
 explicit binds for moving along the horizontal strip:
 
 ```kdl
-mod "super"
-
 // Spawn into a new column to the right; stack vertically only when you ask.
 binds {
     "Mod+Return" "terminal-spawn"

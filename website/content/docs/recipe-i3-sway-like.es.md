@@ -34,8 +34,6 @@ pero cada espacio de trabajo es un atlas 2D, así que nunca «se queda sin sitio
 ## Config
 
 ```kdl
-mod "super"
-
 binds {
     // Espacios de trabajo = planos. plane-switch:N es base 1 y autocrea por el camino.
     "Mod+1" "plane-switch:1"

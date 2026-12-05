@@ -22,7 +22,7 @@
       # Install: add `inputs.atlaswm.packages.${system}.default` to your
       #          NixOS `services.displayManager.sessionPackages` (or to
       #          environment.systemPackages + a greetd sessions dir), then
-      #          pick "atlaswm" at the greeter. See README "Run as a session".
+      #          pick "atlaswm" at the greeter. See https://atlaswm.elfangor.fr/docs/installation/.
       packages = forAllSystems (pkgs: {
         default = self.packages.${pkgs.stdenv.hostPlatform.system}.atlaswm;
         atlaswm = pkgs.rustPlatform.buildRustPackage {

@@ -63,6 +63,13 @@ atlaswm splits cleanly into "pure, provable" and "needs a running compositor"
     — this stops your display-manager, runs `atlaswm --session`, and restores
     it. The DRM backend needs a real GPU + seat; it can't run headless or
     nested.
+  - **direct scanout**, also from a bare TTY, via
+    [`scripts/test-scanout.sh`](scripts/test-scanout.sh) (45 s; pass a number
+    for longer). It starts an mpv test pattern, fullscreens it through
+    `atlasctl` (clients don't reliably fullscreen themselves here), then
+    reports whether the primary plane scanned out, plus GPU-utilisation samples
+    from `nvidia-smi`. `SCANOUT_CLIENT="<cmd>"` and
+    `SCANOUT_CLIENT_APPID="<app-id>"` override the client.
 
 A change that "passes tests" but only touches the shell still needs a manual
 run. Say so honestly in the commit/PR if a manual gate is pending.
@@ -136,9 +143,9 @@ To release version X.Y.Z:
 3. Set `version` under `[workspace.package]` in `Cargo.toml` (the flake reads
    it from there), then run `nix develop -c cargo check` to update
    `Cargo.lock`.
-4. In `README.md`, point the `nix run github:elfangor/atlaswm/vX.Y.Z` line of
-   "Try it in a window first" at the new tag (a test checks it matches the
-   newest release in `CHANGELOG.md`).
+4. Point every pinned `vX.Y.Z` in `README.md` and the site (the `nix run`
+   lines, the NixOS flake input, the `git checkout` step) at the new tag. A
+   test checks them against the newest release in `CHANGELOG.md`.
 5. Commit as `release: vX.Y.Z`, tag it with `git tag -a vX.Y.Z -m "atlaswm X.Y.Z"`,
    and push the branch and the tag.
 6. Create the GitHub release from the tag, with the changelog entry as notes,

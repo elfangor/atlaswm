@@ -91,8 +91,9 @@ Las instrucciones completas de configuración de los dos scripts están en
 
 ## IPC: `atlasctl`
 
-El compositor escucha en un socket Unix (JSON delimitado por saltos de línea, un
-objeto por línea) y exporta la ruta completa como **`ATLASWM_SOCKET`** a todos los
+El compositor escucha en un socket Unix en
+`$XDG_RUNTIME_DIR/atlaswm/<wayland-socket>.sock` (JSON delimitado por saltos de
+línea, un objeto por línea) y exporta la ruta completa como **`ATLASWM_SOCKET`** a todos los
 procesos que lanza. Por eso `atlasctl` funciona sin configurar nada desde
 cualquier terminal de la sesión, y desde fuera tras `export ATLASWM_SOCKET=…`.
 Tiene tres verbos:
@@ -117,12 +118,22 @@ Consulta puntual del estado. Las consultas disponibles son:
 
 ```text
 windows  focused  viewport  submap  mod  planes  tags
-gather   summon   overview  anchors marks version
+gather   summon   overview  anchors marks binds  version
 ```
 
 `atlasctl query windows | jq` devuelve cada ventana con su `id`, `app_id`,
 `title`, `plane` y `tags`, más los indicadores de flotante y de pantalla completa.
-Con eso basta para agrupar, contar o seleccionar ventanas desde un script.
+Con eso basta para agrupar, contar o seleccionar ventanas desde un script. Otras
+formas de resultado:
+
+- `planes`: el pool en orden, cada plano con su `id`, su `name` (o null),
+  `active`, `windows` (un número) y `focused` (un id de ventana o null).
+- `tags`: filas `{name, windows}` ordenadas por nombre. Una etiqueta solo existe
+  mientras alguna ventana la lleva.
+- `viewport`: `x`, `y`, `w`, `h` y el factor de `zoom` actual.
+- `overview` devuelve `true` o `false`; `gather` y `summon` devuelven la etiqueta
+  activa, o `null`.
+- `binds`: la tabla de atajos resuelta (`mod`, `binds`, `submaps`) en JSON.
 
 ### `subscribe`
 
@@ -130,7 +141,10 @@ Abre un flujo de eventos en vivo. La **primera línea es siempre una instantáne
 del estado actual
 (`{"event":"snapshot","submap":null,"mod":"super","focused":3,"active_plane":0,…}`),
 así que una barra arranca con el estado correcto sin tener que consultar primero y
-suscribirse después. A partir de ahí, los eventos llegan a medida que ocurren:
+suscribirse después. La instantánea también incluye `gather`, `summon` y
+`overview` (los mismos valores que las consultas), `planes` (los ids del pool) y
+`outputs` (el plano de cada pantalla). A partir de ahí, los eventos llegan a
+medida que ocurren:
 
 | evento | carga útil | valores de `change` |
 |---|---|---|
@@ -147,6 +161,9 @@ suscribirse después. A partir de ahí, los eventos llegan a medida que ocurren:
 | `mark` | `{"change":…,"scope":"local","name":"a"}` | `set`, `cleared` |
 | `config` | `{"change":"reloaded"}` / `{"change":"error","message":"…"}` | `reloaded`, `error` |
 
+`window-tag-clear` emite un evento `removed` por cada etiqueta que quita. Cerrar
+una ventana no emite eventos `tag`: su evento `window` `closed` ya lo cubre.
+
 Ningún cliente puede dañar la sesión. Un suscriptor que deja de leer se
 desconecta, una línea mal formada recibe una respuesta `{"error":…}` sin que se
 cierre la conexión, y el compositor nunca se bloquea por el IPC. Los códigos de
@@ -160,6 +177,9 @@ bloqueada, sin ninguna pantalla conectada, o si la vista general no la ejecuta
 
 `atlasctl default-config` imprime la configuración por defecto con comentarios.
 Redirígela a `~/.config/atlaswm/config.kdl` para partir de una base documentada.
+El comando consulta la sesión en marcha; antes de tu primera sesión, copia el
+texto de la [referencia de
+configuración](https://github.com/elfangor/atlaswm/blob/master/docs/config-reference.md).
 
 ## Diagnóstico: la traza de acciones
 

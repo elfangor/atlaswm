@@ -1,104 +1,95 @@
 +++
 title = "First run"
-description = "Spawn, focus, move, pan and zoom: the few keys to learn in your first five minutes on the plane."
+description = "Five minutes in a window under your current desktop: two terminals, a new row, zoom out to the whole plane and back, then quit. No config to write."
 weight = 30
 +++
 
-When the session starts, the screen is empty. What you see is the plane, an
-unbounded canvas, and your monitor is a viewport onto it. This page introduces
-the basic keys in the order you are likely to learn them. (`Mod` is **Alt**
-nested and **Super** on a real session; this page writes `Mod`.)
+This page runs atlaswm in a window under your current desktop, so nothing
+replaces your session. Each step says where you start, what to press, what you
+should see, and what to do if it doesn't happen.
 
-If the terms used below (*plane*, *column*, *cell*) are new to you, read the
-[mental model](@/docs/mental-model.md) first. It is short, and the keys make
-more sense after it.
+`Mod` is **Alt** nested and **Super** in a session (with the default
+`mod "auto"`). This page writes `Mod`: here, nested, press **Alt**.
 
-## 1. Spawn a window
+## 1. Before you start
 
-```text
-Mod+Return            new terminal in a new column
-Mod+Shift+Return      new terminal stacked below in the same column
+You need a graphical session and one of these terminals: foot, alacritty,
+kitty or weston-terminal (or set `$ATLASWM_TERM` to the one you use).
+
+On NixOS, with flakes enabled, start atlaswm with:
+
+```sh
+nix run github:elfangor/atlaswm/v0.2.1
 ```
 
-Press `Mod+Return` a few times: the terminals tile into columns, left to right.
-`Mod+Shift+Return` instead stacks the next one **below** the focused window, in
-the same column. These are the two tiling directions: columns across, cells
-down.
+The first run builds it from source, which takes a while. Then a window opens
+with nothing in it. That empty screen is normal: it is the **plane**, where
+windows live, and the window shows one part of it, the **view**.
 
-## 2. Move focus
+**Not a US keyboard?** Nested, atlaswm doesn't follow your desktop's layout: it
+uses the one named by `XKB_DEFAULT_LAYOUT`, or US qwerty. Put yours in front of
+the command, for example `XKB_DEFAULT_LAYOUT=de nix run …` (or `fr`, `es`…).
+Without it, `Mod+z` may land on another key.
 
-```text
-Mod+h / Mod+j / Mod+k / Mod+l     focus left / down / up / right
-```
+Other ways in:
 
-The keys follow vim's directions. One window has focus at a time, and it wears
-a bright border. Moving focus to a window beyond the edge of your monitor
-**pans the viewport to bring it into view**, so the focused window is never
-hidden past the screen edge.
+- **Already cloned, on NixOS?** Run `nix develop -c cargo run -p atlaswm` in
+  the repository.
+- **Not on NixOS?** The Nix package finds the graphics driver the way NixOS
+  installs it, so build from source instead
+  ([Debian and other distributions](@/docs/installation.md#debian-and-other-distributions)),
+  up to the `cargo build` line: a nested run needs nothing more. Then run
+  `target/release/atlaswm` from your desktop, with the layout prefix if you
+  need one (`XKB_DEFAULT_LAYOUT=de target/release/atlaswm`).
 
-## 3. Move the window
+If no window opens, the terminal you started it from says why; see
+[Troubleshooting](@/docs/troubleshooting.md).
 
-```text
-Mod+Shift+h/j/k/l     move the focused window left / down / up / right
-```
+## 2. Two terminals
 
-The same keys with Shift move the *window* instead of the focus. Push a window
-past the **top or bottom** edge of the sheet and it starts a **new row**, which
-gives the layout its second dimension. Rows stack vertically, and columns run
-horizontally within a row.
+- **Start:** the empty plane. Click inside the atlaswm window so it gets your
+  keyboard.
+- **Press `Mod+Return`:** a terminal opens in a column, half as wide as the
+  window.
+- **Press `Mod+Shift+Return`:** a second terminal opens **below** the first, in
+  the same column, and has the focus (the bright border).
+- **If nothing opens:** atlaswm didn't find a terminal (it logs
+  `no terminal emulator found`); install one of the four above or set
+  `$ATLASWM_TERM`. If the key does nothing at all, see step 4.
 
-## 4. Pan the viewport
+## 3. A new row, then the whole plane
 
-```text
-Mod+Ctrl+h/j/k/l      pan the viewport left / down / up / right
-```
+- **Start:** the two terminals, the lower one focused.
+- **Press `Mod+Shift+j`:** the lower terminal leaves the column and starts a
+  **new row** below. The view follows it, so the first terminal is now above,
+  out of sight. Columns run across a row, and rows stack down the plane: that is
+  the second dimension. (`Mod+Shift+k` moves it back up, into the first row as
+  a column of its own.)
+- **Press `Mod+z` twice:** the view zooms out to 50 %, then to the whole plane,
+  with both terminals in sight. They stay live: click one to focus it.
+- **Press `Mod+Shift+z` twice:** back to 100 %, where you were.
+- **If `Mod+z` does something else, or nothing:** your keyboard layout isn't
+  the one atlaswm uses (see "Not a US keyboard?" in step 1). On azerty, for
+  example, it opens the `pan` submap, which takes your keys until you press
+  `Escape`. A third `Mod+z` opens the overview of every plane; `Mod+Shift+z`
+  closes it.
 
-The viewport follows focus automatically, but you can also move it directly.
-Panning in any of the four directions shows a different part of the plane
-without moving any window. (A `pan` submap on `Mod+w` lets you pan with bare
-`h/j/k/l`; press `Escape` to leave it.)
+## 4. Your bearings
 
-## 5. Zoom out to see everything
+- **Press `Mod+F1`:** a list of every bind. `Escape` closes it.
+- **Press `Mod+Shift+e`:** atlaswm asks each window to close, then quits. If an
+  app keeps its window open (to ask about saving, for example), a banner names
+  it; press `Mod+Shift+e` again to quit anyway.
+- **If `Mod` does nothing:** click inside the atlaswm window first. If one key
+  still does nothing, your desktop may keep that shortcut for itself (KDE opens
+  its launcher on Alt+F1, for example); [Keybindings](@/docs/keybindings.md)
+  lists every key and its action.
 
-```text
-Mod+z                 zoom out one step along the ladder
-Mod+Shift+z           zoom back in
-Mod+scroll            ride the same ladder with the mouse wheel
-```
+## 5. What next?
 
-The viewport zooms as well as pans, along a fixed ladder:
-`100% → 50% → fit-plane → (overview)`. The **fit-plane** rung shows every window
-on the plane at once, centered. It serves as the per-plane overview, but it is
-an ordinary zoom level, so you can keep working while zoomed out: click to
-focus, spawn, resize, drag. Each step keeps the visible center fixed, so what
-you were looking at stays in place.
-
-One step past fit-plane opens the **global overview**, which shows every plane
-in the pool as a live mini-canvas. [Concepts](@/docs/concepts.md#overview) has
-more on it.
-
-## 6. The rest of the essentials
-
-```text
-Mod+t                 tab / untab the focused column
-Mod+Tab               recent windows (press a letter)
-Mod+space             float / re-tile the focused window
-Mod+f                 fullscreen toggle
-Mod+s / Mod+Shift+s   cycle column-width presets
-Mod+q                 close the focused window
-Mod+Shift+e           quit atlaswm
-```
-
-Drag a floating window with `Mod`+left-drag; resize a tiled seam (or a float's
-corner) with `Mod`+right-drag.
-
-## Where to go next
-
-- **[Keybindings](@/docs/keybindings.md)**: the full default table, how to
-  rebind, and the resize and planes submaps.
-- **[Configuration](@/docs/configuration.md)**: where the live-reloaded KDL
-  config lives and what each block does.
-- **[Concepts](@/docs/concepts.md)**: planes, tags, scratchpads, anchors,
-  marks and groups, the primitives you combine into a workflow.
-- **[Workflow recipes](@/docs/recipe-niri-like.md)**: configs to copy that set
-  atlaswm up as a niri-like, driftwm-like, i3/sway-like or spatial setup.
+- **Rebuild the spatial desktop:** the
+  [spatial hub recipe](@/docs/recipe-spatial-hub.md) gives each area of your
+  work a place on the plane and a key to jump there.
+- **Try it as your session:** [Installation](@/docs/installation.md) explains
+  how to keep your current session available while you test atlaswm on your
+  hardware.

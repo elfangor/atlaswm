@@ -13,7 +13,7 @@
     <h1>{{ trans(key="hero_title_pre", lang=lang) }} <span class="accent nowrap">{{ trans(key="hero_title_accent", lang=lang) }}</span>.</h1>
     <p class="hero__lede">{{ trans(key="hero_lede", lang=lang) }}</p>
     <div class="hero__cta">
-      <a class="btn" href="#start">{{ trans(key="hero_cta_start", lang=lang) }}</a>
+      <a class="btn" href="{% if lang == config.default_language %}{{ get_url(path='@/docs/first-run.md') }}{% else %}{{ get_url(path='@/docs/first-run.md', lang=lang) }}{% endif %}">{{ trans(key="hero_cta_start", lang=lang) }}</a>
       <a class="btn btn--ghost" href="{{ config.extra.github_url }}">{{ trans(key="hero_cta_github", lang=lang) }}</a>
     </div>
     <div class="pills">
@@ -195,19 +195,12 @@
 
     <div class="start__block reveal">
       <p class="start__label">{{ trans(key="start_nested_label", lang=lang) }}</p>
-      <pre><code><span class="tok-k">nix</span> run github:elfangor/atlaswm</code></pre>
+      <pre><code><span class="tok-k">nix</span> run github:elfangor/atlaswm/v0.2.1</code></pre>
     </div>
 
     <div class="start__block reveal">
       <p class="start__label">{{ trans(key="start_session_label", lang=lang) }}
         <a href="{% if lang == config.default_language %}{{ get_url(path='@/docs/installation.md') }}{% else %}{{ get_url(path='@/docs/installation.md', lang=lang) }}{% endif %}">{{ trans(key="start_install_link", lang=lang) }}</a></p>
-    </div>
-
-    <div class="start__block reveal">
-      <p class="start__label">{{ trans(key="start_config_label", lang=lang) }}</p>
-      <pre data-lang="kdl"><code><span class="tok-k">mod</span> <span class="tok-s">"super"</span>
-<span class="tok-k">gaps</span> <span class="tok-n">8</span>
-<span class="tok-k">animations</span> { <span class="tok-k">enable</span> #true; <span class="tok-k">duration-ms</span> <span class="tok-n">150</span> }</code></pre>
     </div>
 
     <div class="hero__cta" style="margin-top:24px">

@@ -36,8 +36,6 @@ de travail est un atlas 2D : il ne « manque jamais de place ».
 ## Config
 
 ```kdl
-mod "super"
-
 binds {
     // Espaces de travail = plans. plane-switch:N est indexé à 1 et crée au passage.
     "Mod+1" "plane-switch:1"

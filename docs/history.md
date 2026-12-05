@@ -9,6 +9,16 @@ through daily use**, not per-item checklists — so "shipped" here does not impl
 a formal acceptance pass.
 
 ## 2026-12-05
+- **Website redesign, step 1: the try path** (spec
+  `docs/superpowers/specs/2026-12-05-website-redesign-design.md`, plan
+  `docs/superpowers/plans/2026-12-05-website-redesign.md`). First run
+  rewritten as a five-step tutorial on a blank config (two terminals, a new
+  row, zoom to the whole plane and back, bind list, quit), checked nested over
+  IPC; NixOS-only note and a keyboard-layout prefix (`XKB_DEFAULT_LAYOUT=fr`
+  on the French page). Every install path pinned to the release (nix run,
+  flake input, `git checkout`), with a test. Recipes lose `mod "super"`. The
+  README drops its manual (583 → 96 lines) after 44 README-only facts moved
+  to the site; Concepts' "each plane keeps its own pan and zoom" corrected.
 - **Nested smoke test** — `scripts/smoke-nested.sh` (+ `scripts/smoke/window.py`,
   pywayland and jq in the dev shell): 20 IPC-driven checks on a blank config
   (map/focus, pan + focus brings the camera back, planes, overview refusal,
