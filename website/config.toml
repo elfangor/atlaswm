@@ -143,10 +143,9 @@ demos_shot_alt = "A terminal is summoned as a floating scratchpad over the curre
 # get started
 start_title = "Get started."
 start_sub = "Run it first in a window under your current compositor. Install it as a login session once it works for you."
-start_nested_label = "With Nix, in a window under your current compositor (the first run builds it from source):"
+start_nested_label = "On NixOS, in a window under your current compositor (the first run builds it from source; on another distribution, First run shows the way):"
 start_session_label = "To use it as a login session, install it with Nix, or build it with cargo on any distribution. The installation guide covers both."
 start_install_link = "Installation guide →"
-start_config_label = "A minimal config, in ~/.config/atlaswm/config.kdl:"
 start_cta_docs = "Read the docs →"
 
 # docs entry
@@ -256,10 +255,9 @@ demos_shot_alt = "Un terminal apparaît comme ardoise flottante par-dessus la vu
 # get started
 start_title = "Démarrer."
 start_sub = "Lancez-le d'abord dans une fenêtre sous votre compositeur actuel. Installez-le comme session de connexion une fois qu'il vous convient."
-start_nested_label = "Avec Nix, dans une fenêtre sous votre compositeur actuel (le premier lancement le compile) :"
+start_nested_label = "Sur NixOS, dans une fenêtre sous votre compositeur actuel (le premier lancement le compile ; sur une autre distribution, le Premier lancement montre la voie) :"
 start_session_label = "Pour l'utiliser comme session de connexion, installez-le avec Nix, ou compilez-le avec cargo sur n'importe quelle distribution. Le guide d'installation couvre les deux."
 start_install_link = "Guide d'installation →"
-start_config_label = "Une config minimale, dans ~/.config/atlaswm/config.kdl :"
 start_cta_docs = "Lire la documentation →"
 
 # docs entry
@@ -369,10 +367,9 @@ demos_shot_alt = "Una terminal aparece como bloc flotante sobre la vista actual,
 # get started
 start_title = "Empezar."
 start_sub = "Pruébalo primero en una ventana bajo tu compositor actual. Instálalo como sesión de inicio cuando te convenza."
-start_nested_label = "Con Nix, en una ventana bajo tu compositor actual (la primera vez se compila):"
+start_nested_label = "En NixOS, en una ventana bajo tu compositor actual (la primera vez se compila; en otra distribución, el Primer arranque indica el camino):"
 start_session_label = "Para usarlo como sesión de inicio, instálalo con Nix, o compílalo con cargo en cualquier distribución. La guía de instalación explica las dos opciones."
 start_install_link = "Guía de instalación →"
-start_config_label = "Una config mínima, en ~/.config/atlaswm/config.kdl:"
 start_cta_docs = "Leer la documentación →"
 
 # docs entry

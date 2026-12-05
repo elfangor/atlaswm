@@ -32,8 +32,6 @@ when you come back you land where you left off.
 ## Config
 
 ```kdl
-mod "super"
-
 binds {
     // Roam the canvas.
     "Mod+Ctrl+h" "view-pan:left"

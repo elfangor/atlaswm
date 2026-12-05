@@ -1,106 +1,92 @@
 +++
 title = "Primer arranque"
-description = "Lanzar, enfocar, mover, desplazar y hacer zoom: las pocas teclas que te permiten manejarte en el plano desde los primeros minutos."
+description = "Cinco minutos en una ventana de tu escritorio actual: dos terminales, una fila nueva, alejar el zoom hasta ver todo el plano y volver, y salir. Sin configuración que escribir."
 weight = 30
 +++
 
-Al entrar, la pantalla está vacía. Eso es el plano, un lienzo ilimitado, y tu
-monitor es una vista sobre él. Esta página presenta las teclas básicas en el orden
-en que irás aprendiéndolas. (`Mod` es **Alt** en modo anidado y **Super** en una
-sesión real; aquí se escribe siempre `Mod`.)
+Esta página ejecuta atlaswm en una ventana de tu escritorio actual: nada
+sustituye a tu sesión. Cada paso dice desde dónde empiezas, qué pulsar, qué
+deberías ver y qué hacer si no ocurre.
 
-Si términos como *plano*, *columna* o *celda* todavía no te suenan, lee antes el
-[modelo mental](@/docs/mental-model.es.md). Es corto y explica la lógica de cada
-tecla.
+`Mod` es **Alt** en modo anidado y **Super** en una sesión (con el
+`mod "auto"` por defecto). Esta página escribe `Mod`: aquí, anidado, pulsa
+**Alt**.
 
-## 1. Lanzar una ventana
+## 1. Antes de empezar
 
-```text
-Mod+Return            nueva terminal en una nueva columna
-Mod+Shift+Return      nueva terminal apilada debajo en la misma columna
+Necesitas una sesión gráfica y uno de estos terminales: foot, alacritty, kitty o
+weston-terminal (o define `$ATLASWM_TERM` con el tuyo).
+
+En NixOS, con un teclado español, arranca atlaswm así:
+
+```sh
+XKB_DEFAULT_LAYOUT=es nix run github:elfangor/atlaswm/v0.2.1
 ```
 
-Pulsa `Mod+Return` varias veces: las terminales se colocan en columnas, de
-izquierda a derecha. `Mod+Shift+Return` apila la siguiente **debajo** de la
-ventana enfocada, en la misma columna. Así funciona todo el tilado: columnas a lo
-ancho y celdas hacia abajo.
+La primera vez se compila desde el código fuente, lo que lleva un rato. Después
+se abre una ventana vacía. Esa pantalla vacía es normal: es el **plano**, donde
+viven las ventanas, y la ventana muestra una parte de él, la **vista**.
 
-## 2. Mover el foco
+**¿Por qué `XKB_DEFAULT_LAYOUT=es`?** En modo anidado, atlaswm no sigue la
+distribución de tu escritorio: usa la que indica `XKB_DEFAULT_LAYOUT`, o el
+qwerty estadounidense. Pon la tuya delante del comando (`es`, `latam`…, o nada
+con un teclado qwerty de EE. UU.). Sin ella, `Mod+z` puede caer en otra tecla.
 
-```text
-Mod+h / Mod+j / Mod+k / Mod+l     foco izquierda / abajo / arriba / derecha
-```
+Otras formas de empezar:
 
-Son las direcciones de vim. El foco está en una sola ventana, que lleva un borde
-brillante. Si mueves el foco a una ventana que queda fuera del monitor, **la vista
-se desplaza hasta ella**, así que la ventana enfocada nunca queda oculta tras el
-borde de la pantalla.
+- **¿Ya lo has clonado?** Ejecuta `nix develop -c cargo run -p atlaswm` en el
+  repositorio.
+- **¿No usas NixOS?** El paquete de Nix busca el driver gráfico donde lo instala
+  NixOS, así que compila desde el código fuente
+  ([Debian y otras distribuciones](@/docs/installation.es.md#debian-y-otras-distribuciones))
+  y ejecuta `target/release/atlaswm` desde tu escritorio.
 
-## 3. Mover la ventana
+Si no se abre ninguna ventana, el terminal desde el que lo lanzaste dice por
+qué; consulta [Solución de problemas](@/docs/troubleshooting.es.md).
 
-```text
-Mod+Shift+h/j/k/l     mueve la ventana enfocada izquierda / abajo / arriba / derecha
-```
+## 2. Dos terminales
 
-Con Shift, las mismas teclas mueven la *ventana* en lugar del foco. Si empujas una
-ventana más allá del borde **superior o inferior** de la hoja, empieza una fila
-nueva: esa es la segunda dimensión. Las filas se apilan en vertical, y dentro de
-cada fila las columnas van en horizontal.
+- **Punto de partida:** el plano vacío. Haz clic dentro de la ventana de atlaswm
+  para que reciba tu teclado.
+- **Pulsa `Mod+Return`:** se abre un terminal en una columna, la mitad de ancha
+  que la ventana.
+- **Pulsa `Mod+Shift+Return`:** se abre un segundo terminal **debajo** del
+  primero, en la misma columna, y recibe el foco (el borde brillante).
+- **Si no se abre nada:** atlaswm no encontró un terminal (lo registra como
+  `no terminal emulator found`); instala uno de los cuatro de arriba o define
+  `$ATLASWM_TERM`. Si la tecla no hace nada en absoluto, consulta el paso 4.
 
-## 4. Desplazar la vista
+## 3. Una fila nueva y luego todo el plano
 
-```text
-Mod+Ctrl+h/j/k/l      desplaza la vista izquierda / abajo / arriba / derecha
-```
+- **Punto de partida:** los dos terminales, con el foco en el de abajo.
+- **Pulsa `Mod+Shift+j`:** el terminal de abajo sale de la columna y empieza una
+  **fila nueva** debajo. La vista lo sigue, así que el primer terminal queda
+  arriba, fuera de la vista. Las columnas avanzan a lo ancho de una fila y las
+  filas se apilan hacia abajo en el plano: esa es la segunda dimensión.
+- **Pulsa `Mod+z` dos veces:** la vista se aleja al 50 % y luego muestra todo el
+  plano, con los dos terminales a la vista. Siguen activos: haz clic en uno para
+  darle el foco.
+- **Pulsa `Mod+Shift+z` dos veces:** vuelves al 100 %, donde estabas.
+- **Si `Mod+z` hace otra cosa:** tu distribución de teclado no es la que usa
+  atlaswm (consulta el paso 1). Un tercer `Mod+z` abre la vista general de todos
+  los planos; `Mod+Shift+z` la cierra.
 
-La vista sigue al foco automáticamente, pero también puedes moverla tú.
-Desplázala en cualquiera de las cuatro direcciones para ver otra parte del plano
-sin mover ninguna ventana. (También hay un submodo `pan` en `Mod+w` para
-desplazarte solo con `h/j/k/l`; se sale con `Escape`.)
+## 4. Para orientarte
 
-## 5. Alejar el zoom para verlo todo
+- **Pulsa `Mod+F1`:** la lista de todos los atajos. `Escape` la cierra.
+- **Pulsa `Mod+Shift+e`:** atlaswm pide a cada ventana que se cierre y luego
+  sale. Si una aplicación mantiene su ventana abierta (para preguntar si guardar,
+  por ejemplo), un aviso la nombra; pulsa `Mod+Shift+e` otra vez para salir de
+  todos modos.
+- **Si `Mod` no hace nada:** haz clic primero dentro de la ventana de atlaswm.
+  Si una tecla sigue sin hacer nada, puede que tu escritorio se quede ese atajo
+  (KDE abre su lanzador con Alt+F1, por ejemplo);
+  [Atajos de teclado](@/docs/keybindings.es.md) lista cada tecla y su acción.
 
-```text
-Mod+z                 aleja el zoom un paso por la escalera
-Mod+Shift+z           acerca el zoom de vuelta
-Mod+scroll            recorre la misma escalera con la rueda del ratón
-```
+## 5. ¿Y ahora?
 
-La vista también hace zoom, siguiendo una escalera fija:
-`100% → 50% → plano ajustado → (vista general)`. El peldaño de **plano ajustado**
-muestra todas las ventanas del plano a la vez, centradas. Hace de vista general
-del plano, pero es un nivel de zoom normal, así que puedes seguir trabajando con
-el zoom aplicado: hacer clic para enfocar, lanzar, redimensionar o arrastrar. Cada
-paso mantiene fijo el centro visible, así que lo que estabas mirando no se mueve.
-
-Un paso más allá del plano ajustado se abre la **vista general global**, que
-muestra cada plano del conjunto como un minilienzo en vivo. Los detalles están en
-[Conceptos](@/docs/concepts.es.md#vista-general).
-
-## 6. El resto de lo esencial
-
-```text
-Mod+t                 pestaña / quitar pestaña de la columna enfocada
-Mod+Tab               ventanas recientes (una letra)
-Mod+space             flota / vuelve a tilar la ventana enfocada
-Mod+f                 alternar pantalla completa
-Mod+s / Mod+Shift+s   cicla los presets de ancho de columna
-Mod+q                 cierra la ventana enfocada
-Mod+Shift+e           sale de atlaswm
-```
-
-Una ventana flotante se arrastra con `Mod`+clic-izquierdo. Con
-`Mod`+clic-derecho se redimensiona una junta del tilado o la esquina de una
-ventana flotante.
-
-## A dónde ir después
-
-- **[Atajos](@/docs/keybindings.es.md)**: la tabla completa de atajos por defecto,
-  cómo reasignarlos y los submodos de redimensionar y de planos.
-- **[Configuración](@/docs/configuration.es.md)**: la configuración KDL que se
-  recarga en vivo, dónde está y qué hace cada bloque.
-- **[Conceptos](@/docs/concepts.es.md)**: planos, etiquetas, blocs ocultos, anclas,
-  marcas y grupos, el resto del modelo, que combinas en un flujo de trabajo.
-- **[Recetas de flujo de trabajo](@/docs/recipe-niri-like.es.md)**: configuraciones
-  para copiar y pegar que convierten atlaswm en un montaje al estilo de niri,
-  driftwm o i3/sway, o en uno espacial.
+- **Reconstruir el escritorio espacial:** la receta
+  [centro espacial y satélites](@/docs/recipe-spatial-hub.es.md) da a cada zona
+  de tu trabajo un lugar en el plano y una tecla para ir allí.
+- **Probarlo como sesión:** [Instalación](@/docs/installation.es.md) explica cómo
+  mantener disponible tu sesión actual mientras pruebas atlaswm en tu hardware.

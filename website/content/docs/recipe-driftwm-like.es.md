@@ -34,8 +34,6 @@ lo encuentras como lo dejaste.
 ## Config
 
 ```kdl
-mod "super"
-
 binds {
     // Vaga por el lienzo.
     "Mod+Ctrl+h" "view-pan:left"

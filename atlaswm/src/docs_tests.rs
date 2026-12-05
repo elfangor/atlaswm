@@ -51,8 +51,6 @@ fn website_config_snippets_parse() {
     // A verb rename once left the live site teaching dead verbs. Every
     // config example on the site must load as-is.
     let snippets = website_config_snippets();
-    let landing = snippets.iter().filter(|(at, _)| at.ends_with(".html block 1")).count();
-    assert_eq!(landing, 1, "landing page has no <pre data-lang=\"kdl\"> blocks");
     assert!(snippets.len() > 30, "found only {} website snippets", snippets.len());
     let failures: Vec<String> = snippets
         .iter()
@@ -223,4 +221,68 @@ fn every_pinned_atlaswm_reference_names_the_newest_release() {
         repo_text("website/templates/index.html").contains(&tagged),
         "the home page should show `nix run {tagged}`"
     );
+}
+
+/// Every key chord written as `Mod+…` in a text: the token from `Mod+` up to
+/// the first character that can't be part of a key name.
+fn mod_keys(text: &str) -> Vec<String> {
+    text.match_indices("Mod+")
+        .map(|(i, _)| {
+            text[i..]
+                .chars()
+                .take_while(|c| c.is_ascii_alphanumeric() || *c == '+')
+                .collect::<String>()
+        })
+        .collect()
+}
+
+const FIRST_RUN_PAGES: [&str; 3] = [
+    "website/content/docs/first-run.md",
+    "website/content/docs/first-run.fr.md",
+    "website/content/docs/first-run.es.md",
+];
+
+#[test]
+fn the_first_run_and_home_page_keys_are_default_binds() {
+    // First run is the tutorial a new user follows on a blank config, and
+    // the home page quotes its keys: each one must be a default bind.
+    let mut files = FIRST_RUN_PAGES.to_vec();
+    files.push("website/config.toml");
+    let mut wrong = Vec::new();
+    for file in files {
+        for key in mod_keys(&repo_text(file)) {
+            if !crate::config::DEFAULT_CONFIG.contains(&format!("\"{key}\" ")) {
+                wrong.push(format!("{file}: {key}"));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "keys that aren't default binds:\n{}", wrong.join("\n"));
+    let mut taught = mod_keys(&repo_text(FIRST_RUN_PAGES[0]));
+    taught.sort();
+    taught.dedup();
+    assert!(taught.len() >= 6, "First run teaches too few keys: {taught:?}");
+}
+
+#[test]
+fn first_run_pages_say_how_to_set_the_keyboard_layout() {
+    // Nested, with no config, atlaswm uses $XKB_DEFAULT_LAYOUT or US qwerty,
+    // not the desktop's layout: on azerty, Mod+z would land on another key.
+    let fr = repo_text(FIRST_RUN_PAGES[1]);
+    assert!(fr.contains("XKB_DEFAULT_LAYOUT=fr nix run github:elfangor/atlaswm/v"));
+    let es = repo_text(FIRST_RUN_PAGES[2]);
+    assert!(es.contains("XKB_DEFAULT_LAYOUT=es nix run github:elfangor/atlaswm/v"));
+    assert!(repo_text(FIRST_RUN_PAGES[0]).contains("XKB_DEFAULT_LAYOUT"));
+}
+
+#[test]
+fn first_run_pages_pin_the_try_command_after_saying_nixos() {
+    // The Nix package finds the graphics driver the NixOS way, so the page
+    // says NixOS before the reader meets the command.
+    let want = format!("nix run github:elfangor/atlaswm/v{}", newest_release());
+    for page in FIRST_RUN_PAGES {
+        let text = repo_text(page);
+        assert!(text.contains(&want), "{page} should show `{want}`");
+        let nixos = text.find("NixOS").unwrap_or(usize::MAX);
+        assert!(nixos < text.find("nix run").unwrap(), "{page}: say NixOS before `nix run`");
+    }
 }

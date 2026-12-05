@@ -36,8 +36,6 @@ pestañas numeradas.
 Define el centro y sus satélites como anclas del plano 1 y asigna los saltos:
 
 ```kdl
-mod "super"
-
 anchors {
     "hub"  x=0    y=0
     "mail" x=4000 y=0

@@ -34,8 +34,6 @@ garde son propre focus : y revenir vous ramène là où vous en étiez.
 ## Config
 
 ```kdl
-mod "super"
-
 binds {
     // Parcourt la toile.
     "Mod+Ctrl+h" "view-pan:left"

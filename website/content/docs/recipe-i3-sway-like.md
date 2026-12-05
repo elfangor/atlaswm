@@ -31,8 +31,6 @@ never "runs out of room."
 ## Config
 
 ```kdl
-mod "super"
-
 binds {
     // Workspaces = planes. plane-switch:N is 1-based and autocreates on the way.
     "Mod+1" "plane-switch:1"

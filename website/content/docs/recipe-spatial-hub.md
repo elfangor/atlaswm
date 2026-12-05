@@ -34,8 +34,6 @@ points at *places*, like rooms in a house, rather than at numbered tabs.
 Seed the hub and its satellites as anchors on plane 1, then bind jumps:
 
 ```kdl
-mod "super"
-
 anchors {
     "hub"  x=0    y=0
     "mail" x=4000 y=0

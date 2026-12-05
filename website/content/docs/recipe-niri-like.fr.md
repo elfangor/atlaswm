@@ -37,8 +37,6 @@ les valeurs par défaut et renforce seulement le flux horizontal avec des
 raccourcis explicites et pratiques :
 
 ```kdl
-mod "super"
-
 // Lance dans une nouvelle colonne à droite ; empile à la verticale seulement à la demande.
 binds {
     "Mod+Return" "terminal-spawn"

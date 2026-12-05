@@ -37,8 +37,6 @@ Définissez le moyeu et ses satellites comme ancres sur le plan 1, puis assignez
 les sauts :
 
 ```kdl
-mod "super"
-
 anchors {
     "hub"  x=0    y=0
     "mail" x=4000 y=0
