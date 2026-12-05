@@ -14,6 +14,8 @@ update. This page mirrors
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-05
+
 ### Changed
 - atlaswm no longer opens a terminal when it starts. To keep one, add
   `spawn-at-startup "kitty"` (or your terminal) to the config.
@@ -126,5 +128,6 @@ reported version 0.1.0; there is no 0.1.0 release.
   waybar modules show the current plane and submap.
 - `atlaswm --version` prints the version and the commit it was built from.
 
-[Unreleased]: https://github.com/elfangor/atlaswm/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/elfangor/atlaswm/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/elfangor/atlaswm/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/elfangor/atlaswm/releases/tag/v0.2.0
