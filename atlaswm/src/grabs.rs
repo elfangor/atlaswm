@@ -137,8 +137,9 @@ impl PlaneDragGrab {
     /// `AtlasState::drag_resize`, whoever started it (Mod+drag or the
     /// client's own border): the grabbed edges are highlighted and the
     /// move/size animations pause until the release (`sync_layout` gates
-    /// them on it). Set after `set_grab`, whose teardown of a previous drag
-    /// clears it.
+    /// them on it). The drag also keeps the output it started on until the
+    /// release (`plane_drag_output`). Both are set after `set_grab`, whose
+    /// teardown of a previous drag clears them.
     pub fn start(
         self,
         state: &mut AtlasState,
@@ -148,6 +149,7 @@ impl PlaneDragGrab {
         let viz = self.mode.resize_viz();
         pointer.set_grab(state, self, serial, smithay::input::pointer::Focus::Clear);
         state.drag_resize = viz;
+        state.plane_drag_output = Some(state.active_output);
     }
 }
 
@@ -360,6 +362,7 @@ impl PointerGrab<AtlasState> for PlaneDragGrab {
         // (sync_layout gates them on drag_resize.is_none()) and leaving a
         // stale seam highlight rendered for the rest of the session. (BUG-16.)
         data.drag_resize = None;
+        data.plane_drag_output = None;
     }
 }
 
