@@ -1488,14 +1488,19 @@ impl AtlasState {
     /// (focus travel). Zoom is unchanged here, so only the pan glides.
     pub fn scroll_to_focus(&mut self) {
         let now = self.start_time.elapsed();
-        let (old_pan, old_zoom) = {
-            let Some(vp) = self.viewport() else {
-                return;
-            };
-            (vp.animated_pan(now), vp.animated_zoom(now))
+        let Some((old_pan, old_zoom)) = self.displayed_view(now) else {
+            return;
         };
         self.settle_pan_to_focus();
         self.animate_view_from(old_pan, old_zoom, now);
+    }
+
+    /// The active view's pan and zoom as displayed at `now` (mid-glide
+    /// included). Capture it BEFORE a view op so `animate_view_from` glides
+    /// from where the view is now. `None` when headless.
+    pub fn displayed_view(&self, now: std::time::Duration) -> Option<(atlas_layout::Point, f32)> {
+        let vp = self.viewport()?;
+        Some((vp.animated_pan(now), vp.animated_zoom(now)))
     }
 
     /// Is any output's viewport mid-glide at `now`? Drives the render loop's

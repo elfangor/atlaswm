@@ -2006,11 +2006,8 @@ impl AtlasState {
                 // Capture the displayed view before the op so the zoom (and the
                 // pan that moves with it) glide together from where it is now.
                 let now = self.start_time.elapsed();
-                let (old_pan, old_zoom) = {
-                    let Some(vp) = self.viewport() else {
-                        return;
-                    };
-                    (vp.animated_pan(now), vp.animated_zoom(now))
+                let Some((old_pan, old_zoom)) = self.displayed_view(now) else {
+                    return;
                 };
                 let f = {
                     let Some(vp) = self.viewport_mut() else {
@@ -2034,11 +2031,8 @@ impl AtlasState {
                 // fit centers on the content bbox — no scroll-to-focus.
                 let bbox = self.active_layout().content_bbox();
                 let now = self.start_time.elapsed();
-                let (old_pan, old_zoom) = {
-                    let Some(vp) = self.viewport() else {
-                        return;
-                    };
-                    (vp.animated_pan(now), vp.animated_zoom(now))
+                let Some((old_pan, old_zoom)) = self.displayed_view(now) else {
+                    return;
                 };
                 let f = {
                     let Some(vp) = self.viewport_mut() else {
@@ -2054,11 +2048,8 @@ impl AtlasState {
             }
             KeyAction::ZoomReset => {
                 let now = self.start_time.elapsed();
-                let (old_pan, old_zoom) = {
-                    let Some(vp) = self.viewport() else {
-                        return;
-                    };
-                    (vp.animated_pan(now), vp.animated_zoom(now))
+                let Some((old_pan, old_zoom)) = self.displayed_view(now) else {
+                    return;
                 };
                 if let Some(vp) = self.viewport_mut() {
                     vp.zoom_reset();
@@ -2072,37 +2063,10 @@ impl AtlasState {
             }
             KeyAction::FitToggle => {
                 // One key flips standard <-> fit-plane: reset to 100% if already
-                // fit, else fit (centers on the content bbox). Mirrors the
-                // ZoomFit / ZoomReset arms with the eased glide.
-                let now = self.start_time.elapsed();
-                let (old_pan, old_zoom) = {
-                    let Some(vp) = self.viewport() else {
-                        return;
-                    };
-                    (vp.animated_pan(now), vp.animated_zoom(now))
-                };
-                if self.viewport().is_some_and(|vp| vp.at_fit()) {
-                    if let Some(vp) = self.viewport_mut() {
-                        vp.zoom_reset();
-                    }
-                    self.settle_pan_to_focus();
-                    if self.trace.is_enabled() {
-                        self.trace.log("  -> fit-toggle: zoom 1.00");
-                    }
-                } else {
-                    let bbox = self.active_layout().content_bbox();
-                    let f = {
-                        let Some(vp) = self.viewport_mut() else {
-                            return;
-                        };
-                        vp.zoom_fit(bbox)
-                    };
-                    if self.trace.is_enabled() {
-                        self.trace.log(&format!("  -> fit-toggle: zoom fit {f:.2}"));
-                    }
-                }
-                self.animate_view_from(old_pan, old_zoom, now);
-                self.sync_layout();
+                // fit, else fit. Runs the ZoomReset / ZoomFit arm, glide included.
+                let at_fit = self.viewport().is_some_and(|vp| vp.at_fit());
+                let toggled = if at_fit { KeyAction::ZoomReset } else { KeyAction::ZoomFit };
+                self.dispatch_action(toggled, source);
             }
             KeyAction::GroupNext => {
                 self.active_layout_mut().group_next(true);
