@@ -840,3 +840,25 @@ fn the_compatibility_table_is_headed_what_was_checked() {
         assert!(text.contains(&format!("\n{heading}\n")), "{page}: no `{heading}`");
     }
 }
+
+#[test]
+fn installation_leaves_development_to_contributing() {
+    // Installation opened on the dev shell, the test gate and "try a change
+    // nested". Building from a clone to work on atlaswm is CONTRIBUTING.md's
+    // job, and the nested try is First run's.
+    for (page, first_run) in [
+        ("installation.md", "(@/docs/first-run.md)"),
+        ("installation.fr.md", "(@/docs/first-run.fr.md)"),
+        ("installation.es.md", "(@/docs/first-run.es.md)"),
+    ] {
+        let text = repo_text(&format!("website/content/docs/{page}"));
+        for dev in ["nix develop -c", "cargo test", "cargo run"] {
+            assert!(!text.contains(dev), "{page} still shows `{dev}`");
+        }
+        assert!(
+            text.contains("/blob/master/CONTRIBUTING.md"),
+            "{page}: no link to CONTRIBUTING.md"
+        );
+        assert!(text.contains(first_run), "{page}: no link to First run for the nested try");
+    }
+}
