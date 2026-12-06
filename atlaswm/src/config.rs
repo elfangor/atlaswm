@@ -104,7 +104,8 @@ pub struct Submap {
     pub oneshot: bool,
 }
 
-/// The compiled-in defaults — also the canonical example for the README.
+/// The compiled-in defaults. Mirrored verbatim in docs/config-reference.md (a
+/// test keeps the copy byte-identical) and printed by `atlasctl default-config`.
 pub const DEFAULT_CONFIG: &str = r##"
 // atlaswm configuration. Every value here is the compiled-in default —
 // your file only needs the lines you want to change.
