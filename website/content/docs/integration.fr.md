@@ -99,9 +99,13 @@ Les notes de configuration complètes des deux scripts se trouvent dans
 Le compositeur écoute sur un socket Unix,
 `$XDG_RUNTIME_DIR/atlaswm/<wayland-socket>.sock` (JSON délimité par des sauts de
 ligne, un objet par ligne), et transmet son chemin complet dans **`ATLASWM_SOCKET`** à
-tous les programmes qu'il lance. `atlasctl` fonctionne donc directement depuis
-n'importe quel terminal de la session, et depuis l'extérieur après
-`export ATLASWM_SOCKET=…`. Il a trois verbes :
+tous les programmes qu'il lance. `atlasctl` utilise cette variable si elle est
+définie, et sinon le seul socket présent dans `$XDG_RUNTIME_DIR/atlaswm/`. Il
+fonctionne donc depuis n'importe quel terminal de la session, et depuis
+l'extérieur tant qu'un seul atlaswm tourne. S'il y en a deux (un atlaswm
+imbriqué à côté de votre session, ou le socket laissé par un atlaswm qui a
+planté), il s'arrête avec `multiple atlaswm sockets in …` : mettez alors le bon
+chemin dans `ATLASWM_SOCKET`. Il a trois verbes :
 
 ```sh
 atlasctl action submap-enter:resize   # déclenche n'importe quelle chaîne d'action assignable

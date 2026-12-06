@@ -97,9 +97,12 @@ Las instrucciones completas de configuración de los dos scripts están en
 El compositor escucha en un socket Unix en
 `$XDG_RUNTIME_DIR/atlaswm/<wayland-socket>.sock` (JSON delimitado por saltos de
 línea, un objeto por línea) y exporta la ruta completa como **`ATLASWM_SOCKET`** a todos los
-procesos que lanza. Por eso `atlasctl` funciona sin configurar nada desde
-cualquier terminal de la sesión, y desde fuera tras `export ATLASWM_SOCKET=…`.
-Tiene tres verbos:
+procesos que lanza. `atlasctl` usa esa variable si está definida y, si no, el
+único socket que haya en `$XDG_RUNTIME_DIR/atlaswm/`. Por eso funciona desde
+cualquier terminal de la sesión, y desde fuera mientras solo se ejecute un
+atlaswm. Si hay dos (un atlaswm anidado junto a tu sesión, o el socket que dejó
+uno que falló), se detiene con `multiple atlaswm sockets in …`: pon entonces la
+ruta correcta en `ATLASWM_SOCKET`. Tiene tres verbos:
 
 ```sh
 atlasctl action submap-enter:resize   # despacha cualquier cadena de acción asignable

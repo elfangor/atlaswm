@@ -92,8 +92,12 @@ Both scripts have full setup notes in
 The compositor listens on a Unix socket at
 `$XDG_RUNTIME_DIR/atlaswm/<wayland-socket>.sock` (newline-delimited JSON, one
 object per line) and exports its full path as **`ATLASWM_SOCKET`** to everything it
-spawns. `atlasctl` therefore works from any terminal inside the session, and
-from outside it after `export ATLASWM_SOCKET=…`. It has three verbs:
+spawns. `atlasctl` uses that variable when it is set, and otherwise the only
+socket in `$XDG_RUNTIME_DIR/atlaswm/`. So it works from any terminal inside the
+session, and from outside it while a single atlaswm runs. With two (a nested
+atlaswm next to your session, or the socket left by one that crashed), it stops
+with `multiple atlaswm sockets in …`: set `ATLASWM_SOCKET` to the one you want.
+It has three verbs:
 
 ```sh
 atlasctl action submap-enter:resize   # dispatch any bindable action string

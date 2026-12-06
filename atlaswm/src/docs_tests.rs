@@ -583,3 +583,19 @@ fn docs_clips_never_autoplay_by_themselves() {
         "the clip autoplays by itself: {attrs}"
     );
 }
+
+#[test]
+fn integration_says_how_atlasctl_finds_the_socket() {
+    // atlas-ipc's discover_socket: $ATLASWM_SOCKET, else the only socket in
+    // $XDG_RUNTIME_DIR/atlaswm/, else this error. The page quotes it (it
+    // stays in English: it is the program's output).
+    for page in ["integration.md", "integration.fr.md", "integration.es.md"] {
+        let text = repo_text(&format!("website/content/docs/{page}"));
+        assert!(
+            text.contains("`multiple atlaswm sockets in …`"),
+            "{page} doesn't say what atlasctl does with two sockets"
+        );
+    }
+    let ipc = repo_text("atlas-ipc/src/lib.rs");
+    assert!(ipc.contains("\"multiple atlaswm sockets in {}; set ATLASWM_SOCKET\""));
+}
