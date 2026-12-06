@@ -8,6 +8,13 @@ Status note: items are recorded here once shipped. atlaswm is **validated
 through daily use**, not per-item checklists — so "shipped" here does not imply
 a formal acceptance pass.
 
+## 2026-12-06
+- **Four small follow-ups to the redesign** (owner-decided): docs clips respect
+  reduced motion like the home video (`e2c8ceb`); Integration says how
+  `atlasctl` finds the socket (`11d5c98`); the `DEFAULT_CONFIG` comment
+  (`912cee9`); zooming in at 100 % stops instead of wrapping to fit
+  (`306b16d`, checked nested over IPC).
+
 ## 2026-12-05
 - **Website redesign, step 3: four doc families and a Compatibility page.**
   Every docs page has `[extra] family` (Start, Learn, Reference, Resolve) and
