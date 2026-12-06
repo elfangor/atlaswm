@@ -49,6 +49,9 @@ esta página reproduce
 - A launcher such as fuzzel keeps the keyboard while it is open. Before, any
   layout change (a window opening or resizing, a config reload) gave the
   keyboard back to the window behind it, and the keys typed next went there.
+- Zooming in at 100 % (`Mod+Shift+z`, `Mod+Ctrl+plus`, or `Mod` with the
+  wheel up) now does nothing. Before, it wrapped around to the overview of the
+  plane, so rolling the wheel up kept cycling 100 %, overview, 50 %.
 
 ## [0.2.1] - 2026-12-05
 

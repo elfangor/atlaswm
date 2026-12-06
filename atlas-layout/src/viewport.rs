@@ -134,11 +134,13 @@ impl Viewport {
         f
     }
 
-    /// Step the ladder: steps[0] → … → steps[last] → fit → steps[0].
-    /// `bbox` feeds the fit rung. Returns the resulting factor.
-    pub fn zoom_ladder(&mut self, forward: bool, steps: &[f32], bbox: Option<Rect>) -> f32 {
+    /// Step the ladder: steps[0] ↔ … ↔ steps[last] ↔ fit, stopping at both
+    /// ends (no wrap). `bbox` feeds the fit rung. Returns the resulting
+    /// factor, or `None` when the view is already on the end rung in that
+    /// direction and nothing changed.
+    pub fn zoom_ladder(&mut self, forward: bool, steps: &[f32], bbox: Option<Rect>) -> Option<f32> {
         if steps.is_empty() {
-            return self.zoom;
+            return None;
         }
         let n = steps.len(); // 0..n are steps, n is fit
         let pos = if self.at_fit {
@@ -152,12 +154,17 @@ impl Viewport {
             }
             nearest
         };
-        let next = if forward { (pos + 1) % (n + 1) } else { (pos + n) % (n + 1) };
+        let next = if forward { (pos + 1).min(n) } else { pos.saturating_sub(1) };
+        let already_there =
+            if next == n { self.at_fit } else { !self.at_fit && self.zoom == steps[next] };
+        if already_there {
+            return None;
+        }
         if next == n {
-            self.zoom_fit(bbox)
+            Some(self.zoom_fit(bbox))
         } else {
             self.zoom_set(steps[next]);
-            self.zoom
+            Some(self.zoom)
         }
     }
 
@@ -358,22 +365,33 @@ mod tests {
     }
 
     #[test]
-    fn ladder_cycles_steps_then_fit_then_wraps() {
+    fn ladder_steps_out_to_fit_and_stops_at_both_ends() {
         const STEPS: [f32; 2] = [1.0, 0.5];
         let bbox = Some(Rect::new(0, 0, 640, 800));
         let mut v = vp();
-        assert_eq!(v.zoom(), 1.0);
+        v.pan(300, 200);
+        let pan = v.pan_point();
+        assert_eq!(v.zoom_ladder(false, &STEPS, bbox), None, "zoom in at 100 %: nothing");
+        assert_eq!((v.zoom(), v.at_fit(), v.pan_point()), (1.0, false, pan));
         v.zoom_ladder(true, &STEPS, bbox); // 1.0 -> 0.5
         assert_eq!(v.zoom(), 0.5);
         v.zoom_ladder(true, &STEPS, bbox); // 0.5 -> fit
         assert!(v.at_fit());
-        v.zoom_ladder(true, &STEPS, bbox); // fit -> 1.0
-        assert_eq!(v.zoom(), 1.0);
-        assert!(!v.at_fit());
-        v.zoom_ladder(false, &STEPS, bbox); // back: 1.0 -> fit
+        assert_eq!(v.zoom_ladder(true, &STEPS, bbox), None, "zoom out at fit: nothing");
         assert!(v.at_fit());
         v.zoom_ladder(false, &STEPS, bbox); // fit -> 0.5
         assert_eq!(v.zoom(), 0.5);
+        v.zoom_ladder(false, &STEPS, bbox); // 0.5 -> 1.0
+        assert_eq!(v.zoom(), 1.0);
+    }
+
+    #[test]
+    fn ladder_in_from_between_rungs_goes_to_100() {
+        // A touchpad pinch leaves the zoom between rungs.
+        let mut v = vp();
+        v.zoom_set(0.8);
+        v.zoom_ladder(false, &[1.0, 0.5], None);
+        assert_eq!(v.zoom(), 1.0);
     }
 
     #[test]

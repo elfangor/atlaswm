@@ -2054,7 +2054,12 @@ impl AtlasState {
                     let Some(vp) = self.viewport_mut() else {
                         return;
                     };
-                    vp.zoom_ladder(forward, &steps, bbox)
+                    // None: already at that end of the ladder (zoom-in at
+                    // 100 %) — leave the view, pan included, where it is.
+                    let Some(f) = vp.zoom_ladder(forward, &steps, bbox) else {
+                        return;
+                    };
+                    f
                 };
                 // Step rungs scroll to focus; the fit rung centers on the bbox.
                 if !self.viewport().is_some_and(|vp| vp.at_fit()) {
