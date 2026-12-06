@@ -53,15 +53,16 @@ example `XKB_DEFAULT_LAYOUT=fr` before `nix run`, or set
 
 **Once fixed:** `Mod+z` zooms out, as in [First run](@/docs/first-run.md).
 
-## The cursor is a plain X arrow {#cursor-looks-like-a-plain-x-arrow}
+## The cursor is a plain X arrow, or a white square {#cursor-looks-like-a-plain-x-arrow}
 
 **What's going on.** In a session, atlaswm draws the cursor itself and loads
 the XCursor theme named by `XCURSOR_THEME` and `XCURSOR_SIZE`. Without them,
-you get the default arrow. (Nested, your desktop draws the cursor, so this only
-happens in a session.)
+you get the default arrow. If it finds no cursor theme at all, it draws a
+white square, and `session.log` says `no xcursor theme found`. (Nested, your
+desktop draws the cursor, so this only happens in a session.)
 
-**Fix.** Set those two variables to your theme (a catppuccin cursor, for
-example) in your session environment.
+**Fix.** Set those two variables to an installed theme (a catppuccin cursor,
+for example) in your session environment.
 
 **Once fixed:** after you log in again, the cursor uses your theme.
 
@@ -211,11 +212,12 @@ app's name.
 - **In a session:** stderr goes to `$XDG_STATE_HOME/atlaswm/session.log`
   (`~/.local/state/atlaswm/session.log`), and the previous run's to
   `session.log.old`. Its line with `atlaswm starting` names the build (`rev=`)
-  and the driver.
+  and, on NVIDIA, the driver version.
 - **When a key misbehaves:** `debug { trace #true }` in the config writes an
   action trace to `trace.log`, next to `session.log`. It is safe to leave on.
-- **After a crash:** atlaswm writes its last 256 trace lines into `session.log`
-  before it exits, even with the trace off.
+- **When atlaswm stops on an internal error** (a panic, or the GPU watchdog):
+  it first writes its last 256 trace lines into `session.log`, even with the
+  trace off.
 
 To report a problem, open an issue on
 [GitHub](https://github.com/elfangor/atlaswm/issues) with what you did, what

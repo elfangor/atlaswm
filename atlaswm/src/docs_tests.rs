@@ -689,3 +689,22 @@ fn docs_diagrams_are_svg_not_box_drawing_text() {
         assert!(text.contains("{{ plane_diagram(") && text.contains("{{ cells_diagram("), "{page}");
     }
 }
+
+#[test]
+fn troubleshooting_names_the_cursor_fallback_and_its_log_line() {
+    // With no cursor theme at all, atlaswm draws a square, not an arrow; the
+    // page quotes the warning session.log then shows.
+    let warning = "no xcursor theme found";
+    assert!(
+        repo_text("atlaswm/src/cursor.rs").contains(warning),
+        "cursor.rs no longer logs `{warning}`"
+    );
+    for (page, square) in [
+        ("troubleshooting.md", "white square"),
+        ("troubleshooting.fr.md", "carré blanc"),
+        ("troubleshooting.es.md", "cuadrado blanco"),
+    ] {
+        let text = repo_text(&format!("website/content/docs/{page}"));
+        assert!(text.contains(square) && text.contains(warning), "{page}");
+    }
+}

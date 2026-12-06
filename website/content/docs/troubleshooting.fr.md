@@ -57,14 +57,16 @@ par exemple `XKB_DEFAULT_LAYOUT=fr` devant `nix run`, ou définissez
 **Une fois réglé :** `Mod+z` fait reculer la vue, comme dans le
 [premier lancement](@/docs/first-run.fr.md).
 
-## Le curseur ressemble à une simple flèche X {#le-curseur-ressemble-a-une-simple-fleche-x}
+## Le curseur ressemble à une simple flèche X, ou à un carré blanc {#le-curseur-ressemble-a-une-simple-fleche-x}
 
 **Ce qui se passe.** En session, atlaswm dessine lui-même le curseur et charge
 le thème XCursor que nomment `XCURSOR_THEME` et `XCURSOR_SIZE`. Sans elles, vous
-avez la flèche par défaut. (En imbriqué, c'est votre bureau qui dessine le
-curseur : le problème ne concerne donc que la session.)
+avez la flèche par défaut. S'il ne trouve aucun thème de curseur, il dessine un
+carré blanc, et `session.log` indique `no xcursor theme found`. (En imbriqué,
+c'est votre bureau qui dessine le curseur : le problème ne concerne donc que la
+session.)
 
-**Solution.** Réglez ces deux variables sur votre thème (un curseur
+**Solution.** Réglez ces deux variables sur un thème installé (un curseur
 catppuccin, par exemple) dans l'environnement de votre session.
 
 **Une fois réglé :** après une nouvelle connexion, le curseur suit votre
@@ -229,12 +231,13 @@ toute fenêtre flottante.
 - **En session :** stderr va dans `$XDG_STATE_HOME/atlaswm/session.log`
   (`~/.local/state/atlaswm/session.log`), et celui de l'exécution précédente
   dans `session.log.old`. Sa ligne `atlaswm starting` nomme la version (`rev=`)
-  et le pilote.
+  et, sur NVIDIA, celle du pilote.
 - **Quand une touche se comporte mal :** `debug { trace #true }` dans la
   configuration écrit une trace des actions dans `trace.log`, à côté de
   `session.log`. On peut la laisser activée.
-- **Après un plantage :** atlaswm écrit ses 256 dernières lignes de trace dans
-  `session.log` avant de quitter, même trace désactivée.
+- **Quand atlaswm s'arrête sur une erreur interne** (une panique, ou le
+  watchdog du GPU) : il écrit d'abord ses 256 dernières lignes de trace dans
+  `session.log`, même trace désactivée.
 
 Pour signaler un problème, ouvrez un ticket sur
 [GitHub](https://github.com/elfangor/atlaswm/issues) avec ce que vous avez

@@ -44,7 +44,7 @@ escritorio se queda, asigna la acción a otra tecla, o pruébala en una sesión
 **Qué pasa.** En modo anidado, atlaswm no sigue la distribución de teclado de tu
 escritorio. Usa la que indica `XKB_DEFAULT_LAYOUT`, o el qwerty estadounidense,
 mientras la configuración no defina `input { xkb-layout "…" }`. Con azerty, por
-ejemplo, `Mod+z` cae entonces en otra tecla, y puede abrir un submap que se
+ejemplo, `Mod+z` cae entonces en otra tecla, y puede abrir un submodo que se
 queda con tus teclas hasta que pulses `Escape`.
 
 **Solución.** Pon tu distribución delante del comando que arranca atlaswm, por
@@ -54,15 +54,16 @@ ejemplo `XKB_DEFAULT_LAYOUT=es` delante de `nix run`, o define
 **Una vez resuelto:** `Mod+z` aleja la vista, como en el
 [primer arranque](@/docs/first-run.es.md).
 
-## El cursor parece una simple flecha de X {#el-cursor-parece-una-simple-flecha-de-x}
+## El cursor parece una simple flecha de X, o un cuadrado blanco {#el-cursor-parece-una-simple-flecha-de-x}
 
 **Qué pasa.** En una sesión, atlaswm dibuja el cursor él mismo y carga el tema
 XCursor indicado en `XCURSOR_THEME` y `XCURSOR_SIZE`. Sin ellas, ves la flecha
-por defecto. (En modo anidado, el cursor lo dibuja tu escritorio, así que esto
-solo ocurre en una sesión.)
+por defecto. Si no encuentra ningún tema de cursor, dibuja un cuadrado blanco,
+y `session.log` dice `no xcursor theme found`. (En modo anidado, el cursor lo
+dibuja tu escritorio, así que esto solo ocurre en una sesión.)
 
-**Solución.** Define esas dos variables con tu tema (un cursor de catppuccin,
-por ejemplo) en el entorno de la sesión.
+**Solución.** Define esas dos variables con un tema instalado (un cursor de
+catppuccin, por ejemplo) en el entorno de la sesión.
 
 **Una vez resuelto:** al volver a iniciar sesión, el cursor usa tu tema.
 
@@ -221,13 +222,14 @@ cualquier ventana flotante.
   atlaswm.
 - **En una sesión:** stderr va a `$XDG_STATE_HOME/atlaswm/session.log`
   (`~/.local/state/atlaswm/session.log`), y el de la ejecución anterior a
-  `session.log.old`. Su línea `atlaswm starting` indica la build (`rev=`) y el
-  driver.
+  `session.log.old`. Su línea `atlaswm starting` indica la build (`rev=`) y,
+  con NVIDIA, la versión del driver.
 - **Cuando una tecla no hace lo que esperas:** `debug { trace #true }` en la
   configuración escribe una traza de acciones en `trace.log`, junto a
   `session.log`. Puedes dejarla activada.
-- **Tras un fallo grave:** atlaswm escribe sus últimas 256 líneas de traza en
-  `session.log` antes de salir, aunque la traza esté desactivada.
+- **Cuando atlaswm se detiene por un error interno** (un pánico, o el
+  watchdog de la GPU): antes escribe sus últimas 256 líneas de traza en
+  `session.log`, aunque la traza esté desactivada.
 
 Para informar de un problema, abre una incidencia en
 [GitHub](https://github.com/elfangor/atlaswm/issues) con lo que hiciste, lo que
