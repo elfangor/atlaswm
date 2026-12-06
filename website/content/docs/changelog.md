@@ -54,6 +54,13 @@ update. This page mirrors
 - With only a few windows on the plane, `Mod+z` goes from 100 % straight to
   the overview of the plane when that overview is closer than 50 %. Before, it
   went to 50 %, then zoomed back in for the overview.
+- Stopping atlaswm with a signal now ends it cleanly, as `session-quit` does:
+  `kill`, Ctrl+C in the terminal running a nested atlaswm, closing that
+  terminal, or logind at logout or shutdown. The programs it started are
+  stopped, its IPC socket is removed and `atlaswm-session.target` is stopped.
+  Before, it ended on the spot, and the socket left behind made `atlasctl`
+  outside the session stop with "multiple atlaswm sockets". A second signal
+  still ends it at once.
 
 ## [0.2.1] - 2026-12-05
 

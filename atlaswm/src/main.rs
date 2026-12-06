@@ -23,6 +23,7 @@ mod release_gate;
 mod render;
 mod rules;
 mod screencopy;
+mod signals;
 mod state;
 mod summon;
 mod system_bell;
@@ -114,6 +115,36 @@ fn update_activation_environment() {
             "could not run dbus-update-activation-environment ({e}); \
             D-Bus-activated portals may be misconfigured (screen-sharing may fail)"
         ),
+    }
+}
+
+/// SIGTERM, SIGINT and SIGHUP end atlaswm through `shutdown`, like the last
+/// step of `quit`, so the sockets, the programs it started and the session
+/// target are cleaned up (see `signals`). A byte that arrives before the loop
+/// runs waits in the pipe until it does.
+fn catch_exit_signals(handle: &smithay::reexports::calloop::LoopHandle<'static, AtlasState>) {
+    use smithay::reexports::calloop::{generic::Generic, Interest, Mode, PostAction};
+    use std::os::fd::AsRawFd;
+    let fd = match signals::watch(&[libc::SIGTERM, libc::SIGINT, libc::SIGHUP]) {
+        Ok(fd) => fd,
+        Err(e) => {
+            tracing::warn!("cannot catch SIGTERM/SIGINT/SIGHUP ({e}): a kill skips the clean exit");
+            return;
+        }
+    };
+    let source = Generic::new(fd, Interest::READ, Mode::Level);
+    let inserted = handle.insert_source(source, |_, fd, state| {
+        let mut byte = 0u8;
+        // SAFETY: reads at most one byte into a valid local from an open fd.
+        let n = unsafe { libc::read(fd.as_raw_fd(), (&raw mut byte).cast(), 1) };
+        let sig = if n == 1 { libc::c_int::from(byte) } else { 0 };
+        tracing::info!("{} received: ending the session", signals::name(sig));
+        state.trace.log(&format!("{} -> shutdown", signals::name(sig)));
+        state.shutdown();
+        Ok(PostAction::Remove)
+    });
+    if let Err(e) = inserted {
+        tracing::warn!("cannot watch the signal pipe ({e}): a kill skips the clean exit");
     }
 }
 
@@ -209,6 +240,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let handle = event_loop.handle();
     ipc::init(&mut state, &handle);
+    catch_exit_signals(&handle);
     if let Some(e) = startup_error {
         state.config_failed(e);
     }
