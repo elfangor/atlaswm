@@ -7,9 +7,7 @@ weight = 15
 family = "start"
 +++
 
-Esta página recoge lo que se comprobó a mano, anidado en una ventana de otro
-escritorio y como sesión de inicio en DRM/KMS, y en qué máquinas. Una función
-que nadie ha comprobado todavía no aparece.
+Una función que nadie ha comprobado todavía no aparece.
 
 ## Lo que se comprobó
 

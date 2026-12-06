@@ -7,9 +7,7 @@ weight = 15
 family = "start"
 +++
 
-Cette page liste ce qui a été vérifié à la main, en imbriqué dans une fenêtre
-d'un autre bureau et en session de connexion sur DRM/KMS, et sur quelles
-machines. Une fonction que personne n'a encore vérifiée n'y figure pas.
+Une fonction que personne n'a encore vérifiée n'y figure pas.
 
 ## Ce qui a été vérifié
 

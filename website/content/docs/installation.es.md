@@ -1,6 +1,6 @@
 +++
 title = "Instalación"
-description = "Ejecuta atlaswm anidado en una ventana para probarlo y luego instálalo como sesión de inicio: con el flake en NixOS, o compilado con cargo en Debian y otras distribuciones."
+description = "Instalar atlaswm como sesión de inicio: con el flake en NixOS, o compilado con cargo en Debian y otras distribuciones."
 weight = 20
 
 [extra]
@@ -13,51 +13,11 @@ conserva tu sesión anterior en la pantalla de inicio de sesión.
 [Volver a tu sesión anterior](#going-back) explica cómo regresar a ella.
 
 atlaswm se ejecuta de dos formas. **Anidado**, se abre en una ventana bajo tu
-compositor actual: es la forma más rápida de probarlo y la habitual para
-desarrollarlo. Como **sesión de inicio**, funciona directamente sobre la GPU
-(DRM/KMS) y lo eliges en la pantalla de inicio de sesión. El binario y la
+compositor actual: es la forma más rápida de probarlo, y la
+[primera ejecución](@/docs/first-run.es.md) te guía paso a paso. Como **sesión
+de inicio**, funciona directamente sobre la GPU (DRM/KMS) y lo eliges en la
+pantalla de inicio de sesión; esta página lo instala así. El binario y la
 config son los mismos; el backend se elige al arrancar.
-
-## Anidado (vía de desarrollo)
-
-atlaswm se abre en una ventana bajo tu compositor Wayland actual (Hyprland,
-sway, GNOME, …) y ejecuta todo dentro de ella: tilado, planos, zoom y lo demás.
-En modo anidado, `Mod` es **Alt**, porque el compositor anfitrión se queda con
-Super; así los atajos de atlaswm no chocan con los del anfitrión.
-
-En NixOS, sin clonar nada (la primera vez se compila desde el código fuente; en
-otra distribución, consulta la nota más abajo):
-
-```sh
-nix run github:elfangor/atlaswm/v0.2.2
-```
-
-Desde un clon, con flakes de Nix:
-
-```sh
-nix develop -c cargo run -p atlaswm        # abre la ventana del compositor anidado
-nix develop -c cargo test --workspace      # la batería de pruebas
-```
-
-`nix develop` proporciona la cadena de herramientas de Rust y las bibliotecas
-del sistema que necesita Smithay (libinput, libxkbcommon, udev, EGL/GBM, …). La
-vía de Nix está probada en NixOS. En otra distribución, compila con cargo (consulta
-[Debian y otras distribuciones](#debian-y-otras-distribuciones)) y ejecuta
-`target/release/atlaswm` desde tu escritorio.
-
-La distribución de teclado sigue las variables de entorno XKB habituales hasta
-que la config fije una:
-
-```sh
-XKB_DEFAULT_LAYOUT=fr nix develop -c cargo run -p atlaswm   # azerty
-```
-
-`Alt+Return` abre `$ATLASWM_TERM` o, si no está definida, el primer terminal
-instalado entre foot, alacritty, kitty y weston-terminal.
-
-> Prueba un cambio en modo anidado antes de usarlo como sesión. El renderizado,
-> los clientes reales y la sensación de la entrada no se pueden probar con
-> pruebas unitarias, y una ejecución anidada no puede romper tu sesión actual.
 
 ## Prueba rápida de sesión en TTY
 
@@ -268,3 +228,8 @@ Todo se configura y se recarga en vivo.
 
 Siguiente: la [primera ejecución](@/docs/first-run.es.md), luego la
 [configuración](@/docs/configuration.es.md).
+
+Para trabajar en atlaswm (compilarlo desde un clon, ejecutar las pruebas),
+consulta
+[CONTRIBUTING.md](https://github.com/elfangor/atlaswm/blob/master/CONTRIBUTING.md)
+(en inglés).

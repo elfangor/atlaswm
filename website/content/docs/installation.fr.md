@@ -1,6 +1,6 @@
 +++
 title = "Installation"
-description = "Lancez atlaswm imbriqué dans une fenêtre pour l'essayer, puis installez-le comme session de connexion : avec le flake sur NixOS, ou compilé avec cargo sur Debian et les autres distributions."
+description = "Installer atlaswm comme session de connexion : avec le flake sur NixOS, ou compilé avec cargo sur Debian et les autres distributions."
 weight = 20
 
 [extra]
@@ -13,53 +13,11 @@ une console texte, et gardez votre session précédente sur l'écran de connexio
 [Revenir à votre session précédente](#going-back) explique comment y revenir.
 
 atlaswm se lance de deux façons. **Imbriqué**, il s'ouvre dans une fenêtre sous
-votre compositeur actuel : c'est le moyen le plus rapide de l'essayer, et la
-façon habituelle de le développer. En **session de connexion**, il tourne
-directement sur le GPU (DRM/KMS), et vous le choisissez à l'écran de connexion.
-Le binaire et la config sont les mêmes ; le backend est choisi au lancement.
-
-## Imbriqué (voie de développement)
-
-atlaswm s'ouvre dans une fenêtre sous votre compositeur Wayland actuel
-(Hyprland, sway, GNOME, …) et y fait tout tourner : tuilage, plans, zoom et le
-reste. En mode imbriqué, `Mod` est **Alt**, car le compositeur hôte garde
-Super ; les raccourcis d'atlaswm n'entrent donc pas en conflit avec ceux de
-l'hôte.
-
-Sur NixOS, sans rien cloner (le premier lancement le compile ; sur une autre
-distribution, voir la note plus bas) :
-
-```sh
-nix run github:elfangor/atlaswm/v0.2.2
-```
-
-Depuis un clone, avec les flakes Nix :
-
-```sh
-nix develop -c cargo run -p atlaswm        # ouvre la fenêtre du compositeur imbriqué
-nix develop -c cargo test --workspace      # la batterie de tests
-```
-
-`nix develop` fournit la chaîne d'outils Rust et les bibliothèques système dont
-Smithay a besoin (libinput, libxkbcommon, udev, EGL/GBM, …). La voie Nix est
-testée sur NixOS. Sur une autre distribution, compilez plutôt avec cargo (voir
-[Debian et autres distributions](#debian-et-autres-distributions)) et lancez
-`target/release/atlaswm` depuis votre bureau.
-
-La disposition du clavier suit les variables d'environnement XKB habituelles,
-tant que la config n'en fixe pas une :
-
-```sh
-XKB_DEFAULT_LAYOUT=fr nix develop -c cargo run -p atlaswm   # azerty
-```
-
-`Alt+Return` ouvre `$ATLASWM_TERM`, ou à défaut le premier terminal installé
-parmi foot, alacritty, kitty et weston-terminal.
-
-> Essayez une modification en mode imbriqué avant de l'utiliser comme session.
-> Le rendu, les vrais clients et le ressenti des entrées ne se testent pas
-> unitairement, et un lancement imbriqué ne peut pas casser votre session
-> actuelle.
+votre compositeur actuel : c'est le moyen le plus rapide de l'essayer, et le
+[premier lancement](@/docs/first-run.fr.md) vous y guide. En **session de
+connexion**, il tourne directement sur le GPU (DRM/KMS), et vous le choisissez
+à l'écran de connexion ; cette page l'installe ainsi. Le binaire et la config
+sont les mêmes ; le backend est choisi au lancement.
 
 ## Test rapide de session TTY
 
@@ -270,3 +228,8 @@ d'écran. Tout se configure et se recharge à chaud.
 
 Ensuite : le [premier lancement](@/docs/first-run.fr.md), puis la
 [configuration](@/docs/configuration.fr.md).
+
+Pour travailler sur atlaswm lui-même (le compiler depuis un clone, lancer les
+tests), voir
+[CONTRIBUTING.md](https://github.com/elfangor/atlaswm/blob/master/CONTRIBUTING.md)
+(en anglais).

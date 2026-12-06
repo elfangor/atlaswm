@@ -1,6 +1,6 @@
 +++
 title = "Installation"
-description = "Run atlaswm nested in a window to try it, then install it as a login session: with the flake on NixOS, or with a cargo build on Debian and other distributions."
+description = "Install atlaswm as a login session: with the flake on NixOS, or with a cargo build on Debian and other distributions."
 weight = 20
 
 [extra]
@@ -13,51 +13,11 @@ session at the login screen. [Going back](#going-back) says how to return to
 it.
 
 atlaswm runs in two ways. **Nested**, it opens as a window under your current
-compositor, which is the quickest way to try it and the usual way to develop
-it. As a **login session**, it runs directly on the GPU (DRM/KMS) and you pick
-it at your login screen. It is the same binary with the same config; the
-backend is chosen at launch.
-
-## Nested (dev path)
-
-atlaswm opens as a window under your current Wayland compositor (Hyprland,
-sway, GNOME, …) and runs everything inside it: tiling, planes, zoom and the
-rest. While nested, `Mod` is **Alt**, because the host compositor keeps Super,
-so atlaswm's binds don't collide with the host's.
-
-On NixOS, without cloning anything (the first run builds it from source; on
-another distribution, see the note below):
-
-```sh
-nix run github:elfangor/atlaswm/v0.2.2
-```
-
-From a clone, with Nix flakes:
-
-```sh
-nix develop -c cargo run -p atlaswm        # opens the nested compositor window
-nix develop -c cargo test --workspace      # the test gate
-```
-
-`nix develop` provides the Rust toolchain and the system libraries Smithay
-needs (libinput, libxkbcommon, udev, EGL/GBM, …). The Nix route is tested on
-NixOS. On another distribution, build with cargo instead (see
-[Debian and other distributions](#debian-and-other-distributions)) and run
-`target/release/atlaswm` from your desktop.
-
-The keyboard layout follows the standard XKB environment variables until you
-set one in the config:
-
-```sh
-XKB_DEFAULT_LAYOUT=fr nix develop -c cargo run -p atlaswm   # azerty
-```
-
-`Alt+Return` opens `$ATLASWM_TERM`, or else the first of foot, alacritty,
-kitty and weston-terminal that is installed.
-
-> Try a change nested before using it as your session. Rendering, real
-> clients and how input feels can't be unit-tested, and a nested run can't
-> break your current session.
+compositor, which is the quickest way to try it: [First run](@/docs/first-run.md)
+walks you through it. As a **login session**, it runs directly on the GPU
+(DRM/KMS) and you pick it at your login screen; this page installs it that
+way. It is the same binary with the same config; the backend is chosen at
+launch.
 
 ## Quick TTY session test
 
@@ -256,3 +216,6 @@ All of it is configurable and reloads live.
 
 Next: the [first run](@/docs/first-run.md), then
 [configuration](@/docs/configuration.md).
+
+To work on atlaswm itself (build it from a clone, run the tests), see
+[CONTRIBUTING.md](https://github.com/elfangor/atlaswm/blob/master/CONTRIBUTING.md).

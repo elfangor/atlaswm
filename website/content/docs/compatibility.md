@@ -7,9 +7,7 @@ weight = 15
 family = "start"
 +++
 
-This page lists what was checked by hand, nested in a window under another
-desktop and as a login session on DRM/KMS, and on which machines. A feature
-nobody has checked yet isn't listed.
+A feature nobody has checked yet isn't listed.
 
 ## What was checked
 
