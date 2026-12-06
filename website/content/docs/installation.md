@@ -29,7 +29,7 @@ On NixOS, without cloning anything (the first run builds it from source; on
 another distribution, see the note below):
 
 ```sh
-nix run github:elfangor/atlaswm/v0.2.1
+nix run github:elfangor/atlaswm/v0.2.2
 ```
 
 From a clone, with Nix flakes:
@@ -97,7 +97,7 @@ Add it as a flake input and list it in `sessionPackages`:
 
 ```nix
 # flake inputs:
-inputs.atlaswm.url = "github:elfangor/atlaswm/v0.2.1"; # remove the version tag to follow master
+inputs.atlaswm.url = "github:elfangor/atlaswm/v0.2.2"; # remove the version tag to follow master
 
 # in your NixOS configuration:
 services.displayManager.sessionPackages = [
@@ -180,7 +180,7 @@ Build and install:
 
 ```sh
 git clone https://github.com/elfangor/atlaswm && cd atlaswm
-git checkout v0.2.1   # the release; skip this line to build master
+git checkout v0.2.2   # the release; skip this line to build master
 ATLASWM_GIT_REV=$(git rev-parse --short HEAD) cargo build --release
 sudo install -m755 target/release/atlaswm target/release/atlasctl /usr/local/bin/
 ```

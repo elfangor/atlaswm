@@ -18,6 +18,8 @@ anglais ; cette page reprend
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-12-06
+
 ### Changed
 - Touchscreens now work like the touchpad. One or two fingers go to the app,
   so scrolling and pinch-to-zoom work in a browser, a map or a PDF reader
@@ -177,6 +179,7 @@ reported version 0.1.0; there is no 0.1.0 release.
   waybar modules show the current plane and submap.
 - `atlaswm --version` prints the version and the commit it was built from.
 
-[Unreleased]: https://github.com/elfangor/atlaswm/compare/v0.2.1...HEAD
+[Unreleased]: https://github.com/elfangor/atlaswm/compare/v0.2.2...HEAD
+[0.2.2]: https://github.com/elfangor/atlaswm/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/elfangor/atlaswm/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/elfangor/atlaswm/releases/tag/v0.2.0

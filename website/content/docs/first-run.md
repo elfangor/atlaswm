@@ -22,7 +22,7 @@ kitty or weston-terminal (or set `$ATLASWM_TERM` to the one you use).
 On NixOS, with flakes enabled, start atlaswm with:
 
 ```sh
-nix run github:elfangor/atlaswm/v0.2.1
+nix run github:elfangor/atlaswm/v0.2.2
 ```
 
 The first run builds it from source, which takes a while. Then a window opens

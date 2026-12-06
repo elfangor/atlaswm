@@ -56,7 +56,7 @@ checksum = "175571dd1d178ced59193a6fc02dde1b972eb0bc56c892cde9beeceac5bf0f6b"
 
 [[package]]
 name = "atlas-ipc"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "serde",
  "serde_json",
@@ -64,11 +64,11 @@ dependencies = [
 
 [[package]]
 name = "atlas-layout"
-version = "0.2.1"
+version = "0.2.2"
 
 [[package]]
 name = "atlasctl"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "atlas-ipc",
  "serde_json",
@@ -76,7 +76,7 @@ dependencies = [
 
 [[package]]
 name = "atlaswm"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "atlas-ipc",
  "atlas-layout",

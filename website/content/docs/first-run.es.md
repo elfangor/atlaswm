@@ -23,7 +23,7 @@ weston-terminal (o define `$ATLASWM_TERM` con el tuyo).
 En NixOS, con los flakes activados y un teclado español, arranca atlaswm así:
 
 ```sh
-XKB_DEFAULT_LAYOUT=es nix run github:elfangor/atlaswm/v0.2.1
+XKB_DEFAULT_LAYOUT=es nix run github:elfangor/atlaswm/v0.2.2
 ```
 
 La primera vez se compila desde el código fuente, lo que lleva un rato. Después

@@ -17,7 +17,7 @@ without leaving your session or touching your login screen. On NixOS, with
 flakes enabled:
 
 ```sh
-nix run github:elfangor/atlaswm/v0.2.1
+nix run github:elfangor/atlaswm/v0.2.2
 ```
 
 Then follow **[First run](https://atlaswm.elfangor.fr/docs/first-run/)**: five

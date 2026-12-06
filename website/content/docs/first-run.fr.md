@@ -22,7 +22,7 @@ kitty ou weston-terminal (ou réglez `$ATLASWM_TERM` sur le vôtre).
 Sur NixOS, avec les flakes activés et un clavier azerty, lancez atlaswm ainsi :
 
 ```sh
-XKB_DEFAULT_LAYOUT=fr nix run github:elfangor/atlaswm/v0.2.1
+XKB_DEFAULT_LAYOUT=fr nix run github:elfangor/atlaswm/v0.2.2
 ```
 
 Le premier lancement le compile depuis les sources, ce qui prend un moment.
