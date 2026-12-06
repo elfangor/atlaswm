@@ -14,6 +14,15 @@ a formal acceptance pass.
   `atlasctl` finds the socket (`11d5c98`); the `DEFAULT_CONFIG` comment
   (`912cee9`); zooming in at 100 % stops instead of wrapping to fit
   (`306b16d`, checked nested over IPC).
+- **Zoom ladder skips steps past the fit** (`f91fa6e`, owner's choice): with a
+  few windows the plane fits closer than 50 %, so `Mod+z` goes 100 % → fit;
+  the ladder now moves by value (a pinched 60 % steps out to 50 %).
+- **SIGTERM/SIGINT/SIGHUP end atlaswm cleanly** (`b86b31a`): a handler writes
+  to a pipe the loop watches, which runs `shutdown()` (children stopped, IPC
+  socket removed, session target stopped); not signalfd, whose blocked mask
+  children would inherit. Checked nested; DRM logout/reboot rides daily use.
+  The Wayland socket file stays after any exit, quit included (pre-existing,
+  harmless).
 
 ## 2026-12-05
 - **Website redesign, step 3: four doc families and a Compatibility page.**
