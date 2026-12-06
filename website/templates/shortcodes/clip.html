@@ -1,5 +1,5 @@
 {#- A recorded clip in a docs page: {{ clip(name="recipe-niri", alt="…") }}.
     `name` is a file in static/video/ (without .mp4). No autoplay attribute:
-    main.js starts it (data-autoplay) unless motion is reduced; then it gets
-    controls and stays still. -#}
-<figure class="shot"><div class="viewport-frame"><div class="viewport-frame__inner"><video class="media-vid" data-autoplay loop muted playsinline preload="metadata" aria-label="{{ alt }}"><source src="{{ get_url(path='video/' ~ name ~ '.mp4') }}" type="video/mp4"></video></div></div></figure>
+    main.js starts it (data-autoplay) unless motion is reduced; then it stays
+    still. The browser's controls pause it, or play it without JavaScript. -#}
+<figure class="shot"><div class="viewport-frame"><div class="viewport-frame__inner"><video class="media-vid" data-autoplay controls loop muted playsinline preload="metadata" aria-label="{{ alt }}"><source src="{{ get_url(path='video/' ~ name ~ '.mp4') }}" type="video/mp4"></video></div></div></figure>

@@ -145,6 +145,14 @@
   margin: 0;
   font-size: 12.5px;
 }
+@media (max-width: 600px) {
+  // A narrow card hid the end of `nix run …/v0.2.1` behind a sideways
+  // scroll; wrap it instead (a soft wrap still copies as one line).
+  .recipe pre {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+}
 .recipe__media {
   margin-top: auto;
 }

@@ -25,8 +25,9 @@
       <figcaption class="viewport-frame__tab">atlaswm</figcaption>
       <div class="viewport-frame__inner">
         {# No autoplay attribute: main.js starts it unless motion is reduced,
-           so without JavaScript or with reduced motion the poster stays. #}
-        <video class="media-vid" data-autoplay loop muted playsinline preload="metadata"
+           so without JavaScript or with reduced motion the poster stays. The
+           browser's controls pause it, or play it without JavaScript. #}
+        <video class="media-vid" data-autoplay controls loop muted playsinline preload="metadata"
                poster="{{ get_url(path='img/spatial-poster.webp') }}"
                aria-label="{{ trans(key='home_video_alt', lang=lang) }}">
           <source src="{{ get_url(path='video/recipe-spatial.mp4') }}" type="video/mp4">

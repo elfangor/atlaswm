@@ -324,7 +324,6 @@ pre code {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  cursor: zoom-in;
 }
 // Fullscreen (click a clip): show the whole frame, no crop, letterboxed.
 .media-vid:fullscreen {
@@ -332,7 +331,6 @@ pre code {
   height: 100vh;
   object-fit: contain;
   background: #000;
-  cursor: zoom-out;
 }
 
 // Hero demo clip — prominent but bounded + centered.

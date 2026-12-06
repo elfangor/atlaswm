@@ -23,39 +23,15 @@
     });
   }
 
-  // --- Click a demo video to view it fullscreen (click again or Esc to exit) ---
-  var demoVids = document.querySelectorAll(".media-vid");
-  for (var d = 0; d < demoVids.length; d++) {
-    demoVids[d].addEventListener("click", function () {
-      // A video showing native controls (reduced motion) has its own play
-      // and fullscreen buttons: a click there must not go fullscreen.
-      if (this.controls) return;
-      var v = this;
-      if (document.fullscreenElement) {
-        document.exitFullscreen();
-      } else if (v.requestFullscreen) {
-        v.requestFullscreen();
-      } else if (v.webkitRequestFullscreen) {
-        v.webkitRequestFullscreen();
-      } else if (v.webkitEnterFullscreen) {
-        v.webkitEnterFullscreen(); // iOS Safari
-      }
-    });
-  }
-
   // --- Videos marked data-autoplay start here, never by themselves: under
-  // prefers-reduced-motion they keep their poster and get controls instead
-  // (and without JavaScript the poster simply stays). ---
+  // prefers-reduced-motion (or without JavaScript) they keep their poster.
+  // Their native controls pause them, and go fullscreen. ---
   var still = window.matchMedia &&
     window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   var autoVids = document.querySelectorAll("video[data-autoplay]");
-  for (var a = 0; a < autoVids.length; a++) {
-    if (still) {
-      autoVids[a].controls = true;
-    } else {
-      var p = autoVids[a].play();
-      if (p && p.catch) p.catch(function () {});
-    }
+  for (var a = 0; !still && a < autoVids.length; a++) {
+    var p = autoVids[a].play();
+    if (p && p.catch) p.catch(function () {});
   }
 
   // --- Scroll-reveal --- (skipped entirely under prefers-reduced-motion;

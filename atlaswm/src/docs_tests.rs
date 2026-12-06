@@ -379,16 +379,54 @@ fn the_home_page_says_mod_z_takes_two_presses_like_first_run() {
 }
 
 #[test]
-fn a_video_with_controls_is_not_sent_fullscreen_on_click() {
-    // Under reduced motion the home video gets native controls and stays
-    // paused; a click on it must not go fullscreen and start it.
+fn every_video_has_native_controls_and_no_click_to_fullscreen() {
+    // A video that plays by itself needs a way to pause it (WCAG 2.2.2), and
+    // without JavaScript a way to play it: the browser's own controls, with
+    // their fullscreen button. A click no longer goes fullscreen.
+    for page in [HOME, "website/templates/shortcodes/clip.html"] {
+        let html = repo_text(page);
+        let tags: Vec<&str> = html.split("<video").skip(1).collect();
+        assert!(!tags.is_empty(), "{page} has no <video>");
+        for tag in tags {
+            let attrs = tag.split('>').next().unwrap();
+            assert!(
+                attrs.split_whitespace().any(|a| a == "controls"),
+                "a video in {page} has no controls: {attrs}"
+            );
+        }
+    }
     let js = repo_text("website/static/js/main.js");
-    let handler = js
-        .split("demoVids[d].addEventListener(\"click\", function () {")
-        .nth(1)
-        .expect("the demo video click handler");
-    let body = handler.split("});").next().unwrap();
-    assert!(body.contains("if (this.controls) return;"), "click handler:\n{body}");
+    assert!(!js.contains("requestFullscreen"), "main.js still sends a clicked video fullscreen");
+}
+
+#[test]
+fn the_home_nested_card_says_the_first_run_builds() {
+    // No binary cache: `nix run` compiles atlaswm the first time.
+    let text = repo_text("website/config.toml");
+    for (lang, gone, want) in [
+        ("en", "with nothing to install", "few minutes"),
+        ("fr", "sans rien installer", "quelques minutes"),
+        ("es", "sin instalar nada", "unos minutos"),
+    ] {
+        let line = text
+            .split(&format!("\n[languages.{lang}.translations]\n"))
+            .nth(1)
+            .and_then(|t| t.lines().find(|l| l.starts_with("home_try_nested_d = ")))
+            .unwrap_or_else(|| panic!("home_try_nested_d in {lang}"));
+        assert!(!line.contains(gone) && line.contains(want), "{lang}: {line}");
+    }
+}
+
+#[test]
+fn home_card_commands_wrap_on_a_phone() {
+    // At 390 px the nested card's `nix run …/v0.2.1` lost its last character
+    // behind a sideways scroll nothing hinted at.
+    let css = repo_text("website/sass/_landing.scss");
+    let wraps = css.split("@media (max-width: 600px)").skip(1).any(|block| {
+        let block = block.split("\n}\n").next().unwrap_or("");
+        block.contains(".recipe pre") && block.contains("white-space: pre-wrap")
+    });
+    assert!(wraps, "no 600 px rule wraps .recipe pre");
 }
 
 /// A docs page's front matter value for `key` (e.g. `weight`, `family`).
