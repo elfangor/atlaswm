@@ -15,11 +15,11 @@ les fenêtres s'y placent n'importe où, et votre écran en montre une partie, l
 
 1. [Premier lancement](@/docs/first-run.fr.md) : cinq minutes dans une fenêtre
    de votre bureau actuel. Rien ne remplace votre session.
-2. [Installation](@/docs/installation.fr.md) : utiliser atlaswm comme session de
+2. [Compatibilité](@/docs/compatibility.fr.md) : ce qui a été vérifié, en
+   imbriqué et en session, et sur quelles machines.
+3. [Installation](@/docs/installation.fr.md) : utiliser atlaswm comme session de
    connexion, et [revenir à la précédente](@/docs/installation.fr.md#going-back)
    si besoin.
-3. [Compatibilité](@/docs/compatibility.fr.md) : ce qui a été vérifié, en
-   imbriqué et en session, et sur quelles machines.
 
 ## Les quatre parties de la documentation
 

@@ -1,7 +1,7 @@
 +++
 title = "Compatibilidad"
 description = "Lo que se comprobó a mano, anidado en una ventana y como sesión de inicio, y en qué máquinas."
-weight = 30
+weight = 15
 
 [extra]
 family = "start"
@@ -11,7 +11,7 @@ Esta página recoge lo que se comprobó a mano, anidado en una ventana de otro
 escritorio y como sesión de inicio en DRM/KMS, y en qué máquinas. Una función
 que nadie ha comprobado todavía no aparece.
 
-## Lo que funciona
+## Lo que se comprobó
 
 Un guion significa que la fila no se aplica en modo anidado: ahí tu escritorio
 gestiona los monitores y el hardware.

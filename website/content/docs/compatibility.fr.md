@@ -1,7 +1,7 @@
 +++
 title = "Compatibilité"
 description = "Ce qui a été vérifié à la main, en imbriqué dans une fenêtre et en session de connexion, et sur quelles machines."
-weight = 30
+weight = 15
 
 [extra]
 family = "start"
@@ -11,7 +11,7 @@ Cette page liste ce qui a été vérifié à la main, en imbriqué dans une fen�
 d'un autre bureau et en session de connexion sur DRM/KMS, et sur quelles
 machines. Une fonction que personne n'a encore vérifiée n'y figure pas.
 
-## Ce qui fonctionne
+## Ce qui a été vérifié
 
 Un tiret signifie que la ligne ne s'applique pas en imbriqué : votre bureau y
 gère les écrans et le matériel.

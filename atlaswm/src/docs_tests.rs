@@ -708,3 +708,39 @@ fn troubleshooting_names_the_cursor_fallback_and_its_log_line() {
         assert!(text.contains(square) && text.contains(warning), "{page}");
     }
 }
+
+#[test]
+fn the_start_pages_go_try_then_compatibility_then_install() {
+    // The docs index says "try atlaswm, see what was checked, then install
+    // it": its numbered list and the sidebar (page weights) follow that order.
+    let docs = "website/content/docs";
+    for sfx in ["", ".fr", ".es"] {
+        let weight = |stem: &str| -> i64 {
+            front_matter(&format!("{docs}/{stem}{sfx}.md"), "weight")[0].parse().unwrap()
+        };
+        assert!(
+            weight("first-run") < weight("compatibility")
+                && weight("compatibility") < weight("installation"),
+            "{sfx}: page weights"
+        );
+        let index = repo_text(&format!("{docs}/_index{sfx}.md"));
+        let pos = |stem: &str| index.find(&format!("(@/docs/{stem}{sfx}.md)")).unwrap();
+        assert!(
+            pos("first-run") < pos("compatibility") && pos("compatibility") < pos("installation"),
+            "_index{sfx}.md: list order"
+        );
+    }
+}
+
+#[test]
+fn the_compatibility_table_is_headed_what_was_checked() {
+    // One row is "no / no": the table lists what was checked, not what works.
+    for (page, heading) in [
+        ("compatibility.md", "## What was checked"),
+        ("compatibility.fr.md", "## Ce qui a été vérifié"),
+        ("compatibility.es.md", "## Lo que se comprobó"),
+    ] {
+        let text = repo_text(&format!("website/content/docs/{page}"));
+        assert!(text.contains(&format!("\n{heading}\n")), "{page}: no `{heading}`");
+    }
+}

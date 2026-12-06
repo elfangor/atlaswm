@@ -1,7 +1,7 @@
 +++
 title = "Compatibility"
 description = "What was checked by hand, nested in a window and as a login session, and on which machines."
-weight = 30
+weight = 15
 
 [extra]
 family = "start"
@@ -11,7 +11,7 @@ This page lists what was checked by hand, nested in a window under another
 desktop and as a login session on DRM/KMS, and on which machines. A feature
 nobody has checked yet isn't listed.
 
-## What works
+## What was checked
 
 A dash means the row doesn't apply nested: there, your desktop drives the
 monitors and the hardware.
