@@ -24,9 +24,7 @@
   // ---- Semantic aliases ----
   --bg: var(--base);
   --fg: var(--text);
-  --muted: var(--subtext0);
   --faint: var(--overlay0);
-  --accent: var(--mauve);
   --link: var(--blue);
   --border: var(--surface0);
   --border-strong: var(--surface1);
@@ -42,7 +40,6 @@
   --fs-h3: 17px;
   --fs-body: 16px;
   --fs-lede: clamp(17px, 2.2vw, 21px);
-  --fs-small: 13.5px;
   --lh-body: 1.6;
   --lh-head: 1.08;
 
@@ -62,17 +59,8 @@
 
   // ---- Layout ----
   --container: 1080px;
-  --container-wide: 1200px;
 
   // ---- Motion ----
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1); // ease-out-cubic-ish
-  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
   --dur-fast: 150ms;
-  --dur: 220ms;
-
-  // ---- Elevation ----
-  --shadow-stage: 0 30px 80px -40px #000;
-
-  // ---- Grid motif ----
-  --grid-line: var(--surface0);
 }

@@ -157,73 +157,6 @@
 }
 
 // ---------------------------------------------------------------------------
-// Pills / badges
-// ---------------------------------------------------------------------------
-.pill {
-  display: inline-flex;
-  gap: 8px;
-  align-items: center;
-  font-size: 13px;
-  color: var(--subtext0);
-  border: 1px solid var(--border);
-  border-radius: var(--r-pill);
-  padding: 5px 12px;
-}
-.pill b {
-  color: var(--green);
-  font-weight: 700;
-}
-.pills {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-}
-
-// ---------------------------------------------------------------------------
-// Cards
-// ---------------------------------------------------------------------------
-.card {
-  background: var(--mantle);
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
-  padding: 22px;
-}
-.card h3 {
-  margin: 0 0 6px;
-}
-.card p {
-  margin: 0;
-  color: var(--subtext0);
-  font-size: 14.5px;
-}
-.card__ic {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 38px;
-  height: 38px;
-  margin-bottom: var(--sp-2);
-  border-radius: var(--r-sm);
-  background: color-mix(in srgb, var(--mauve) 12%, transparent);
-  color: var(--mauve);
-}
-.card__ic svg {
-  width: 20px;
-  height: 20px;
-}
-
-.grid {
-  display: grid;
-  gap: 18px;
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-}
-
-// Three columns at desktop width, for a card count that divides by three.
-.grid--3 {
-  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
-}
-
-// ---------------------------------------------------------------------------
 // Code blocks
 // ---------------------------------------------------------------------------
 pre {
@@ -251,11 +184,8 @@ pre code {
   font-size: 0.9em;
   color: var(--peach);
 }
-// Restrained manual syntax tinting (used in hand-written hero snippets).
-.tok-c { color: var(--overlay0); }   // comment
-.tok-k { color: var(--mauve); }      // keyword
-.tok-s { color: var(--green); }      // string
-.tok-n { color: var(--peach); }      // number
+// Hand-written tinting for the home page's command lines.
+.tok-k { color: var(--mauve); }      // the command
 
 // ---------------------------------------------------------------------------
 // The viewport frame / "monitor chrome" — frames media as a view onto the plane
@@ -276,30 +206,6 @@ pre code {
   line-height: 0;
 }
 
-// GIF/screenshot placeholder slot (hatched, awaiting real captures)
-.media-slot {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 200px;
-  text-align: center;
-  padding: 20px;
-  color: var(--overlay0);
-  font-size: 13.5px;
-  background: repeating-linear-gradient(
-    45deg,
-    var(--mantle),
-    var(--mantle) 12px,
-    var(--crust) 12px,
-    var(--crust) 24px
-  );
-}
-.media-slot b {
-  color: var(--subtext0);
-  display: block;
-  margin-bottom: 4px;
-}
-
 // Real captured demo clips (mp4/webm) — fill the viewport-frame, 16:9.
 .media-vid {
   display: block;
@@ -307,7 +213,7 @@ pre code {
   height: 100%;
   object-fit: cover;
 }
-// Fullscreen (click a clip): show the whole frame, no crop, letterboxed.
+// Fullscreen (the controls' button): show the whole frame, no crop, letterboxed.
 .media-vid:fullscreen {
   width: 100vw;
   height: 100vh;
@@ -333,13 +239,6 @@ pre code {
   max-width: 62ch;
   margin: 0 0 var(--sp-4);
 }
-.caption {
-  color: var(--overlay0);
-  font-size: 13px;
-  text-align: center;
-  margin: var(--sp-2) 0 0;
-}
-
 @media (max-width: 760px) {
   .section {
     padding: 40px 0;
