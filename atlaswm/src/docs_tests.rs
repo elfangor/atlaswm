@@ -260,10 +260,77 @@ fn first_run_pages_pin_the_try_command_after_saying_nixos() {
 
 const HOME: &str = "website/templates/index.html";
 
+/// One UI string of website/config.toml, as written there (quotes included).
+fn ui_string(lang: &str, key: &str) -> String {
+    let text = repo_text("website/config.toml");
+    text.split(&format!("\n[languages.{lang}.translations]\n"))
+        .nth(1)
+        .and_then(|t| t.lines().find_map(|l| l.strip_prefix(&format!("{key} = "))))
+        .unwrap_or_else(|| panic!("{key} in {lang}"))
+        .to_string()
+}
+
+/// The text of an HTML fragment: tags dropped, entities left as they are.
+fn text_of(html: &str) -> String {
+    let mut text = String::new();
+    let mut in_tag = false;
+    for c in html.chars() {
+        match c {
+            '<' => in_tag = true,
+            '>' => in_tag = false,
+            c if !in_tag => text.push(c),
+            _ => {}
+        }
+    }
+    text
+}
+
 #[test]
 fn the_home_page_has_no_kdl() {
     // The home page shows why to try atlaswm; config comes after a first try.
-    assert!(!repo_text(HOME).contains(r#"data-lang="kdl""#), "the home page shows a KDL snippet");
+    // Its only code blocks are the commands that start it.
+    let html = repo_text(HOME);
+    assert!(!html.contains(r#"data-lang="kdl""#), "the home page shows a KDL snippet");
+    for block in html.split("<pre").skip(1) {
+        let text = text_of(block.split("</pre>").next().unwrap());
+        let first = text.split_whitespace().next().unwrap_or("");
+        assert!(
+            ["nix", "git", "cargo", "cd", "sudo"].contains(&first),
+            "a home page code block that isn't a command: {text:?}"
+        );
+    }
+    let strings = repo_text("website/config.toml");
+    let home_strings = strings.lines().filter(|l| l.starts_with("home_"));
+    for line in home_strings.chain(html.lines()) {
+        assert!(
+            !line.contains(r#"mod ""#) && !line.contains(r#"mod \""#),
+            "config on the home page: {line}"
+        );
+    }
+}
+
+#[test]
+fn main_js_plays_videos_only_when_motion_is_welcome() {
+    // No video carries `autoplay` (checked below): main.js starts them, and
+    // only when the visitor hasn't asked for reduced motion.
+    let js = repo_text("website/static/js/main.js");
+    let still = js.find("var still").expect("main.js names the reduced-motion check `still`");
+    assert!(
+        js[still..].split(';').next().unwrap().contains("prefers-reduced-motion: reduce"),
+        "`still` is not the reduced-motion media query"
+    );
+    let calls: Vec<usize> = js.match_indices(".play()").map(|(i, _)| i).collect();
+    assert!(!calls.is_empty(), "main.js no longer starts the videos");
+    for at in calls {
+        let before = &js[..at];
+        let guard = [before.rfind("for ("), before.rfind("if (")]
+            .into_iter()
+            .flatten()
+            .max()
+            .expect("a .play() outside any loop or if");
+        let header = &js[guard..js[guard..].find('{').map_or(at, |e| guard + e)];
+        assert!(header.contains("!still"), "a .play() not guarded by `!still`: {header}");
+    }
 }
 
 #[test]
@@ -322,7 +389,13 @@ fn every_ui_string_is_used() {
             if path.is_dir() {
                 stack.push(path);
             } else {
-                templates.push_str(&std::fs::read_to_string(&path).unwrap());
+                // A key named only inside a {# … #} comment isn't used.
+                let mut rest = std::fs::read_to_string(&path).unwrap();
+                while let Some(start) = rest.find("{#") {
+                    let end = rest[start..].find("#}").map_or(rest.len(), |e| start + e + 2);
+                    rest.replace_range(start..end, "");
+                }
+                templates.push_str(&rest);
             }
         }
     }
@@ -402,18 +475,27 @@ fn every_video_has_native_controls_and_no_click_to_fullscreen() {
 #[test]
 fn the_home_nested_card_says_the_first_run_builds() {
     // No binary cache: `nix run` compiles atlaswm the first time.
-    let text = repo_text("website/config.toml");
     for (lang, gone, want) in [
         ("en", "with nothing to install", "few minutes"),
         ("fr", "sans rien installer", "quelques minutes"),
         ("es", "sin instalar nada", "unos minutos"),
     ] {
-        let line = text
-            .split(&format!("\n[languages.{lang}.translations]\n"))
-            .nth(1)
-            .and_then(|t| t.lines().find(|l| l.starts_with("home_try_nested_d = ")))
-            .unwrap_or_else(|| panic!("home_try_nested_d in {lang}"));
+        let line = ui_string(lang, "home_try_nested_d");
         assert!(!line.contains(gone) && line.contains(want), "{lang}: {line}");
+    }
+}
+
+#[test]
+fn the_home_nested_card_says_nixos_before_nix_run() {
+    // `nix run` opens a window only on NixOS: the card says so, above the
+    // command.
+    let html = repo_text(HOME);
+    let card = html.find(r#"key="home_try_nested_d""#).expect("the nested card's text");
+    let command = html.find("nix</span> run").expect("the nested card's `nix run`");
+    assert!(card < command, "the card's text comes after its command");
+    for lang in ["en", "fr", "es"] {
+        let line = ui_string(lang, "home_try_nested_d");
+        assert!(line.contains("NixOS"), "{lang}: {line}");
     }
 }
 
@@ -448,17 +530,15 @@ fn the_home_video_caption_is_its_figures_caption() {
 
 #[test]
 fn the_home_features_link_reads_like_the_features_page_title() {
-    let text = repo_text("website/config.toml");
     for (lang, page) in [("en", "features.md"), ("fr", "features.fr.md"), ("es", "features.es.md")]
     {
-        let label = text
-            .split(&format!("\n[languages.{lang}.translations]\n"))
-            .nth(1)
-            .and_then(|t| t.lines().find_map(|l| l.strip_prefix("home_more_features = ")))
-            .unwrap_or_else(|| panic!("home_more_features in {lang}"))
-            .trim_matches('"');
+        let label = ui_string(lang, "home_more_features");
         let title = front_matter(&format!("website/content/docs/{page}"), "title");
-        assert_eq!(title, [label], "{lang}: the home link and the page title differ");
+        assert_eq!(
+            title,
+            [label.trim_matches('"')],
+            "{lang}: the home link and the page title differ"
+        );
     }
 }
 
@@ -479,16 +559,25 @@ fn every_docs_page_exists_in_three_languages_with_one_family() {
     // each page in all three languages: a page missing either would vanish
     // from the sidebar or send the switcher to the home page.
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../website/content/docs");
-    let mut pages: Vec<String> = std::fs::read_dir(dir)
+    let mut all: Vec<String> = std::fs::read_dir(&dir)
         .unwrap()
         .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
         .filter(|n| n.ends_with(".md") && !n.starts_with("_index"))
-        .filter(|n| !n.ends_with(".fr.md") && !n.ends_with(".es.md"))
         .collect();
-    pages.sort();
-    assert!(pages.len() >= 19, "found only {} docs pages", pages.len());
+    all.sort();
     let mut wrong = Vec::new();
-    for page in &pages {
+    // A French or Spanish page with no English one is never listed below.
+    for name in &all {
+        if let Some(stem) = name.strip_suffix(".fr.md").or_else(|| name.strip_suffix(".es.md")) {
+            if !dir.join(format!("{stem}.md")).exists() {
+                wrong.push(format!("{name}: no English version"));
+            }
+        }
+    }
+    let pages: Vec<&String> =
+        all.iter().filter(|n| !n.ends_with(".fr.md") && !n.ends_with(".es.md")).collect();
+    assert!(pages.len() >= 19, "found only {} docs pages", pages.len());
+    for page in pages {
         let stem = page.trim_end_matches(".md");
         let en = format!("website/content/docs/{page}");
         let family = front_matter(&en, "family");
@@ -496,6 +585,13 @@ fn every_docs_page_exists_in_three_languages_with_one_family() {
             || !["start", "learn", "reference", "resolve"].contains(&family[0].as_str())
         {
             wrong.push(format!("{page}: family {family:?}"));
+            continue;
+        }
+        // The sidebar orders a family by weight; two pages with none would
+        // still compare equal below.
+        let weight = front_matter(&en, "weight");
+        if weight.len() != 1 || weight[0].parse::<u32>().is_err() {
+            wrong.push(format!("{page}: weight {weight:?}"));
             continue;
         }
         for lang in ["fr", "es"] {
