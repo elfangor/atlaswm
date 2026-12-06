@@ -64,7 +64,7 @@ bloc omis garde ses valeurs par défaut.
 | `input { … }` | Disposition / variante / options XKB, `repeat-delay` / `repeat-rate` des touches, et réglages `mouse { }` / `touchpad { }`. Voir [Périphériques d'entrée](@/docs/input.fr.md). |
 | `pan-step 200` | Pixels parcourus par action de panoramique. |
 | `gaps 0` | Espacement (px) entre les fenêtres tuilées. `0` = sans espace. |
-| `zoom-steps 1.0 0.5` | L'échelle de zoom : facteurs décroissants dans `(0, 1]`, au moins un. Le « fit-plane » (ajustement au plan) est toujours ajouté comme dernier échelon. |
+| `zoom-steps 1.0 0.5` | L'échelle de zoom : facteurs décroissants dans `(0, 1]`, au moins un. Le « fit-plane » (ajustement au plan) est toujours ajouté comme dernier échelon, et un cran qui dézoomerait plus loin est sauté. |
 | `resize { step-px step-share }` | Pas de redimensionnement au clavier. `step-px` : pixels pour les cibles absolues (largeur de colonne, hauteur de rangée, fenêtres flottantes), strictement positif. `step-share` : fraction de part pour les cibles pondérées (divisions, cellules), strictement entre 0 et 0,5. |
 | `animations { enable duration-ms curve }` | Lissage du panoramique, du zoom et du déplacement des fenêtres. `enable #false` (ou `duration-ms 0`) = instantané. |
 | `gestures { … }` | Nombre de doigts des gestes du pavé tactile et de l'écran tactile pour le panoramique, le changement de plan et le zoom. Voir [Périphériques d'entrée](@/docs/input.fr.md#gestes-du-pave-tactile). |

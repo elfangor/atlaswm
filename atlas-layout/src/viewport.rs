@@ -115,17 +115,24 @@ impl Viewport {
         self.zoom_set(1.0);
     }
 
+    /// The factor that fits `bbox` (+margin) in the viewport, clamped to <= 1.0.
+    fn fit_factor(&self, bbox: Rect) -> f32 {
+        let w = bbox.w + 2 * FIT_MARGIN;
+        let h = bbox.h + 2 * FIT_MARGIN;
+        (self.size.w as f32 / w as f32).min(self.size.h as f32 / h as f32).clamp(0.01, 1.0)
+    }
+
     /// Zoom to a content bbox (+margin), clamped to <= 1.0, centered on it.
     /// `None` (empty plane) is a no-op. Returns the resulting factor.
     pub fn zoom_fit(&mut self, bbox: Option<Rect>) -> f32 {
         let Some(bbox) = bbox else {
             return self.zoom;
         };
-        let w = bbox.w + 2 * FIT_MARGIN;
-        let h = bbox.h + 2 * FIT_MARGIN;
-        let f = (self.size.w as f32 / w as f32).min(self.size.h as f32 / h as f32).clamp(0.01, 1.0);
+        let f = self.fit_factor(bbox);
         self.zoom = f;
         self.at_fit = true;
+        let w = bbox.w + 2 * FIT_MARGIN;
+        let h = bbox.h + 2 * FIT_MARGIN;
         let visible = self.visible_size();
         self.pan = Point {
             x: bbox.x - FIT_MARGIN + (w - visible.w) / 2,
@@ -134,36 +141,35 @@ impl Viewport {
         f
     }
 
-    /// Step the ladder: steps[0] ↔ … ↔ steps[last] ↔ fit, stopping at both
-    /// ends (no wrap). `bbox` feeds the fit rung. Returns the resulting
-    /// factor, or `None` when the view is already on the end rung in that
-    /// direction and nothing changed.
+    /// Step the ladder: steps (descending), then fit as the last rung. Only
+    /// the steps closer than the fit are rungs: a step at or past it would
+    /// show more empty plane than the fit. Zooming out goes to the next rung
+    /// below the current zoom (fit after the last step); zooming in, to the
+    /// next step above it. It stops at both ends (no wrap). `bbox` feeds the
+    /// fit rung (`None`: empty plane, no fit). Returns the resulting factor,
+    /// or `None` when nothing changed.
     pub fn zoom_ladder(&mut self, forward: bool, steps: &[f32], bbox: Option<Rect>) -> Option<f32> {
+        // Steps closer than this are the same rung (float noise, a pinch
+        // landing a hair off a step).
+        const EPS: f32 = 0.001;
         if steps.is_empty() {
             return None;
         }
-        let n = steps.len(); // 0..n are steps, n is fit
-        let pos = if self.at_fit {
-            n
-        } else {
-            let mut nearest = 0;
-            for (i, s) in steps.iter().enumerate() {
-                if (self.zoom - s).abs() < (self.zoom - steps[nearest]).abs() {
-                    nearest = i;
-                }
+        let fit = bbox.map(|b| self.fit_factor(b));
+        let rungs = steps.iter().copied().filter(|s| fit.is_none_or(|f| *s > f + EPS));
+        let z = self.zoom;
+        if forward {
+            if self.at_fit {
+                return None;
             }
-            nearest
-        };
-        let next = if forward { (pos + 1).min(n) } else { pos.saturating_sub(1) };
-        let already_there =
-            if next == n { self.at_fit } else { !self.at_fit && self.zoom == steps[next] };
-        if already_there {
-            return None;
-        }
-        if next == n {
-            Some(self.zoom_fit(bbox))
+            if let Some(s) = rungs.filter(|s| *s < z - EPS).reduce(f32::max) {
+                self.zoom_set(s);
+                return Some(self.zoom);
+            }
+            bbox.map(|b| self.zoom_fit(Some(b)))
         } else {
-            self.zoom_set(steps[next]);
+            let s = rungs.filter(|s| *s > z + EPS).reduce(f32::min)?;
+            self.zoom_set(s);
             Some(self.zoom)
         }
     }
@@ -367,7 +373,8 @@ mod tests {
     #[test]
     fn ladder_steps_out_to_fit_and_stops_at_both_ends() {
         const STEPS: [f32; 2] = [1.0, 0.5];
-        let bbox = Some(Rect::new(0, 0, 640, 800));
+        // A big plane: its overview (~39 %) is farther out than every step.
+        let bbox = Some(Rect::new(0, 0, 3000, 2000));
         let mut v = vp();
         v.pan(300, 200);
         let pan = v.pan_point();
@@ -383,6 +390,30 @@ mod tests {
         assert_eq!(v.zoom(), 0.5);
         v.zoom_ladder(false, &STEPS, bbox); // 0.5 -> 1.0
         assert_eq!(v.zoom(), 1.0);
+    }
+
+    #[test]
+    fn ladder_skips_steps_the_overview_already_beats() {
+        // A small plane fits at ~93 %: 50 % would show more empty plane than
+        // the overview, so the ladder goes 100 % -> overview, and back.
+        const STEPS: [f32; 2] = [1.0, 0.5];
+        let bbox = Some(Rect::new(0, 0, 640, 800));
+        let mut v = vp();
+        v.zoom_ladder(true, &STEPS, bbox);
+        assert!(v.at_fit(), "100 % -> overview, not 50 %");
+        assert!(v.zoom() > 0.9, "overview of a small plane: {}", v.zoom());
+        v.zoom_ladder(false, &STEPS, bbox);
+        assert_eq!((v.zoom(), v.at_fit()), (1.0, false), "overview -> 100 %");
+    }
+
+    #[test]
+    fn ladder_out_from_between_rungs_goes_to_the_next_step_out() {
+        // A pinch left the zoom at 60 %: zooming out goes to 50 %, the next
+        // step out, before the overview.
+        let mut v = vp();
+        v.zoom_set(0.6);
+        v.zoom_ladder(true, &[1.0, 0.5], Some(Rect::new(0, 0, 3000, 2000)));
+        assert_eq!((v.zoom(), v.at_fit()), (0.5, false));
     }
 
     #[test]

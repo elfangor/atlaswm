@@ -60,7 +60,7 @@ one out to keep its defaults.
 | `input { … }` | XKB layout / variant / options, key `repeat-delay` / `repeat-rate`, and `mouse { }` / `touchpad { }` settings. See [Input devices](@/docs/input.md). |
 | `pan-step 200` | Pixels moved per pan action. |
 | `gaps 0` | Spacing (px) between tiled windows. `0` = gapless. |
-| `zoom-steps 1.0 0.5` | The zoom ladder: descending factors in `(0, 1]`, at least one. Fit-plane is always appended as the last rung. |
+| `zoom-steps 1.0 0.5` | The zoom ladder: descending factors in `(0, 1]`, at least one. Fit-plane is always appended as the last rung, and a step that would zoom out past it is skipped. |
 | `resize { step-px step-share }` | Keyboard resize steps. `step-px`: pixels for absolute targets (column width, row height, floats), must be > 0. `step-share`: a share fraction for weighted targets (splits, cells), strictly between 0 and 0.5. |
 | `animations { enable duration-ms curve }` | Pan/zoom/window-move easing. `enable #false` (or `duration-ms 0`) = instant. |
 | `gestures { … }` | Finger counts for the touchpad and touchscreen pan, plane-switch and zoom gestures. See [Input devices](@/docs/input.md#touchpad-gestures). |

@@ -120,7 +120,9 @@ The view zooms along a fixed **ladder**: `Mod+z` steps out
 the `zoom-steps` config key. Each step keeps the center of the view fixed, then
 scrolls if needed to keep the focused window in view. The last rung,
 **fit-plane**, frames every window on the plane, floats included, with a small
-margin, centered on them. One more step out opens the overview.
+margin, centered on them. A step that would zoom out farther than fit-plane is
+skipped: when a few windows fit at 90 %, `Mod+z` goes from 100% straight to
+fit-plane. One more step out opens the overview.
 
 Zoom is a plain level, not a mode. While zoomed you keep working (focus, spawn,
 close, resize, drag floats and seams), and none of it snaps the zoom back. Only

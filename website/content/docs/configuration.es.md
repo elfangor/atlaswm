@@ -62,7 +62,7 @@ se usan sus valores por defecto.
 | `input { … }` | Distribución, variante y opciones de XKB, `repeat-delay` / `repeat-rate` del teclado, y los ajustes `mouse { }` / `touchpad { }`. Consulta [Dispositivos de entrada](@/docs/input.es.md). |
 | `pan-step 200` | Píxeles que avanza cada acción de paneo. |
 | `gaps 0` | Espacio (px) entre ventanas tiladas. Con `0` no hay espacio. |
-| `zoom-steps 1.0 0.5` | La escalera de zoom: factores descendentes en `(0, 1]`, al menos uno. El ajuste al plano se añade siempre como último peldaño. |
+| `zoom-steps 1.0 0.5` | La escalera de zoom: factores descendentes en `(0, 1]`, al menos uno. El ajuste al plano se añade siempre como último peldaño, y se salta un peldaño que alejaría más que él. |
 | `resize { step-px step-share }` | Paso del redimensionado por teclado. `step-px`: en píxeles para los objetivos absolutos (ancho de columna, alto de fila, flotantes), mayor que 0. `step-share`: fracción de la proporción para los ponderados (divisiones, celdas), estrictamente entre 0 y 0,5. |
 | `animations { enable duration-ms curve }` | Suavizado del paneo, el zoom y el movimiento de ventanas. Con `enable #false` (o `duration-ms 0`) los cambios son instantáneos. |
 | `gestures { … }` | Cuántos dedos usan los gestos del touchpad y de la pantalla táctil para desplazar, cambiar de plano y hacer zoom. Consulta [Dispositivos de entrada](@/docs/input.es.md#gestos-del-touchpad). |

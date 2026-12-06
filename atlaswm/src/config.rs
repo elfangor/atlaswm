@@ -151,7 +151,8 @@ pan-step 200
 gaps 0
 
 // Zoom ladder factors: descending, each in (0, 1]. Mod+z / view-zoom:out
-// steps down the list; fit-plane is always the last rung after these.
+// steps down the list; fit-plane is always the last rung after these, and a
+// step that would zoom out past it is skipped.
 zoom-steps 1.0 0.5
 
 // Keyboard resize steps: px for absolute targets (column width, row

@@ -123,7 +123,9 @@ la clave de configuración `zoom-steps`. Cada peldaño mantiene fijo el centro d
 la vista y, si hace falta, la desplaza para que la ventana enfocada siga
 visible. El último peldaño, el **ajuste al plano**, encuadra todas las ventanas
 del plano, flotantes incluidas, con un pequeño margen y centrado en ellas. Un
-peldaño más abre la vista general.
+peldaño que alejaría más que el ajuste se salta: cuando unas pocas ventanas
+caben al 90 %, `Mod+z` pasa directamente del 100% al ajuste. Un peldaño más
+abre la vista general.
 
 El zoom es un simple nivel, no un modo. Con el zoom alejado sigues trabajando
 (enfocar, abrir, cerrar, redimensionar, arrastrar flotantes y uniones), y nada de

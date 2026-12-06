@@ -131,6 +131,8 @@ viennent de la clé de configuration `zoom-steps`. Chaque cran garde fixe le
 centre de la vue, puis la fait défiler si besoin pour garder la fenêtre ciblée
 visible. Le dernier échelon, le **fit-plane**, cadre toutes les fenêtres du
 plan, flottantes comprises, avec une petite marge, en se centrant sur elles. Un
+cran qui dézoomerait plus loin que le fit-plane est sauté : quand quelques
+fenêtres tiennent à 90 %, `Mod+z` passe directement de 100% au fit-plane. Un
 cran de plus ouvre l'aperçu.
 
 Le zoom est un simple niveau, pas un mode. Une fois dézoomé, vous continuez à

@@ -45,6 +45,9 @@ The development log from before the first release is in
 - Zooming in at 100 % (`Mod+Shift+z`, `Mod+Ctrl+plus`, or `Mod` with the
   wheel up) now does nothing. Before, it wrapped around to the overview of the
   plane, so rolling the wheel up kept cycling 100 %, overview, 50 %.
+- With only a few windows on the plane, `Mod+z` goes from 100 % straight to
+  the overview of the plane when that overview is closer than 50 %. Before, it
+  went to 50 %, then zoomed back in for the overview.
 
 ## [0.2.1] - 2026-12-05
 
