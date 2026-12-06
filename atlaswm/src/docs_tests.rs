@@ -568,3 +568,18 @@ fn going_back_ends_on_a_reboot_when_nothing_responds() {
         assert!(going_back.contains(reboot), "{page}: {reboot:?} missing from going back");
     }
 }
+
+#[test]
+fn docs_clips_never_autoplay_by_themselves() {
+    // Like the home video: a docs clip has no autoplay attribute, and main.js
+    // starts it (data-autoplay) only when motion isn't reduced.
+    let clip = repo_text("website/templates/shortcodes/clip.html");
+    let tag = clip.split("<video").nth(1).expect("a <video> in the clip shortcode");
+    let attrs = tag.split('>').next().unwrap();
+    let words: Vec<&str> = attrs.split_whitespace().collect();
+    assert!(words.contains(&"data-autoplay"), "the clip should carry data-autoplay: {attrs}");
+    assert!(
+        !words.iter().any(|a| *a == "autoplay" || a.starts_with("autoplay=")),
+        "the clip autoplays by itself: {attrs}"
+    );
+}
