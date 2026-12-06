@@ -158,7 +158,7 @@ home_more_title = "D'autres façons de l'utiliser."
 home_more_niri = "Façon niri : des colonnes dans une rangée"
 home_more_i3 = "Façon i3 / sway : espaces numérotés, divisions et onglets"
 home_more_drift = "Façon driftwm : des groupes séparés sur le plan"
-home_more_features = "Vue d'ensemble des fonctionnalités"
+home_more_features = "Tour d'horizon des fonctionnalités"
 home_more_changelog = "Journal des modifications"
 
 # docs section

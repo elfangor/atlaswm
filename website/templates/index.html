@@ -21,9 +21,8 @@
       <a class="btn btn--ghost hero__demo-link" href="#demo">{{ trans(key="home_cta_demo", lang=lang) }}</a>
     </div>
 
-    <figure class="viewport-frame hero__media" id="demo">
-      <figcaption class="viewport-frame__tab">atlaswm</figcaption>
-      <div class="viewport-frame__inner">
+    <figure class="hero__media" id="demo">
+      <div class="viewport-frame"><div class="viewport-frame__inner">
         {# No autoplay attribute: main.js starts it unless motion is reduced,
            so without JavaScript or with reduced motion the poster stays. The
            browser's controls pause it, or play it without JavaScript. #}
@@ -32,9 +31,9 @@
                aria-label="{{ trans(key='home_video_alt', lang=lang) }}">
           <source src="{{ get_url(path='video/recipe-spatial.mp4') }}" type="video/mp4">
         </video>
-      </div>
+      </div></div>
+      <figcaption class="hero__caption">{{ trans(key="home_video_caption", lang=lang) }}</figcaption>
     </figure>
-    <p class="hero__caption">{{ trans(key="home_video_caption", lang=lang) }}</p>
   </div>
 </section>
 

@@ -429,6 +429,39 @@ fn home_card_commands_wrap_on_a_phone() {
     assert!(wraps, "no 600 px rule wraps .recipe pre");
 }
 
+#[test]
+fn the_home_video_caption_is_its_figures_caption() {
+    // Screen readers read a figure with its <figcaption>. The caption used to
+    // be a <p> after the figure, and the figcaption a hidden "atlaswm" tab.
+    let html = repo_text(HOME);
+    let figure = html
+        .split(r#"id="demo""#)
+        .nth(1)
+        .and_then(|f| f.split("</figure>").next())
+        .expect("the home page's demo figure");
+    assert!(
+        figure.contains(r#"<figcaption class="hero__caption">"#),
+        "the video caption is not the demo figure's figcaption"
+    );
+    assert!(!html.contains("viewport-frame__tab"), "the hidden tab label is back");
+}
+
+#[test]
+fn the_home_features_link_reads_like_the_features_page_title() {
+    let text = repo_text("website/config.toml");
+    for (lang, page) in [("en", "features.md"), ("fr", "features.fr.md"), ("es", "features.es.md")]
+    {
+        let label = text
+            .split(&format!("\n[languages.{lang}.translations]\n"))
+            .nth(1)
+            .and_then(|t| t.lines().find_map(|l| l.strip_prefix("home_more_features = ")))
+            .unwrap_or_else(|| panic!("home_more_features in {lang}"))
+            .trim_matches('"');
+        let title = front_matter(&format!("website/content/docs/{page}"), "title");
+        assert_eq!(title, [label], "{lang}: the home link and the page title differ");
+    }
+}
+
 /// A docs page's front matter value for `key` (e.g. `weight`, `family`).
 fn front_matter(page: &str, key: &str) -> Vec<String> {
     let text = repo_text(page);
