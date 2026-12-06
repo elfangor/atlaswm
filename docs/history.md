@@ -23,6 +23,21 @@ a formal acceptance pass.
   children would inherit. Checked nested; DRM logout/reboot rides daily use.
   The Wayland socket file stays after any exit, quit included (pre-existing,
   harmless).
+- **The redesign's deferred minors, one by one with the owner.** Videos get
+  native controls, the click-to-fullscreen is gone; the try card says the first
+  run builds; phone commands wrap (`e2ff222`). A reader found the Mental model
+  box-drawing diagrams misaligned (the mono font subset has no box glyphs):
+  both are inline SVG now, with two monitors on one plane, and a test bans box
+  drawing in the docs (`8e2098a`). The hero caption is its figure's
+  figcaption; the French features link matches the page title (`1e5a56c`).
+  Troubleshooting: the driver version is NVIDIA-only, the trace dump happens on
+  an internal error, the cursor can be a white square (`c448634`).
+  Compatibility comes before Installation; "What was checked" (`ae193cf`).
+  Unused styles removed, eight pages pixel-identical (`8205310`). Five docs
+  tests strengthened, each shown to catch a deliberate break (`12f08fc`).
+- **0.2.2 released**: touchscreen like the touchpad, refused IPC actions and
+  the atlasctl timeout, the session scripts, the launcher focus, zoom ends and
+  clean exit on signals (see CHANGELOG.md).
 
 ## 2026-12-05
 - **Website redesign, step 3: four doc families and a Compatibility page.**

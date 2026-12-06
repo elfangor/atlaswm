@@ -125,15 +125,14 @@ into its own row).
 Open / watch:
 - **Website redesign (2026-12-05):** try path, home page, four doc families,
   Compatibility page, Troubleshooting by symptom; pushed (878fc1b) and
-  deployed the same day, ahead of 0.2.2 (owner's call). Open: the owner's
-  checks on a few Compatibility cells, and the deferred minors in the
-  `website-redesign-2026-12` memory
+  deployed the same day, ahead of 0.2.2 (owner's call); its deferred minors
+  were done 2026-12-06 (`docs/history.md`)
   (`docs/superpowers/{specs,plans}/2026-12-05-website-redesign*`).
-- **0.2.0 and 0.2.1 released (2026-12-05).** User-facing changes go under
+- **0.2.0 and 0.2.1 released (2026-12-05), 0.2.2 (2026-12-06).** User-facing changes go under
   `## [Unreleased]` in `CHANGELOG.md`; release steps are in `CONTRIBUTING.md`;
   `scripts/sync-website-changelog.sh` copies it to the website without the
-  `### Security` sections (a test checks). Both tags and GitHub releases
-  exist; the site was redeployed after 0.2.1. The repo went public the same
+  `### Security` sections (a test checks). Each tag has a GitHub release;
+  the site is redeployed after each. The repo went public the same
   day. History rewritten twice before that: no commit dated Mon–Fri
   09:00–19:00 Paris, and the server details scrubbed (never put them back;
   they live in the `website-deploy-private` memory). Local Zola is 0.23 (nixpkgs), and it rejects the
