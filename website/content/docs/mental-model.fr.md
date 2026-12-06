@@ -22,20 +22,7 @@ le **déplacez** en X *et* en Y, contrairement à un ruban défilant 1D, et vous
 **dézoomez** pour en voir davantage. La vue appartient à l'*écran* et non au
 plan : avec deux écrans, chacun peut montrer un endroit différent.
 
-```text
-        le plan (sans limites)
-   ┌───────────────────────────────────────────┐
-   │   ┌──────┐                                 │
-   │   │ mail │     ┌─────────────────┐         │
-   │   └──────┘     │                 │  ← votre vue (l'écran)
-   │                │  [term][editor] │         │
-   │   ┌────────┐   │                 │         │
-   │   │ chat   │   └─────────────────┘         │
-   │   └────────┘                ┌────────┐     │
-   │                             │ browser│     │
-   │                             └────────┘     │
-   └───────────────────────────────────────────┘
-```
+{{ plane_diagram(title="le plan (sans limites)", view1="écran 1", view2="écran 2", alt="Un plan sans limites avec cinq fenêtres. L'écran 1 montre la partie avec term et editor, l'écran 2 celle avec browser. mail et chat sont sur le plan, mais sur aucun écran.") }}
 
 Déplacez la vue avec `Mod+Ctrl+h/j/k/l`, dézoomez et zoomez avec `Mod+z` /
 `Mod+Shift+z`. La vue suit le focus : déplacer le focus vers une fenêtre hors
@@ -51,17 +38,7 @@ Dans un plan, les fenêtres tuilées sont organisées en hiérarchie :
 - Une rangée est une suite horizontale de **colonnes**.
 - Une colonne est une pile verticale de **cellules**.
 
-```text
- rangée 0:  [ col0 ][ col1 ][ col2 ]
- rangée 1:  [ col0 ][ col1 ]
-              │
-              └ une colonne, ce sont des cellules empilées de haut en bas :
-                   ┌──────┐
-                   │ cell │
-                   ├──────┤
-                   │ cell │
-                   └──────┘
-```
+{{ cells_diagram(row="rangée", cell="cellule", note="une colonne, ce sont des cellules empilées", alt="La rangée 0 a trois colonnes et la rangée 1 en a deux. Dans la rangée 1, la deuxième colonne contient deux cellules, l'une au-dessus de l'autre.") }}
 
 `Mod+Return` ouvre une nouvelle fenêtre dans une nouvelle colonne,
 `Mod+Shift+Return` l'empile en dessous dans la même colonne. `Mod+h/j/k/l`

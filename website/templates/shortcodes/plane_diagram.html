@@ -1,0 +1,20 @@
+{#- The Mental model's plane diagram: windows on one plane, and two monitors
+    each showing its own part of it. An SVG (not ASCII art), so it scales to a
+    phone and needs no box-drawing glyphs in the font.
+    {{ plane_diagram(title="the plane (unbounded)", view1="monitor 1", view2="monitor 2", alt="…") }}
+    App names stay as they are in every language. -#}
+{#- Tab width: 8.4 per character (14px mono) plus 16 of padding, in separate
+    steps (Tera read `n * 8.4 + 16` as `n * (8.4 + 16)`). -#}
+{%- set n1 = view1 | length -%}{%- set t1 = n1 * 8.4 -%}{%- set t1 = t1 + 16 -%}
+{%- set n2 = view2 | length -%}{%- set t2 = n2 * 8.4 -%}{%- set t2 = t2 + 16 -%}
+<figure class="diagram"><svg viewBox="0 0 440 380" role="img" aria-labelledby="plane-diagram-title"><title id="plane-diagram-title">{{ alt }}</title><defs><pattern id="plane-diagram-grid" width="24" height="24" patternUnits="userSpaceOnUse"><path d="M24 0H0V24" class="diagram__grid"/></pattern></defs>
+<text x="8" y="22" class="diagram__title">{{ title }}</text>
+<rect x="4" y="34" width="432" height="342" rx="10" class="diagram__plane"/><rect x="4" y="34" width="432" height="342" rx="10" fill="url(#plane-diagram-grid)"/>
+<rect x="24" y="70" width="88" height="54" rx="6" class="diagram__win"/><text x="68" y="102" class="diagram__label">mail</text>
+<rect x="24" y="176" width="88" height="54" rx="6" class="diagram__win"/><text x="68" y="208" class="diagram__label">chat</text>
+<rect x="148" y="62" width="268" height="148" rx="8" class="diagram__view diagram__view--1"/><rect x="148" y="62" width="{{ t1 }}" height="24" rx="4" class="diagram__tab diagram__tab--1"/><text x="156" y="79" class="diagram__tabtext">{{ view1 }}</text>
+<rect x="162" y="96" width="120" height="100" rx="6" class="diagram__win"/><text x="222" y="151" class="diagram__label">term</text>
+<rect x="288" y="96" width="114" height="100" rx="6" class="diagram__win"/><text x="345" y="151" class="diagram__label">editor</text>
+<rect x="148" y="246" width="268" height="112" rx="8" class="diagram__view diagram__view--2"/><rect x="148" y="246" width="{{ t2 }}" height="24" rx="4" class="diagram__tab diagram__tab--2"/><text x="156" y="263" class="diagram__tabtext">{{ view2 }}</text>
+<rect x="162" y="280" width="240" height="64" rx="6" class="diagram__win"/><text x="282" y="317" class="diagram__label">browser</text>
+</svg></figure>

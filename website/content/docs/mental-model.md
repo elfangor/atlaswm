@@ -21,20 +21,7 @@ You pan it in both X *and* Y, unlike a 1D scrollable strip, and you zoom it out
 to see more at once. The viewport belongs to the *monitor*, not the plane, so
 with two monitors each one can look at a different spot.
 
-```text
-        the plane (unbounded)
-   ┌───────────────────────────────────────────┐
-   │   ┌──────┐                                 │
-   │   │ mail │     ┌─────────────────┐         │
-   │   └──────┘     │                 │  ← your viewport (the monitor)
-   │                │  [term][editor] │         │
-   │   ┌────────┐   │                 │         │
-   │   │ chat   │   └─────────────────┘         │
-   │   └────────┘                ┌────────┐     │
-   │                             │ browser│     │
-   │                             └────────┘     │
-   └───────────────────────────────────────────┘
-```
+{{ plane_diagram(title="the plane (unbounded)", view1="monitor 1", view2="monitor 2", alt="One unbounded plane with five windows. Monitor 1 shows the part with term and editor, monitor 2 the part with browser. mail and chat are on the plane, but on neither monitor.") }}
 
 Pan with `Mod+Ctrl+h/j/k/l`; zoom out and in with `Mod+z` / `Mod+Shift+z`. The
 viewport follows focus: moving focus to an off-screen window scrolls it into
@@ -50,17 +37,7 @@ Within a plane, tiled windows are organised in a hierarchy:
 - A row is a horizontal run of **columns**.
 - A column is a vertical stack of **cells**.
 
-```text
- row 0:  [ col0 ][ col1 ][ col2 ]
- row 1:  [ col0 ][ col1 ]
-            │
-            └ a column is cells stacked top-to-bottom:
-                 ┌──────┐
-                 │ cell │
-                 ├──────┤
-                 │ cell │
-                 └──────┘
-```
+{{ cells_diagram(row="row", cell="cell", note="a column is cells stacked top to bottom", alt="Row 0 has three columns and row 1 has two. In row 1, the second column holds two cells, one above the other.") }}
 
 `Mod+Return` opens a new window in a new column, and `Mod+Shift+Return` opens
 one stacked below, in the same column. Move focus with `Mod+h/j/k/l`; move the

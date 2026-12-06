@@ -637,3 +637,22 @@ fn integration_says_how_atlasctl_finds_the_socket() {
     let ipc = repo_text("atlas-ipc/src/lib.rs");
     assert!(ipc.contains("\"multiple atlaswm sockets in {}; set ATLASWM_SOCKET\""));
 }
+
+#[test]
+fn docs_diagrams_are_svg_not_box_drawing_text() {
+    // The site's mono font is a subset without box-drawing glyphs (U+2500..
+    // U+257F): the browser borrows them from another font, at another width,
+    // and the diagram breaks (worst on a phone). Diagrams are SVG shortcodes.
+    let docs = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../website/content/docs");
+    for entry in std::fs::read_dir(docs).unwrap() {
+        let path = entry.unwrap().path();
+        let text = std::fs::read_to_string(&path).unwrap();
+        if let Some(ch) = text.chars().find(|c| ('\u{2500}'..='\u{257F}').contains(c)) {
+            panic!("{} draws with {ch:?}: use an SVG diagram", path.display());
+        }
+    }
+    for page in ["mental-model.md", "mental-model.fr.md", "mental-model.es.md"] {
+        let text = repo_text(&format!("website/content/docs/{page}"));
+        assert!(text.contains("{{ plane_diagram(") && text.contains("{{ cells_diagram("), "{page}");
+    }
+}

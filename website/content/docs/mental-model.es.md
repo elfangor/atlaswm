@@ -22,20 +22,7 @@ vista se desplaza en X *y* en Y, a diferencia de una tira desplazable 1D, y pued
 alejar el zoom para ver más a la vez. La vista pertenece al *monitor* y no al
 plano, así que con dos monitores cada uno puede mostrar un lugar distinto.
 
-```text
-        el plano (ilimitado)
-   ┌───────────────────────────────────────────┐
-   │   ┌──────┐                                 │
-   │   │ mail │     ┌─────────────────┐         │
-   │   └──────┘     │                 │  ← tu vista (el monitor)
-   │                │  [term][editor] │         │
-   │   ┌────────┐   │                 │         │
-   │   │ chat   │   └─────────────────┘         │
-   │   └────────┘                ┌────────┐     │
-   │                             │browser │     │
-   │                             └────────┘     │
-   └───────────────────────────────────────────┘
-```
+{{ plane_diagram(title="el plano (ilimitado)", view1="monitor 1", view2="monitor 2", alt="Un plano ilimitado con cinco ventanas. El monitor 1 muestra la parte con term y editor; el monitor 2, la parte con browser. mail y chat están en el plano, pero en ningún monitor.") }}
 
 La vista se desplaza con `Mod+Ctrl+h/j/k/l`, y el zoom se aleja y se acerca con
 `Mod+z` / `Mod+Shift+z`. La vista sigue al foco: al mover el foco a una ventana
@@ -51,17 +38,7 @@ Dentro de un plano, las ventanas tiladas se organizan en una jerarquía:
 - Una fila es una secuencia horizontal de **columnas**.
 - Una columna es una pila vertical de **celdas**.
 
-```text
- fila 0:  [ col0 ][ col1 ][ col2 ]
- fila 1:  [ col0 ][ col1 ]
-            │
-            └ una columna son celdas apiladas de arriba a abajo:
-                 ┌──────┐
-                 │celda │
-                 ├──────┤
-                 │celda │
-                 └──────┘
-```
+{{ cells_diagram(row="fila", cell="celda", note="una columna son celdas apiladas de arriba abajo", alt="La fila 0 tiene tres columnas y la fila 1, dos. En la fila 1, la segunda columna tiene dos celdas, una encima de la otra.") }}
 
 `Mod+Return` abre una ventana en una columna nueva, y `Mod+Shift+Return` la apila
 debajo, en la misma columna. `Mod+h/j/k/l` mueve el foco y `Mod+Shift+h/j/k/l`

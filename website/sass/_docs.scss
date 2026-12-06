@@ -208,3 +208,73 @@
 .docs-sidebar .docs-nav + h2 {
   margin-top: var(--sp-3);
 }
+
+// ---- Diagrams (templates/shortcodes/*_diagram.html) ----
+// Inline SVGs instead of ASCII art: they scale to a phone and need no
+// box-drawing glyphs in the font.
+.diagram {
+  margin: var(--sp-3) 0;
+  svg {
+    display: block;
+    width: 100%;
+    max-width: 540px;
+    height: auto;
+  }
+  text {
+    font-family: var(--font-mono);
+  }
+}
+.diagram--small svg {
+  max-width: 480px;
+}
+.diagram__grid {
+  fill: none;
+  stroke: var(--surface0);
+  stroke-width: 1;
+  opacity: 0.6;
+}
+.diagram__plane {
+  fill: var(--crust);
+  stroke: var(--surface1);
+  stroke-dasharray: 6 6;
+}
+.diagram__title {
+  fill: var(--overlay0);
+  font-size: 15px;
+}
+.diagram__win {
+  fill: var(--surface0);
+  stroke: var(--surface1);
+}
+.diagram__win--hi {
+  stroke: var(--blue);
+}
+.diagram__label {
+  fill: var(--subtext0);
+  font-size: 16px;
+  text-anchor: middle;
+}
+.diagram__view {
+  fill: none;
+  stroke-width: 2.5;
+}
+.diagram__view--1 {
+  stroke: var(--mauve);
+}
+.diagram__view--2 {
+  stroke: var(--blue);
+}
+.diagram__tab--1 {
+  fill: var(--mauve);
+}
+.diagram__tab--2 {
+  fill: var(--blue);
+}
+.diagram__tabtext {
+  fill: var(--base);
+  font-size: 14px;
+}
+.diagram__note {
+  fill: var(--blue);
+  font-size: 14px;
+}
